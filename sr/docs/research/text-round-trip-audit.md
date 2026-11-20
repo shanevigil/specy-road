@@ -1,0 +1,478 @@
+# Text round-trip audit (M22.82)
+
+Every `Path.read_text`, `Path.write_text`, and `str.splitlines` / `bytes.splitlines` call under `specy_road/` (the package, including `bundled_scripts/` and `orchestration/`). Tests, `gui/`, and `sr/tools/` are outside the package and are not listed. No package or test file is changed by this leaf.
+
+M22.81 already reads front matter, the registry, and managed blocks through `read_text_exact` and `split_lines` in `specy_road/fs_atomic.py`, and it writes a managed block with `newline=""`. Those calls are not `read_text` / `splitlines`, so they do not appear below. The managed-block `write_text(..., newline="")` and `write_registry` do appear, and both already keep the five characters.
+
+## How a site is classified
+
+- **read-only.** The call parses, compares, counts, or displays. It does not write that text back over the file it came from.
+- **round-trip.** specy-road writes the data and later reads it back (a session, a registry, a capsule, a capture, a generated hand-off).
+- **rewrite.** A file a user owns is rewritten (a planning sheet, `constraints/review-lessons.md`, `roadmap/orchestration.yaml`, `roadmap/git-workflow.yaml`, a model profile, a file under `shared/`).
+
+The five characters are CRLF (`\r\n`), a lone CR (`\r`), U+0085, U+2028, and U+2029. `read_text` with no `newline` translates CRLF and a lone CR to `\n` and leaves the three Unicode breaks in the string. `splitlines()` without `keepends` turns all five into a break that `"\n".join` writes back as `\n`. `splitlines(keepends=True)` joined with `""` keeps all five. On this host `os.linesep` is `\n`, so `write_text` without `newline` does not itself change any of the five, including a string that still contains CRLF.
+
+## Enumeration
+
+AST walk of every `*.py` file under `specy_road/`. A call counts when it is an `ast.Call` whose function is an attribute named `read_text`, `write_text`, or `splitlines`.
+
+```python
+import ast
+from pathlib import Path
+root = Path("specy_road")
+counts = {"read_text": 0, "write_text": 0, "splitlines": 0}
+for path in root.rglob("*.py"):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in counts:
+            counts[node.func.attr] += 1
+print(counts)
+```
+
+Result: `{'read_text': 159, 'write_text': 51, 'splitlines': 153}` (363 calls). The planning sheet's "about 159" and "about 143" match the read count; the splitlines count is 153.
+
+## Scratch runs
+
+Run from a checkout of this package (`import specy_road` resolves that tree). Each probe uses `tempfile.mkdtemp()` and deletes nothing the package ships. Results below are from this host, Python 3.11, `os.linesep == "\n"`.
+
+```python
+import os, tempfile
+from pathlib import Path
+CHARS = {"CRLF": "\r\n", "CR": "\r", "U+0085": "\u0085", "U+2028": "\u2028", "U+2029": "\u2029"}
+td = Path(tempfile.mkdtemp())
+def roundtrip(raw):
+    p = td / "f.txt"
+    p.write_bytes(raw.encode())
+    got = p.read_text(encoding="utf-8")
+    p.write_text(got, encoding="utf-8")
+    return p.read_bytes().decode()
+for name, ch in CHARS.items():
+    raw = f"keep{ch}tail\n"
+    print("S1", name, roundtrip(raw) == raw, "split", "\n".join(raw.splitlines()) + "\n" == raw,
+          "keepends", "".join(raw.splitlines(keepends=True)) == raw)
+```
+
+**S1.** `read_text` then `write_text`: CRLF and a lone CR become `\n` (`False` for those two). U+0085, U+2028, and U+2029 stay (`True`). A separate `write_text` of a string that still contains all five, and the same call with `newline=""`, both store the string unchanged on this host.
+
+**S2.** `"\n".join(text.splitlines())` turns all five into `\n`. `"".join(text.splitlines(keepends=True))` is an identity for all five.
+
+**S3.** `_replace_section` (`brainstorm_promote`) and `_insert_entry` (`review_lessons`) on a sheet or lessons file that contains one of the five in an untouched line: the character is gone and the line is split on `\n`. All five.
+
+**S4.** `write_entries` on a CRLF `roadmap/orchestration.yaml` with a real roster entry (`id`, `family`, `profile`, `harness`, `roles`): the file is rewritten with `\n` only. A quoted `U+0085` in a sibling scalar survives. A quoted lone CR becomes `\n`.
+
+**S5.** `read_snapshot` then `write_snapshot` (`gui_app_routes_planning`): CRLF and a lone CR become `\n`. The three Unicode breaks stay. These two functions do not call `read_text` or `write_text`; they repeat the same translation (`replace("\r\n","\n").replace("\r","\n")` on read, `replace("\n", os.linesep)` on write).
+
+**S6.** `json.dumps` / `json.loads` of a string value keeps all five. `AtomicWritePlan.stage_rename` of `line\r\nkeep\u0085x\n` writes `line\nkeep\u0085x\n` (CRLF gone, U+0085 kept).
+
+**S7.** `dump_registry_text` then `yaml.safe_load`: a note containing each of the five loads back as the same note. U+0085 is not raw in the file (the dumper quotes it). This is the M22.81 registry writer.
+
+**S8.** `yaml.dump(..., allow_unicode=True)` then `yaml.safe_load` of the text, the path `roadmap_id_rewrite_staging`, `brainstorm_session.write_session`, and `session_file_io.write_session_file` use: a note `keep\u0085tail` loads back as `keep tail` (the character became a space). U+2028, U+2029, and a lone CR in the value load back unchanged. `yaml.safe_load` of an unquoted raw U+0085 raises `ScannerError` and does not write.
+
+**S9.** `write_marker` (`yaml.safe_dump`) then `yaml.safe_load(path.read_text())`: all five in a finding string load back. They are escaped, not raw.
+
+**S10.** `write_owned_file(..., replace=True)` whose new text matches a CRLF file after `read_text`: outcome `unchanged`, and the CRLF bytes stay. The equality check does not write the translated text back.
+
+**S11.** `checks_config._without_keys` with `splitlines(keepends=True)`: identity for all five. Upgrade still changes CRLF and CR because it `read_text`s the file before this edit.
+
+## Call sites
+
+280 read-only, 49 round-trip, 34 rewrite.
+
+- `specy_road/agent_guide_block.py:48` splitlines [keepends=True] — **read-only.** strip_provenance splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/agent_guide_block.py:60` read_text [encoding='utf-8'] — **read-only.** block_template reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/agent_guide_block.py:63` read_text [encoding='utf-8'] — **read-only.** block_template reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/agent_guide_block.py:79` splitlines — **read-only.** render_guide_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/agents_md_block.py:116` read_text [encoding='utf-8'] — **read-only.** agents_block_mode parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/agents_md_block.py:133` splitlines — **read-only.** render_agents_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/agents_md_block.py:174` read_text [encoding='utf-8'] — **read-only.** apply_agents_files reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/agents_md_block.py:182` read_text [encoding='utf-8'] — **read-only.** _read reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/agents_md_block.py:261` splitlines — **read-only.** _headings splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/agents_md_block.py:295` read_text [encoding='utf-8'] — **read-only.** print_rules_overlap reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/agents_md_block.py:326` splitlines — **read-only.** print_migration splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/agents_md_block.py:327` splitlines — **read-only.** print_migration splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/agents_md_block.py:365` splitlines — **read-only.** warn_missing_load_order_paths splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/agents_md_block.py:408` splitlines — **read-only.** _measure splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/agents_md_block.py:408` splitlines — **read-only.** _measure splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/archive_deep.py:117` read_text [encoding='utf-8'] — **rewrite.** Reads a stored planning sheet into the capsule. CRLF and a lone CR become \n; the three Unicode breaks stay in the string (S1) and survive JSON (S6).
+- `specy_road/archive_deep.py:164` write_text [encoding='utf-8'] — **round-trip.** Writes the capsule JSON specy-road later reads. Values of the five survive JSON (S6). CRLF and CR in a sheet body were already changed at line 117.
+- `specy_road/archive_deep.py:174` write_text [encoding='utf-8'] — **round-trip.** Writes a reference JSON document this command builds. The five are not in that renderer output except as JSON string escapes, which parse back (S6).
+- `specy_road/archive_deep.py:190` read_text [encoding='utf-8'] — **round-trip.** Parses the capsule JSON. The five inside string values survive (S6). This read does not restore CRLF that line 117 already removed.
+- `specy_road/archive_deep.py:275` write_text [encoding='utf-8'] — **rewrite.** Writes the capsule's sheet body back into the archive planning directory. On this host write_text does not add a further change (S1); CRLF and CR were already \n.
+- `specy_road/archive_index.py:170` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/archive_plan.py:390` splitlines — **read-only.** merge_commit_for splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/archive_restore.py:104` read_text [encoding='utf-8'] — **read-only.** _deep_view parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/brainstorm_promote.py:100` splitlines — **rewrite.** Splits a user planning sheet and the replacement is joined with \n. CRLF, CR, U+0085, U+2028 and U+2029 in an untouched line become \n (scratch S2, S3).
+- `specy_road/brainstorm_promote.py:104` splitlines — **rewrite.** The new section body is split and joined with \n inside the same sheet rewrite, so those five in the body become \n (S2).
+- `specy_road/brainstorm_promote.py:141` read_text [encoding='utf-8'] — **rewrite.** Reads the user sheet with read_text before the section replace. CRLF and a lone CR become \n; the three Unicode breaks are kept by this call and then removed by splitlines (S1, S3).
+- `specy_road/brainstorm_promote.py:150` write_text [encoding='utf-8'] — **rewrite.** Writes that sheet back. On this host write_text does not add a further change (S1); the five were already turned into \n.
+- `specy_road/brainstorm_promote.py:163` read_text [encoding='utf-8'] — **rewrite.** Same read of a user sheet as line 141, for the brainstorm-frame section (S1, S3).
+- `specy_road/brainstorm_promote.py:164` write_text [encoding='utf-8'] — **rewrite.** Writes that sheet back. This host's write_text does not add a further change (S1).
+- `specy_road/brainstorm_promote.py:183` read_text [encoding='utf-8'] — **rewrite.** Same read of a user sheet as line 141, for decided policies (S1, S3).
+- `specy_road/brainstorm_promote.py:184` splitlines — **rewrite.** Splits the sheet the same way as line 100 before the policies rewrite (S2, S3).
+- `specy_road/brainstorm_promote.py:199` write_text [encoding='utf-8'] — **rewrite.** Writes the policies text. This host's write_text does not add a further change (S1).
+- `specy_road/brainstorm_prompt.py:399` write_text [encoding='utf-8'] — **round-trip.** Writes a new prompt file. On this host write_text does not alter the five if they are already in the string (S1). The source sheet is not rewritten.
+- `specy_road/brainstorm_session.py:283` read_text [encoding='utf-8'] — **round-trip.** Reads a brainstorm session specy-road wrote with yaml.dump(allow_unicode=True). A value containing U+0085 loads back as a space; U+2028, U+2029 and CR in the value survive (S8). File-level CRLF would become \n at this read (S1).
+- `specy_road/bundled_scripts/abort_task_pickup.py:58` splitlines — **read-only.** _tracked_changes splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/bundled_scripts/abort_task_pickup.py:232` splitlines — **read-only.** _exit_if_unpushed_commits_without_force splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/abort_task_pickup.py:342` splitlines — **read-only.** only_own_registration_ahead splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/bundled_scripts/author_approach.py:31` read_text [encoding='utf-8'] — **read-only.** _sheet reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/author_approach.py:112` write_text [encoding='utf-8'] — **round-trip.** Writes a new approach prompt. The sheet read is not written back. This write does not alter the five on this host (S1).
+- `specy_road/bundled_scripts/brainstorm_cli_args.py:564` read_text [encoding='utf-8'] — **read-only.** _read_records reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/brainstorm_cli_args.py:565` splitlines — **read-only.** _read_records splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/brainstorm_promote_plan.py:116` read_text [encoding='utf-8'] — **read-only.** _read_plan parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/bundled_scripts/brainstorm_prompt_diverge.py:310` splitlines — **read-only.** allocation_cells splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/brainstorm_verify.py:226` splitlines — **read-only.** quote_in_file splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/brief_dependency_context.py:114` splitlines — **read-only.** without_placeholder_intent splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/brief_dependency_context.py:159` splitlines — **read-only.** _fallback_snippet splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/chore_garden.py:176` splitlines — **read-only.** _add_node splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/bundled_scripts/digest_cli.py:53` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/bundled_scripts/digest_cli.py:80` read_text [encoding='utf-8'] — **round-trip.** Compares the digest file with the \n-only body just rendered. It does not write the read bytes back. An \n-only body matches (S1).
+- `specy_road/bundled_scripts/do_next_finished_unmerged.py:46` splitlines — **read-only.** feature_refs_by_codename splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/bundled_scripts/do_next_prompt.py:122` read_text [encoding='utf-8'] — **read-only.** _leaf_planning_excerpt_lines reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/do_next_prompt.py:124` splitlines — **read-only.** _leaf_planning_excerpt_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/do_next_prompt.py:339` write_text [encoding='utf-8'] — **round-trip.** Writes a new executor prompt joined with \n. A line-break character in a quoted sheet excerpt becomes \n in that new file (S2). The sheet itself is not rewritten.
+- `specy_road/bundled_scripts/do_next_task.py:509` splitlines — **read-only.** branches_in_other_worktrees splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/bundled_scripts/do_next_task_pickup_helpers.py:35` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/bundled_scripts/doctor.py:60` splitlines — **read-only.** _worktree_tops splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/bundled_scripts/doctor.py:69` splitlines — **read-only.** env_python splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/doctor.py:69` read_text [encoding='utf-8'] — **read-only.** env_python reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/export_roadmap_md.py:113` read_text [encoding='utf-8'] — **read-only.** _write_export reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/generate_brief.py:80` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/bundled_scripts/mark_implementation_reviewed.py:65` splitlines — **read-only.** extract_walkthrough splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/mark_implementation_reviewed.py:132` read_text [encoding='utf-8'] — **read-only.** _load_summary_text reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/orchestrate_cli.py:89` splitlines — **read-only.** preference_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/planning_rename.py:83` splitlines [keepends=True] — **rewrite.** keepends walk over sheet text to find fences. The join of those slices keeps all five (S2). CRLF and CR are already gone if the text came from line 157.
+- `specy_road/bundled_scripts/planning_rename.py:157` read_text [encoding='utf-8'] — **rewrite.** Reads a user planning sheet and stages the translated text when an id is rewritten. CRLF and a lone CR become \n; the three Unicode breaks stay (S1, S6 rename).
+- `specy_road/bundled_scripts/planning_rename.py:195` read_text [encoding='utf-8'] — **read-only.** _load_id_map parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/bundled_scripts/refresh_profiles.py:128` write_text [encoding='utf-8'] — **rewrite.** Writes the profile or README text plan_render read. On this host write_text does not add a further change (S1); CRLF and CR were already \n.
+- `specy_road/bundled_scripts/refresh_schemas.py:131` read_text [encoding='utf-8'] — **read-only.** refresh_schemas reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/refresh_schemas.py:131` read_text [encoding='utf-8'] — **read-only.** refresh_schemas reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/refresh_stubs.py:141` read_text [encoding='utf-8'] — **read-only.** _write_if_changed reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/refresh_stubs.py:298` read_text [encoding='utf-8'] — **read-only.** _block_previews reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/refresh_stubs.py:316` read_text [encoding='utf-8'] — **read-only.** _print_diffs reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/refresh_stubs.py:319` splitlines [keepends=True] — **read-only.** _print_diffs splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/refresh_stubs.py:319` splitlines [keepends=True] — **read-only.** _print_diffs splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/review_cli.py:623` splitlines — **read-only.** _review_list_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/review_node.py:154` read_text [encoding='utf-8'] — **read-only.** _constraints_text reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/review_node.py:267` splitlines — **read-only.** shared_catalog_cache_key splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/review_node.py:386` read_text [encoding='utf-8'] — **read-only.** _feature_sheet_for_prompt reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/review_node.py:469` write_text [encoding='utf-8'] — **round-trip.** Writes a new report file this command rendered. The five are not in that rendering (S1).
+- `specy_road/bundled_scripts/review_packet.py:131` splitlines — **read-only.** _tail splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/review_packet.py:196` read_text [encoding='utf-8'] — **read-only.** _read_summary reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/review_packet.py:198` read_text [encoding='utf-8'] — **read-only.** _read_summary reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/review_packet.py:292` splitlines [keepends=True] — **read-only.** _split_files splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/review_packet.py:375` write_text [encoding='utf-8'] — **round-trip.** Writes a diff to a patch file. On this host write_text keeps the five if the diff contains them (S1). The source files are not rewritten.
+- `specy_road/bundled_scripts/review_packet.py:605` write_text [encoding='utf-8'] — **round-trip.** Same patch write as line 375 (S1).
+- `specy_road/bundled_scripts/review_packet.py:764` read_text [encoding='utf-8'] — **read-only.** _committed_or_disk reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/review_packet.py:792` splitlines — **read-only.** _glob_matches splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/review_packet.py:795` splitlines — **read-only.** _glob_matches splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/review_packet.py:871` splitlines — **read-only.** build_packet splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/review_packet.py:976` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/bundled_scripts/roadmap_apply_entries.py:132` read_text [encoding='utf-8'] — **read-only.** parse_change_file parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/bundled_scripts/roadmap_chunk_atomic.py:67` read_text [encoding='utf-8'] — **rewrite.** stage_rename reads any staged file, including a user sheet or chunk, and the plan writes that string. CRLF and a lone CR become \n; U+0085 stays (S6).
+- `specy_road/bundled_scripts/roadmap_edit_fields.py:91` splitlines — **read-only.** _parse_touch_zone_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/roadmap_edit_fields.py:96` splitlines — **read-only.** _nonempty_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/roadmap_edit_list_fields.py:25` read_text [encoding='utf-8'] — **read-only.** _item_validator parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/bundled_scripts/roadmap_edit_list_fields.py:41` splitlines — **read-only.** set_planned_test_changes splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/roadmap_id_rewrite_staging.py:67` read_text [encoding='utf-8'] — **rewrite.** Copies a user planning sheet into the atomic plan. CRLF and a lone CR become \n; U+0085 stays (S6 stage_rename).
+- `specy_road/bundled_scripts/roadmap_id_rewrite_staging.py:151` read_text [encoding='utf-8'] — **rewrite.** Reads registry.yaml and a later yaml.dump(allow_unicode=True) rewrites it. A note containing U+0085 loads back as a space; U+2028, U+2029 and CR in the value survive; file-level CRLF becomes \n (S8).
+- `specy_road/bundled_scripts/roadmap_rebalance.py:218` read_text [encoding='utf-8'] — **read-only.** _diff_summary reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/roadmap_rebalance.py:274` read_text [encoding='utf-8'] — **read-only.** build_normalize_plan reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/roadmap_rebalance.py:377` read_text [encoding='utf-8'] — **read-only.** _is_noop_plan reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/role_prompt.py:200` read_text [encoding='utf-8'] — **round-trip.** Copies a file this package writes as \n-only text. That input reads back identical (S1). A hand edit that put CRLF or a lone CR in the file would become \n.
+- `specy_road/bundled_scripts/role_prompt.py:205` write_text [encoding='utf-8'] — **round-trip.** Copies a file this package writes as \n-only text. That input reads back identical (S1). A hand edit that put CRLF or a lone CR in the file would become \n.
+- `specy_road/bundled_scripts/role_prompt.py:475` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/bundled_scripts/scaffold_planning.py:74` write_text [encoding='utf-8'] — **round-trip.** Creates a planning sheet from the \n-only package template. The five are not in that template (S1).
+- `specy_road/bundled_scripts/search_cli.py:49` splitlines — **read-only.** _print_results splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/session_cli.py:241` splitlines — **read-only.** _staged splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/bundled_scripts/upgrade.py:156` splitlines — **read-only.** copy_missing_docs splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/upgrade.py:221` read_text [encoding='utf-8'] — **read-only.** referenced_work_template_names reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/upgrade.py:232` splitlines — **read-only.** upgrade_help_step_labels splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/upgrade.py:483` read_text [encoding='utf-8'] — **rewrite.** Reads the user's roadmap/git-workflow.yaml and the migration is written back. CRLF and a lone CR become \n. The three Unicode breaks survive the keepends edit when YAML still parses (S1, S11).
+- `specy_road/bundled_scripts/upgrade.py:522` splitlines [keepends=True] — **rewrite.** keepends edit of that migrated text. Identity for all five (S2, S11); it does not itself change them.
+- `specy_road/bundled_scripts/upgrade.py:537` splitlines [keepends=True] — **rewrite.** keepends join of a dumped grind block appended to that text. The dump is \n-only; kept lines keep their endings (S11).
+- `specy_road/bundled_scripts/upgrade.py:548` read_text [encoding='utf-8'] — **read-only.** _file_limits_config parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/bundled_scripts/upgrade.py:620` read_text [encoding='utf-8'] — **read-only.** _recorded_paths parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/bundled_scripts/upgrade.py:660` splitlines — **read-only.** _mirror_extras splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/upgrade.py:818` splitlines — **read-only.** _other_worktrees splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/upgrade_generated.py:31` splitlines — **read-only.** checked splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/bundled_scripts/upgrade_generated.py:82` splitlines — **read-only.** use_live_history splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/bundled_scripts/upgrade_generated.py:87` write_text [encoding='utf-8'] — **round-trip.** Writes a one-line git alternates path this command builds. The five are not in it (S1).
+- `specy_road/bundled_scripts/upgrade_generated.py:90` write_text [encoding='utf-8'] — **round-trip.** Writes packed-refs text gathered from git. On this host write_text keeps the five if that text has them (S1). It is git metadata, not a user document.
+- `specy_road/bundled_scripts/upgrade_plan.py:143` splitlines — **read-only.** _ignored splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/bundled_scripts/worker_cli.py:293` read_text [encoding='utf-8'] — **read-only.** cmd_message reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/bundled_scripts/worker_cli.py:392` splitlines — **read-only.** cmd_reclaim splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/checks_config.py:97` splitlines [keepends=True] — **read-only.** _without_keys splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/claude_code_limits.py:137` splitlines — **read-only.** _evidence splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/cleanup_plan.py:78` splitlines — **read-only.** feature_branches splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/cleanup_plan.py:294` splitlines — **read-only.** _drop_stash splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/cleanup_plan.py:304` splitlines — **read-only.** _stash_findings splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/cli_init.py:49` read_text [encoding='utf-8'] — **read-only.** specy_road_repo_root_for_editable_install reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/constitution_scaffold.py:39` read_text [encoding='utf-8'] — **round-trip.** Reads a package constitution template. The template is \n-only, so read_text does not change it (S1).
+- `specy_road/constitution_scaffold.py:70` write_text [encoding='utf-8'] — **round-trip.** Writes that \n-only purpose template into the user's tree (S1).
+- `specy_road/constitution_scaffold.py:76` write_text [encoding='utf-8'] — **round-trip.** Writes that \n-only principles template (S1).
+- `specy_road/context_notice_cache.py:82` splitlines — **read-only.** report_context_warnings splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/doctor_worktrees.py:55` splitlines — **read-only.** _all_upstream splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/doctor_worktrees.py:80` splitlines — **read-only.** _finish_merge_brought splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/doctor_worktrees.py:91` splitlines — **read-only.** _since_creation splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/doctor_worktrees.py:199` splitlines — **read-only.** _worktrees splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/doctor_worktrees.py:255` splitlines — **read-only.** _ignored_note splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/file_limits_engine.py:167` read_text [encoding='utf-8'] — **read-only.** line_count reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/file_limits_engine.py:175` read_text [encoding='utf-8'] — **read-only.** python_function_metrics reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/file_limits_js.py:294` read_text [encoding='utf-8'] — **read-only.** js_function_metrics reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/finish_bookkeeping_undo.py:56` splitlines — **read-only.** one_line splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/finish_land_deterministic.py:89` splitlines — **read-only.** unmerged_paths splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/finish_land_deterministic.py:253` read_text [encoding='utf-8'] — **read-only.** _reconcile_digest reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/finish_land_integration.py:99` splitlines — **read-only.** integration_worktree splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/finish_land_roadmap_graph.py:90` splitlines — **read-only.** _changed splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/finish_land_roadmap_graph.py:133` splitlines — **read-only.** branch_roadmap_edits splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/finish_land_roadmap_graph.py:209` splitlines — **read-only.** _graph_paths_at splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/finish_modes.py:118` splitlines — **read-only.** landing_error_line splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/finish_modes.py:269` splitlines — **read-only.** stray_finish_paths splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/finish_pr_body.py:30` read_text [encoding='utf-8'] — **read-only.** _read_or_placeholder reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/finish_pr_body.py:114` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/fs_atomic.py:24` write_text [encoding='utf-8'] — **round-trip.** Shared writer behind atomic_write_text. On this host (os.linesep is \n) write_text keeps all five, including a string that still contains CRLF (S1). It is not the call that turns them into \n.
+- `specy_road/git_milestone_delivery.py:25` splitlines — **read-only.** resolve_remote_tip_sha splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/git_subprocess.py:126` splitlines — **read-only.** checked splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/git_workflow_config.py:40` read_text [encoding='utf-8'] — **read-only.** _schema_validator parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/git_workflow_config.py:63` read_text [encoding='utf-8'] — **read-only.** load_git_workflow_config parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/governance_completion.py:22` read_text [encoding='utf-8'] — **read-only.** _project_vision_template_text reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/governance_completion.py:27` read_text [encoding='utf-8'] — **read-only.** _constitution_template reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/governance_completion.py:35` read_text [encoding='utf-8'] — **read-only.** vision_needs_completion reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/governance_completion.py:54` read_text [encoding='utf-8'] — **read-only.** constitution_needs_completion reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/governance_completion.py:55` read_text [encoding='utf-8'] — **read-only.** constitution_needs_completion reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/gui_app_routes_planning.py:184` read_text [encoding='utf-8'] — **rewrite.** Rollback copy of a user planning file. CRLF and a lone CR become \n; U+0085, U+2028 and U+2029 do not (S1, S5). The success path is read_snapshot/write_snapshot in this file, which does the same to CRLF and CR.
+- `specy_road/gui_app_routes_planning.py:192` write_text [encoding='utf-8'] — **rewrite.** Writes that rollback string. On this host write_text does not add a further change (S1).
+- `specy_road/gui_app_routes_workspace.py:141` read_text [encoding='utf-8'] — **rewrite.** Rollback copy of a user file under shared/. CRLF and a lone CR become \n; the three Unicode breaks do not (S1). A successful save uses write_snapshot in gui_app_routes_planning.py.
+- `specy_road/gui_app_routes_workspace.py:152` write_text [encoding='utf-8'] — **rewrite.** Writes that rollback string. On this host write_text does not add a further change (S1).
+- `specy_road/harness_instruction_files.py:129` read_text [encoding='utf-8'] — **read-only.** _frontmatter reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/harness_instruction_files.py:148` read_text [encoding='utf-8'] — **read-only.** _imports_in reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/harness_instruction_files.py:153` splitlines — **read-only.** _imports_in splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/harness_instruction_files.py:239` splitlines [keepends=True] — **read-only.** claude_memory_loaded splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/harness_instruction_files.py:240` splitlines — **read-only.** claude_memory_loaded splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/history_cache.py:79` read_text [encoding='utf-8'] — **read-only.** load_cache reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/history_git.py:86` splitlines — **read-only.** is_first_parent_ancestor splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/history_git.py:140` splitlines — **read-only.** ls_tree_blobs splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/history_walk.py:72` splitlines — **read-only.** parse_log splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/init_project.py:136` read_text [encoding='utf-8'] — **read-only.** _record_layout reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/init_project.py:248` read_text [encoding='utf-8'] — **read-only.** _scaffold reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/managed_block.py:129` splitlines — **read-only.** render_block splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/managed_block.py:219` write_text [encoding='utf-8',newline=''] — **rewrite.** Rewrites a user file specy-road manages, with newline=''. All five are stored unchanged (S10 write). M22.81 already fixed this write.
+- `specy_road/managed_block.py:252` read_text [encoding='utf-8'] — **read-only.** write_owned_file reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/managed_block.py:272` splitlines [keepends=True] — **read-only.** agent_file_lines_outside_block splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/nested_repos.py:362` splitlines — **read-only.** nested_changes splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/nested_repos.py:411` splitlines — **read-only.** checked_out_in splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/nested_repos.py:638` splitlines — **read-only.** unpushed_branches splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/node_activity.py:79` splitlines — **read-only.** last_commit_dates splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/orchestration/claims.py:36` read_text [encoding='utf-8'] — **read-only.** read_claims parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/guard/session_presence.py:127` read_text [encoding='utf-8'] — **read-only.** load_session parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/harness/harness_facts.py:83` read_text [encoding='utf-8'] — **read-only.** schema_errors parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/harness/harness_facts.py:92` read_text [encoding='utf-8'] — **read-only.** load_facts parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/harness/harness_facts.py:272` read_text [encoding='utf-8'] — **rewrite.** Reads a model profile and, when access.cli is rewritten, the translated text is written back. CRLF and a lone CR become \n; the three Unicode breaks stay in the slices (S1).
+- `specy_road/orchestration/harness/harness_facts.py:281` read_text [encoding='utf-8'] — **rewrite.** Same read of the profiles README before the harness block is replaced (S1).
+- `specy_road/orchestration/harness/harness_facts.py:302` splitlines — **read-only.** identifiers splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/harness/harness_facts.py:305` splitlines — **read-only.** identifiers splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/harness/harness_facts.py:326` read_text [encoding='utf-8'] — **round-trip.** Reads a capture specy-road stored. CRLF and a lone CR in that file become \n; the three Unicode breaks do not (S1). A capture this host just wrote with write_text is \n-only, so those two arrive only if the tool output contained them.
+- `specy_road/orchestration/harness/harness_facts.py:387` write_text [encoding='utf-8'] — **round-trip.** Writes that capture. On this host write_text keeps all five if they are in the string (S1).
+- `specy_road/orchestration/model_profiles.py:130` splitlines — **read-only.** _split splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/model_profiles.py:142` splitlines — **read-only.** _sections splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/model_profiles.py:247` read_text [encoding='utf-8'] — **read-only.** load_profile reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/records/__init__.py:23` read_text [encoding='utf-8'] — **rewrite.** Shared reader used by add_lesson on constraints/review-lessons.md. read_text turns CRLF and a lone CR into \n before the split (S1). Chore JSON reads through it do not write the bytes back.
+- `specy_road/orchestration/records/__init__.py:29` write_text [encoding='utf-8'] — **rewrite.** Shared writer for that lessons text and for a generated decisions dump. On this host it does not add a further change (S1); the lessons damage is already in the string.
+- `specy_road/orchestration/records/chore_garden_due.py:34` read_text [encoding='utf-8'] — **read-only.** garden_due parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/records/decisions.py:85` read_text [encoding='utf-8'] — **read-only.** _validator parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/records/decisions.py:268` splitlines — **read-only.** _unfenced_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/records/decisions.py:296` splitlines — **read-only.** recorded_on_sheet splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/records/review_lessons.py:33` read_text [encoding='utf-8'] — **read-only.** bundled_header reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/records/review_lessons.py:39` splitlines — **read-only.** parse_lessons splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/records/review_lessons.py:74` splitlines — **rewrite.** Splits the user lessons file and rejoins with \n. All five in an existing line become \n (S2, S3).
+- `specy_road/orchestration/records/review_lessons.py:86` splitlines — **rewrite.** The inserted block is split the same way and joined into that file (S2).
+- `specy_road/orchestration/role_prompt_cli.py:176` splitlines — **read-only.** claimed_worktree splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/orchestration/roster_generate.py:115` read_text [encoding='utf-8'] — **rewrite.** Reads roadmap/orchestration.yaml. A CRLF file and a lone CR inside a quoted value become \n when an entry is added; a quoted U+0085 survives (S4).
+- `specy_road/orchestration/roster_generate.py:120` splitlines [keepends=True] — **rewrite.** keepends join is an identity for all five (S2). It does not itself change them; the read on line 115 already turned CRLF and CR into \n.
+- `specy_road/orchestration/roster_generate.py:131` write_text [encoding='utf-8'] — **rewrite.** Writes the spliced roster. On this host write_text does not add a further change (S1, S4).
+- `specy_road/orchestration/roster_local.py:43` read_text [encoding='utf-8'] — **read-only.** load_local_roster parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/state.py:243` splitlines — **read-only.** _git_worktrees splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/state.py:353` splitlines — **read-only.** _config_assignment splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/state.py:606` splitlines — **read-only.** _hold_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/workers/worker_adapter_codex.py:80` splitlines — **read-only.** thread_model splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/workers/worker_adapter_codex.py:80` read_text — **read-only.** thread_model reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_adapter_parsers.py:25` read_text [encoding='utf-8'] — **read-only.** _text reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_adapters.py:188` read_text [encoding='utf-8'] — **read-only.** reviewer_launch parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/workers/worker_adapters.py:296` splitlines — **read-only.** transcript_limit splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/workers/worker_adapters.py:296` read_text [encoding='utf-8'] — **read-only.** transcript_limit reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_adapters.py:366` splitlines — **read-only.** create_chat splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/orchestration/workers/worker_lease.py:229` splitlines — **read-only.** _hook_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/workers/worker_lease.py:229` read_text [encoding='utf-8'] — **read-only.** _hook_lines reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_lease.py:238` splitlines — **read-only.** _hook_prompts splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/workers/worker_lease.py:238` read_text [encoding='utf-8'] — **read-only.** _hook_prompts reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_lease.py:253` splitlines — **read-only.** _diff_stat splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/workers/worker_lease.py:362` write_text [encoding='utf-8'] — **round-trip.** Writes a uuid this process generated. The five are not in it (S1).
+- `specy_road/orchestration/workers/worker_lease.py:383` read_text [encoding='utf-8'] — **read-only.** _read_id reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_lease.py:407` splitlines — **read-only.** _why splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/orchestration/workers/worker_lease.py:426` splitlines — **read-only.** _lease_refs splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/orchestration/workers/worker_ops.py:300` write_text [encoding='utf-8'] — **round-trip.** Copies a file this package writes as \n-only text. That input reads back identical (S1). A hand edit that put CRLF or a lone CR in the file would become \n. Both the read and the write on this line are this copy.
+- `specy_road/orchestration/workers/worker_ops.py:300` read_text [encoding='utf-8'] — **round-trip.** Copies a file this package writes as \n-only text. That input reads back identical (S1). A hand edit that put CRLF or a lone CR in the file would become \n. Both the read and the write on this line are this copy.
+- `specy_road/orchestration/workers/worker_ops.py:302` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/orchestration/workers/worker_ops.py:454` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/orchestration/workers/worker_ops.py:765` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/orchestration/workers/worker_outbox.py:67` read_text [encoding='utf-8'] — **read-only.** begin_op parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/workers/worker_outbox.py:92` read_text [encoding='utf-8'] — **read-only.** lookup_op parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/workers/worker_outbox.py:103` read_text [encoding='utf-8'] — **read-only.** complete_op parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/workers/worker_process.py:153` splitlines — **read-only.** group_members splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/orchestration/workers/worker_process.py:326` splitlines — **read-only.** _process_table splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/orchestration/workers/worker_reconcile.py:84` splitlines — **read-only.** _untracked splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/orchestration/workers/worker_reconcile.py:112` splitlines — **read-only.** own_contract splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/workers/worker_reconcile.py:123` read_text [encoding='utf-8'] — **read-only.** _brief_unchanged reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_reconcile.py:260` read_text [encoding='utf-8'] — **read-only.** sync_marks parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/workers/worker_runner.py:527` read_text [encoding='utf-8'] — **read-only.** main parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/workers/worker_runner.py:571` splitlines — **read-only.** last_error_line splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/workers/worker_sandbox.py:187` read_text [encoding='utf-8'] — **read-only.** linked_worktree reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_sandbox.py:189` read_text [encoding='utf-8'] — **read-only.** linked_worktree reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_sandbox.py:247` read_text [encoding='utf-8'] — **read-only.** _refresh_claude_config reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_sandbox.py:251` write_text [encoding='utf-8'] — **round-trip.** Writes a directory path this command records. The five are not in it (S1).
+- `specy_road/orchestration/workers/worker_state.py:84` read_text [encoding='utf-8'] — **read-only.** _validator parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration/workers/worker_state.py:377` splitlines — **read-only.** _last_logged_seq splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/workers/worker_state.py:377` read_text [encoding='utf-8'] — **read-only.** _last_logged_seq reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_state.py:391` splitlines — **read-only.** events_since splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/orchestration/workers/worker_state.py:391` read_text [encoding='utf-8'] — **read-only.** events_since reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration_config.py:68` read_text [encoding='utf-8'] — **read-only.** _schema_validator parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration_config.py:168` read_text [encoding='utf-8'] — **read-only.** _overlay_roster parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/orchestration_config.py:267` read_text [encoding='utf-8'] — **read-only.** load_orchestration_config reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration_pinned.py:137` read_text [encoding='utf-8'] — **read-only.** roster_report reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration_pinned.py:206` read_text [encoding='utf-8'] — **read-only.** _pinned_at reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration_pinned.py:392` read_text [encoding='utf-8'] — **read-only.** _worktree_source reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration_pinned.py:395` read_text [encoding='utf-8'] — **read-only.** _worktree_source reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/planning_scaffold_check.py:39` read_text [encoding='utf-8'] — **read-only.** scaffold_sheet reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/planning_scaffold_check.py:73` read_text [encoding='utf-8'] — **read-only.** needs_approach_line reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/planning_sheet_bootstrap.py:45` splitlines — **read-only.** _level2_titles_from_template splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/planning_sheet_bootstrap.py:45` read_text [encoding='utf-8'] — **read-only.** _level2_titles_from_template reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/planning_sheet_bootstrap.py:132` read_text [encoding='utf-8'] — **read-only.** render_planning_sheet_template reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/planning_sheet_bootstrap.py:140` read_text [encoding='utf-8'] — **read-only.** render_feature_sheet_template reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/planning_sheet_bootstrap.py:211` splitlines — **read-only.** _section_bodies splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/planning_sheet_bootstrap.py:271` read_text [encoding='utf-8'] — **read-only.** placeholder_sheet reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/pm_publish.py:66` splitlines — **read-only.** _collect_changed_paths splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/pm_publish.py:67` splitlines — **read-only.** _collect_changed_paths splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/pm_publish.py:69` splitlines — **read-only.** _collect_changed_paths splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/pm_publish.py:105` splitlines — **read-only.** _push_remote_missing splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/pm_publish.py:112` splitlines — **read-only.** _push_remote_missing splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/ready_run_checks.py:24` splitlines — **read-only.** tail_warning splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/ready_run_checks.py:31` splitlines — **read-only.** _tail splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/red_green.py:75` splitlines — **read-only.** _test_sources splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/red_green.py:206` write_text [encoding='utf-8'] — **round-trip.** Writes front matter this command renders. The five are not left raw in that rendering (S7 is the same dumper family).
+- `specy_road/registry_remote_overlay_merge.py:72` splitlines — **read-only.** list_remote_feature_rm_refs splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/registry_yaml.py:80` write_text [encoding='utf-8'] — **round-trip.** Rewrites registry.yaml with dump_registry_text. A value's CRLF, CR, U+0085, U+2028 and U+2029 all load back; U+0085 is escaped, not written raw (S7). M22.81 already fixed this pair.
+- `specy_road/repo_lock.py:74` splitlines — **read-only.** _read_holder splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/repo_lock.py:74` read_text [encoding='utf-8'] — **read-only.** _read_holder reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/repo_lock.py:100` read_text [encoding='utf-8'] — **read-only.** _prune_dead_tickets reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/repo_lock.py:113` write_text [encoding='utf-8'] — **round-trip.** Writes a pid token this process builds. The five are not in it (S1).
+- `specy_road/repo_ops.py:56` splitlines — **read-only.** dirty_paths splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/review_answer.py:50` read_text [encoding='utf-8'] — **read-only.** output_schema parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/review_answer.py:197` read_text [encoding='utf-8'] — **read-only.** _final_answer reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/review_caller.py:66` splitlines — **read-only.** _attestation_problem splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_defer_rules.py:233` read_text [encoding='utf-8'] — **read-only.** load_markers parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/review_defer_rules.py:253` write_text [encoding='utf-8'] — **round-trip.** Rewrites a deferral marker with yaml.safe_dump. All five in a string value load back; they are escaped in the file (S9).
+- `specy_road/review_delegate.py:211` splitlines — **read-only.** _attempts splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_delegate_packet.py:35` read_text [encoding='utf-8'] — **read-only.** ensure_packet reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/review_files.py:74` read_text [encoding='utf-8'] — **read-only.** _main_checkout reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/review_files.py:79` read_text [encoding='utf-8'] — **read-only.** _main_checkout reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/review_files.py:167` read_text [encoding='utf-8'] — **read-only.** _validator parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/review_gate.py:278` read_text [encoding='utf-8'] — **read-only.** delta_problem reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/review_gate.py:460` read_text [encoding='utf-8'] — **read-only.** fix_carry_problem reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/review_gate_ready.py:205` write_text [encoding='utf-8'] — **round-trip.** Writes a temporary READY.md to parse a hand-off. The text is the hand-off under test, not a user source file being saved.
+- `specy_road/review_gate_ready.py:571` read_text [encoding='utf-8'] — **read-only.** _exempt_text reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/review_gate_ready.py:657` splitlines — **read-only.** _unreleased_nonblank splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_override.py:121` read_text [encoding='utf-8'] — **read-only.** _markers parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/review_override.py:192` splitlines — **read-only.** sheet_tier splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_policy_pin.py:138` splitlines — **read-only.** _hint_branch splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_policy_pin.py:329` splitlines — **read-only.** _unreadable_as splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_policy_pin.py:417` splitlines — **read-only.** pin_of splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_policy_pin.py:420` splitlines — **read-only.** pin_of splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_policy_pin.py:476` read_text [encoding='utf-8'] — **read-only.** read_acceptance parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/review_pre_existing.py:196` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/review_rca.py:366` splitlines — **read-only.** _record_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_record_rules.py:254` splitlines — **read-only.** offending_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_record_write.py:300` splitlines — **read-only.** refusal_summary splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_rejected.py:76` read_text [encoding='utf-8'] — **read-only.** read_rejected_marker reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/review_rejected.py:180` splitlines — **read-only.** _notes_normalised splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_signing.py:64` splitlines — **read-only.** notes_digest splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_signing.py:104` read_text [encoding='utf-8'] — **read-only.** sign reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/review_signing.py:130` write_text [encoding='utf-8'] — **round-trip.** Writes a signature file this command just produced. The text is a single signature line, not user prose (S1).
+- `specy_road/review_signing.py:132` write_text [encoding='utf-8'] — **round-trip.** Writes one allowed-signers line this command builds (S1).
+- `specy_road/review_signing.py:139` splitlines — **read-only.** verify splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/review_tally.py:109` splitlines — **read-only.** tally_trailers splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_tally.py:161` splitlines — **read-only.** completed_leaves splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_tally.py:178` splitlines — **read-only.** merge_tally splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_target.py:203` splitlines — **read-only.** milestone_review_base splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/review_usage.py:104` read_text [encoding='utf-8'] — **read-only.** _log_turns reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/reviewer_auth.py:77` read_text [encoding='utf-8'] — **read-only.** load_user_settings parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/reviewer_run_failure.py:33` read_text [encoding='utf-8'] — **read-only.** _read_json reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/roadmap_chunk_utils.py:107` write_text [encoding='utf-8'] — **round-trip.** Writes a JSON rendering. The five inside string values survive JSON (S6). The file's own line endings are the renderer's \n, not a rejoin of the previous bytes.
+- `specy_road/roadmap_chunk_utils.py:122` write_text [encoding='utf-8'] — **round-trip.** Writes a JSON rendering. The five inside string values survive JSON (S6). The file's own line endings are the renderer's \n, not a rejoin of the previous bytes.
+- `specy_road/roadmap_chunk_utils.py:128` read_text [encoding='utf-8'] — **read-only.** load_json_chunk parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/roadmap_crud_ops.py:131` splitlines — **read-only.** run_validate_raise splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/roadmap_gui_settings.py:201` read_text [encoding='utf-8'] — **read-only.** read_settings_file_struct parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/roadmap_gui_settings.py:222` write_text [encoding='utf-8'] — **round-trip.** Writes a JSON rendering. The five inside string values survive JSON (S6). The file's own line endings are the renderer's \n, not a rejoin of the previous bytes. The settings file is replaced by that rendering.
+- `specy_road/runtime_paths.py:132` read_text [encoding='utf-8'] — **read-only.** recorded_project_root parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/schema_revision.py:42` read_text [encoding='utf-8'] — **read-only.** _installed_text reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/schema_revision.py:60` read_text [encoding='utf-8'] — **read-only.** revision_text reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/search_sources.py:255` read_text [encoding='utf-8'] — **read-only.** _nodes_in parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/search_sources.py:298` read_text [encoding='utf-8'] — **read-only.** _capsule_chunks parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/session_file_io.py:37` read_text [encoding='utf-8'] — **round-trip.** Reads a work session file written by yaml.dump(allow_unicode=True) in this module. U+0085 in a value loads back as a space; U+2028, U+2029 and CR survive (S8).
+- `specy_road/specyrd_cli.py:29` read_text [encoding='utf-8'] — **read-only.** _note_if_already_initialized parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/specyrd_hooks.py:59` read_text [encoding='utf-8'] — **read-only.** _load_json parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/specyrd_hooks.py:91` read_text [encoding='utf-8'] — **read-only.** install_orchestration_hooks reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/specyrd_hooks.py:117` read_text [encoding='utf-8'] — **read-only.** install_pre_push_hook reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/specyrd_init.py:136` read_text [encoding='utf-8'] — **read-only.** _read_dot_specyrd_readme reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/specyrd_init.py:139` read_text [encoding='utf-8'] — **read-only.** _read_dot_specyrd_readme reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/specyrd_init.py:166` read_text [encoding='utf-8'] — **read-only.** _parse parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
+- `specy_road/specyrd_init.py:262` write_text [encoding='utf-8'] — **round-trip.** Writes the default GUI settings JSON constant. The five are not in it (S1).
+- `specy_road/specyrd_skills.py:55` read_text [encoding='utf-8'] — **read-only.** _read_template reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/specyrd_skills.py:55` read_text [encoding='utf-8'] — **read-only.** _read_template reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/specyrd_skills.py:171` read_text [encoding='utf-8'] — **read-only.** ensure_link reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/specyrd_skills.py:203` read_text [encoding='utf-8'] — **read-only.** _is_generated reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/text_sections.py:72` splitlines — **read-only.** split_sections splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/text_sections.py:111` read_text [encoding='utf-8'] — **read-only.** read_text_safely reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/validate_roadmap_runner.py:90` read_text [encoding='utf-8'] — **read-only.** warn_research_register reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/validate_stale_commands.py:261` splitlines — **read-only.** unregistered_commands splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/validate_stale_commands.py:279` read_text [encoding='utf-8'] — **read-only.** _lines_outside_block reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/version_pin.py:31` splitlines — **read-only.** pinned_version splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/version_pin.py:31` read_text [encoding='utf-8'] — **read-only.** pinned_version reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/version_skew.py:61` read_text [encoding='utf-8'] — **read-only.** _read_text reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/workflow_prefs.py:58` splitlines — **read-only.** leaf_root splits command or error output for a check or a list. That output is not written back over a source file.
+- `specy_road/workflow_prefs.py:93` splitlines — **read-only.** summary_ignore_rules splits command or error output for a check or a list. That output is not written back over a source file.
+
+
+## What the fix leaf needs
+
+M22.85 should apply M22.81's helper (`read_text_exact`, `split_lines`, and a write that does not translate newlines) on the paths below, and should escape U+0085 in the three `yaml.dump(allow_unicode=True)` writers (`roadmap_id_rewrite_staging`, `brainstorm_session`, `session_file_io`) the way `dump_registry_text` already does. A path whose scratch shows the five already survive is not on this list.
+
+Trust paths are `sr/tools/tier.py`'s `TRUST` expression: a file or directory under `specy_road/` whose name starts with `review`, `finish`, `worker_sandbox`, `worker_runner`, `worker_launch`, `worker_resume`, `runner`, `sandbox`, `launch`, `resume`, `harness_launch`, `secret`, `net`, `signing`, `policy_pin`, `mark_implementation_reviewed`, `orchestration_pinned`, `tool_call_guard`, `role_guard`, `guard`, `nested_repos_land`, `gui_settings_tokens`, `gui_app_routes_publish`, or `llm_client`. One file on this list matches.
+
+| File | What changes | Trust path |
+| --- | --- | --- |
+| `specy_road/brainstorm_promote.py` | All five, in a user planning sheet (`read_text` plus `splitlines` joined with `\n`). | no |
+| `specy_road/orchestration/records/review_lessons.py` | All five, in `constraints/review-lessons.md`. | yes (`review_lessons.py`) |
+| `specy_road/orchestration/records/__init__.py` | CRLF and a lone CR, because `add_lesson` reads and writes the lessons file through these two wrappers. | no |
+| `specy_road/orchestration/roster_generate.py` | CRLF and a lone CR in `roadmap/orchestration.yaml`. A quoted U+0085 survives the keepends splice. | no |
+| `specy_road/gui_app_routes_planning.py` | CRLF and a lone CR in a user planning file. The rollback is `read_text`/`write_text`. The save path is `read_snapshot`/`write_snapshot` in this same file (S5); those two are not `read_text`/`write_text` calls and still change the file. | no |
+| `specy_road/gui_app_routes_workspace.py` | CRLF and a lone CR in a user file under `shared/`, on the rollback. A successful save goes through `write_snapshot` above. | no |
+| `specy_road/archive_deep.py` | CRLF and a lone CR in a planning-sheet body stored in the capsule and written back on restore. The three Unicode breaks survive JSON. | no |
+| `specy_road/bundled_scripts/planning_rename.py` | CRLF and a lone CR in a user planning sheet that is staged after an id rewrite. | no |
+| `specy_road/bundled_scripts/roadmap_id_rewrite_staging.py` | CRLF and a lone CR when a sheet is copied into the plan. U+0085 in a registry value becomes a space because this file dumps with `yaml.dump(allow_unicode=True)` instead of `dump_registry_text` (S8). | no |
+| `specy_road/bundled_scripts/upgrade.py` | CRLF and a lone CR in the user's `roadmap/git-workflow.yaml`. | no |
+| `specy_road/orchestration/harness/harness_facts.py` | CRLF and a lone CR in a model profile or the profiles README when a render writes them back, and in a capture that actually contains them. | no |
+| `specy_road/bundled_scripts/refresh_profiles.py` | The write of that profile or README text. | no |
+| `specy_road/bundled_scripts/roadmap_chunk_atomic.py` | CRLF and a lone CR in any file `stage_rename` stages, including a user sheet. | no |
+| `specy_road/brainstorm_session.py` | U+0085 in a session value becomes a space on the next read (`yaml.dump(allow_unicode=True)` plus `read_text` and `yaml.safe_load`, S8). | no |
+| `specy_road/session_file_io.py` | U+0085 in a work-session value becomes a space, same dump and read (S8). | no |
+
+`specy_road/orchestration/records/review_lessons.py` is the only trust path. The other fourteen files do not match `TRUST`.
+
+These were checked and are not on the list:
+
+- `specy_road/managed_block.py` writes with `newline=""` and its equality check leaves a CRLF file in place (S10). `specy_road/registry_yaml.py` already round-trips all five (S7).
+- `specy_road/fs_atomic.py` `write_text` does not change the five on this host (S1). Staged sheet text is written through it; once the read keeps CRLF, this write keeps it here because `os.linesep` is `\n`. A host whose `os.linesep` is `\r\n` would translate `\n` on that write. This scratch did not run on such a host.
+- `specy_road/checks_config.py` keepends edit is an identity (S11). The change is the `read_text` in `upgrade.py`.
+- `yaml.safe_dump` writers (`review_defer_rules.write_marker`, worker outbox and reconcile marks, session presence) escape the five and load them back (S9).
+- JSON renders (`roadmap_chunk_utils`, GUI settings, hook merges) keep the five inside string values (S6). Replacing a file with that render changes the file's own line endings to `\n` because the renderer emits `\n`, not because a kept line was split.
+- New prompts, briefs, packets, and digests are joined with `\n` on purpose. A quoted excerpt can lose the five inside the new file (S2). The source file is not rewritten.
