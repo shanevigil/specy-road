@@ -10,7 +10,7 @@ M22.81 already reads front matter, the registry, and managed blocks through `rea
 - **round-trip.** specy-road writes the data and later reads it back (a session, a registry, a capsule, a capture, a generated hand-off).
 - **rewrite.** A file a user owns is rewritten (a planning sheet, `constraints/review-lessons.md`, `roadmap/orchestration.yaml`, `roadmap/git-workflow.yaml`, a model profile, a file under `shared/`).
 
-The five characters are CRLF (`\r\n`), a lone CR (`\r`), U+0085, U+2028, and U+2029. `read_text` with no `newline` translates CRLF and a lone CR to `\n` and leaves the three Unicode breaks in the string. `splitlines()` without `keepends` turns all five into a break that `"\n".join` writes back as `\n`. `"".join(text.splitlines(keepends=True))` keeps all five. A `splitlines` that then drops or matches lines, and whose result is written, is still a rewrite or a round-trip: the break decides which line survives (S11). On this host `os.linesep` is `\n`, so `write_text` without `newline` does not itself change any of the five, including a string that still contains CRLF. When `os.linesep` is `\r\n`, that same write expands every `\n`, and a preserved CRLF becomes `\r\r\n` (S12). A generated body that copies a roadmap title verbatim can contain all five; `read_text` then makes `digest --check` and `export --check` disagree with that body for CR and CRLF (S12).
+The five characters are CRLF (`\r\n`), a lone CR (`\r`), U+0085, U+2028, and U+2029. `read_text` with no `newline` translates CRLF and a lone CR to `\n` and leaves the three Unicode breaks in the string. `splitlines()` without `keepends` turns all five into a break that `"\n".join` writes back as `\n`. `"".join(text.splitlines(keepends=True))` keeps all five. A `splitlines` that then drops or matches lines, and whose result is written, is still a rewrite or a round-trip: the break decides which line survives (S11). On this host `os.linesep` is `\n`, so `write_text` without `newline` does not itself change any of the five, including a string that still contains CRLF. When `os.linesep` is `\r\n`, that same write expands every `\n`, and a preserved CRLF becomes `\r\r\n` (S12). A generated body that copies a roadmap title verbatim can contain all five; `read_text` then makes `digest --check` and `export --check` disagree with that body for CR and CRLF (S12). A brief copies that title too, and `finish_pr_body` reads the brief with `read_text` before placing it in the PR body, which also copies the title (S13).
 
 ## Enumeration
 
@@ -248,9 +248,43 @@ print("windows", buf.getvalue())
 
 Result: CRLF and CR print `outline True False` and `index True False` (the character is in the body, and `read_text` does not match it). U+0085, U+2028, and U+2029 print `True True` for both. `label` is `True` for all five. `json_raw` is `False` for CRLF and CR and `True` for the three Unicode breaks, and `matches(chunk)` is `True` for all five. `windows` is `b'keep\r\r\ntail\r\n'`. `_reconcile_digest` uses the same `read_text` comparison against `render_digest`, which includes this outline. `upgrade_generated.regenerate` compares `read_bytes()` to `body.encode("utf-8")`, so a title's CR matches there.
 
+**S13.** The brief header and the metadata line copy the title, so all five are in the brief. `read_text` of that file drops CR and CRLF and keeps the three Unicode breaks. `compose_pr_body` copies the title into the heading, so the PR body still contains each of the five, including when the inlined brief has already lost CR or CRLF. `own_contract` compares equal for all five after that read, because `splitlines` drops the break on both sides.
+
+```python
+import tempfile
+from pathlib import Path
+from specy_road.brief_generation import _section_header, _section_metadata
+from specy_road.finish_pr_body import compose_pr_body
+from specy_road.orchestration.workers.worker_reconcile import own_contract
+CHARS = [("CRLF","\r\n"),("CR","\r"),("U+0085","\u0085"),("U+2028","\u2028"),("U+2029","\u2029")]
+td = Path(tempfile.mkdtemp())
+
+def universal(text):
+    path = td / "f.md"
+    path.write_bytes(text.encode())
+    return path.read_text(encoding="utf-8")
+
+for name, c in CHARS:
+    node = {"id": "M1", "title": f"keep{c}tail", "type": "task", "status": "open", "codename": "code"}
+    header = "\n".join(_section_header("M1", node["title"], "code"))
+    meta = "\n".join(_section_metadata(node))
+    brief = header + "\n" + meta + "\n"
+    work = td / name
+    work.mkdir()
+    (work / "brief-M1.md").write_bytes(brief.encode())
+    (work / "implementation-summary-M1.md").write_text("sum\n", encoding="utf-8")
+    body = compose_pr_body(work_dir=work, node_id="M1", title=node["title"], codename="code",
+                           branch="feature/x", integration_branch="dev")
+    fresh = "## 1. Execution target\n\n- **Title:** keep" + c + "tail\n\n## 2. x\n### This node's planning sheet:\n\nsheet\n\n## 4. y\n"
+    print(name, "header", c in header, "meta", c in meta, "after_read", c in universal(brief),
+          "pr", c in body, "contract_same", own_contract(fresh) == own_contract(universal(fresh)))
+```
+
+Result: every name prints `header True`, `meta True`, and `pr True`. `after_read` is `False` for CRLF and CR and `True` for U+0085, U+2028, and U+2029. `contract_same` is `True` for all five. `render_brief` uses this header and this metadata line. `build_prompt` inlines `render_brief`. `do_next_prompt` and `review_packet` each put the title in a heading the same way.
+
 ## Call sites
 
-276 read-only, 52 round-trip, 35 rewrite.
+275 read-only, 53 round-trip, 35 rewrite.
 
 - `specy_road/agent_guide_block.py:48` splitlines [keepends=True] — **round-trip.** Drops provenance lines and the result is written into the user's agent file. A provenance line that ends in any of the five is kept, while a `\n` line is removed. The 36 files under `specy_road/templates/specyrd` contain none of the five, so they do not reach this call from the package. Not on the fix list.
 - `specy_road/agent_guide_block.py:60` read_text [encoding='utf-8'] — **read-only.** block_template reads text to parse, compare, count, or display. This call's text is not written back over the file.
@@ -272,7 +306,7 @@ Result: CRLF and CR print `outline True False` and `index True False` (the chara
 - `specy_road/archive_deep.py:174` write_text [encoding='utf-8'] — **round-trip.** Writes a reference JSON document this command builds. The five are not in that renderer output except as JSON string escapes, which parse back (S6).
 - `specy_road/archive_deep.py:190` read_text [encoding='utf-8'] — **round-trip.** Parses the capsule JSON. The five inside string values survive (S6). This read does not restore CRLF that line 117 already removed.
 - `specy_road/archive_deep.py:275` write_text [encoding='utf-8'] — **rewrite.** Writes the capsule's sheet body back into the archive planning directory. On this host write_text does not add a further change (S1); CRLF and CR were already \n.
-- `specy_road/archive_index.py:170` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/archive_index.py:170` write_text [encoding='utf-8'] — **round-trip.** Writes render_canonical_json. CR and CRLF in a title are escaped. U+0085, U+2028, and U+2029 are raw and still compare equal (S12). Not on the fix list.
 - `specy_road/archive_plan.py:390` splitlines — **read-only.** merge_commit_for splits command or error output for a check or a list. That output is not written back over a source file.
 - `specy_road/archive_restore.py:104` read_text [encoding='utf-8'] — **read-only.** _deep_view parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
 - `specy_road/brainstorm_promote.py:100` splitlines — **rewrite.** Splits a user planning sheet and the replacement is joined with \n. CRLF, CR, U+0085, U+2028 and U+2029 in an untouched line become \n (scratch S2, S3).
@@ -304,14 +338,14 @@ Result: CRLF and CR print `outline True False` and `index True False` (the chara
 - `specy_road/bundled_scripts/do_next_finished_unmerged.py:46` splitlines — **read-only.** feature_refs_by_codename splits command or error output for a check or a list. That output is not written back over a source file.
 - `specy_road/bundled_scripts/do_next_prompt.py:122` read_text [encoding='utf-8'] — **read-only.** _leaf_planning_excerpt_lines reads text to parse, compare, count, or display. This call's text is not written back over the file.
 - `specy_road/bundled_scripts/do_next_prompt.py:124` splitlines — **read-only.** _leaf_planning_excerpt_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
-- `specy_road/bundled_scripts/do_next_prompt.py:339` write_text [encoding='utf-8'] — **round-trip.** Writes a new executor prompt joined with \n. A line-break character in a quoted sheet excerpt becomes \n in that new file (S2). The sheet itself is not rewritten.
+- `specy_road/bundled_scripts/do_next_prompt.py:339` write_text [encoding='utf-8'] — **round-trip.** Writes the executor prompt. The heading copies the roadmap title, so all five can be in the file (S13). A quoted sheet excerpt still loses the five where that excerpt is joined with \n (S2). The sheet itself is not rewritten.
 - `specy_road/bundled_scripts/do_next_task.py:509` splitlines — **read-only.** branches_in_other_worktrees splits command or error output for a check or a list. That output is not written back over a source file.
-- `specy_road/bundled_scripts/do_next_task_pickup_helpers.py:35` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/bundled_scripts/do_next_task_pickup_helpers.py:35` write_text [encoding='utf-8'] — **round-trip.** write_brief stores render_brief. The title is copied into the header and the metadata line, so all five are in the brief (S13). On this host write_text keeps them (S1). When os.linesep is \r\n, every \n expands (S12). finish_pr_body reads this file back.
 - `specy_road/bundled_scripts/doctor.py:60` splitlines — **read-only.** _worktree_tops splits command or error output for a check or a list. That output is not written back over a source file.
 - `specy_road/bundled_scripts/doctor.py:69` splitlines — **read-only.** env_python splits text to parse, count, quote, or display. The lines are not joined back over the source file.
 - `specy_road/bundled_scripts/doctor.py:69` read_text [encoding='utf-8'] — **read-only.** env_python reads text to parse, compare, count, or display. This call's text is not written back over the file.
 - `specy_road/bundled_scripts/export_roadmap_md.py:113` read_text [encoding='utf-8'] — **round-trip.** export --check compares this read with export_markdown, which copies the title verbatim (only `|` is escaped). A title's CR or CRLF is in the body, safe_write.write stores it, and read_text makes the check report drift (S12). The three Unicode breaks stay and the check matches.
-- `specy_road/bundled_scripts/generate_brief.py:80` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/bundled_scripts/generate_brief.py:80` write_text [encoding='utf-8'] — **round-trip.** The brief CLI writes the same render_brief text. All five can be in it (S13). On this host write_text keeps them (S1). When os.linesep is \r\n, every \n expands (S12).
 - `specy_road/bundled_scripts/mark_implementation_reviewed.py:65` splitlines — **read-only.** extract_walkthrough splits text to parse, count, quote, or display. The lines are not joined back over the source file.
 - `specy_road/bundled_scripts/mark_implementation_reviewed.py:132` read_text [encoding='utf-8'] — **read-only.** _load_summary_text reads text to parse, compare, count, or display. This call's text is not written back over the file.
 - `specy_road/bundled_scripts/orchestrate_cli.py:89` splitlines — **read-only.** preference_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
@@ -341,7 +375,7 @@ Result: CRLF and CR print `outline True False` and `index True False` (the chara
 - `specy_road/bundled_scripts/review_packet.py:792` splitlines — **read-only.** _glob_matches splits text to parse, count, quote, or display. The lines are not joined back over the source file.
 - `specy_road/bundled_scripts/review_packet.py:795` splitlines — **read-only.** _glob_matches splits text to parse, count, quote, or display. The lines are not joined back over the source file.
 - `specy_road/bundled_scripts/review_packet.py:871` splitlines — **read-only.** build_packet splits text to parse, count, quote, or display. The lines are not joined back over the source file.
-- `specy_road/bundled_scripts/review_packet.py:976` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/bundled_scripts/review_packet.py:976` write_text [encoding='utf-8'] — **round-trip.** The packet heading copies the roadmap title, so all five can be in the packet (S13). On this host write_text keeps them (S1). The filename starts with review, so this file matches TRUST.
 - `specy_road/bundled_scripts/roadmap_apply_entries.py:132` read_text [encoding='utf-8'] — **read-only.** parse_change_file parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
 - `specy_road/bundled_scripts/roadmap_chunk_atomic.py:67` read_text [encoding='utf-8'] — **rewrite.** stage_rename reads any staged file, including a user sheet or chunk, and the plan writes that string. CRLF and a lone CR become \n; U+0085 stays (S6).
 - `specy_road/bundled_scripts/roadmap_edit_fields.py:91` splitlines — **read-only.** _parse_touch_zone_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
@@ -355,7 +389,7 @@ Result: CRLF and CR print `outline True False` and `index True False` (the chara
 - `specy_road/bundled_scripts/roadmap_rebalance.py:377` read_text [encoding='utf-8'] — **read-only.** _is_noop_plan reads text to parse, compare, count, or display. This call's text is not written back over the file.
 - `specy_road/bundled_scripts/role_prompt.py:200` read_text [encoding='utf-8'] — **round-trip.** Copies a file this package writes as \n-only text. That input reads back identical (S1). A hand edit that put CRLF or a lone CR in the file would become \n.
 - `specy_road/bundled_scripts/role_prompt.py:205` write_text [encoding='utf-8'] — **round-trip.** Copies a file this package writes as \n-only text. That input reads back identical (S1). A hand edit that put CRLF or a lone CR in the file would become \n.
-- `specy_road/bundled_scripts/role_prompt.py:475` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/bundled_scripts/role_prompt.py:475` write_text [encoding='utf-8'] — **round-trip.** build_prompt inlines render_brief, so the prompt contains the title's five characters (S13). On this host write_text keeps them (S1). When os.linesep is \r\n, every \n expands (S12).
 - `specy_road/bundled_scripts/scaffold_planning.py:74` write_text [encoding='utf-8'] — **round-trip.** Creates a planning sheet from the \n-only package template. The five are not in that template (S1).
 - `specy_road/bundled_scripts/search_cli.py:49` splitlines — **read-only.** _print_results splits text to parse, count, quote, or display. The lines are not joined back over the source file.
 - `specy_road/bundled_scripts/session_cli.py:241` splitlines — **read-only.** _staged splits command or error output for a check or a list. That output is not written back over a source file.
@@ -403,8 +437,8 @@ Result: CRLF and CR print `outline True False` and `index True False` (the chara
 - `specy_road/finish_land_roadmap_graph.py:209` splitlines — **read-only.** _graph_paths_at splits command or error output for a check or a list. That output is not written back over a source file.
 - `specy_road/finish_modes.py:118` splitlines — **read-only.** landing_error_line splits text to parse, count, quote, or display. The lines are not joined back over the source file.
 - `specy_road/finish_modes.py:269` splitlines — **read-only.** stray_finish_paths splits text to parse, count, quote, or display. The lines are not joined back over the source file.
-- `specy_road/finish_pr_body.py:30` read_text [encoding='utf-8'] — **read-only.** _read_or_placeholder reads text to parse, compare, count, or display. This call's text is not written back over the file.
-- `specy_road/finish_pr_body.py:114` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/finish_pr_body.py:30` read_text [encoding='utf-8'] — **round-trip.** _read_or_placeholder reads the generated brief and the implementation summary, and compose_pr_body writes that text into the PR body. CR and CRLF in the brief become \n here (S13). U+0085, U+2028, and U+2029 stay. The filename starts with finish, so this file matches TRUST.
+- `specy_road/finish_pr_body.py:114` write_text [encoding='utf-8'] — **round-trip.** Writes the PR body. The heading copies the title, so all five can be in it (S13). The inlined brief has already lost CR and CRLF at line 30. On this host write_text keeps a character that is still in the string (S1). When os.linesep is \r\n, every \n expands (S12).
 - `specy_road/fs_atomic.py:24` write_text [encoding='utf-8'] — **round-trip.** atomic_write_text. On this host os.linesep is \n, so the five stay, including a string that still contains CRLF (S1). When os.linesep is \r\n, a preserved CRLF expands to \r\r\n (S12). AtomicWritePlan.write sends a renamed planning sheet through this call. newline="" on this write is what keeps that CRLF.
 - `specy_road/git_milestone_delivery.py:25` splitlines — **read-only.** resolve_remote_tip_sha splits command or error output for a check or a list. That output is not written back over a source file.
 - `specy_road/git_subprocess.py:126` splitlines — **read-only.** checked splits text to parse, count, quote, or display. The lines are not joined back over the source file.
@@ -485,11 +519,11 @@ Result: CRLF and CR print `outline True False` and `index True False` (the chara
 - `specy_road/orchestration/workers/worker_lease.py:383` read_text [encoding='utf-8'] — **read-only.** _read_id reads text to parse, compare, count, or display. This call's text is not written back over the file.
 - `specy_road/orchestration/workers/worker_lease.py:407` splitlines — **read-only.** _why splits command or error output for a check or a list. That output is not written back over a source file.
 - `specy_road/orchestration/workers/worker_lease.py:426` splitlines — **read-only.** _lease_refs splits command or error output for a check or a list. That output is not written back over a source file.
-- `specy_road/orchestration/workers/worker_ops.py:300` write_text [encoding='utf-8'] — **round-trip.** Copies a file this package writes as \n-only text. That input reads back identical (S1). A hand edit that put CRLF or a lone CR in the file would become \n. Both the read and the write on this line are this copy.
-- `specy_road/orchestration/workers/worker_ops.py:300` read_text [encoding='utf-8'] — **round-trip.** Copies a file this package writes as \n-only text. That input reads back identical (S1). A hand edit that put CRLF or a lone CR in the file would become \n. Both the read and the write on this line are this copy.
-- `specy_road/orchestration/workers/worker_ops.py:302` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
-- `specy_road/orchestration/workers/worker_ops.py:454` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
-- `specy_road/orchestration/workers/worker_ops.py:765` write_text [encoding='utf-8'] — **round-trip.** Round-trip of text this command builds with \n. CRLF, CR, U+0085, U+2028 and U+2029 are not in that output; write_text of an \n-only string reads back identical on this host (S1).
+- `specy_road/orchestration/workers/worker_ops.py:300` write_text [encoding='utf-8'] — **round-trip.** Copies the generated brief into the worker tree. The read on this line turns CR and CRLF into \n before the write (S13). Both the read and the write on this line are this copy.
+- `specy_road/orchestration/workers/worker_ops.py:300` read_text [encoding='utf-8'] — **round-trip.** The read half of that brief copy. CR and CRLF in the brief become \n (S13). U+0085, U+2028, and U+2029 stay.
+- `specy_road/orchestration/workers/worker_ops.py:302` write_text [encoding='utf-8'] — **round-trip.** Writes render_brief when the source brief is missing. All five can be in that text (S13). On this host write_text keeps them (S1). When os.linesep is \r\n, every \n expands (S12).
+- `specy_road/orchestration/workers/worker_ops.py:454` write_text [encoding='utf-8'] — **round-trip.** Writes the launch prompt from build_prompt, which inlines render_brief, so the title's five characters can be in the file (S13). On this host write_text keeps them (S1).
+- `specy_road/orchestration/workers/worker_ops.py:765` write_text [encoding='utf-8'] — **round-trip.** Writes the follow-up prompt from the caller's text. That string is not a roadmap title. On this host write_text keeps the five if the caller passed them (S1).
 - `specy_road/orchestration/workers/worker_outbox.py:67` read_text [encoding='utf-8'] — **read-only.** begin_op parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
 - `specy_road/orchestration/workers/worker_outbox.py:92` read_text [encoding='utf-8'] — **read-only.** lookup_op parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
 - `specy_road/orchestration/workers/worker_outbox.py:103` read_text [encoding='utf-8'] — **read-only.** complete_op parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
@@ -497,7 +531,7 @@ Result: CRLF and CR print `outline True False` and `index True False` (the chara
 - `specy_road/orchestration/workers/worker_process.py:326` splitlines — **read-only.** _process_table splits command or error output for a check or a list. That output is not written back over a source file.
 - `specy_road/orchestration/workers/worker_reconcile.py:84` splitlines — **read-only.** _untracked splits command or error output for a check or a list. That output is not written back over a source file.
 - `specy_road/orchestration/workers/worker_reconcile.py:112` splitlines — **read-only.** own_contract splits text to parse, count, quote, or display. The lines are not joined back over the source file.
-- `specy_road/orchestration/workers/worker_reconcile.py:123` read_text [encoding='utf-8'] — **read-only.** _brief_unchanged reads text to parse, compare, count, or display. This call's text is not written back over the file.
+- `specy_road/orchestration/workers/worker_reconcile.py:123` read_text [encoding='utf-8'] — **read-only.** _brief_unchanged reads the generated brief and compares own_contract with a fresh render. It does not write the brief back. CR and CRLF become \n on this read, and own_contract still compares equal for all five because splitlines drops the break on both sides (S13).
 - `specy_road/orchestration/workers/worker_reconcile.py:260` read_text [encoding='utf-8'] — **read-only.** sync_marks parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
 - `specy_road/orchestration/workers/worker_runner.py:527` read_text [encoding='utf-8'] — **read-only.** main parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
 - `specy_road/orchestration/workers/worker_runner.py:571` splitlines — **read-only.** last_error_line splits text to parse, count, quote, or display. The lines are not joined back over the source file.
@@ -621,7 +655,7 @@ Result: CRLF and CR print `outline True False` and `index True False` (the chara
 
 M22.85 should apply M22.81's helper (`read_text_exact`, `split_lines`, and a write that does not translate newlines) on the paths below, and should escape U+0085 in the three `yaml.dump(allow_unicode=True)` writers (`roadmap_id_rewrite_staging`, `brainstorm_session`, `session_file_io`) the way `dump_registry_text` already does. A path whose scratch shows the five already survive is not on this list.
 
-Trust paths are `sr/tools/tier.py`'s `TRUST` expression: a file or directory under `specy_road/` whose name starts with `review`, `finish`, `worker_sandbox`, `worker_runner`, `worker_launch`, `worker_resume`, `runner`, `sandbox`, `launch`, `resume`, `harness_launch`, `secret`, `net`, `signing`, `policy_pin`, `mark_implementation_reviewed`, `orchestration_pinned`, `tool_call_guard`, `role_guard`, `guard`, `nested_repos_land`, `gui_settings_tokens`, `gui_app_routes_publish`, or `llm_client`. Two files on this list match.
+Trust paths are `sr/tools/tier.py`'s `TRUST` expression: a file or directory under `specy_road/` whose name starts with `review`, `finish`, `worker_sandbox`, `worker_runner`, `worker_launch`, `worker_resume`, `runner`, `sandbox`, `launch`, `resume`, `harness_launch`, `secret`, `net`, `signing`, `policy_pin`, `mark_implementation_reviewed`, `orchestration_pinned`, `tool_call_guard`, `role_guard`, `guard`, `nested_repos_land`, `gui_settings_tokens`, `gui_app_routes_publish`, or `llm_client`. Four files on this list match.
 
 | File | What changes | Trust path |
 | --- | --- | --- |
@@ -643,10 +677,17 @@ Trust paths are `sr/tools/tier.py`'s `TRUST` expression: a file or directory und
 | `specy_road/bundled_scripts/export_roadmap_md.py` | The same check for `roadmap.md`. The title is copied with only `\|` escaped. CR and CRLF make `export --check` report drift (S12). | no |
 | `specy_road/finish_land_deterministic.py` | `_reconcile_digest` compares `read_text` with `render_digest`. A title's CR or CRLF makes them differ, and the function writes the digest again (S12). | yes (`finish_land_deterministic.py`) |
 | `specy_road/fs_atomic.py` | `atomic_write_text` uses `write_text` with no `newline`. When `os.linesep` is `\r\n`, `keep\r\ntail\n` is stored as `b"keep\r\r\ntail\r\n"` (S12). This host's `\n` linesep does not show that. `AtomicWritePlan.write` sends the renamed planning sheet through this function, so fixing only the read in `roadmap_chunk_atomic.py` still loses CRLF on Windows. `newline=""` on this write keeps the preserved CRLF for every caller. | no |
+| `specy_road/bundled_scripts/do_next_task_pickup_helpers.py` | `write_brief` stores `render_brief`. The title's five characters are in that file (S13). `finish_pr_body` reads it back. | no |
+| `specy_road/bundled_scripts/generate_brief.py` | The brief CLI writes the same text. | no |
+| `specy_road/finish_pr_body.py` | Line 30 reads the brief with `read_text`, so CR and CRLF become `\n` before the brief is placed in the PR body. The heading copies the title, so all five can still be in the body (S13). The write at line 114 must keep them. | yes (`finish_pr_body.py`) |
+| `specy_road/orchestration/workers/worker_ops.py` | The brief copy at line 300 reads with `read_text` and writes the translated text. Line 302 writes `render_brief` when the source brief is missing. Line 454 writes the launch prompt, which inlines that brief (S13). | no |
+| `specy_road/bundled_scripts/role_prompt.py` | `build_prompt` inlines `render_brief`, so the prompt file contains the title's five characters (S13). | no |
+| `specy_road/bundled_scripts/do_next_prompt.py` | The executor-prompt heading copies the title, so all five can be in that file (S13). | no |
+| `specy_road/bundled_scripts/review_packet.py` | The packet heading copies the title, so all five can be in the packet (S13). | yes (`review_packet.py`) |
 | `specy_road/brainstorm_session.py` | U+0085 in a session value becomes a space on the next read (`yaml.dump(allow_unicode=True)` plus `read_text` and `yaml.safe_load`, S8). | no |
 | `specy_road/session_file_io.py` | U+0085 in a work-session value becomes a space, same dump and read (S8). | no |
 
-`specy_road/orchestration/records/review_lessons.py` and `specy_road/finish_land_deterministic.py` match `TRUST`. The other eighteen files do not.
+`specy_road/orchestration/records/review_lessons.py`, `specy_road/finish_land_deterministic.py`, `specy_road/finish_pr_body.py`, and `specy_road/bundled_scripts/review_packet.py` match `TRUST`. The other twenty-three files do not.
 
 These were checked and are not on the list:
 
@@ -655,4 +696,4 @@ These were checked and are not on the list:
 - `specy_road/agent_guide_block.py` `strip_provenance` is the same drop-split, and the result is written into the user's agent file. The shipped templates contain none of the five, so they do not reach it.
 - `yaml.safe_dump` writers (`review_defer_rules.write_marker`, worker outbox and reconcile marks, session presence) escape the five and load them back (S9).
 - JSON renders (`roadmap_chunk_utils`, GUI settings, hook merges) keep the five inside string values (S6). Replacing a file with that render changes the file's own line endings to `\n` because the renderer emits `\n`, not because a kept line was split.
-- New prompts, briefs, packets, and digests are joined with `\n` on purpose. A quoted excerpt can lose the five inside the new file (S2). The source file is not rewritten.
+- A quoted sheet excerpt inside a new prompt is joined with `\n` on purpose (S2). The sheet itself is not rewritten. The brief, the PR body, the executor prompt, the role prompt, and the review packet also copy the roadmap title, and those files are on the list above (S13).
