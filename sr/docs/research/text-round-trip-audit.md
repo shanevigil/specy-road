@@ -10,7 +10,7 @@ M22.81 already reads front matter, the registry, and managed blocks through `rea
 - **round-trip.** specy-road writes the data and later reads it back (a session, a registry, a capsule, a capture, a generated hand-off).
 - **rewrite.** A file a user owns is rewritten (a planning sheet, `constraints/review-lessons.md`, `roadmap/orchestration.yaml`, `roadmap/git-workflow.yaml`, a model profile, a file under `shared/`).
 
-The five characters are CRLF (`\r\n`), a lone CR (`\r`), U+0085, U+2028, and U+2029. `read_text` with no `newline` translates CRLF and a lone CR to `\n` and leaves the three Unicode breaks in the string. `splitlines()` without `keepends` turns all five into a break that `"\n".join` writes back as `\n`. `splitlines(keepends=True)` joined with `""` keeps all five. On this host `os.linesep` is `\n`, so `write_text` without `newline` does not itself change any of the five, including a string that still contains CRLF.
+The five characters are CRLF (`\r\n`), a lone CR (`\r`), U+0085, U+2028, and U+2029. `read_text` with no `newline` translates CRLF and a lone CR to `\n` and leaves the three Unicode breaks in the string. `splitlines()` without `keepends` turns all five into a break that `"\n".join` writes back as `\n`. `"".join(text.splitlines(keepends=True))` keeps all five. A `splitlines` that then drops or matches lines, and whose result is written, is still a rewrite or a round-trip: the break decides which line survives (S11). On this host `os.linesep` is `\n`, so `write_text` without `newline` does not itself change any of the five, including a string that still contains CRLF.
 
 ## Enumeration
 
@@ -55,29 +55,173 @@ for name, ch in CHARS.items():
 
 **S2.** `"\n".join(text.splitlines())` turns all five into `\n`. `"".join(text.splitlines(keepends=True))` is an identity for all five.
 
-**S3.** `_replace_section` (`brainstorm_promote`) and `_insert_entry` (`review_lessons`) on a sheet or lessons file that contains one of the five in an untouched line: the character is gone and the line is split on `\n`. All five.
+**S3.** `_replace_section` and `_insert_entry` drop every one of the five from an untouched line (`False` means the character is gone).
 
-**S4.** `write_entries` on a CRLF `roadmap/orchestration.yaml` with a real roster entry (`id`, `family`, `profile`, `harness`, `roles`): the file is rewritten with `\n` only. A quoted `U+0085` in a sibling scalar survives. A quoted lone CR becomes `\n`.
+```python
+from specy_road.brainstorm_promote import _replace_section
+from specy_road.orchestration.records.review_lessons import _insert_entry
+CHARS = [("CRLF","\r\n"),("CR","\r"),("U+0085","\u0085"),("U+2028","\u2028"),("U+2029","\u2029")]
+for name, c in CHARS:
+    sheet = f"# T\n\n## Intent\n\nkeep{c}tail\n\n## Approach\n\nleave\n"
+    lessons = f"# L\n\n## Lessons\n\n- old{c}rule\n"
+    print(name, "sheet", c in _replace_section(sheet, "Approach", "new body"),
+          "lessons", c in _insert_entry(lessons, "- new rule"))
+```
 
-**S5.** `read_snapshot` then `write_snapshot` (`gui_app_routes_planning`): CRLF and a lone CR become `\n`. The three Unicode breaks stay. These two functions do not call `read_text` or `write_text`; they repeat the same translation (`replace("\r\n","\n").replace("\r","\n")` on read, `replace("\n", os.linesep)` on write).
+Result: `CRLF sheet False lessons False`, and the same `False False` for CR, U+0085, U+2028, and U+2029.
 
-**S6.** `json.dumps` / `json.loads` of a string value keeps all five. `AtomicWritePlan.stage_rename` of `line\r\nkeep\u0085x\n` writes `line\nkeep\u0085x\n` (CRLF gone, U+0085 kept).
+**S4.** `write_entries` rewrites a CRLF roster as `\n` only. A quoted U+0085 survives. A quoted lone CR does not.
 
-**S7.** `dump_registry_text` then `yaml.safe_load`: a note containing each of the five loads back as the same note. U+0085 is not raw in the file (the dumper quotes it). This is the M22.81 registry writer.
+```python
+import tempfile
+from pathlib import Path
+from specy_road.orchestration.roster_generate import write_entries
+from specy_road.orchestration_config import ORCHESTRATION_REL
+entry = {"id":"new","family":"grok","profile":"p.md","harness":"cursor","roles":["executor"]}
+td = Path(tempfile.mkdtemp())
+base = "version: 1\nroster:\n  - id: existing\n    harness: cursor\n    model: m\n"
+def roster(label, raw):
+    root = td / label
+    root.mkdir()
+    path = root / ORCHESTRATION_REL
+    path.parent.mkdir(parents=True)
+    path.write_bytes(raw.encode())
+    write_entries(root, [entry])
+    back = path.read_bytes().decode()
+    print(label, "crlf_left", "\r\n" in back, "probe_left", raw.split("keep")[-1][:1] in back if "keep" in raw else False)
+roster("CRLF", base.replace("\n", "\r\n"))
+roster("U+0085", 'version: 1\nnote: "keep\u0085tail"\n' + base[len("version: 1\n"):])
+roster("CR", 'version: 1\nnote: "keep\rtail"\n' + base[len("version: 1\n"):])
+```
 
-**S8.** `yaml.dump(..., allow_unicode=True)` then `yaml.safe_load` of the text, the path `roadmap_id_rewrite_staging`, `brainstorm_session.write_session`, and `session_file_io.write_session_file` use: a note `keep\u0085tail` loads back as `keep tail` (the character became a space). U+2028, U+2029, and a lone CR in the value load back unchanged. `yaml.safe_load` of an unquoted raw U+0085 raises `ScannerError` and does not write.
+Result: `CRLF crlf_left False probe_left False`. `U+0085 crlf_left False probe_left True`. `CR crlf_left False probe_left False`.
 
-**S9.** `write_marker` (`yaml.safe_dump`) then `yaml.safe_load(path.read_text())`: all five in a finding string load back. They are escaped, not raw.
+**S5.** `read_snapshot` then `write_snapshot` turns CRLF and a lone CR into `\n` and leaves the three Unicode breaks. These two functions do not call `read_text` or `write_text`. They repeat the translation: `replace("\r\n","\n").replace("\r","\n")` on read, `replace("\n", os.linesep)` on write.
 
-**S10.** `write_owned_file(..., replace=True)` whose new text matches a CRLF file after `read_text`: outcome `unchanged`, and the CRLF bytes stay. The equality check does not write the translated text back.
+```python
+import tempfile
+from pathlib import Path
+from specy_road.gui_app_routes_planning import read_snapshot, write_snapshot
+CHARS = [("CRLF","\r\n"),("CR","\r"),("U+0085","\u0085"),("U+2028","\u2028"),("U+2029","\u2029")]
+td = Path(tempfile.mkdtemp())
+for name, c in CHARS:
+    raw = "keep\r\ntail\r\n" if name == "CRLF" else f"keep{c}tail\n"
+    path = td / f"{name}.txt"
+    path.write_bytes(raw.encode())
+    text, _hash = read_snapshot(path)
+    write_snapshot(path, text)
+    print(name, path.read_bytes().decode() == raw)
+```
 
-**S11.** `checks_config._without_keys` with `splitlines(keepends=True)`: identity for all five. Upgrade still changes CRLF and CR because it `read_text`s the file before this edit.
+Result: `CRLF False`, `CR False`, `U+0085 True`, `U+2028 True`, `U+2029 True`.
+
+**S6.** `json.dumps` / `json.loads` keeps all five in a string value. `stage_rename` of `line\r\nkeep\u0085x\n` writes `line\nkeep\u0085x\n`.
+
+```python
+import json, tempfile
+from pathlib import Path
+from specy_road.bundled_scripts.roadmap_chunk_atomic import AtomicWritePlan
+CHARS = [("CRLF","\r\n"),("CR","\r"),("U+0085","\u0085"),("U+2028","\u2028"),("U+2029","\u2029")]
+for name, c in CHARS:
+    raw = json.dumps({"note": f"keep{c}tail"})
+    print("json", name, json.loads(raw)["note"] == f"keep{c}tail")
+root = Path(tempfile.mkdtemp())
+src = root / "sheet.md"
+src.write_bytes("line\r\nkeep\u0085x\n".encode())
+plan = AtomicWritePlan(root)
+dst = root / "moved.md"
+plan.stage_rename(src, dst)
+plan.write()
+print("rename", dst.read_bytes() == "line\nkeep\u0085x\n".encode())
+```
+
+Result: `json` is `True` for all five. `rename True`.
+
+**S7.** `dump_registry_text` then `yaml.safe_load` returns the same note for all five. U+0085 is not raw in the file. U+2028 and U+2029 are raw and still load back. This is the M22.81 registry writer.
+
+```python
+import yaml
+from specy_road.registry_yaml import dump_registry_text
+CHARS = [("CRLF","\r\n"),("CR","\r"),("U+0085","\u0085"),("U+2028","\u2028"),("U+2029","\u2029")]
+for name, c in CHARS:
+    text = dump_registry_text({"version": 1, "entries": [{"id": "x", "note": f"keep{c}tail"}]})
+    got = yaml.safe_load(text)["entries"][0]["note"]
+    print(name, got == f"keep{c}tail", "raw", c in text)
+```
+
+Result: every name prints `True` for the value. `raw` is `False` for CRLF, CR, and U+0085, and `True` for U+2028 and U+2029.
+
+**S8.** `yaml.dump(..., allow_unicode=True)` then `yaml.safe_load`, which `roadmap_id_rewrite_staging`, `brainstorm_session.write_session`, and `session_file_io.write_session_file` use. U+0085 loads back as a space. U+2028, U+2029, and a lone CR load back unchanged.
+
+```python
+import yaml
+CHARS = [("CRLF","\r\n"),("CR","\r"),("U+0085","\u0085"),("U+2028","\u2028"),("U+2029","\u2029")]
+for name, c in CHARS:
+    text = yaml.dump({"version": 1, "entries": [{"node_id": "M1", "note": f"keep{c}tail"}]},
+                     default_flow_style=False, allow_unicode=True, sort_keys=False)
+    got = yaml.safe_load(text)["entries"][0]["note"]
+    print(name, repr(got))
+```
+
+Result: `CRLF 'keep\r\ntail'`, `CR 'keep\rtail'`, `U+0085 'keep tail'`, `U+2028 'keep\u2028tail'`, `U+2029 'keep\u2029tail'`.
+
+**S9.** `write_marker` (`yaml.safe_dump`) then `yaml.safe_load` returns the same finding for all five.
+
+```python
+import tempfile
+from pathlib import Path
+import yaml
+from specy_road.review_defer_rules import write_marker
+CHARS = [("CRLF","\r\n"),("CR","\r"),("U+0085","\u0085"),("U+2028","\u2028"),("U+2029","\u2029")]
+td = Path(tempfile.mkdtemp())
+for name, c in CHARS:
+    path = td / f"{name}.yaml"
+    write_marker(path, {"node_id": "M1", "finding": f"keep{c}tail"})
+    got = yaml.safe_load(path.read_text(encoding="utf-8"))["finding"]
+    print(name, got == f"keep{c}tail")
+```
+
+Result: `True` for all five.
+
+**S10.** `write_owned_file(..., replace=True)` whose new text matches the file after `read_text` returns `unchanged` and leaves the original bytes, including CRLF.
+
+```python
+import tempfile
+from pathlib import Path
+from specy_road.managed_block import write_owned_file
+CHARS = [("CRLF","\r\n"),("CR","\r"),("U+0085","\u0085"),("U+2028","\u2028"),("U+2029","\u2029")]
+root = Path(tempfile.mkdtemp())
+for name, c in CHARS:
+    rel = f"{name}.md"
+    raw = f"same{c}text\n"
+    (root / rel).write_bytes(raw.encode())
+    logical = raw.replace("\r\n", "\n").replace("\r", "\n")
+    print(name, write_owned_file(root, rel, logical, replace=True), (root / rel).read_bytes().decode() == raw)
+```
+
+Result: each line is `<name> unchanged True`.
+
+**S11.** `migrate_text` drives `checks_config.py:97`. A `# keep` line, then one of the five, then `verify_cmd: innocent`, drops that key line. The checks entry's run is `innocent`. The break stays in the comment instead of becoming `\n`. A real `\n` in that position produces the same shape with `\n`.
+
+```python
+from specy_road.checks_config import migrate_text
+CHARS = [("CRLF","\r\n"),("CR","\r"),("U+0085","\u0085"),("U+2028","\u2028"),("U+2029","\u2029")]
+plain = "verify_cmd: echo ok\n# keep\nverify_cmd: innocent\nother: yes\n"
+print("plain", repr(migrate_text(plain)))
+for name, c in CHARS:
+    text = f"verify_cmd: echo ok\n# keep{c}verify_cmd: innocent\nother: yes\n"
+    print(name, repr(migrate_text(text)))
+```
+
+Result: `plain` is `Migration(text='# keep\nother: yes\nchecks:\n- name: verify\n  run: innocent\n  when: prompt\n', layout_kept=True)`. Each of the five prints the same Migration with that character still inside `# keep...` and with `verify_cmd: innocent` absent as its own line. `upgrade.py`'s `read_text` removes CRLF and CR before this split, and does not remove U+0085, U+2028, or U+2029.
+
+The other `splitlines(keepends=True)` calls are not this drop. `review_packet._split_files`, `refresh_stubs._print_diffs`, `harness_instruction_files.claude_memory_loaded`, and `managed_block.agent_file_lines_outside_block` do not write a filtered copy of a user file. `agent_guide_block.strip_provenance` does write its filtered text; a provenance line ending in any of the five is kept, and the 36 files under `specy_road/templates/specyrd` contain none of the five. `upgrade._with_grind_keys` keeps the five in a comment and does not drop the following line.
 
 ## Call sites
 
-280 read-only, 49 round-trip, 34 rewrite.
+278 read-only, 50 round-trip, 35 rewrite.
 
-- `specy_road/agent_guide_block.py:48` splitlines [keepends=True] — **read-only.** strip_provenance splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/agent_guide_block.py:48` splitlines [keepends=True] — **round-trip.** Drops provenance lines and the result is written into the user's agent file. A provenance line that ends in any of the five is kept, while a `\n` line is removed. The 36 files under `specy_road/templates/specyrd` contain none of the five, so they do not reach this call from the package. Not on the fix list.
 - `specy_road/agent_guide_block.py:60` read_text [encoding='utf-8'] — **read-only.** block_template reads text to parse, compare, count, or display. This call's text is not written back over the file.
 - `specy_road/agent_guide_block.py:63` read_text [encoding='utf-8'] — **read-only.** block_template reads text to parse, compare, count, or display. This call's text is not written back over the file.
 - `specy_road/agent_guide_block.py:79` splitlines — **read-only.** render_guide_lines splits text to parse, count, quote, or display. The lines are not joined back over the source file.
@@ -187,8 +331,8 @@ for name, ch in CHARS.items():
 - `specy_road/bundled_scripts/upgrade.py:156` splitlines — **read-only.** copy_missing_docs splits text to parse, count, quote, or display. The lines are not joined back over the source file.
 - `specy_road/bundled_scripts/upgrade.py:221` read_text [encoding='utf-8'] — **read-only.** referenced_work_template_names reads text to parse, compare, count, or display. This call's text is not written back over the file.
 - `specy_road/bundled_scripts/upgrade.py:232` splitlines — **read-only.** upgrade_help_step_labels splits text to parse, count, quote, or display. The lines are not joined back over the source file.
-- `specy_road/bundled_scripts/upgrade.py:483` read_text [encoding='utf-8'] — **rewrite.** Reads the user's roadmap/git-workflow.yaml and the migration is written back. CRLF and a lone CR become \n. The three Unicode breaks survive the keepends edit when YAML still parses (S1, S11).
-- `specy_road/bundled_scripts/upgrade.py:522` splitlines [keepends=True] — **rewrite.** keepends edit of that migrated text. Identity for all five (S2, S11); it does not itself change them.
+- `specy_road/bundled_scripts/upgrade.py:483` read_text [encoding='utf-8'] — **rewrite.** Reads the user's roadmap/git-workflow.yaml and the migration is written back. CRLF and a lone CR become \n here (S1). U+0085, U+2028, and U+2029 are not removed by this read; `checks_config.py:97` can still split on them (S11).
+- `specy_road/bundled_scripts/upgrade.py:522` splitlines [keepends=True] — **rewrite.** Finds the `grind:` block by line while rewriting the same file. In the S11 grind probe the five stay in a kept comment and the following line is not dropped.
 - `specy_road/bundled_scripts/upgrade.py:537` splitlines [keepends=True] — **rewrite.** keepends join of a dumped grind block appended to that text. The dump is \n-only; kept lines keep their endings (S11).
 - `specy_road/bundled_scripts/upgrade.py:548` read_text [encoding='utf-8'] — **read-only.** _file_limits_config parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
 - `specy_road/bundled_scripts/upgrade.py:620` read_text [encoding='utf-8'] — **read-only.** _recorded_paths parses JSON or YAML. The file's original bytes are not written back, and a value's five line-break characters are a parser concern only when a later dump uses them.
@@ -201,7 +345,7 @@ for name, ch in CHARS.items():
 - `specy_road/bundled_scripts/upgrade_plan.py:143` splitlines — **read-only.** _ignored splits command or error output for a check or a list. That output is not written back over a source file.
 - `specy_road/bundled_scripts/worker_cli.py:293` read_text [encoding='utf-8'] — **read-only.** cmd_message reads text to parse, compare, count, or display. This call's text is not written back over the file.
 - `specy_road/bundled_scripts/worker_cli.py:392` splitlines — **read-only.** cmd_reclaim splits text to parse, count, quote, or display. The lines are not joined back over the source file.
-- `specy_road/checks_config.py:97` splitlines [keepends=True] — **read-only.** _without_keys splits text to parse, count, quote, or display. The lines are not joined back over the source file.
+- `specy_road/checks_config.py:97` splitlines [keepends=True] — **rewrite.** `_without_keys` drops legacy-key lines and `migrate_text` writes the result over `roadmap/git-workflow.yaml`. With `# keep` followed by one of the five and then `verify_cmd: innocent`, that key line is removed and the checks entry's run is `innocent`. The break itself stays in the comment; it is not rewritten to `\n` (S11). `upgrade.py`'s `read_text` does not strip U+0085, U+2028, or U+2029, so this file stays on the fix list. It does not match `TRUST`.
 - `specy_road/claude_code_limits.py:137` splitlines — **read-only.** _evidence splits text to parse, count, quote, or display. The lines are not joined back over the source file.
 - `specy_road/cleanup_plan.py:78` splitlines — **read-only.** feature_branches splits command or error output for a check or a list. That output is not written back over a source file.
 - `specy_road/cleanup_plan.py:294` splitlines — **read-only.** _drop_stash splits command or error output for a check or a list. That output is not written back over a source file.
@@ -459,20 +603,21 @@ Trust paths are `sr/tools/tier.py`'s `TRUST` expression: a file or directory und
 | `specy_road/archive_deep.py` | CRLF and a lone CR in a planning-sheet body stored in the capsule and written back on restore. The three Unicode breaks survive JSON. | no |
 | `specy_road/bundled_scripts/planning_rename.py` | CRLF and a lone CR in a user planning sheet that is staged after an id rewrite. | no |
 | `specy_road/bundled_scripts/roadmap_id_rewrite_staging.py` | CRLF and a lone CR when a sheet is copied into the plan. U+0085 in a registry value becomes a space because this file dumps with `yaml.dump(allow_unicode=True)` instead of `dump_registry_text` (S8). | no |
-| `specy_road/bundled_scripts/upgrade.py` | CRLF and a lone CR in the user's `roadmap/git-workflow.yaml`. | no |
+| `specy_road/bundled_scripts/upgrade.py` | CRLF and a lone CR in the user's `roadmap/git-workflow.yaml`. This read does not remove U+0085, U+2028, or U+2029. | no |
+| `specy_road/checks_config.py` | U+0085, U+2028, and U+2029 in that workflow split a line in `migrate_text`, so the next legacy key is dropped from the rewritten file (S11). Fixing only `upgrade.py`'s read leaves this split in place. | no |
 | `specy_road/orchestration/harness/harness_facts.py` | CRLF and a lone CR in a model profile or the profiles README when a render writes them back, and in a capture that actually contains them. | no |
 | `specy_road/bundled_scripts/refresh_profiles.py` | The write of that profile or README text. | no |
 | `specy_road/bundled_scripts/roadmap_chunk_atomic.py` | CRLF and a lone CR in any file `stage_rename` stages, including a user sheet. | no |
 | `specy_road/brainstorm_session.py` | U+0085 in a session value becomes a space on the next read (`yaml.dump(allow_unicode=True)` plus `read_text` and `yaml.safe_load`, S8). | no |
 | `specy_road/session_file_io.py` | U+0085 in a work-session value becomes a space, same dump and read (S8). | no |
 
-`specy_road/orchestration/records/review_lessons.py` is the only trust path. The other fourteen files do not match `TRUST`.
+`specy_road/orchestration/records/review_lessons.py` is the only trust path. The other fifteen files do not match `TRUST`.
 
 These were checked and are not on the list:
 
 - `specy_road/managed_block.py` writes with `newline=""` and its equality check leaves a CRLF file in place (S10). `specy_road/registry_yaml.py` already round-trips all five (S7).
 - `specy_road/fs_atomic.py` `write_text` does not change the five on this host (S1). Staged sheet text is written through it; once the read keeps CRLF, this write keeps it here because `os.linesep` is `\n`. A host whose `os.linesep` is `\r\n` would translate `\n` on that write. This scratch did not run on such a host.
-- `specy_road/checks_config.py` keepends edit is an identity (S11). The change is the `read_text` in `upgrade.py`.
+- `specy_road/agent_guide_block.py` `strip_provenance` is the same drop-split, and the result is written into the user's agent file. The shipped templates contain none of the five, so they do not reach it.
 - `yaml.safe_dump` writers (`review_defer_rules.write_marker`, worker outbox and reconcile marks, session presence) escape the five and load them back (S9).
 - JSON renders (`roadmap_chunk_utils`, GUI settings, hook merges) keep the five inside string values (S6). Replacing a file with that render changes the file's own line endings to `\n` because the renderer emits `\n`, not because a kept line was split.
 - New prompts, briefs, packets, and digests are joined with `\n` on purpose. A quoted excerpt can lose the five inside the new file (S2). The source file is not rewritten.
