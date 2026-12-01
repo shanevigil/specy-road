@@ -338,6 +338,35 @@
         "tests/flows/review/test_review_packet.py"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: with Until and Under both empty, the Status window sends no request and shows a prompt to enter one, not error-styled text; the server's 400 for a bare call is unchanged (gui/pm-gantt/src/grindStatus.test.ts).",
+        "A2: after a successful Publish, the GUI shows the commit's short sha, the branch and whether it was pushed, taken from the existing POST /api/publish response; no server file changes.",
+        "A3: docs/pm-gui.md describes both behaviours; CHANGELOG.md [Unreleased] has one line for each.",
+        "A4: npm ci, npm run lint, npm test and npm run build pass in gui/pm-gantt; the rebuilt assets under specy_road/pm_gantt_static/ are committed; the diff changes no file outside the touch zones."
+      ],
+      "codename": "pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.14",
+      "node_key": "fd8c3993-b7b9-4fc2-ab52-794f684f90c3",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.14_pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and_fd8c3993-b7b9-4fc2-ab52-794f684f90c3.md",
+      "sibling_order": 10,
+      "status": "Not Started",
+      "title": "PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed",
+      "touch_zones": [
+        "gui/pm-gantt/src/components/StatusModal.tsx",
+        "gui/pm-gantt/src/grindStatus.ts",
+        "gui/pm-gantt/src/grindStatus.test.ts",
+        "gui/pm-gantt/src/components/PublishRoadmapModal.tsx",
+        "gui/pm-gantt/src/App.tsx",
+        "specy_road/pm_gantt_static/",
+        "docs/pm-gui.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }

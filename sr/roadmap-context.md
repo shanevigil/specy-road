@@ -88,6 +88,9 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.6` Gate: the maintainer has tried the release candidate in their dependent projects `gate-the-maintainer-has-tried-the-release-candidate-in-their` — gate — **Not Started**
     - `M16.8.11` Two tests pass in the CI environment: Node 20 and a dev-only install `two-tests-pass-in-the-ci-environment-node-20-and-a-dev-only` — task — **Complete**
     - `M16.8.12` Three tests pass in the CI environment: CI variables set and git 2.48 or later `three-tests-pass-in-the-ci-environment-ci-variables-set-and-git` — task — **Complete**
+    - `M16.8.13` upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base `upgrade-records-the-running-version-writes-a-missing-roadmap-md` — task — **Not Started**
+    - `M16.8.14` PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed `pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and` — task — **Not Started**
+    - `M16.8.15` Release runbook and promotion tooling match how this line is released `release-runbook-and-promotion-tooling-match-how-this-line-is` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**

@@ -329,6 +329,68 @@
         "tests/helpers.py"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: when .specyrd/manifest.json exists and records another version, upgrade --dry-run lists it and upgrade writes the running version; a second run changes nothing; with no manifest, none is created (tests/flows/init/test_upgrade.py).",
+        "A2: on a project with no roadmap.md, upgrade --dry-run lists roadmap.md and upgrade writes it; export --check then exits 0 (the rc3 fixture tests/parity/fixtures/rc3_consumer).",
+        "A3: the checks: migration puts the checks: block where the first removed legacy key was, so the comment lines directly above that key sit directly above checks:; the result loads to the same mapping and layout_kept stays true (tests/parity/checks_migration/test_checks_migration.py). Other layouts are out of scope and keep today's rewrite.",
+        "A4: in a nested project root (the project under a subfolder of the git root), every path upgrade and upgrade --dry-run print is relative to the git root, and each exists there after the run.",
+        "A5: CHANGELOG.md [Unreleased] has one line per behaviour above; the diff changes no file outside the touch zones."
+      ],
+      "codename": "upgrade-records-the-running-version-writes-a-missing-roadmap-md",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.13",
+      "node_key": "bec59384-6f8c-446b-ba47-74c645b5ed3b",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.13_upgrade-records-the-running-version-writes-a-missing-roadmap-md_bec59384-6f8c-446b-ba47-74c645b5ed3b.md",
+      "sibling_order": 9,
+      "status": "Not Started",
+      "title": "upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base",
+      "touch_zones": [
+        "specy_road/bundled_scripts/upgrade.py",
+        "specy_road/bundled_scripts/refresh_stubs.py",
+        "specy_road/checks_config.py",
+        "specy_road/specyrd_init.py",
+        "tests/flows/init/test_upgrade.py",
+        "tests/flows/init/test_upgrade_preview.py",
+        "tests/flows/init/test_refresh_stubs.py",
+        "tests/parity/checks_migration/test_checks_migration.py",
+        "tests/parity/golden/upgrade/",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: check_public_hygiene.py --drop-denied removes a root .specyrd/manifest.json and nothing under specy_road/templates/ (extend the existing drop-denied test in tests/repo/test_lean_gates.py).",
+        "A2: runbook A.2 and B.2 build the release worktree in a directory outside the system temp folder, named without machine paths, and say why (the worker sandbox hides the temp folder).",
+        "A3: the A.2 pre-flight and section 8 run pytest before the fixture validate, export and digest commands, or clear the fixture's .specyrd/ first.",
+        "A4: the A.2 CHANGELOG template has no field that can only be filled after the publish.",
+        "A5: A.4 and B.4 include a step that brings the release commit's CHANGELOG, whats-new page and version back to the active working line.",
+        "A6: the 3.2 baseline rule works under squashed promotion: a tree diff from the previous tag, excluding sr/.",
+        "A7: the 3.3 app setup sets the remote HEAD (git remote set-head origin main).",
+        "A8: the pre-flight names a CI-matched environment: CI's Python and Node versions, requirements-ci.txt only, CI variables set.",
+        "A9: no roadmap leaf id remains in docs/release-runbook.md; the diff changes no file outside the touch zones, and pyproject.toml is not changed."
+      ],
+      "codename": "release-runbook-and-promotion-tooling-match-how-this-line-is",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.15",
+      "node_key": "86c3a0c2-5a59-4734-a845-d7318840c497",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.15_release-runbook-and-promotion-tooling-match-how-this-line-is_86c3a0c2-5a59-4734-a845-d7318840c497.md",
+      "sibling_order": 11,
+      "status": "Not Started",
+      "title": "Release runbook and promotion tooling match how this line is released",
+      "touch_zones": [
+        "docs/release-runbook.md",
+        "scripts/check_public_hygiene.py",
+        "tests/repo/test_lean_gates.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }
