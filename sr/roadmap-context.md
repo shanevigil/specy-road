@@ -227,7 +227,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.87` The tool-call guard classifies the command in a case arm `the-tool-call-guard-classifies-the-command-in-a-case-arm` — task — **Not Started**
   - `M22.88` Codex reviewers get a strict output schema the API accepts, and a schema refusal is not retried `codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a` — task — **Not Started**
   - `M22.89` safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there `safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so` — task — **Complete**
-  - `M22.90` upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ `upgrade-says-when-files-under-work-are-tracked-now-that-the` — task — **Not Started**
+  - `M22.90` upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ `upgrade-says-when-files-under-work-are-tracked-now-that-the` — task — **Complete**
   - `M22.91` Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones `loading-the-roadmap-reads-each-committed-model-profile-once-per` — task — **Complete**
 - `M17` 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 `pm-gui-orchestration-view` — phase — **In Progress**
   - `M17.1` Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 `pm-gui-orchestration-plan` — gate — **Complete**
@@ -403,9 +403,9 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
-| `CHANGELOG.md` **flagged** | 28 | 0 | 2.57 | 61% | 20 | 1 |
+| `CHANGELOG.md` **flagged** | 29 | 0 | 2.55 | 62% | 20 | 1 |
 | `README.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 16 | 0 | 3.94 | 81% | 334 | 1 |
+| `constraints` **flagged** | 15 | 0 | 4.13 | 87% | 334 | 1 |
 | `docs` **flagged** | 15 | 0 | 3.40 | 73% | 303 | 1 |
 | `planning` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `pyproject.toml` **flagged** | 4 | 0 | 4.75 | 100% | 6 | 0 |
@@ -414,10 +414,10 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `roadmap` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap-context.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `scripts` **flagged** | 14 | 0 | 4.00 | 86% | 347 | 1 |
-| `specy_road` **flagged** | 30 | 0 | 2.63 | 57% | 29 | 1 |
+| `scripts` **flagged** | 13 | 0 | 4.23 | 92% | 347 | 1 |
+| `specy_road` **flagged** | 30 | 0 | 2.67 | 60% | 29 | 1 |
 | `suggested_prompts` **flagged** | 2 | 0 | 5.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 43 | 0 | 2.84 | 60% | 377 | 2 |
+| `tests` **flagged** | 43 | 0 | 2.86 | 63% | 377 | 2 |
 | `tools` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `gui` | 4 | 0 | 2.75 | 50% | 1 | 0 |
 
