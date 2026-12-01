@@ -381,10 +381,12 @@ Do not pick these up.
 
 - `M16.8.13` on `feature/rm-upgrade-records-the-running-version-writes-a-missing-roadmap-md` since 2026-11-30
 - `M16.8.14` on `feature/rm-pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and` since 2026-11-30
+- `M16.8.15` on `feature/rm-release-runbook-and-promotion-tooling-match-how-this-line-is` since 2026-11-30
 - `M16.8.16` on `feature/rm-hints-and-messages-name-current-commands-and-registry-prune` since 2026-11-30
 - `M16.8.17` on `feature/rm-brainstorm-start-does-not-silently-reopen-a-session-and-docs-say` since 2026-11-30
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.19` on `feature/rm-pyproject-toml-declares-its-license-as-an-spdx-string` since 2026-11-30
+- `M16.8.21` on `feature/rm-a-repeatable-clean-environment-run-of-the-harness-rows-on-the` since 2026-11-30
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
