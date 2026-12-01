@@ -478,7 +478,8 @@
         "docs/grind-session.md",
         "tests/repo/",
         "tests/flows/worker/test_claude_config_dir.py",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "tests/flows/orchestrate/test_orchestration_guard_hooks.py"
       ],
       "type": "task"
     }
