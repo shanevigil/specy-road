@@ -51,14 +51,85 @@ def push_origin(root: Path, branch: str) -> None:
     git(root, "push", "-q", "-u", REMOTE, branch)
 
 
-def milestone_repo(tmp_path: Path, *, land: bool) -> Path:
-    """The M2 graph on ``dev``, published to ``origin``."""
+def milestone_repo(tmp_path: Path, *, land: bool, held: int = 1, profiles: int = 0,
+                   publish: bool = True) -> Path:
+    """The M2 graph on ``dev``, published to ``origin`` unless ``publish`` is false.
+
+    ``held`` is how many finished milestones stay short of Complete: M2, then M3, M4, …
+    ``profiles`` writes that many committed profiles and roster entries (``r0`` … and ``p0`` …).
+    Every entry's ``harness_model`` is the last profile, so a match scans the whole set.
+    """
     root = make_milestone_repo(tmp_path, land=land)
     set_parent_codename(root)
+    if held > 1:
+        _add_held_milestones(root, held - 1)
+    if profiles:
+        _write_profiles(root, profiles)
     git(root, "add", "-A")
     git(root, "commit", "-qm", "codename the milestone")
-    push_origin(root, INTEGRATION)
+    if publish:
+        push_origin(root, INTEGRATION)
     return root
+
+
+def _held_node(nid: str, parent: str | None, kind: str, status: str, serial: int,
+               codename: str) -> dict:
+    key = f"60000000-0000-4000-8000-{serial:012d}"
+    return {"id": nid, "node_key": key, "parent_id": parent, "type": kind, "title": f"Node {nid}",
+            "codename": codename, "planning_dir": f"planning/{nid}_{codename}_{key}.md",
+            "status": status, "touch_zones": ["src"], "dependencies": []}
+
+
+def _add_held_milestones(root: Path, extra: int) -> None:
+    """``extra`` more milestones after M2, each with two Complete leaves and its own status not Complete."""
+    path = chunk_path(root)
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    serial = 1
+    for n in range(extra):
+        index = 3 + n
+        mid = f"M{index}"
+        nodes = [
+            _held_node(mid, None, "phase", "Not Started", serial, f"m{index}"),
+            _held_node(f"M{index}.1", mid, "task", "Complete", serial + 1, f"m{index}-1"),
+            _held_node(f"M{index}.2", mid, "task", "Complete", serial + 2, f"m{index}-2"),
+        ]
+        serial += 3
+        doc["nodes"].extend(nodes)
+        for node in nodes:
+            sheet = root / node["planning_dir"]
+            sheet.parent.mkdir(parents=True, exist_ok=True)
+            sheet.write_text(f"# {node['id']}\n\n## Intent\n\nDo it.\n\n## References\n", encoding="utf-8")
+    path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+
+
+def _profile_text(api: str) -> str:
+    return (
+        "---\n"
+        "profile_schema: 2\n"
+        "family: f\n"
+        f"model: {api}\n"
+        f"api_id: {api}\n"
+        "version_rank: latest\n"
+        "researched: 2026-10-30\n"
+        "access: {}\n"
+        "role_fit: {}\n"
+        "---\n"
+    )
+
+
+def _write_profiles(root: Path, count: int) -> None:
+    """``count`` committed profiles and roster entries. ``harness_model`` is the last profile's id."""
+    last = f"p{count - 1}"
+    lines = ["version: 1", "roster:"]
+    for i in range(count):
+        api = f"p{i}"
+        path = root / "model-profiles" / "f" / f"{api}.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_profile_text(api), encoding="utf-8")
+        lines += [f"  - id: r{i}", f"    family: fam-r{i}", "    roles: [reviewer]", f"    harness_model: {last}"]
+    lines += ["policy:", "  reviewers_required: 1", "  reviewers_distinct_families: true",
+              "  milestone_full_review: true", ""]
+    (root / "roadmap" / "orchestration.yaml").write_text("\n".join(lines), encoding="utf-8")
 
 
 def active_execution() -> dict:

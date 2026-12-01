@@ -106,6 +106,14 @@ def _without_keys(text: str, keys: list[str]) -> str:
     return "".join(out)
 
 
+def _first_key_line(text: str, keys: list[str]) -> int:
+    """The index of the first top-level ``key:`` line of ``keys`` in ``text``, or its end with none
+    (every key quoted, a layout :func:`migrate_text` writes again)."""
+    lines = text.splitlines(keepends=True)
+    return next((i for i, line in enumerate(lines)
+                 if any(re.match(rf"{re.escape(k)}\s*:", line) for k in keys)), len(lines))
+
+
 class Migration(NamedTuple):
     """``upgrade``'s rewrite: the new text, and whether every other line was kept as written."""
 
@@ -123,14 +131,16 @@ def _loads_to(text: str, expected: dict[str, Any]) -> bool:
 def migrate_text(text: str) -> Migration | None:
     """``upgrade``'s rewrite of ``git-workflow.yaml``: legacy keys become ``checks:`` entries.
 
-    Each non-blank key becomes one entry of its stage, appended in :data:`LEGACY_KEYS` order; with
+    Each non-blank key becomes one entry of its stage, in :data:`LEGACY_KEYS` order; with
     ``checks:`` already present the keys are only removed, since they were ignored. ``None`` when
     there is nothing to rewrite, so a second run changes nothing, or when the text is not YAML
     (validate reports that).
 
     One rule decides the layout: the result must load to exactly the old mapping minus the legacy
-    keys plus the entries. The line edit (drop each key's top-level lines, append a block
-    ``checks:``) is used when its text does; for any other layout (a flow mapping, an indented
+    keys plus the entries. The line edit drops each key's top-level lines and puts a block
+    ``checks:`` where the first of them was, so the comment lines above that key stay above
+    ``checks:``. It is used when its text loads so and the same edit with ``checks:`` appended at
+    the end would too; for any other layout (a flow mapping, an indented
     mapping, a ``...`` document end, a quoted key) the mapping is written again in block style,
     which keeps every key and value but not the file's comments or layout (``layout_kept`` false).
     """
@@ -148,7 +158,12 @@ def migrate_text(text: str) -> Migration | None:
     out = _without_keys(text, keys)
     if entries:
         expected["checks"] = entries
-        out = out.rstrip("\n") + "\n" + _dump({"checks": entries})
+        block = _dump({"checks": entries})
+        appended = out.rstrip("\n") + "\n" + block
+        lines, at = out.splitlines(keepends=True), _first_key_line(text, keys)
+        # Only a layout the append keeps moves the block up; any other keeps its rewrite below.
+        out = ("".join(lines[:at]) + block + "".join(lines[at:]) if _loads_to(appended, expected)
+               else appended)
     if _loads_to(out, expected):
         return Migration(out, layout_kept=True)
     return Migration(_dump(expected), layout_kept=False)

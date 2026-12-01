@@ -28,7 +28,7 @@ role_fit:
 ---
 ## Orchestration: harness features to avoid
 
-When this model runs as a roster **executor** on `codex`, the executor template and `access.cli` below pass these switches, for `specy-road prompt --channel cli` and generic-harness workers. **The default `worker delegate` codex launch does not pass them:** it turns memories off with `-c features.memories=false -c memories.use_memories=false -c memories.generate_memories=false` and the profile's own `CODEX_HOME`, and leaves multi_agent and goals at Codex's defaults (both on in the codex-cli 0.166.0 capture). A roster `channels.cli` that runs the executor template disables memories only; multi_agent stays on (operator 2026-11-19, supersedes the F15 avoid) and goals stays on (operator 2026-11-20, same as multi_agent, supersedes the F15 avoid):
+When this model runs as a roster **executor** on `codex`, the executor template and `access.cli` below pass these switches, for `specy-road prompt --channel cli` and generic-harness workers. **The default `worker delegate` codex launch does not pass them:** it turns memories off with `-c features.memories=false -c memories.use_memories=false -c memories.generate_memories=false` and the profile's own `CODEX_HOME`, and leaves multi_agent and goals at Codex's defaults (both on in the codex-cli 0.166.0 capture). A roster `channels.cli` that runs the executor template disables memories only; multi_agent and goals both stay on (superseding the F15 avoid):
 
 | Feature | Switch |
 |---|---|
@@ -67,4 +67,4 @@ Under the default codex launch (`sandbox_mode=workspace-write`) an executor cann
 - S2: New data on code quality: GPT-5.2 high, Opus 4.5, Gemini 3, and more, Sonar, 2025-12, https://www.sonarsource.com/blog/new-data-on-code-quality-gpt-5-2-high-opus-4-5-gemini-3-and-more/, vendor benchmark on Java single-file tasks (lean-code reports)
 - S3: Not All Agents Are Equal: Code Quality and Post-Merge Maintenance Across Five Autonomous Coding Agents in the Wild, Kraishan, arXiv 2609.17598, 2026-09-12, https://arxiv.org/html/2609.17598, independent (lean-code reports)
 - S4: Codex best practices (search for prior art before adding helpers), OpenAI, accessed 2026-10-27, https://developers.openai.com/codex/learn/best-practices, primary (lean-code reports)
-- S5: Harness-facts report 2026-11-19, sr/docs/research/harness-facts-2026-11-19/report.md (AST-PRICE, AST-CTX, AST-EFF-DEF, AST-CURSOR, AST-ROLE, AST-CODEX, G62-PREV)
+- S5: Harness-facts report 2026-11-19, specy-road research report (not published) (AST-PRICE, AST-CTX, AST-EFF-DEF, AST-CURSOR, AST-ROLE, AST-CODEX, G62-PREV)

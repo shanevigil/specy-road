@@ -88,7 +88,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.10` | Gate: 0.3.1 tagged | gate | Human-led | Not Started |
 | `M16.8.11` | Two tests pass in the CI environment: Node 20 and a dev-only install | task | Agentic-led | Complete |
 | `M16.8.12` | Three tests pass in the CI environment: CI variables set and git 2.48 or later | task | Agentic-led | Complete |
-| `M16.8.13` | upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base | task | Agentic-led | Not Started |
+| `M16.8.13` | upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base | task | Agentic-led | Complete |
 | `M16.8.14` | PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed | task | Agentic-led | Complete |
 | `M16.8.15` | Release runbook and promotion tooling match how this line is released | task | Agentic-led | Complete |
 | `M16.8.16` | Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row | task | Agentic-led | Not Started |
@@ -96,8 +96,8 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.18` | An operator decision carries across the registry stamp mark-implementation-reviewed writes | task | Agentic-led | Not Started |
 | `M16.8.19` | pyproject.toml declares its license as an SPDX string | task | Agentic-led | Complete |
 | `M16.8.20` | A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded | task | Mixed | Not Started |
-| `M16.8.21` | A repeatable clean-environment run of the harness rows on the host | task | Mixed | Not Started |
-| `M16.8.22` | Shipped templates and public files carry no private process material | task | Agentic-led | Not Started |
+| `M16.8.21` | A repeatable clean-environment run of the harness rows on the host | task | Mixed | Complete |
+| `M16.8.22` | Shipped templates and public files carry no private process material | task | Agentic-led | Complete |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
@@ -296,8 +296,9 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M22.86` | The tool-call guard keeps the unlisted-option refusal when a subshell's closing paren touches the next word | task | Agentic-led | Complete |
 | `M22.87` | The tool-call guard classifies the command in a case arm | task | Agentic-led | Not Started |
 | `M22.88` | Codex reviewers get a strict output schema the API accepts, and a schema refusal is not retried | task | Agentic-led | Not Started |
-| `M22.89` | safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there | task | Agentic-led | Not Started |
+| `M22.89` | safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there | task | Agentic-led | Complete |
 | `M22.90` | upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ | task | Agentic-led | Not Started |
+| `M22.91` | Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones | task | Agentic-led | Complete |
 | `M23` | Post-0.3.1 field feedback | phase | — | Not Started |
 | `M23.1` | Sibling heads come from the reviewed checkout and only the leaf's repositories can stale a review | task | — | Not Started |
 | `M23.2` | Gate: the release that shipped the M16 aliases is out and the maintainer closes the alias window | gate | Human-led | Not Started |

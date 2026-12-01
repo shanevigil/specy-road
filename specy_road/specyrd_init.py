@@ -178,6 +178,26 @@ def _load_manifest(repo_root: Path) -> dict[str, Any]:
     return empty
 
 
+def record_running_version(repo_root: Path, *, dry_run: bool = False) -> bool:
+    """Whether ``.specyrd/manifest.json`` is a JSON object recording a version other than the running one.
+
+    Unless ``dry_run``, that version is replaced in the file as written: every other key, ``agents``
+    and its absence among them, stays as it was. A missing, unreadable or non-object file is left as
+    it is (none is created).
+    """
+    path = repo_root / ".specyrd" / "manifest.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):   # missing, or not UTF-8 JSON
+        return False
+    if not isinstance(raw, dict) or raw.get("specyrd_version") == __version__:
+        return False
+    if not dry_run:
+        raw["specyrd_version"] = __version__
+        safe_write.write(repo_root, path, json.dumps(raw, indent=2) + "\n")
+    return True
+
+
 def _save_manifest(repo_root: Path, data: dict[str, Any]) -> None:
     data["specyrd_version"] = __version__
     safe_write.write(repo_root, repo_root / ".specyrd" / "manifest.json", json.dumps(data, indent=2) + "\n")

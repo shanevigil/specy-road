@@ -169,7 +169,7 @@ def test_claude_print_config_has_on_failure_block() -> None:
 
 @pytest.mark.repo
 def test_codex_launch_template_pins_disable_flags() -> None:
-    """Template and GPT access.cli disable memories; multi_agent and goals stay on (operators 2026-11-19 and 2026-11-20)."""
+    """Template and GPT access.cli disable memories; multi_agent and goals stay on."""
     facts = (REPO / "specy_road" / "templates" / "project" / "model-profiles" / "harness-facts.yaml").read_text(
         encoding="utf-8"
     )
@@ -178,8 +178,8 @@ def test_codex_launch_template_pins_disable_flags() -> None:
     assert "--disable goals" not in facts
     assert "multi_agent: use" in facts
     assert "goals: use" in facts
-    assert "F15 avoid superseded 2026-11-19" in facts
-    assert "F15 avoid superseded 2026-11-20" in facts
+    assert "F15 avoid superseded: Codex runs with multi_agent on" in facts
+    assert "F15 avoid superseded: goals same as multi_agent" in facts
     assert "CX-FLAG-MULTI" in facts and "agents.enabled" in facts and "holds for 0.168.0" in facts
     assert "CX-TRUST" in facts and "holds for 0.169.0" in facts
     assert "codex exec --json -m <id> -c sandbox_mode=workspace-write -c approval_policy=never -C <worktree> - (prompt on stdin)" in facts

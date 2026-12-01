@@ -18,7 +18,7 @@ access:
   cli_verified_from: unverified
   subagents: 'unknown --fleet runs parallel subagents and is never passed here; whether a -p run without it spawns subagents is not documented [S1]'
   effort_controls: 'copilot --effort low, medium, high, xhigh, max; not passed, so the model default applies [S1]'
-runtime_checks: 'not run: Copilot CLI is not installed; the maintainer decided on 2026-11-02 to write this profile from vendor documentation only (see ## Runtime checks)'
+runtime_checks: 'not run: Copilot CLI is not installed; this profile is written from vendor documentation only (see ## Runtime checks)'
 cost_usd_per_mtok: { input: unknown, output: unknown, cached_input: unknown }
 data_handling: 'Prompts and completions pass through GitHub Copilot content filters [S3]. Retention and training terms for Copilot CLI sessions were not researched; see google-gemini/gemini-4-argon.md for the model itself.'
 role_fit:
@@ -56,7 +56,7 @@ role_fit:
 - The api_id is this profile's roster id, not a Copilot model id; the Copilot id is the --model value in access.cli [S1]
 - Ask for the verdict through specy-road review record, as every reviewer prompt does; Copilot's own /review output is advisory and is never gate evidence [S5]
 ## Runtime checks
-- copilot --version reports 1.0.105 or later | not run: Copilot CLI is not installed (maintainer decision 2026-11-02); 1.0.105 (2026-10-27) is the newest changelog entry [S4]
+- copilot --version reports 1.0.105 or later | not run: Copilot CLI is not installed; 1.0.105 (2026-10-27) is the newest changelog entry [S4]
 - copilot --help of that version lists -p, -s, --no-ask-user, --no-auto-update, --model, --allow-tool and --deny-tool, and the command above parses | not run: no binary; this profile is checked against the vendor command reference only [S1]
 - --model=gemini-4-argon is the id Copilot accepts | not run: the id follows the changelog's form (claude-opus-5.5, gemini-3.6-flash); no vendor page prints the Argon id [S4]
 - git push, git commit, git commit -m x, gh pr create and gh pr list are refused, with the report and exit code recorded | not run
@@ -72,5 +72,5 @@ role_fit:
 - S2: GitHub Copilot CLI programmatic reference, GitHub Docs, read 2026-11-03, https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference, primary
 - S3: Supported AI models in GitHub Copilot, GitHub Docs, read 2026-11-03, https://docs.github.com/en/copilot/reference/ai-models/supported-models, primary
 - S4: GitHub Copilot CLI changelog, github/copilot-cli, read 2026-11-03 (newest entry 1.0.105, 2026-10-27), https://github.com/github/copilot-cli/blob/main/changelog.md, primary
-- S5: Harness compatibility triage (research of 2026-10-28), specy-road, maintainers' triage notes (not published), secondary
+- S5: Harness compatibility triage (research of 2026-10-28), specy-road, triage notes (not published), secondary
 - S6: Gemini 4 Argon profile, specy-road, model-profiles/google-gemini/gemini-4-argon.md, secondary
