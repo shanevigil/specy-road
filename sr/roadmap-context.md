@@ -98,7 +98,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.20` A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded `a-nested-project-root-can-keep-specy-road-s-block-out-of-the-git` — task — **Complete**
     - `M16.8.21` A repeatable clean-environment run of the harness rows on the host `a-repeatable-clean-environment-run-of-the-harness-rows-on-the` — task — **Complete**
     - `M16.8.22` Shipped templates and public files carry no private process material `shipped-templates-and-public-files-carry-no-private-process` — task — **Complete**
-    - `M16.8.23` finish-this-task in merge mode refuses a leaf claimed on another branch, and the docs name the workaround `finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another` — task — **Not Started**
+    - `M16.8.23` finish-this-task in merge mode refuses a leaf claimed on another branch, and the docs name the workaround `finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another` — task — **Complete**
     - `M16.8.24` The reviewer answer parser keeps a block that has text after it, and a --run review gets one repair turn `the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it` — task — **Not Started**
     - `M16.8.25` apply --help states the entry format, and the plan view lists a gate nothing depends on yet `apply-help-states-the-entry-format-and-the-plan-view-lists-a` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
@@ -388,7 +388,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.23` on `feature/rm-finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another` since 2026-12-01
 - `M16.8.24` on `feature/rm-the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it` since 2026-12-01
 - `M16.8.25` on `feature/rm-apply-help-states-the-entry-format-and-the-plan-view-lists-a` since 2026-12-01
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04

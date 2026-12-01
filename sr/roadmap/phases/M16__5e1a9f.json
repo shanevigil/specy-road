@@ -139,7 +139,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.23_finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another_321450e8-c47c-4626-923a-5c3fc5892725.md",
       "sibling_order": 19,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "finish-this-task in merge mode refuses a leaf claimed on another branch, and the docs name the workaround",
       "touch_zones": [
         "specy_road/bundled_scripts/finish_task.py",
