@@ -16,7 +16,7 @@ Run it once to prove the script, after the plan below has been approved, and onc
 
 ## Plan, then approval, then apply
 
-`--plan` prints every step, every mount and every credential source. It does not write the setup record, build the harness image, or start the harness container. A wheel that declares `Requires-Dist` is resolved with `pip --dry-run` inside a throwaway container of the base image, so the pins are that image's Python 3.12. A wheel with no `Requires-Dist` is checked on the host with `--no-index --no-deps` and starts no container. The first `--apply` waits until the maintainer has approved that plan and the credential handling. Until then, do not apply.
+`--plan` prints every step, every mount and every credential source. It does not write the setup record, build the harness image, start a container, or pull an image. A wheel's own markers are evaluated for CPython 3.12 on Linux (`python_full_version` 3.12.0, and the `gui` extra when the wheel declares it). Host `pip --dry-run` resolves those requirement strings and does not install them. Transitive markers follow the host interpreter. A wheel with no `Requires-Dist` is checked with `--no-index --no-deps`. The first `--apply` waits until the maintainer has approved that plan and the credential handling. Until then, do not apply.
 
 ```text
 python3 sr/tools/harness-rows/clean_env.py --wheel PATH --plan
@@ -28,7 +28,9 @@ python3 sr/tools/harness-rows/clean_env.py --self-check
 
 The wheel stays under the filename that was supplied, at `/opt/harness-rows/<basename>`. Plan refuses a basename pip rejects. It does not rename the file to `wheel.whl`. The wheel's own pin is matched by PEP 503 name, so a difference in case or in `-` / `_` / `.` does not also fetch that distribution from the index. When the wheel declares a `gui` extra, both the dry-run and the install request `[gui]`.
 
-Plan prints every apply step and every path apply creates. The image build context is a new directory `<results-parent>/image-context-<unique>`, removed after the build. An existing directory is not reused or removed. The other paths are the Dockerfile in that directory, the toolkit archive, the prepared-row file, the virtual environment, the wheel path, the toolkit directory, the wrappers under `/home/harness/.local/bin`, and the three app repositories and their bare remotes. Plan does not create those paths.
+Plan prints every apply step and every path apply creates. The image build context is a new directory `<results-parent>/image-context-<unique>`, removed after the build. An existing directory is not reused or removed. Apply refuses when `<results-parent>/toolkit.tar` already exists and does not overwrite it. The other paths are the Dockerfile in the new context, the toolkit archive, the prepared-row file, the virtual environment, the wheel path, the toolkit directory, the wrappers under `/home/harness/.local/bin`, and the three app repositories and their bare remotes. Plan does not create those paths.
+
+The image build runs `apt-get` and the deb checksum before the group-existence fallback, and that fallback is in its own `{ ... }` group. An earlier failure in the download, the checksum, or the install stops the build.
 
 The container publishes `127.0.0.1:8765` for section 6.8. The row, when it is run, is `specy-road gui --host 0.0.0.0 --port 8765`. The script does not start the panel.
 

@@ -26,9 +26,12 @@ Bounded rules:
   snapshot.debian.org timestamp at one version, and the deb sha256 must match.
   The live Debian mirror is not used. Dependency debs are that snapshot's
   and are not hashed one by one.
-* A wheel with ``Requires-Dist`` is resolved by ``pip --dry-run`` in the base
-  image, so markers and tags are the container's Python 3.12. A wheel with no
-  ``Requires-Dist`` is checked on the host with ``--no-index --no-deps``.
+* Plan does not start a container or pull an image. A wheel's own markers are
+  evaluated for CPython 3.12 on Linux (``python_full_version`` 3.12.0, and the
+  ``gui`` extra when the wheel declares it). Host ``pip --dry-run`` then
+  resolves those requirement strings. Transitive markers follow the host
+  interpreter. A wheel with no ``Requires-Dist`` is checked with
+  ``--no-index --no-deps``.
 * Distribution names are compared with PEP 503 normalization, so the supplied
   wheel is not also fetched from the index.
 * The gui extra is requested when the wheel declares it, and the container
@@ -249,7 +252,7 @@ def dockerfile_text(uid: int, gid: int, image_id: str) -> str:
         f"    && echo '{GIT_SHA256}  {GIT_DEB}' | sha256sum -c - \\\n"
         f"    && apt-get install -y --no-install-recommends './{GIT_DEB}' \\\n"
         f"    && rm -f './{GIT_DEB}' && rm -rf /var/lib/apt/lists/* \\\n"
-        f"    && getent group {gid} >/dev/null || groupadd --gid {gid} harness \\\n"
+        f"    && {{ getent group {gid} >/dev/null || groupadd --gid {gid} harness; }} \\\n"
         f"    && useradd --uid {uid} --gid {gid} --create-home --home-dir {CONTAINER_HOME} \\\n"
         f"        --shell /bin/bash --no-log-init harness \\\n"
         f"    && mkdir -p {CONTAINER_HOME}/.claude {CONTAINER_HOME}/.codex \\\n"
@@ -379,34 +382,97 @@ def _report_pins(text: str) -> tuple[str, ...] | str:
     return tuple(sorted(set(pins)))
 
 
-def pin_argv(path: Path) -> list[str]:
-    """The dry-run that produces pins. Dependencies are resolved in the base image.
-
-    A wheel with no ``Requires-Dist`` stays on the host with ``--no-index --no-deps``,
-    so plan mode does not start a container for it. Either command keeps the basename.
-    """
-    extra = gui_extra(path)
-    if metadata_requires(path):
-        target = f"/tmp/{path.name}"
-        return [
-            "docker", "run", "--rm", "--network", "bridge",
-            "--mount", f"type=bind,source={path.resolve()},target={target},readonly",
-            IMAGE, "python", "-m", "pip", "install", "--dry-run", "--ignore-installed",
-            "--report", "-", "--no-cache-dir", f"{target}{extra}",
-        ]
-    return [sys.executable, "-m", "pip", "install", "--dry-run", "--ignore-installed",
-            "--report", "-", "--no-cache-dir", "--no-index", "--no-deps", f"{path}{extra}"]
+#: Marker environment for the container image. Patch-level markers see 3.12.0.
+TARGET_MARKER = {
+    "implementation_name": "cpython",
+    "implementation_version": "3.12.0",
+    "os_name": "posix",
+    "platform_machine": "x86_64",
+    "platform_python_implementation": "CPython",
+    "platform_release": "",
+    "platform_system": "Linux",
+    "platform_version": "",
+    "python_full_version": "3.12.0",
+    "platform_python_version": "3.12.0",
+    "python_version": "3.12",
+    "sys_platform": "linux",
+}
 
 
-def wheel_pins(path: Path) -> tuple[str, ...] | str:
-    """Pins from ``pip --report``. A basename pip rejects is its own refusal."""
-    proc = subprocess.run(pin_argv(path), capture_output=True, text=True, check=False)
+def pin_argv(path: Path, requirements: Sequence[str] = ()) -> list[str]:
+    """Host ``pip --dry-run``. It does not start a container or pull an image."""
+    argv = [sys.executable, "-m", "pip", "install", "--dry-run", "--ignore-installed",
+            "--report", "-", "--no-cache-dir"]
+    if requirements:
+        return [*argv, "--python-version", "3.12", "--only-binary", ":all:", *requirements]
+    return [*argv, "--no-index", "--no-deps", f"{path}{gui_extra(path)}"]
+
+
+def _marker_matches(marker: object, extras: Sequence[str]) -> bool:
+    from packaging.markers import UndefinedComparison, UndefinedEnvironmentName
+    evaluate = getattr(marker, "evaluate")
+    try:
+        return any(evaluate({**TARGET_MARKER, "extra": extra}) for extra in extras)
+    except (UndefinedComparison, UndefinedEnvironmentName) as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def _select_requirement(line: str, extras: Sequence[str]) -> str:
+    """One ``Requires-Dist`` line, or empty when its marker misses the target."""
+    try:
+        from packaging.requirements import Requirement
+        req = Requirement(line.split(":", 1)[1].strip())
+        if req.marker is not None and not _marker_matches(req.marker, extras):
+            return ""
+        req.marker = None
+        return str(req)
+    except (ImportError, ValueError):
+        return "dependency pins are unknown"
+
+
+def selected_requirements(path: Path) -> tuple[str, ...] | str:
+    """Requirements for CPython 3.12 on Linux, including ``gui`` when declared."""
+    extras = ("", "gui") if gui_extra(path) else ("",)
+    chosen: list[str] = []
+    for line in metadata_text(path).splitlines():
+        if not line.startswith("Requires-Dist:"):
+            continue
+        item = _select_requirement(line, extras)
+        if item == "dependency pins are unknown":
+            return item
+        if item:
+            chosen.append(item)
+    return tuple(dict.fromkeys(chosen))
+
+
+def _pip_report(argv: Sequence[str]) -> tuple[str, ...] | str:
+    proc = subprocess.run(list(argv), capture_output=True, text=True, check=False)
     combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
     if "Invalid wheel filename" in combined:
         return "wheel filename is not a wheel name"
     if proc.returncode != 0:
         return "wheel is not installable"
     return _report_pins(proc.stdout or "")
+
+
+def _dependency_pins(path: Path, own: tuple[str, ...]) -> tuple[str, ...] | str:
+    reqs = selected_requirements(path)
+    if isinstance(reqs, str):
+        return reqs
+    if not reqs:
+        return own
+    deps = _pip_report(pin_argv(path, reqs))
+    if isinstance(deps, str):
+        return deps
+    return tuple(sorted(set(own) | set(deps)))
+
+
+def wheel_pins(path: Path) -> tuple[str, ...] | str:
+    """Pins from ``pip --report``. A basename pip rejects is its own refusal."""
+    own = _pip_report(pin_argv(path))
+    if isinstance(own, str):
+        return own
+    return _dependency_pins(path, own)
 
 
 def _wheel_mount(wheel: Path, refusals: list[str]) -> tuple[Mount | None, str | None]:
@@ -627,11 +693,10 @@ def apply_steps(plan: Plan) -> tuple[str, ...]:
     archive = parent / "toolkit.tar"
     install = " ".join(pip_install_argv(plan))
     return (
-        f"dry-run pip for {plan.wheel.name} in the base image when it has dependencies, "
-        "else on the host with --no-index --no-deps; keep the basename",
+        f"dry-run pip on the host for {plan.wheel.name}; do not start a container or pull an image",
         f"record base image id {plan.image_id or ''} and git {GIT_SNAPSHOT} {GIT_VERSION} {GIT_SHA256}",
         f"create {parent}/image-context-<unique>, write its Dockerfile, build {LOCAL_TAG}, then remove that directory",
-        f"git archive {plan.toolkit_commit} to {archive}",
+        f"refuse when {archive} exists; otherwise git archive {plan.toolkit_commit} to {archive}",
         f"docker rm -f {CONTAINER} and start a new container with the mounts below",
         f"extract {ARCHIVE_TARGET} to {TOOLKIT_DIR}",
         "create todo, calculator and notes, each with a bare remote and origin/HEAD",
@@ -683,7 +748,7 @@ def render_plan(plan: Plan) -> str:
         f"toolkit_commit: {plan.toolkit_commit}",
         f"git_snapshot: {GIT_SNAPSHOT} {GIT_SUITE} {GIT_ARCH} {GIT_VERSION} {GIT_SHA256}",
         "git_source: snapshot.debian.org only; the live Debian mirror is not configured",
-        "python_target: cpython 3.12 in the base image when the wheel declares dependencies",
+        "python_target: markers for cpython 3.12 on linux; host pip dry-run; no container and no pull",
         f"gui: publish {GUI_PUBLISH}; row command is specy-road gui --host {GUI_BIND} --port {GUI_PORT}; the panel is not started",
         "from_scratch: docker rm -f the container, then a new container and a new virtual environment",
         "image_build: Dockerfile only; no COPY; no login file in the build context; docker commit is not used",
@@ -838,13 +903,25 @@ def _version_line(plan: Plan, command: Prepared) -> str:
     return line or "exit 0"
 
 
+def existing_archive(results: Path) -> str | None:
+    """A pre-existing toolkit archive is left untouched."""
+    archive = results.parent / "toolkit.tar"
+    if archive.exists():
+        return "toolkit archive already exists"
+    return None
+
+
+def _apply_preflight(plan: Plan) -> str | None:
+    if local_image_id() != plan.image_id:
+        return "base image id changed"
+    return existing_archive(plan.results)
+
+
 def _apply_refusal(plan: Plan) -> str | None:
     """Why apply must stop. An image id that moved is the same kind of stop as a plan refusal."""
     if plan.refusals:
         return "\n".join(plan.refusals)
-    if local_image_id() != plan.image_id:
-        return "base image id changed"
-    return None
+    return _apply_preflight(plan)
 
 
 def _build_local_image(plan: Plan) -> None:
@@ -928,7 +1005,8 @@ def _self_check_tree(root: Path) -> int:
     print("self-check: the wheel basename is preserved and a renamed wheel is refused")
     print("self-check: the setup id changes with the image id and the harness bytes")
     print("self-check: plan lists the build context, wrappers, prepared rows and workspaces")
-    print("self-check: cased names, the gui extra, container resolution and a unique build context")
+    print("self-check: cased names, the gui extra, host resolution and a unique build context")
+    print("self-check: an earlier image-build failure stops, and an existing archive is kept")
     return 0
 
 
@@ -995,7 +1073,10 @@ def _check_plan(plan: Plan, first: str, second: str, results: Path, marker: Path
     if results.exists() or marker.exists():
         problems.append("plan wrote results or invoked docker")
     rendered = dockerfile_text(1000, 1000, plan.image_id or "")
-    if "COPY " in rendered or "\nADD " in rendered or GIT_SHA256 not in rendered or "deb.debian.org" in rendered:
+    if (
+        "COPY " in rendered or "\nADD " in rendered or GIT_SHA256 not in rendered
+        or "deb.debian.org" in rendered or "&& { getent group" not in rendered
+    ):
         problems.append("dockerfile copies files or does not pin the git deb")
     argv = " ".join(docker_run_argv(plan))
     if argv.count("readonly") != len(plan.mounts) or "commit" in argv:
@@ -1050,6 +1131,7 @@ def _check_guards(
     problems.extend(_check_identity_cases(home, env, results, wheel))
     problems.extend(_check_repos(home.parent))
     problems.extend(_check_names_and_context(home, env, results, wheel))
+    problems.extend(_check_fail_closed(home, results))
     return problems
 
 
@@ -1118,7 +1200,7 @@ def _check_repos(root: Path) -> list[str]:
 def _check_names_and_context(
     home: Path, env: Mapping[str, str], results: Path, wheel: Path,
 ) -> list[str]:
-    """Cased names, the gui extra, container resolution, and a unique build context."""
+    """Cased names, the gui extra, host resolution, and a unique build context."""
     problems = []
     cased = home.parent / "Specy_Road-1.0.0-py3-none-any.whl"
     cased.write_bytes(_minimal_wheel("specy-road", "1.0.0"))
@@ -1133,10 +1215,22 @@ def _check_names_and_context(
     ))[-1].endswith("[gui]"):
         problems.append("the gui extra was not requested")
     needed = home.parent / "example_harness_rows-0.0.2-py3-none-any.whl"
-    needed.write_bytes(_minimal_wheel("example-harness-rows", "0.0.2", "Requires-Dist: packaging>=24\n"))
-    command = pin_argv(needed)
-    if command[0] != "docker" or IMAGE not in command or needed.name not in command[-1] or sys.executable in command:
-        problems.append("dependencies were not resolved in the base image")
+    needed.write_bytes(_minimal_wheel(
+        "example-harness-rows", "0.0.2",
+        'Requires-Dist: packaging>=24; python_version >= "3.12"\n'
+        'Requires-Dist: importlib-metadata>=4; python_version < "3.12"\n'
+        'Requires-Dist: fastapi>=0.115; extra == "gui"\n',
+    ))
+    chosen = selected_requirements(needed)
+    command = pin_argv(needed, chosen if isinstance(chosen, tuple) else ())
+    joined = " ".join(command)
+    if (
+        chosen != ("packaging>=24",)
+        or command[0] != sys.executable
+        or "docker" in joined
+        or "pull" in joined
+    ):
+        problems.append("dependency pins started a container or used the host marker")
     if pin_argv(wheel)[0] != sys.executable:
         problems.append("a wheel with no dependencies started a container")
     parent = home.parent / "context-parent"
@@ -1149,6 +1243,35 @@ def _check_names_and_context(
     shutil.rmtree(created)
     if not (existing / "keep").exists():
         problems.append("removing the new context removed the existing directory")
+    return problems
+
+
+def _check_fail_closed(home: Path, results: Path) -> list[str]:
+    """An earlier shell failure is not saved by the group fallback, and an archive is kept."""
+    problems = []
+    masked = subprocess.run(
+        ["sh", "-c", "false && true || true && printf continues"],
+        capture_output=True, text=True, check=False,
+    )
+    stopped = subprocess.run(
+        ["sh", "-c", "false && { true || true; } && printf continues"],
+        capture_output=True, text=True, check=False,
+    )
+    group_fails = subprocess.run(
+        ["sh", "-c", "true && { false || false; } && printf continues"],
+        capture_output=True, text=True, check=False,
+    )
+    if masked.returncode != 0 or stopped.returncode == 0 or "continues" in (stopped.stdout or ""):
+        problems.append("an earlier failure was masked by the group fallback")
+    if group_fails.returncode == 0 or "continues" in (group_fails.stdout or ""):
+        problems.append("a failed group fallback did not stop the build")
+    archive = results.parent / "toolkit.tar"
+    archive.write_text("keep")
+    if existing_archive(results) != "toolkit archive already exists" or archive.read_text() != "keep":
+        problems.append("an existing toolkit archive was not refused")
+    missing = home.parent / "no-archive" / "setup.txt"
+    if existing_archive(missing) is not None:
+        problems.append("a missing toolkit archive was refused")
     return problems
 
 
