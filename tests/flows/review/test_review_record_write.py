@@ -15,6 +15,8 @@ from tests.review_delegate_helpers import (
     FAKE_AGY,
     FAKE_CODEX,
     delegate_repo,
+    delegate_roster,
+    fake_calls,
     fake_prompts,
     fake_reviewer_run,
     set_steps,
@@ -574,6 +576,28 @@ def test_prompt_cli_run_repairs_an_approve_followed_by_prose(tmp_path: Path) -> 
     assert "does not end with a JSON object" in prompts[1]
     run = load_run(repo, "M1.1", "opus")
     assert run["state"] == "complete" and run["outcome"] == "recorded", run.get("reason")
+    assert _record(repo).is_file()
+
+
+@pytest.mark.parametrize("placeholder", ["{prompt}", "<prompt>"])
+def test_a_custom_prompt_path_is_what_the_repair_turn_reads(
+        tmp_path: Path, placeholder: str) -> None:
+    """``--output`` is the prompt file. The repair turn reads that file, not the default name."""
+    cli = "{fake} " + placeholder + " {session_flag}"
+    repo, spec = delegate_repo(tmp_path, delegate_roster(cli))
+    custom = repo / "work" / "custom-review-prompt.md"
+    answer = verdict_step(repo)["answer"]
+    set_steps(repo, spec, {"raw": json.dumps(answer) + "\nThat is my review."}, verdict_step(repo))
+    rc = run_main(
+        role_prompt, "M1.1", "--model", "opus", "--role", "reviewer", "--channel", "cli", "--run",
+        "--output", str(custom), "--repo-root", str(repo))
+    assert rc == 0, rc
+    delivered = fake_prompts(spec)[1] if placeholder == "{prompt}" else fake_calls(spec)[1][0]
+    assert delivered is not None
+    assert "## Your final message could not be read" in delivered
+    assert "does not end with a JSON object" in delivered
+    assert "## Your final message could not be read" not in custom.read_text(encoding="utf-8")
+    assert "prompt-M1.1-reviewer-opus.md" not in "\n".join(fake_calls(spec)[1])
     assert _record(repo).is_file()
 
 

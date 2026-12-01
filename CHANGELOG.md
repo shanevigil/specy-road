@@ -19,6 +19,7 @@ body. Keep section bodies focused; link to PRs for detail.
 ### Fixed
 
 - A reviewer block whose JSON object is followed by more text is filed, and its notes say that text followed it. An approve still has to end the message. `prompt --channel cli --run` gives a parse failure one repair turn, as `review delegate` does.
+  The repair turn uses the prompt file that launch was given, including `--output`.
 - `upgrade` and `upgrade --dry-run` name how many non-scaffold files under `work/` are tracked, and that new files there will not show in `git status`.
 - `upgrade` records the running version in an existing `.specyrd/manifest.json` and lists it in `--dry-run`;
   it still creates no manifest where none exists.

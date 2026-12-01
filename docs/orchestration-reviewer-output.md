@@ -115,7 +115,8 @@ specy-road decides the outcome:
   failure or a non-zero exit, and an unreadable run log, a write (still a
   review failure) and a chore reviewer get none.
   `prompt --channel cli --run` gets that one parse-repair turn and not the
-  record-refusal one: one fresh launch whose prompt carries the parse reason.
+  record-refusal one: one fresh launch. Its prompt is the file that launch was
+  given, including a path passed to `--output`, plus the parse reason.
   A second parse failure leaves the run incomplete, naming both reasons, and
   there is no third turn.
   A refusal's one-line reason (the first one, and a repair turn's) is

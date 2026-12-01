@@ -286,7 +286,9 @@ def run_default_reviewer(prof: Profile | None, prompt_path: Path, root: Path, mo
             print(launch_note(mode or "bare"), file=sys.stderr)
         print(f"running: {_shown(launch.argv)}" + (f" < {prompt_path}" if launch.stdin is not None else ""),
               file=sys.stderr)
-        return run_and_file(launch, adapter, root, str(model), reviews, ref, transcript, sign_key, out, cwd=cwd)
+        return run_and_file(
+            launch, adapter, root, str(model), reviews, ref, transcript, sign_key, out, cwd=cwd,
+            prompt_path=prompt_path)
 
 
 def run_custom_reviewer(prof: Profile | None, cli: str, prompt_path: Path, root: Path, model: str, reviews: Path,
@@ -303,8 +305,9 @@ def run_custom_reviewer(prof: Profile | None, cli: str, prompt_path: Path, root:
         return _refused(str(e), transcript)
     # The template, not the expansion: "<prompt>" would echo the whole brief.
     print(f"running: {cli} (prompt: {prompt_path})", file=sys.stderr)
-    return run_and_file(launch, ADAPTERS.get(harness or "generic", ADAPTERS["generic"]), root, model, reviews, ref,
-                        transcript, sign_key, cwd=cwd)
+    return run_and_file(
+        launch, ADAPTERS.get(harness or "generic", ADAPTERS["generic"]), root, model, reviews, ref,
+        transcript, sign_key, cwd=cwd, prompt_path=prompt_path)
 
 
 def _refused(why: str, transcript: list[str] | None) -> Outcome:

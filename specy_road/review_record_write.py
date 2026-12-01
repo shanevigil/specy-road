@@ -496,38 +496,49 @@ def _repairs_parse(rc: int, outcome: Outcome, text: str) -> bool:
     return bool(outcome.parse) and rc == 0 and turn_capacity_error([], stream_lines(text)) is None
 
 
-def _repair_launch(launch: Any, root: Path, node_id: str, model: str, reason: str) -> Any:
-    """``launch`` again, its prompt the original plus :func:`repair_prompt` of ``reason``.
+def _prompt_spellings(path: Path) -> list[Path]:
+    """The path as the caller wrote it, and its resolved spelling when that string differs.
 
-    The harness reads that prompt from stdin, from the prompt file named on argv, or inlined
-    (``<prompt>``). The prompt file stays as written; a ``-repair`` file beside it is what the next
-    launch reads."""
+    ``{prompt}`` quotes the path it was given. Cursor names ``path.resolve()``."""
+    resolved = path.resolve()
+    return [path] if str(resolved) == str(path) else [path, resolved]
+
+
+def _repair_launch(launch: Any, prompt_path: Path, reason: str) -> Any:
+    """``launch`` again. Its prompt is the file this launch was given, plus the parse section.
+
+    Stdin already holds that text. Otherwise argv names the file, as given or resolved, bare or
+    quoted, or the text is inlined (``<prompt>``). The original file stays. A ``-repair`` sibling
+    is what a file-based launch reads next. A launch that names neither is repeated."""
     section = repair_prompt(reason, "parse")
     if launch.stdin is not None:
         return replace(launch, stdin=launch.stdin.rstrip("\n") + "\n\n" + section)
-    path = root / "work" / f"prompt-{node_id}-reviewer-{model}.md"
-    original = path.read_text(encoding="utf-8") if path.is_file() else ""
+    original = prompt_path.read_text(encoding="utf-8") if prompt_path.is_file() else ""
     full = original.rstrip("\n") + "\n\n" + section
-    argv = list(launch.argv)
-    blob = "\n".join(argv)
-    if path.is_file() and str(path) in blob:
-        repair = path.with_name(f"{path.stem}-repair.md")
+    argv, named = list(launch.argv), False
+    for spelled in _prompt_spellings(prompt_path):
+        old = str(spelled)
+        if old not in "\n".join(argv):
+            continue
+        repair = spelled.with_name(f"{spelled.stem}-repair{spelled.suffix}")
         replace_file(repair, full)
-        old, new = str(path), str(repair)
+        new = str(repair)
         argv = [a.replace(shlex.quote(old), shlex.quote(new)).replace(old, new) for a in argv]
-    elif original and shlex.quote(original) in blob:
+        named = True
+    if not named and original and shlex.quote(original) in "\n".join(argv):
         argv = [a.replace(shlex.quote(original), shlex.quote(full)) for a in argv]
     return replace(launch, argv=argv)
 
 
 def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Path, ref: str | None = None,
                  transcript: list[str] | None = None, sign_key: Path | None = None,
-                 output: Path | None = None, cwd: Path | None = None) -> Outcome:
+                 output: Path | None = None, cwd: Path | None = None, *,
+                 prompt_path: Path) -> Outcome:
     """``prompt --channel cli --run``'s reviewer turn: run ``launch`` in ``cwd`` (the leaf's worktree; default
     ``root``), compare the model its harness reports with the roster entry's (:mod:`specy_road.review_model_check`),
     then :func:`file_review` it (``sign_key`` signs it; ``output`` is the answer file).
-    A clean parse failure gets one repair launch (:func:`_repair_launch`), the turn
-    ``review delegate`` already gives, and a second failure names both reasons. The caller holds
+    A clean parse failure gets one repair launch (:func:`_repair_launch`) of ``prompt_path``,
+    the file this launch was given, and a second failure names both reasons. The caller holds
     :func:`review_run_lock` from before it writes any of the run's files, and closes the run record from the
     returned :class:`Outcome`. The node id is the hand-off directory's name; ``transcript`` gets the output and,
     last, the outcome line (but a rerun request after a failed harness), which the reviewer-failure event names."""
@@ -538,7 +549,7 @@ def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Pat
     if _repairs_parse(rc, outcome, text):
         if output is not None:   # a Codex -o from the first turn must not stand in for the repair
             output.unlink(missing_ok=True)
-        repair = _repair_launch(launch, root, reviews.name, model, outcome.parse)
+        repair = _repair_launch(launch, prompt_path, outcome.parse)
         rc, second, _second_text = _filed_turn(
             repair, adapter, root, model, reviews, ref, transcript, sign_key, output, cwd, path,
             snapshot(cwd, reviews, model))
