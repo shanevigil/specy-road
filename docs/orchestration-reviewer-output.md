@@ -42,21 +42,27 @@ Only the final turn's **last** terminal message counts, and it must be **one
 complete JSON object** that passes the schema: the harness's structured output,
 or for a text message (Cursor's or Claude Code's `result` text, Codex's
 `agent_message` or `-o` file) its last top-level JSON object. For a text
-message, text before the final object is ignored and nothing may follow it
-(whitespace aside); the text is read as a run of complete JSON values (a brace
-inside a JSON string is text, an object inside another value is never the
-answer), and a message cut off inside a token (`{"x": tru`) is an unfinished
-object, while a brace no JSON can continue (`Use {1`) is prose; the `generic` row's whole output must still parse as one
-object or envelope. Each of these is a rerun request, never a verdict, and an
+message, text before the final object is ignored and only whitespace may follow
+it. When other text follows, every top-level object that passes the verdict
+schema and names a commit is collected. If any is a block, the last such block
+is filed, and its notes gain a paragraph: `Text followed this JSON object; this
+block was kept.` An approve is filed only when it is the last object and only
+whitespace follows it. Otherwise the rerun reason is unchanged (`the final
+message does not end with a JSON object`). The text is read as a run of
+complete JSON values (a brace inside a JSON string is text, an object inside
+another value is never the answer), and a message cut off inside a token
+(`{"x": tru`) is an unfinished object, while a brace no JSON can continue
+(`Use {1`) is prose; the `generic` row's whole output must still parse as one
+object or envelope. Each failure is a rerun request, never a verdict, and an
 earlier answer is never used instead:
 
 - no terminal message in the final turn, or a Codex turn with no
   `turn.completed` (cut off, `turn.failed`, or a later `turn.started`);
 - a final message that is `null` (an error result), empty, or schema-invalid
   (for a text message, its last object; an earlier valid object is never used),
-  or a text message that holds no JSON object, has text after its last object
+  or a text message that holds no JSON object, has text after an approve
   (a code fence's closing line included), ends inside an unfinished object, or
-  nests JSON too deeply;
+  nests JSON too deeply. A block with text after it is kept, as above;
 - **any** non-blank line inside the final turn that is not one JSON object (a
   truncated event, stray text), even after a valid answer.
 
@@ -97,16 +103,21 @@ specy-road decides the outcome:
   both. `--resume` of an incomplete run that kept a `refusal` at the commit
   under review sends that repair prompt instead of the continue prompt.
   An answer that does not parse (an empty or missing final message, no JSON
-  object, a fenced object or text after it, an unfinished or too deeply nested
-  object, a stray or cut-off event line, a null result, or a schema-invalid
-  object) gets the same one repair turn under the same condition: the reason is given as specy-road's reading of the final
-  message, with a request for the whole object and nothing else, without the
-  notes rules. `refusal_kind` records `parse` or `record` (missing is
-  `record`), and `--resume` sends the repair prompt of the stored kind. A
-  second failure of either kind leaves the run incomplete, naming both; there
+  object, a fenced approve or text after an approve, an unfinished or too deeply
+  nested object, a stray or cut-off event line, a null result, or a schema-invalid
+  object) gets the same one repair turn under the same condition: the reason is
+  given as specy-road's reading of the final message, with a request for the whole
+  object and nothing else, without the notes rules. A block that was kept is an
+  answer, so it takes no repair turn. `refusal_kind` records `parse` or `record`
+  (missing is `record`), and `--resume` sends the repair prompt of the stored kind.
+  A second failure of either kind leaves the run incomplete, naming both; there
   is never a third turn. Neither kind gets a repair turn after a capacity
   failure or a non-zero exit, and an unreadable run log, a write (still a
   review failure) and a chore reviewer get none.
+  `prompt --channel cli --run` gets that one parse-repair turn and not the
+  record-refusal one: one fresh launch whose prompt carries the parse reason.
+  A second parse failure leaves the run incomplete, naming both reasons, and
+  there is no third turn.
   A refusal's one-line reason (the first one, and a repair turn's) is
   `rerun requested: review record refused the output: <first offending line, whole> (N more; full text in
   work/reviews/<ID>/REJECTED-<model>.md)`. A turn (first or repair) whose last attempt

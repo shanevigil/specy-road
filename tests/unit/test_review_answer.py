@@ -3,8 +3,9 @@
 Only the final turn's last terminal message counts, and it must be one complete JSON object that passes the schema
 (a text message: its last top-level object, which must end it, M21.25).
 Missing, empty, null, non-JSON or schema-invalid, or any unparseable line inside the final turn, is a rerun request;
-an earlier answer is never used and nothing is salvaged. Sol's F2 (a truncated trailing result line) and F3 (Codex
-``turn.started`` after a completed turn) are rows.
+an earlier answer is never used. A block followed by text is kept; an approve is not.
+Sol's F2 (a truncated trailing result line) and F3 (Codex ``turn.started`` after a completed turn)
+are rows.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import pytest
 
 from tests.support.review import review_output
 
-from specy_road.review_answer import TURNS, Rerun, final_answer
+from specy_road.review_answer import TURNS, Rerun, final_answer, TRAILING_TEXT_NOTE
 from specy_road.orchestration.workers.worker_adapters import ADAPTERS
 
 V = review_output("a" * 40, model="m")
@@ -195,3 +196,45 @@ def test_a_text_message_answers_with_its_final_object(tmp_path: Path, path: str,
         assert got == V, got
     else:
         assert isinstance(got, Rerun) and got.reason.startswith("rerun requested: ") and str(expected) in got.reason, got
+
+
+BLOCK = review_output("a" * 40, model="m", verdict="block")
+BT = json.dumps(BLOCK)
+NOT_LAST_EXACT = "rerun requested: the final message does not end with a JSON object"
+QUOTED_APPROVE = json.dumps(VT)   # a JSON string, so the approve is not a top-level object
+BAD_BLOCK = json.dumps(json.dumps({"verdict": "block"}))   # quoted, and not schema-valid
+
+
+def _kept(data: dict) -> dict:
+    notes = data["notes"].rstrip("\n")
+    return {**data, "notes": f"{notes}\n\n{TRAILING_TEXT_NOTE}\n"}
+
+
+# Text after the last top-level object: a schema-valid block is kept; an approve is not.
+SALVAGE = [
+    ("block then only whitespace", BT + "\n\n  \t", BLOCK),
+    ("block then prose", BT + "\nLet me know if you need more.", _kept(BLOCK)),
+    ("approve then prose", VT + "\nLet me know if you need more.", NOT_LAST_EXACT),
+    ("approve, then block, then prose", VT + "\n" + BT + "\nThanks.", _kept(BLOCK)),
+    ("block, then a quoted valid approve, then prose",
+     BT + "\n" + QUOTED_APPROVE + "\nMore.", _kept(BLOCK)),
+    ("approve then prose quoting a block that is not schema-valid",
+     VT + "\n" + BAD_BLOCK + "\nMore.", NOT_LAST_EXACT),
+    ("a fenced block", "```json\n" + BT + "\n```", _kept(BLOCK)),
+    ("a fenced approve", "```json\n" + VT + "\n```", NOT_LAST_EXACT),
+    ("a block nested inside another object then prose",
+     json.dumps({"review": BLOCK}) + "\nThanks.", NOT_LAST_EXACT),
+    ("a block that cannot be encoded, then prose",
+     json.dumps({**BLOCK, "notes": BLOCK["notes"] + "\ud800"}) + "\nMore.", NOT_LAST_EXACT),
+]
+
+
+@pytest.mark.parametrize("shape,text,expected", SALVAGE, ids=[row[0] for row in SALVAGE])
+def test_text_after_the_last_object_keeps_a_block(shape: str, text: str, expected: object) -> None:
+    harness, build = TEXT_PATHS["cursor result text"]
+    output, _saved = build(text)
+    got = final_answer(ADAPTERS[harness], output, None)
+    if isinstance(expected, dict):
+        assert got == expected, got
+    else:
+        assert got == Rerun(str(expected)), got
