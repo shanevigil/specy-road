@@ -226,6 +226,11 @@ SALVAGE = [
      json.dumps({"review": BLOCK}) + "\nThanks.", NOT_LAST_EXACT),
     ("a block that cannot be encoded, then prose",
      json.dumps({**BLOCK, "notes": BLOCK["notes"] + "\ud800"}) + "\nMore.", NOT_LAST_EXACT),
+    ("a block then an unfinished fragment", BT + '\nDetails: {"issue":', _kept(BLOCK)),
+    ("an approve then an unfinished fragment",
+     VT + '\nDetails: {"issue":', "rerun requested: " + UNFINISHED),
+    ("a block nested in an unfinished object",
+     '{"x": ' + BT, "rerun requested: " + UNFINISHED),
 ]
 
 

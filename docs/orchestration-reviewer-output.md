@@ -47,22 +47,24 @@ it. When other text follows, every top-level object that passes the verdict
 schema and names a commit is collected. If any is a block, the last such block
 is filed, and its notes gain a paragraph: `Text followed this JSON object; this
 block was kept.` An approve is filed only when it is the last object and only
-whitespace follows it. Otherwise the rerun reason is unchanged (`the final
-message does not end with a JSON object`). The text is read as a run of
-complete JSON values (a brace inside a JSON string is text, an object inside
-another value is never the answer), and a message cut off inside a token
-(`{"x": tru`) is an unfinished object, while a brace no JSON can continue
-(`Use {1`) is prose; the `generic` row's whole output must still parse as one
-object or envelope. Each failure is a rerun request, never a verdict, and an
-earlier answer is never used instead:
+whitespace follows it. Otherwise the rerun reason is unchanged. An unfinished
+fragment keeps `the final message ends inside an unfinished JSON object`, and
+any other trailing text keeps `the final message does not end with a JSON
+object`. The text is read as a run of complete JSON values (a brace inside a
+JSON string is text, an object inside another value is never the answer), and
+a message cut off inside a token (`{"x": tru`) is an unfinished object, while
+a brace no JSON can continue (`Use {1`) is prose; the `generic` row's whole
+output must still parse as one object or envelope. Each failure is a rerun
+request, never a verdict, and an earlier answer is never used instead:
 
 - no terminal message in the final turn, or a Codex turn with no
   `turn.completed` (cut off, `turn.failed`, or a later `turn.started`);
 - a final message that is `null` (an error result), empty, or schema-invalid
   (for a text message, its last object; an earlier valid object is never used),
   or a text message that holds no JSON object, has text after an approve
-  (a code fence's closing line included), ends inside an unfinished object, or
-  nests JSON too deeply. A block with text after it is kept, as above;
+  (a code fence's closing line included), ends inside an unfinished object
+  with no block before it, or nests JSON too deeply. A block with text after
+  it, including an unfinished fragment, is kept, as above;
 - **any** non-blank line inside the final turn that is not one JSON object (a
   truncated event, stray text), even after a valid answer.
 

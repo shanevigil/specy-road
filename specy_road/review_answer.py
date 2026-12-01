@@ -14,7 +14,8 @@ output (``review delegate`` and ``prompt --channel cli`` pass the log after the 
   When other text follows, every top-level object that passes :func:`output_schema` and names
   a commit is collected. If any is a block, the last block is filed and its notes say text followed.
   An approve is the answer only when it ends the message. Empty text, no object, or text after one
-  (a fence's closing line included), an unfinished object or excessive nesting is a rerun request.
+  (a fence's closing line included) is a rerun request. So is an unfinished object, unless a block
+  before it is kept, and so is excessive nesting.
   An object nested in another value is never the answer;
 * the object must pass :func:`output_schema` (``null`` optional fields removed first), else a rerun request.
   A harness ``error`` or ``turn.failed`` event that reports ``invalid_request_error`` (the refusal Codex prints
@@ -278,7 +279,7 @@ def _kept_block(objects: list[dict[str, Any]]) -> dict[str, Any] | None:
 
     Notes gain :data:`TRAILING_TEXT_NOTE`. An approve, or a failed check, is skipped.
     A value that cannot be encoded is skipped. None when nothing is kept; the caller
-    then returns today's trailing-text rerun."""
+    then returns today's rerun for that trailing text."""
     kept: dict[str, Any] | None = None
     for obj in objects:
         try:
@@ -292,6 +293,23 @@ def _kept_block(objects: list[dict[str, Any]]) -> dict[str, Any] | None:
     return kept
 
 
+def _after_scan(last: dict[str, Any] | None, end: int, objects: list[dict[str, Any]], cut: bool,
+                text: str) -> dict[str, Any] | Rerun:
+    """The answer once the scan has stopped. ``cut`` means an unfinished fragment follows ``end``.
+
+    A schema-valid block already collected is kept. With none, an unfinished fragment is today's
+    unfinished rerun, and any other trailing text is today's trailing-text rerun."""
+    unfinished = Rerun(RERUN + "the final message ends inside an unfinished JSON object")
+    if last is None:
+        return unfinished if cut else Rerun(RERUN + "the final message holds no JSON object")
+    if text[end:].strip():
+        if (kept := _kept_block(objects)) is not None:
+            return kept
+        return unfinished if cut else Rerun(
+            RERUN + "the final message does not end with a JSON object")
+    return last
+
+
 def _last_object(text: str) -> dict[str, Any] | Rerun:
     """A text message's answer: the last top-level JSON object, followed only by whitespace.
 
@@ -300,9 +318,11 @@ def _last_object(text: str) -> dict[str, Any] | Rerun:
     fails only because the text ends is refused; any other opener that starts no value is prose. The decoder itself
     judges a cut: the text plus the completion of one cut-off token (:data:`_FILLS`) must leave it out of text
     rather than failing inside it, so ``{1`` or ``{"x": 1.e`` at the end is prose, never a cut.
-    Nesting too deep is refused, as :func:`loads_untrusted` refuses it. Text after the last object
-    keeps the last schema-valid block (:func:`_kept_block`), else today's trailing-text rerun."""
-    decoder, i, last, end, objects = json.JSONDecoder(), 0, None, 0, []
+    Nesting too deep is refused, as :func:`loads_untrusted` refuses it. Text after the last object,
+    including an unfinished fragment, keeps the last schema-valid block (:func:`_kept_block`).
+    With no such block, an unfinished fragment is today's unfinished rerun and any other text is
+    today's trailing-text rerun."""
+    decoder, i, last, end, objects, cut = json.JSONDecoder(), 0, None, 0, [], False
     filled = [text + f for f in _FILLS]
     while (m := _OPENER.search(text, i)) is not None:
         try:
@@ -311,18 +331,13 @@ def _last_object(text: str) -> dict[str, Any] | Rerun:
             return Rerun(RERUN + "the final message nests JSON too deeply to read")
         except json.JSONDecodeError:
             if m.group() != '"' and _cut_short(filled, m.start()):
-                return Rerun(RERUN + "the final message ends inside an unfinished JSON object")
+                cut = True
+                break
             i = m.start() + 1
             continue
         if isinstance(value, dict):
             last, end, objects = value, i, [*objects, value]
-    if last is None:
-        return Rerun(RERUN + "the final message holds no JSON object")
-    if text[end:].strip():
-        if (kept := _kept_block(objects)) is not None:
-            return kept
-        return Rerun(RERUN + "the final message does not end with a JSON object")
-    return last
+    return _after_scan(last, end, objects, cut, text)
 
 
 def _answer(body: Any, *, envelope: bool) -> dict[str, Any] | Rerun:

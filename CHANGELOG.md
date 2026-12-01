@@ -20,6 +20,7 @@ body. Keep section bodies focused; link to PRs for detail.
 
 - A reviewer block whose JSON object is followed by more text is filed, and its notes say that text followed it. An approve still has to end the message. `prompt --channel cli --run` gives a parse failure one repair turn, as `review delegate` does.
   The repair turn uses the prompt file that launch was given, including `--output`.
+  A block followed by an unfinished JSON fragment is kept the same way.
 - `apply --help` says the file is a top-level list (or a `changes:` list) and gives one add-node
   example (long option names `parent_id`, `sibling_order`, singular `touch_zone` and `dependency`,
   repeatable) and one edit-node example (`set:` takes node field names, such as `touch_zones`).
