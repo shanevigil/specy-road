@@ -123,6 +123,7 @@ entries:
       - tests/flows/finish/test_finish_merge_mode.py
       - docs/git-workflow.md
       - CHANGELOG.md
+      - specy_road/review_policy_pin.py
     started: '2026-12-01'
     owner: savigil
     implementation_review: pending
@@ -137,6 +138,8 @@ entries:
       - tests/unit/test_review_delegate_repair.py
       - docs/orchestration-reviewer-output.md
       - CHANGELOG.md
+      - specy_road/orchestration/role_prompt_cli.py
+      - tests/unit/test_headless_limits_denials.py
     started: '2026-12-01'
     owner: savigil
     implementation_review: pending
