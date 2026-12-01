@@ -263,13 +263,13 @@ harnesses:
       enable_request_compression: neutral
       exec_permission_approvals: neutral
       external_agent_memory_import: avoid
-      goals: use                                    # F15 avoid superseded 2026-11-20: goals same as multi_agent
+      goals: use                                    # F15 avoid superseded: goals same as multi_agent
       guardian_approval: neutral
       hooks: use                                    # F15
       local_thread_store_compression: neutral
       local_thread_store_shared_compression: neutral
       memories: avoid
-      multi_agent: use                              # F15 avoid superseded 2026-11-19: Codex runs with multi_agent on; 0.168.0 deprecates the feature flag for agents.enabled (CX-FLAG-MULTI)
+      multi_agent: use                              # F15 avoid superseded: Codex runs with multi_agent on; 0.168.0 deprecates the feature flag for agents.enabled (CX-FLAG-MULTI)
       network_proxy: neutral
       non_prefixed_mcp_tool_names: neutral
       plugin_discovery_prefetch: neutral            # new in 0.166.0; matches "pr"
