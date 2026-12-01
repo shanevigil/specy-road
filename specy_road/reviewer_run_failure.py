@@ -22,6 +22,13 @@ RUN_PREFIX = "RUN-"
 CAPACITY = re.compile(r"rate[ _-]?limit|usage limit|\b429\b|\b529\b|overloaded|too many requests"
                       r"|(?:at|over|out of) capacity|insufficient[ _]quota|quota exceeded|exceeded your (?:current )?quota"
                       r"|resource[ _-]?exhausted", re.IGNORECASE)
+#: A run that closed without a verdict, and the handoff problem after
+#: "<file>: <model>'s delegated review of this commit ". ``toolkit_fault`` names the refusal and offers no rerun.
+OPEN_RUN = {
+    "incomplete": ("is incomplete ({reason}); `specy-road review delegate {node} --model {model}` "
+                   "(add --resume to continue its session)"),
+    "toolkit_fault": "is a toolkit fault ({reason})",
+}
 
 
 def run_path(repo_root: Path, node_id: str, model: str) -> Path:
@@ -105,7 +112,7 @@ def record_reviewer_failure_event(run: dict[str, Any], error: str) -> None:
 def reviewer_failure_gate_note(runs: list[dict[str, Any]]) -> str:
     """When the gate is not met, name the latest reviewer-failure on the commit under review."""
     for r in runs:
-        if not r.get("current") or r.get("state") != "incomplete":
+        if not r.get("current") or r.get("state") not in OPEN_RUN:
             continue
         failures = [e for e in (r.get("events") or []) if e.get("type") == "reviewer-failure"]
         err = failures[-1]["error"] if failures else (r.get("reason") or "?")
