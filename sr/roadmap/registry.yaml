@@ -157,7 +157,8 @@ entries:
       - CHANGELOG.md
     started: '2026-11-30'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-01T03:55:33+00:00'
   - codename: brainstorm-start-does-not-silently-reopen-a-session-and-docs-say
     node_id: M16.8.17
     branch: feature/rm-brainstorm-start-does-not-silently-reopen-a-session-and-docs-say
