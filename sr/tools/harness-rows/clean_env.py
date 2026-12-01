@@ -23,10 +23,12 @@ Bounded rules:
   ``git archive`` of the named commit. Filling a moderate roadmap is a row
   this script does not run.
 * ``toolkit.tar`` beside the results file is this script's scratch archive
-  only when ``toolkit.tar.marker`` contains ``harness-rows-scratch``. Plan
-  and apply refuse when the tar exists without that marker, and the plan
-  prints the refusal. A marked archive is replaced on the next apply and is
-  not an unrelated file. The tar itself is not read to decide.
+  only when ``toolkit.tar.marker`` is ``harness-rows-scratch`` plus the sha256
+  of that tar. Plan and apply refuse any other tar, and the plan prints the
+  refusal. A marker left behind after the tar was removed does not authorize
+  a different file. A matching archive is replaced on the next apply. The tar
+  is read only to compute that sha256. A tar this script wrote is unrelated
+  if the marker write did not finish.
 * Debian ``git`` is the only added OS package. It is downloaded from one
   snapshot.debian.org timestamp at one version, and the deb sha256 must match.
   The live Debian mirror is not used. Dependency debs are that snapshot's
@@ -76,7 +78,7 @@ TOOLKIT_DIR = "/opt/harness-rows/toolkit"
 ARCHIVE_TARGET = "/opt/harness-rows/toolkit.tar"
 ARCHIVE_NAME = "toolkit.tar"
 MARKER_NAME = "toolkit.tar.marker"
-MARKER_TEXT = "harness-rows-scratch\n"
+MARKER_LABEL = "harness-rows-scratch"
 PREPARED_ROWS = "/opt/harness-rows/prepared-rows.txt"
 VENV_DIR = "/opt/venv"
 APP_NAMES = ("todo", "calculator", "notes")
@@ -639,15 +641,34 @@ def archive_marker(results: Path) -> Path:
     return results.parent / MARKER_NAME
 
 
+def marker_text(digest: str) -> str:
+    """The scratch record: the label, then the sha256 of the tar it names."""
+    return f"{MARKER_LABEL}\n{digest}\n"
+
+
+def scratch_digest(results: Path) -> str:
+    """Sha256 of the scratch tar. Raises OSError when that tar cannot be read."""
+    digest, problem = file_sha256(scratch_archive(results))
+    if problem is not None:
+        raise OSError(problem)
+    return digest or ""
+
+
+def scratch_marker_matches(results: Path) -> bool:
+    """True only when the marker names the sha256 of the tar that is there now."""
+    try:
+        recorded = archive_marker(results).read_text()
+        digest = scratch_digest(results)
+    except OSError:
+        return False
+    return recorded == marker_text(digest)
+
+
 def archive_refusal(results: Path) -> str | None:
-    """Refuse an unmarked tar. A missing tar, or a tar with this script's marker, is scratch."""
+    """Refuse a tar the marker does not name. A missing tar is not a file to protect."""
     if not scratch_archive(results).exists():
         return None
-    try:
-        marked = archive_marker(results).read_text() == MARKER_TEXT
-    except OSError:
-        marked = False
-    if marked:
+    if scratch_marker_matches(results):
         return None
     return "unrelated toolkit archive"
 
@@ -733,7 +754,7 @@ def apply_steps(plan: Plan) -> tuple[str, ...]:
         f"dry-run pip on the host for {plan.wheel.name}; do not start a container or pull an image",
         f"record base image id {plan.image_id or ''} and git {GIT_SNAPSHOT} {GIT_VERSION} {GIT_SHA256}",
         f"create {parent}/image-context-<unique>, write its Dockerfile, build {LOCAL_TAG}, then remove that directory",
-        f"refuse an unmarked {archive}; otherwise git archive {plan.toolkit_commit} to {archive} and write its marker",
+        f"refuse {archive} unless its marker names that file's sha256; otherwise git archive {plan.toolkit_commit} to {archive} and write the marker",
         f"docker rm -f {CONTAINER} and start a new container with the mounts below",
         f"extract {ARCHIVE_TARGET} to {TOOLKIT_DIR}",
         "create todo, calculator and notes, each with a bare remote and origin/HEAD",
@@ -941,8 +962,8 @@ def _version_line(plan: Plan, command: Prepared) -> str:
 
 
 def mark_scratch_archive(results: Path) -> None:
-    """Record that the scratch tar was written by this script."""
-    archive_marker(results).write_text(MARKER_TEXT)
+    """Record the sha256 of the scratch tar this script just wrote."""
+    archive_marker(results).write_text(marker_text(scratch_digest(results)))
 
 
 def _apply_preflight(plan: Plan) -> str | None:
@@ -1042,7 +1063,8 @@ def _self_check_tree(root: Path) -> int:
     print("self-check: plan lists the build context, wrappers, prepared rows and workspaces")
     print("self-check: cased names, the gui extra, host resolution and a unique build context")
     print("self-check: an earlier image-build failure stops")
-    print("self-check: an unmarked archive is refused in the plan, and a marked archive is not")
+    print("self-check: an unmarked archive is refused in the plan, and a hash-matched archive is not")
+    print("self-check: a leftover marker does not authorize a different archive")
     return 0
 
 
@@ -1169,6 +1191,7 @@ def _check_guards(
     problems.extend(_check_names_and_context(home, env, results, wheel))
     problems.extend(_check_fail_closed(home, results))
     problems.extend(_check_archive_rule(home, env, results, wheel))
+    problems.extend(_check_stale_marker(home, env, results, wheel))
     return problems
 
 
@@ -1321,7 +1344,7 @@ def _check_archive_rule(
         or "apply: refused" not in text
     ):
         problems.append("an unmarked toolkit archive was not shown in the plan")
-    archive_marker(results).write_text(MARKER_TEXT)
+    archive_marker(results).write_text(marker_text(scratch_digest(results)))
     allowed = build_plan(wheel, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture")
     if archive_refusal(results) is not None or "unrelated toolkit archive" in render_plan(allowed):
         problems.append("a marked toolkit archive blocked a second apply")
@@ -1330,6 +1353,32 @@ def _check_archive_rule(
     missing = home.parent / "no-archive" / "setup.txt"
     if archive_refusal(missing) is not None:
         problems.append("a missing toolkit archive was refused")
+    return problems
+
+
+def _check_stale_marker(
+    home: Path, env: Mapping[str, str], results: Path, wheel: Path,
+) -> list[str]:
+    """A marker for a removed tar does not authorize a different file at that path."""
+    problems = []
+    archive = scratch_archive(results)
+    archive.write_text("keep")
+    archive_marker(results).write_text(marker_text(scratch_digest(results)))
+    archive.unlink()
+    if archive_refusal(results) is not None:
+        problems.append("a leftover marker with no tar was a refusal")
+    archive.write_text("other")
+    refused = build_plan(wheel, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture")
+    text = render_plan(refused)
+    if (
+        archive_refusal(results) != "unrelated toolkit archive"
+        or archive.read_text() != "other"
+        or "unrelated toolkit archive" not in text
+        or "apply: refused" not in text
+    ):
+        problems.append("a stale scratch marker authorized a different archive")
+    archive.unlink()
+    archive_marker(results).unlink()
     return problems
 
 
