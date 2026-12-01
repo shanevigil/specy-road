@@ -33,8 +33,8 @@ incomplete. ``--tree DIR`` checks an unpacked distribution (no git index; paths 
 ``--archive`` reports an sdist member relative to the distribution root: a directory entry (a trailing slash, or a
 name another member sits under) is not a file, and that single top directory is then removed. A directory entry with
 neither mark is kept, because it cannot be told from a file. A wheel is not stripped. ``--drop-denied`` removes every
-tracked path the denylist refuses. ``--commit-msg FILE`` checks one message (the
-commit-msg hook), without git's ``#`` comment lines and the diff under the scissors line.
+tracked path the denylist refuses, the root ``.specyrd/manifest.json`` among them. ``--commit-msg FILE`` checks one
+message (the commit-msg hook), without git's ``#`` comment lines and the diff under the scissors line.
 
 The local list holds what must never be written into a tracked file: ``<kind>: <value>`` lines with kinds ``name``
 (name tokens, the username), ``handle`` (the repo-owner GitHub handle, for the URL exemption), ``home`` (account-directory names
@@ -100,6 +100,7 @@ SR_MENTION = re.compile(r"(?<![\w.-])sr/(?:work|planning|roadmap|tools)")
 PROCESS_PATH = re.compile(
     r"(?:^|/)(?:sr/|docs/design-notes/|scripts/census/|research/|scripts/review_effort_study\.py$)"
     r"|(?:^|/)(?:[^/]*-prompt\.md|handoff-[^/]*)$"
+    r"|^\.specyrd/manifest\.json$"   # the WIP line's own init manifest; template and fixture manifests ship
 )
 SHIPPED_PATH = re.compile(r"(?:^|/)(?:specy_road/templates|tests/parity)/")
 SCISSORS = "# ------------------------ >8 ------------------------"

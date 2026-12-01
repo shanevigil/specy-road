@@ -12,6 +12,7 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+- `project.license` is the SPDX expression `MIT`, `project.license-files` lists `LICENSE`, and the build requires setuptools >= 77.0.0, the first release that accepts that form.
 - PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error.
 - PM GUI Publish, after a successful publish, shows the commit's short sha, the branch and whether it was pushed.
 - `specy-road registry-prune` is no longer deprecated: it prints no deprecation line and its help no longer
@@ -31,6 +32,21 @@ body. Keep section bodies focused; link to PRs for detail.
 - The warning when the running specy-road is older than the version a project records says the project was
   upgraded to that version and to upgrade this install, then names an older install earlier on `PATH` as the
   other cause.
+### Changed
+
+- **Promotion drops the root `.specyrd/manifest.json`.** `scripts/check_public_hygiene.py --drop-denied` now removes
+  the working line's own init manifest from the release tree, and the promotion check refuses it; manifests under
+  `specy_road/templates/` and `tests/parity/` still ship. The release runbook builds the release worktree beside the
+  checkout instead of the system temp folder, runs `pytest` before the fixture commands in a CI-matched environment,
+  diffs trees from the previous tag, sets the test apps' remote HEAD and brings the release's CHANGELOG, whats-new
+  page and version back to the working line.
+- `brainstorm start` without `--slug` exits non-zero and changes no file when the derived slug
+  already names a session, and prints the `--slug` command that reopens it. With `--slug`, start
+  reopens that session as before.
+- Diverge round prompts and shard prompts list `brainstorm start` among the commands the agent
+  must not run.
+- `docs/brainstorming.md`, `brainstorm -h` and the integration-branch warning from `start` describe
+  the session file as ignored by the scaffold's managed `.gitignore`.
 
 ## [v0.3.1-rc5] - 2026-11-24
 

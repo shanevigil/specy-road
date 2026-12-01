@@ -87,7 +87,8 @@
         "The upgrading notes say that reviews filed by hand no longer count toward the review gate",
         "Governance copies: each of constitution/purpose.md, constitution/principles.md, constraints/README.md and constraints/file-limits.yaml that this leaf changes gets the same change in its sr/ copy in the same commit (sr/constraints/README.md keeps its relative links one level deeper), because the WIP gate reads sr/constraints/file-limits.yaml and agents working in sr/ load the sr/ copies",
         "docs/orchestration-review.md describes the review tiers, the fix-check, operator decisions and accept-with-limits, as far as each ships in 0.3.1; it describes nothing that does not ship; it also says that a root-cause analysis precedes every escalation and that the escalate_* keys are current, not deprecated",
-        "docs/release-runbook.md states that section 3, with the section 3.3 three-app harness kept in full, runs in agentic sandbox guests before Section A on a wheel built from the branch head, never an editable install, with no harness credential copied to a guest, and that after the RC is published the maintainer tries it in their dependent projects (matrix row 2.18a, section A.3 step 6), using the wording in the M16.8.8 sheet or the maintainer's edit of it; it names no adopter project"
+        "docs/release-runbook.md states that section 3, with the section 3.3 three-app harness kept in full, runs in agentic sandbox guests before Section A on a wheel built from the branch head, never an editable install, with no harness credential copied to a guest, and that after the RC is published the maintainer tries it in their dependent projects (matrix row 2.18a, section A.3 step 6), using the wording in the M16.8.8 sheet or the maintainer's edit of it; it names no adopter project",
+        "The shipped agent rules (specy_road/templates/specyrd/agents-rules.md and the grind-session command stub) name specy-road ready <NODE_ID> --model <id> as the way an executor writes its READY hand-off, say what to pass when the executor's model has no roster entry, and say that READY is written in the main checkout when the leaf runs in a worktree (field feedback, 2026-11-30)."
       ],
       "codename": "release-docs-0-3-1",
       "dependencies": [
@@ -117,7 +118,10 @@
         "bcaedb68-e2fd-4dd7-a9f7-be39abe92d44",
         "382d2ee2-348b-4b23-b0a8-f79b8c00671c",
         "d34044d0-92db-49d8-855c-0e94cca6eb13",
-        "04220b37-6888-4613-a14a-c92cb72830a3"
+        "04220b37-6888-4613-a14a-c92cb72830a3",
+        "adf9f443-86eb-4023-ba4b-4171214bf7a7",
+        "51e7c424-313e-4088-a8dd-b2e69d0de98a",
+        "36b4b7de-a7a1-4c1d-b78b-3df8bfc984a0"
       ],
       "id": "M16.8.8",
       "node_key": "15c488ad-2531-4d82-a3a9-363e626a3872",
@@ -141,7 +145,9 @@
         "sr/constraints/README.md",
         "tests/support/",
         "tests/test_suggested_prompts_commands.py",
-        "tests/repo/test_suggested_prompts_commands.py"
+        "tests/repo/test_suggested_prompts_commands.py",
+        "specy_road/templates/specyrd/agents-rules.md",
+        "specy_road/templates/specyrd/commands/specyrd-grind-session.md"
       ],
       "type": "task"
     },
@@ -473,7 +479,10 @@
         "bcaedb68-e2fd-4dd7-a9f7-be39abe92d44",
         "382d2ee2-348b-4b23-b0a8-f79b8c00671c",
         "d34044d0-92db-49d8-855c-0e94cca6eb13",
-        "04220b37-6888-4613-a14a-c92cb72830a3"
+        "04220b37-6888-4613-a14a-c92cb72830a3",
+        "adf9f443-86eb-4023-ba4b-4171214bf7a7",
+        "51e7c424-313e-4088-a8dd-b2e69d0de98a",
+        "36b4b7de-a7a1-4c1d-b78b-3df8bfc984a0"
       ],
       "execution_milestone": "Human-led",
       "id": "M16.8.9",
