@@ -278,9 +278,11 @@ due.
     notice naming the setting.
   - **Renamed commands.** The old names still work in 0.3.1, print one line
     naming the replacement, and are removed in the release after it:
-    - `doctor --fix`, `branches prune`, `registry-prune` and
+    - `doctor --fix`, `branches prune` and
       `grind-session --delete-merged-branches` -> `doctor --prune` (with
-      `--kind branches` or `--kind registry`);
+      `--kind branches`); `registry-prune` stays: `doctor --prune` leaves a
+      stale registry row whose leaf is not Complete and names
+      `registry-prune --remove` for it;
     - `refresh-stubs`, `refresh-schemas` and `refresh-profiles` ->
       `upgrade --only stubs|schemas|profiles`; `update` -> `self-update`;
     - `handoff status` and `review list` -> `review status`; `review-packet`
@@ -397,9 +399,6 @@ due.
   6) were rehearsed on a development machine, not on a clean guest; treat
   `worker delegate` and brainstorm on a fresh install as untested in this
   candidate.
-- Some messages still name a deprecated command, such as
-  `registry-prune --remove` in `doctor`'s output or `refresh-schemas` after a
-  schema error; the replacements are listed under *Upgrading*.
 - PM GUI: opening the Status window with no scope shows an error-shaped
   message, and Publish closes its dialog without a confirmation.
 

@@ -386,7 +386,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.16_hints-and-messages-name-current-commands-and-registry-prune_29496324-b6a2-4e63-b886-4f1742678a13.md",
       "sibling_order": 12,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row",
       "touch_zones": [
         "specy_road/refresh_stubs_staleness.py",

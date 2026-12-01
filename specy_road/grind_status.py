@@ -101,7 +101,7 @@ def resolve_scope(root: Path, index: RoadmapIndex, until: str | None, under: str
         session = read_milestone_session(milestone_session_path(root / "work"))
         if session is None:
             raise StatusError("grind-session --status needs a scope: pass --until NODE or --under NODE, or start "
-                              "a milestone session with `specy-road start-milestone-session <PARENT_NODE_ID>`")
+                              "a milestone session with `specy-road milestone start <PARENT_NODE_ID>`")
         under, source = session.parent_node_id, "work/.milestone-session.yaml"
     for nid in (until, under):
         if nid and nid not in index.by_id:

@@ -203,7 +203,7 @@ def test_validate_warns_once_while_the_stubs_lag(
     assert stubs_are_stale(root) == OLD_VERSION
 
     warn_if_stubs_stale(root)
-    assert "specy-road refresh-stubs" in capsys.readouterr().err
+    assert "specy-road upgrade --only stubs" in capsys.readouterr().err
 
     refresh_stubs(root)
     assert stubs_are_stale(root) is None

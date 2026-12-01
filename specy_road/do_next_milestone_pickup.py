@@ -23,7 +23,7 @@ def resolve_milestone_parent_filter(
         if not ms:
             print(
                 "error: work/.milestone-session.yaml not found — run "
-                "`specy-road start-milestone-session <PARENT_NODE_ID>` first.",
+                "`specy-road milestone start <PARENT_NODE_ID>` first.",
                 file=sys.stderr,
             )
             raise SystemExit(1)

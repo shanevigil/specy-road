@@ -34,7 +34,7 @@ def _note_if_already_initialized(target: Path) -> None:
         version = "unknown"
     print(
         f"note: this repo is already initialized (specyrd {version}).\n"
-        "  To pick up stubs from this version, run: specy-road refresh-stubs\n"
+        "  To pick up stubs from this version, run: specy-road upgrade --only stubs\n"
         "  To add another IDE pack, keep going with --ai <other>.",
         file=sys.stderr,
     )
@@ -144,7 +144,7 @@ def _add_specyrd_init_subparser(sub: argparse.Action) -> None:
             "nothing else. Consumer-owned files (CLAUDE.md, .gitignore, "
             ".cursorindexingignore) are always merged inside their managed "
             "block, never replaced, with or without this flag. To refresh an "
-            "already-initialized repo, prefer specy-road refresh-stubs."
+            "already-initialized repo, prefer specy-road upgrade --only stubs."
         ),
     )
     init.add_argument(

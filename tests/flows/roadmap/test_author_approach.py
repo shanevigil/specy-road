@@ -30,7 +30,7 @@ from specy_road.planning_sheet_bootstrap import (
 )
 from specy_road.planning_scaffold_check import scaffold_sheet
 
-COMMAND = "`specy-road author-approach M1`"
+COMMAND = "`specy-road planning approach M1`"
 PHASE = "## Intent\n\nShip the export to every adopter.\n\n## Approach\n\nOne leaf per format.\n"
 
 
@@ -56,7 +56,7 @@ def _status(root: Path) -> str:
 def test_placeholder_text_says_pickup_skips_and_names_the_command() -> None:
     assert PROMOTE_PLACEHOLDER == (
         "Not written yet: pickup skips this leaf until this section is written. "
-        "`specy-road author-approach <ID>` prints the prompt to write it."
+        "`specy-road planning approach <ID>` prints the prompt to write it."
     )
     assert "at pickup" not in PROMOTE_PLACEHOLDER
     assert promote_placeholder("M1") == PROMOTE_PLACEHOLDER

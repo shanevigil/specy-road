@@ -28,7 +28,7 @@ TITLES = {"M0.1": "Establish shared contracts and ADR skeleton", "M0.2": "Roadma
 BADGES = {"M0.1": "approved", "M0.2": "running", "M0.3": "held", "M2": "failed"}
 READ_ONLY = "server is read-only (specy-road gui --read-only)"
 NO_SCOPE = ("grind-session --status needs a scope: pass --until NODE or --under NODE, or start a milestone "
-            "session with `specy-road start-milestone-session <PARENT_NODE_ID>`")
+            "session with `specy-road milestone start <PARENT_NODE_ID>`")
 WRONG_CODE = "wrong or missing X-PM-Decision-Code: enter the code `specy-road gui` printed in its terminal"
 WORDS = "failures should surface before review"
 CHECKS: list[tuple[int, str, Callable[[Any], str]]] = []

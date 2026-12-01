@@ -319,7 +319,7 @@ specy-road registry-prune --remove trash-soft-delete # drop one, commit, push
 
 **The report is advisory, and removal is never inferred from it.** Pickup pushes the *registry* and then creates the feature branch **locally, without pushing it**, so a perfectly healthy claim held by another clone is indistinguishable from an orphan when viewed from yours. That is why F-014 only warns, why this command lists rather than prunes, and why every removal has to name a codename. Confirm the lane is really gone before removing its row. If the branch is still in your clone, `registry-prune` refuses and points you at `abort-task-pickup`.
 
-`registry-prune` is a deprecated alias, removed in the release after 0.3.1: it prints one line naming `specy-road doctor --prune --kind registry`, which lists the same rows and removes a row whose leaf is `Complete` itself (see "Finding leftovers: `doctor`").
+`specy-road doctor --prune --kind registry` lists the same rows and removes a row whose leaf is `Complete` itself (see "Finding leftovers: `doctor`"); a row whose leaf is not `Complete` it leaves, naming `registry-prune --remove`, which is the only command that removes one.
 
 ## While working
 

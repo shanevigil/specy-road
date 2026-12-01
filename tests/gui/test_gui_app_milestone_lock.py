@@ -89,7 +89,7 @@ def test_patch_node_under_locked_milestone_returns_409(
     detail = r.json().get("detail", "")
     assert "milestone subtree" in detail
     # Hint must point at the documented escape hatch.
-    assert "reconcile-milestone-status" in detail
+    assert "`specy-road milestone status`" in detail
 
 
 def test_patch_node_outside_locked_subtree_still_works(
@@ -112,9 +112,9 @@ def test_patch_node_outside_locked_subtree_still_works(
 @pytest.mark.parametrize(
     ("mutation", "remediation"),
     [
-        ("move", "reconcile-milestone-status"),
-        ("indent", "reconcile-milestone-status"),
-        ("delete", "reconcile-milestone-status"),
+        ("move", "`specy-road milestone status`"),
+        ("indent", "`specy-road milestone status`"),
+        ("delete", "`specy-road milestone status`"),
     ],
 )
 def test_outline_move_into_locked_subtree_returns_409(

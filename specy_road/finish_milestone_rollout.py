@@ -192,5 +192,5 @@ def try_milestone_rollup_finish(
         _delete_rolled_leaf(repo, branch=branch, ms=ms, ib=ib, remote=gw_remote)
     print("\n[ok] Milestone rollup: integration branch updated; rollup branch merged.")
     print(f"     You are on {ib!r}. Next: specy-road do-next-available-task --milestone-subtree")
-    print("     When the subtree is done: specy-road open-milestone-pr")
+    print("     When the subtree is done: specy-road milestone pr")
     return True

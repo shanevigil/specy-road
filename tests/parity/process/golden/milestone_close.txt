@@ -18,7 +18,7 @@ Wrote <B>/roadmap-context.md (<N> bytes)
  create mode 100644 roadmap.md
 [ok] committed M2 -> Complete
 --- stderr ---
-agents: warning — AGENTS.md has no specy-road section, so agents here miss the current coordination rules. Run: specy-road refresh-stubs (it needs no stub pack and touches only managed blocks and the files specy-road owns)
+agents: warning — AGENTS.md has no specy-road section, so agents here miss the current coordination rules. Run: specy-road upgrade --only stubs (it needs no stub pack and touches only managed blocks and the files specy-road owns)
 
 $ specy-road mark-implementation-reviewed M2 --yes
 exit: 1
