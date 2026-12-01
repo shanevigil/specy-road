@@ -94,7 +94,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.16` Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row `hints-and-messages-name-current-commands-and-registry-prune` — task — **Not Started**
     - `M16.8.17` brainstorm start does not silently reopen a session, and docs say what the scaffold ignores `brainstorm-start-does-not-silently-reopen-a-session-and-docs-say` — task — **Not Started**
     - `M16.8.18` An operator decision carries across the registry stamp mark-implementation-reviewed writes `an-operator-decision-carries-across-the-registry-stamp-mark` — task — **Not Started**
-    - `M16.8.19` pyproject.toml declares its license as an SPDX string `pyproject-toml-declares-its-license-as-an-spdx-string` — task — **Not Started**
+    - `M16.8.19` pyproject.toml declares its license as an SPDX string `pyproject-toml-declares-its-license-as-an-spdx-string` — task — **Complete**
     - `M16.8.20` A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded `a-nested-project-root-can-keep-specy-road-s-block-out-of-the-git` — task — **Not Started**
     - `M16.8.21` A repeatable clean-environment run of the harness rows on the host `a-repeatable-clean-environment-run-of-the-harness-rows-on-the` — task — **Not Started**
     - `M16.8.22` Shipped templates and public files carry no private process material `shipped-templates-and-public-files-carry-no-private-process` — task — **Not Started**
@@ -385,7 +385,6 @@ Do not pick these up.
 - `M16.8.16` on `feature/rm-hints-and-messages-name-current-commands-and-registry-prune` since 2026-11-30
 - `M16.8.17` on `feature/rm-brainstorm-start-does-not-silently-reopen-a-session-and-docs-say` since 2026-11-30
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.19` on `feature/rm-pyproject-toml-declares-its-license-as-an-spdx-string` since 2026-11-30
 - `M16.8.21` on `feature/rm-a-repeatable-clean-environment-run-of-the-harness-rows-on-the` since 2026-11-30
 - `M16.8.22` on `feature/rm-shipped-templates-and-public-files-carry-no-private-process` since 2026-11-30
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
@@ -402,10 +401,10 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
-| `CHANGELOG.md` **flagged** | 26 | 0 | 2.62 | 65% | 18 | 1 |
+| `CHANGELOG.md` **flagged** | 26 | 0 | 2.65 | 65% | 18 | 1 |
 | `README.md` **flagged** | 2 | 0 | 4.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 18 | 0 | 3.44 | 72% | 380 | 1 |
-| `docs` **flagged** | 17 | 0 | 3.12 | 71% | 332 | 1 |
+| `docs` **flagged** | 17 | 0 | 3.18 | 71% | 332 | 1 |
 | `planning` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `playground` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 5.67 | 100% | 6 | 0 |
@@ -415,10 +414,10 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `roadmap-context.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `scripts` **flagged** | 17 | 0 | 3.59 | 76% | 395 | 1 |
-| `specy_road` **flagged** | 33 | 0 | 2.55 | 61% | 75 | 1 |
-| `suggested_prompts` **flagged** | 5 | 0 | 3.80 | 100% | 2 | 0 |
-| `tests` **flagged** | 45 | 0 | 2.78 | 62% | 423 | 2 |
-| `gui` | 6 | 0 | 2.33 | 50% | 1 | 0 |
+| `specy_road` **flagged** | 33 | 0 | 2.58 | 61% | 75 | 1 |
+| `suggested_prompts` **flagged** | 6 | 0 | 3.67 | 100% | 3 | 0 |
+| `tests` **flagged** | 46 | 0 | 2.78 | 63% | 424 | 2 |
+| `gui` | 5 | 0 | 2.40 | 40% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

@@ -443,7 +443,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.19_pyproject-toml-declares-its-license-as-an-spdx-string_bcaedb68-e2fd-4dd7-a9f7-be39abe92d44.md",
       "sibling_order": 15,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "pyproject.toml declares its license as an SPDX string",
       "touch_zones": [
         "pyproject.toml",
