@@ -386,7 +386,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.15_release-runbook-and-promotion-tooling-match-how-this-line-is_86c3a0c2-5a59-4734-a845-d7318840c497.md",
       "sibling_order": 11,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Release runbook and promotion tooling match how this line is released",
       "touch_zones": [
         "docs/release-runbook.md",
@@ -411,7 +411,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.17_brainstorm-start-does-not-silently-reopen-a-session-and-docs-say_de854abe-78a3-4ed9-8a39-0b51831a29ae.md",
       "sibling_order": 13,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "brainstorm start does not silently reopen a session, and docs say what the scaffold ignores",
       "touch_zones": [
         "specy_road/bundled_scripts/brainstorm_cli.py",
@@ -442,7 +442,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.19_pyproject-toml-declares-its-license-as-an-spdx-string_bcaedb68-e2fd-4dd7-a9f7-be39abe92d44.md",
       "sibling_order": 15,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "pyproject.toml declares its license as an SPDX string",
       "touch_zones": [
         "pyproject.toml",
