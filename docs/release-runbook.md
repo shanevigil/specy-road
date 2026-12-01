@@ -437,13 +437,15 @@ first shows on the release PR:
 
 - CI's Python (3.12) and Node (20) versions.
 - A fresh virtual environment, outside the worktree so `git add -A` cannot
-  pick it up, installed from `requirements-ci.txt` only: no other packages
-  from your own environment.
+  pick it up, installed from `requirements-ci.txt` only, plus the pip upgrade
+  and `pip-audit` that validate.yml installs in its own steps: no other
+  packages from your own environment.
 - CI's variables set: `CI=true` and `GITHUB_ACTIONS=true`.
 
 ```bash
 python3.12 -m venv "$RELEASE-venv"
 "$RELEASE-venv/bin/pip" install -q -r requirements-ci.txt
+"$RELEASE-venv/bin/pip" install -q --upgrade 'pip>=25.3' pip-audit
 . "$RELEASE-venv/bin/activate"
 export CI=true GITHUB_ACTIONS=true
 node --version    # v20.x
@@ -460,7 +462,7 @@ specy-road validate --repo-root tests/fixtures/specy_road_dogfood
 specy-road export   --check --repo-root tests/fixtures/specy_road_dogfood
 specy-road file-limits
 ( cd gui/pm-gantt && npm ci && npm run lint && npm test && npm run build )
-pip-audit
+pip-audit --ignore-vuln CVE-2026-3219   # validate.yml's ignore list
 ( cd gui/pm-gantt && npm audit --omit=dev )
 ```
 
@@ -568,6 +570,7 @@ After the landing:
 ### A.4 Cleanup
 
 ```bash
+cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."   # leave for the main checkout
 git worktree remove "$RELEASE"
 git push origin --delete chore/release-v0-2-0-rc1
 git branch -D chore/release-v0-2-0-rc1
@@ -580,6 +583,7 @@ three files since the selected snapshot (`$WIP` from A.2), so work landed on
 the line since then stays:
 
 ```bash
+git fetch origin --tags          # the release tag was pushed by CI or by hand, not here
 git checkout WIP/improvements-x-y-z
 git pull --ff-only
 git diff "$WIP" v0.2.0-rc1 -- CHANGELOG.md docs/whats-new.md pyproject.toml | git apply --3way
@@ -693,23 +697,25 @@ Identical to A.3 with these adjustments:
 ### B.4 Back-merge + cleanup
 
 Back-merge is **mandatory for finals** so `dev` carries the release
-commit + tag history. Mirror the rc4 commit `7236352`:
+commit + tag history. Mirror the rc4 commit `7236352`. Leave and remove the
+release worktree first, as A.4 does:
 
 ```bash
+cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."   # leave for the main checkout
+git worktree remove "$RELEASE"
 git checkout dev
 git pull --ff-only
 git merge --no-ff origin/main -m "chore: back-merge main (v0.2.0 release commit + tag history) into dev"
 git push origin dev
 ```
 
-Then remove the release worktree (`git worktree remove "$RELEASE"`) and
-delete the `chore/release-v0-2-0` branch and any `cursor/*`
+Then delete the `chore/release-v0-2-0` branch and any `cursor/*`
 session aliases. The remote should be back to `main` + `dev` +
 active feature branches only.
 
 Bring the release commit's CHANGELOG section, `docs/whats-new.md` section and
 `project.version` back to the active working line with A.4's commands, `v0.2.0`
-in place of `v0.2.0-rc1`; the line's diff step becomes
+in place of `v0.2.0-rc1`, starting with `git fetch origin --tags`; the diff step becomes
 `git diff "$WIP" v0.2.0 -- CHANGELOG.md docs/whats-new.md pyproject.toml | git apply --3way`.
 
 ## 6. Recovery: "If something goes wrong"
@@ -952,7 +958,7 @@ specy-road file-limits
 ( cd gui/pm-gantt && npm ci && npm run lint && npm test && npm run build )
 
 # Supply-chain audits
-pip install pip-audit && pip-audit
+pip-audit --ignore-vuln CVE-2026-3219   # validate.yml's ignore list
 ( cd gui/pm-gantt && npm audit --omit=dev )
 ```
 
