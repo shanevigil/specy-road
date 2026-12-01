@@ -252,7 +252,7 @@ def _answer(root: Path, payload: dict[str, Any], words: str) -> tuple[int, dict[
     except _OptionRefused as e:
         return 400, {"detail": f"{e} on the integration branch; nothing was recorded"}
     except ValueError as e:   # the local ledger's copied schema refuses channel
-        return 400, {"detail": f"{e}; run `specy-road refresh-schemas`; nothing was recorded"}
+        return 400, {"detail": f"{e}; run `specy-road upgrade --only schemas`; nothing was recorded"}
     # close_entry: not open on the integration branch (closed there, or never committed there)
     except SystemExit:
         return 409, {"detail": f"{eid} is not open on the integration branch; nothing was recorded"}

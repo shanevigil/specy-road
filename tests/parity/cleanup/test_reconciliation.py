@@ -89,7 +89,6 @@ def test_applying_removes_exactly_the_planned_rows(name: str, argv: list[str]) -
 
 @pytest.mark.parametrize(("argv", "old", "new"), [
     (["branches", "prune"], "branches prune", "doctor --prune --kind branches"),
-    (["registry-prune"], "registry-prune", "doctor --prune --kind registry"),
     (["doctor", "--fix"], "doctor --fix", "doctor --prune"),
     (["grind-session", "--plan", "--delete-merged-branches"],
      "grind-session --delete-merged-branches", "doctor --prune --kind branches"),

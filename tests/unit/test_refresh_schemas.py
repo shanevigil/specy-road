@@ -109,7 +109,7 @@ def test_warning_names_the_command_that_fixes_it(
     warn_if_schemas_stale(repo)
     err = capsys.readouterr().err
     assert "roadmap.schema.json" in err
-    assert "specy-road refresh-schemas" in err
+    assert "specy-road upgrade --only schemas" in err
 
 
 def test_a_schema_new_in_this_version_is_labelled(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

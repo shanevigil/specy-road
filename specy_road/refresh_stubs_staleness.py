@@ -38,6 +38,6 @@ def warn_if_stubs_stale(start: Path) -> None:
     print(
         f"specyrd: warning — IDE stubs were installed by specyrd {recorded} "
         f"but specy-road {__version__} is running, so commands added since "
-        "then have no stub. Run: specy-road refresh-stubs",
+        "then have no stub. Run: specy-road upgrade --only stubs",
         file=sys.stderr,
     )

@@ -60,19 +60,20 @@ def check_commands(repo_root: Path, stage: str, *, cli: str | None = None) -> li
 def verify_cmd_lines(repo_root: Path) -> list[str]:
     """The sentence an executor brief and a reviewer prompt carry about running the leaf's tests.
 
-    The first ``prompt`` command is named. The wording is the one prompts gave before ``checks:``
-    and still names ``verify_cmd``, so a prompt reads the same from either form.
+    The first ``prompt`` command is named, read from ``checks:`` or the legacy ``verify_cmd``; the
+    sentence names the ``checks:`` entry with ``when: prompt`` either way, the form to write.
     """
     cmds = check_commands(repo_root, "prompt")
     if cmds:
         line = (f"**Running tests:** run this leaf's tests with `{cmds[0]}` followed by the test "
-                f"paths (`verify_cmd` in `{GIT_WORKFLOW_REL.as_posix()}`); other workers may share "
+                "paths (the `checks:` entry with `when: prompt` in "
+                f"`{GIT_WORKFLOW_REL.as_posix()}`); other workers may share "
                 "this machine, and the full suite runs at landing.")
     else:
         line = ("**Running tests:** when other workers share this machine, cap parallel test "
                 "workers (for example `pytest -n 4`, not `-n auto`): each full parallel suite "
-                "starts one worker per core. A project can name the command as `verify_cmd` in "
-                f"`{GIT_WORKFLOW_REL.as_posix()}`.")
+                "starts one worker per core. A project can name the command as a `checks:` entry "
+                f"with `when: prompt` in `{GIT_WORKFLOW_REL.as_posix()}`.")
     return [line, ""]
 
 

@@ -36,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Overwrite every existing scaffold file (roadmap/, planning/, constitution/, "
             "schemas/, model-profiles/, vision.md, ...); required if roadmap/manifest.json "
             "already exists. .gitignore and AGENTS.md keep your content. Not an upgrade "
-            "path: use refresh-schemas, refresh-profiles and refresh-stubs."
+            "path: use specy-road upgrade."
         ),
     )
     pr.add_argument(

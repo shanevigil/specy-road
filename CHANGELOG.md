@@ -14,6 +14,23 @@ body. Keep section bodies focused; link to PRs for detail.
 
 - PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error.
 - PM GUI Publish, after a successful publish, shows the commit's short sha, the branch and whether it was pushed.
+- `specy-road registry-prune` is no longer deprecated: it prints no deprecation line and its help no longer
+  points at `doctor`. `doctor --prune` leaves a stale registry row whose leaf is not Complete and names
+  `registry-prune --remove` for it, the only command that removes such a row. It stays out of the top-level
+  `specy-road --help` list.
+- Hints and messages name the current commands instead of deprecated aliases: `upgrade --only stubs`,
+  `upgrade --only schemas` and `upgrade --only profiles` (with `--profile` and `--render`) for the refresh
+  commands, `upgrade` in `init project`'s refusal and `--force` help, `milestone start|status|pr` for the
+  milestone-session commands, `planning scaffold` and `planning approach` for the planning commands, and
+  `doctor --prune --kind branches` in `finish-this-task`'s `on_complete: pr` text and its `--delete-branch`
+  refusal.
+- Executor briefs and reviewer prompts name the `checks:` entry with `when: prompt` as the way to set the leaf
+  test command, instead of `verify_cmd`.
+- `finish-this-task` no longer tells you to commit an implementation summary it finds uncommitted (as
+  `implementation_summary: local` leaves it); it notes the copy it kept beside the reviews.
+- The warning when the running specy-road is older than the version a project records says the project was
+  upgraded to that version and to upgrade this install, then names an older install earlier on `PATH` as the
+  other cause.
 
 ## [v0.3.1-rc5] - 2026-11-24
 
@@ -301,7 +318,6 @@ release after 0.3.1:
 - `specy-road branches prune [--delete]` -> `specy-road doctor --prune --kind branches`. Until then it selects, from
   the same plan, the branches merged by ancestry with no registry row and no open rollup, and no longer one a
   worktree has checked out.
-- `specy-road registry-prune` -> `specy-road doctor --prune --kind registry`.
 - `specy-road grind-session --delete-merged-branches` -> `specy-road doctor --prune --kind branches`. Until then
   it also leaves a finished branch the live rule holds.
 - `specy-road refresh-stubs` -> `specy-road upgrade --only stubs`.

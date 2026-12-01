@@ -12,7 +12,7 @@ options:
   --force          Overwrite every existing scaffold file (roadmap/, planning/, constitution/,
                    schemas/, model-profiles/, vision.md, ...); required if roadmap/manifest.json
                    already exists. .gitignore and AGENTS.md keep your content. Not an upgrade
-                   path: use refresh-schemas, refresh-profiles and refresh-stubs.
+                   path: use specy-road upgrade.
   --profiles SPEC  Which model profiles to scaffold: all (default), none, or a comma-separated
                    list of family directory names (for example anthropic-claude), file stems, or
                    front-matter api_id values. Roster family values (anthropic, openai, …) are not

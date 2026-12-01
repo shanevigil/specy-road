@@ -105,7 +105,7 @@ def warn_if_schemas_stale(repo_root: Path) -> None:
         print(
             f"schemas: warning — {SCHEMAS_DIRNAME}/{name} differs from the "
             "schema bundled with this specy-road version, so commands may emit "
-            "fields your copy rejects. Run: specy-road refresh-schemas",
+            "fields your copy rejects. Run: specy-road upgrade --only schemas",
             file=sys.stderr,
         )
 
@@ -179,7 +179,7 @@ def run(args: argparse.Namespace) -> None:
     print(
         "\nReview the diff and run specy-road validate. Schemas are the only "
         "files this command touches.\n"
-        "Next: specy-road refresh-profiles, then refresh-stubs "
+        "Next: specy-road upgrade --only profiles, then upgrade --only stubs "
         "(specy-road upgrade runs the whole sequence)."
     )
 

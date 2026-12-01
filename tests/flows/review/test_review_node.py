@@ -111,7 +111,7 @@ def test_review_node_mock_llm(tiny_repo: Path, monkeypatch: pytest.MonkeyPatch) 
     assert "shared/README.md" in msg
     assert "Current planning sheet" in msg
     assert "Expected shape" in msg
-    assert "scaffold-planning" in msg
+    assert "planning scaffold" in msg
     assert "deterministic index" in review_node.SYSTEM_PROMPT
 
 

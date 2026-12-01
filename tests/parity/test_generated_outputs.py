@@ -91,15 +91,25 @@ ALLOWED_ADDED = {
         "specy_road/templates/project/schemas/harness-facts.schema.json",
 }
 
+#: Lines of the before's whose hint M16.8.16 rewrote to name the current command: before -> after.
+REWORDED = {
+    "no roster entry in roadmap/orchestration.yaml names a profile this specy-road ships; "
+    "`specy-road refresh-profiles --profiles all` adds every one":
+        "no roster entry in roadmap/orchestration.yaml names a profile this specy-road ships; "
+        "`specy-road upgrade --only profiles --profiles all` adds every one",
+}
+
 
 def test_the_one_upgrade_report_keeps_the_lines_it_reported_before() -> None:
     """The four-section report (M16.4.2) groups the same lines under new headings, nothing else.
 
     ``rc3-dry-run-before.txt`` is frozen at the commit before the report changed. The after report
-    holds exactly its lines plus :data:`ALLOWED_ADDED`, each caused by a file M16.4.2 edits; any
-    other added or dropped line fails.
+    holds exactly its lines plus :data:`ALLOWED_ADDED`, each caused by a file M16.4.2 edits, with
+    the :data:`REWORDED` hints in their new words; any other added or dropped line fails.
     """
-    before = _reported_lines(GOLDEN / "upgrade" / "rc3-dry-run-before.txt")
+    frozen = _reported_lines(GOLDEN / "upgrade" / "rc3-dry-run-before.txt")
+    assert set(REWORDED) <= set(frozen)
+    before = [REWORDED.get(line, line) for line in frozen]
     after = _reported_lines(GOLDEN / "upgrade" / "rc3-dry-run.txt")
     assert after == sorted([*before, *ALLOWED_ADDED])
     assert all((REPO / cause).is_file() for cause in ALLOWED_ADDED.values())

@@ -99,7 +99,7 @@ milestone review: notice — M2 is held at In Progress: every leaf is Complete b
 notice: no roadmap/orchestration.yaml, so the default policy applies: one reviewer, any family, and a roster of one human (`specy-road validate --generate-orchestration` writes an editable starter)
 notice: no roadmap/orchestration.yaml on dev, where the roster is read from, nor in the working tree, so routing uses the default roster (one human, no executor); see docs/orchestration.md to write and commit one
 --- stderr ---
-agents: warning — AGENTS.md has no specy-road section, so agents here miss the current coordination rules. Run: specy-road refresh-stubs (it needs no stub pack and touches only managed blocks and the files specy-road owns)
+agents: warning — AGENTS.md has no specy-road section, so agents here miss the current coordination rules. Run: specy-road upgrade --only stubs (it needs no stub pack and touches only managed blocks and the files specy-road owns)
 
 $ specy-road validate --repo-root <A>
 exit: 0
@@ -108,4 +108,4 @@ OK: roadmap and registry validate.
 notice: no roadmap/orchestration.yaml, so the default policy applies: one reviewer, any family, and a roster of one human (`specy-road validate --generate-orchestration` writes an editable starter)
 notice: no roadmap/orchestration.yaml on dev, where the roster is read from, nor in the working tree, so routing uses the default roster (one human, no executor); see docs/orchestration.md to write and commit one
 --- stderr ---
-agents: warning — AGENTS.md has no specy-road section, so agents here miss the current coordination rules. Run: specy-road refresh-stubs (it needs no stub pack and touches only managed blocks and the files specy-road owns)
+agents: warning — AGENTS.md has no specy-road section, so agents here miss the current coordination rules. Run: specy-road upgrade --only stubs (it needs no stub pack and touches only managed blocks and the files specy-road owns)

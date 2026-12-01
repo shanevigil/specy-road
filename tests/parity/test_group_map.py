@@ -175,9 +175,10 @@ def test_hard_remove_refuses_an_archive_option_or_a_missing_node(
     assert _files(root, tmp_path) == before
 
 
-#: A3's retired names: M16.4.1-M16.4.4's fourteen, and ``update`` (renamed, net zero).
+#: A3's retired names: M16.4.1-M16.4.4's thirteen, and ``update`` (renamed, net zero).
+#: ``registry-prune`` is not one: it stays the command that removes a stale row doctor leaves.
 RETIRED = {
-    "registry-prune", "branches", "refresh-stubs", "refresh-schemas", "refresh-profiles",
+    "branches", "refresh-stubs", "refresh-schemas", "refresh-profiles",
     "update", "handoff", "review-packet", "lessons", "start-milestone-session",
     "reconcile-milestone-status", "open-milestone-pr", "scaffold-planning", "author-approach",
     "archive-node",
