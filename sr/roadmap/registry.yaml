@@ -123,6 +123,37 @@ entries:
       - tests/flows/finish/test_finish_merge_mode.py
       - docs/git-workflow.md
       - CHANGELOG.md
+      - specy_road/review_policy_pin.py
+    started: '2026-12-01'
+    owner: savigil
+    implementation_review: pending
+  - codename: the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it
+    node_id: M16.8.24
+    branch: feature/rm-the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it
+    touch_zones:
+      - specy_road/review_answer.py
+      - specy_road/review_record_write.py
+      - tests/unit/test_review_answer.py
+      - tests/flows/review/test_review_record_write.py
+      - tests/unit/test_review_delegate_repair.py
+      - docs/orchestration-reviewer-output.md
+      - CHANGELOG.md
+      - specy_road/orchestration/role_prompt_cli.py
+      - tests/unit/test_headless_limits_denials.py
+    started: '2026-12-01'
+    owner: savigil
+    implementation_review: pending
+  - codename: apply-help-states-the-entry-format-and-the-plan-view-lists-a
+    node_id: M16.8.25
+    branch: feature/rm-apply-help-states-the-entry-format-and-the-plan-view-lists-a
+    touch_zones:
+      - specy_road/bundled_scripts/roadmap_crud_argparse.py
+      - specy_road/orchestration/grind/session_plan.py
+      - tests/unit/test_session_plan.py
+      - tests/parity/golden/help/specy-road__apply.txt
+      - tests/parity/grind/golden/
+      - docs/roadmap-authoring.md
+      - CHANGELOG.md
     started: '2026-12-01'
     owner: savigil
     implementation_review: pending
