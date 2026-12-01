@@ -196,7 +196,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.25_apply-help-states-the-entry-format-and-the-plan-view-lists-a_0e977fbb-078c-4487-96a2-3739175ed988.md",
       "sibling_order": 21,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "apply --help states the entry format, and the plan view lists a gate nothing depends on yet",
       "touch_zones": [
         "specy_road/bundled_scripts/roadmap_crud_argparse.py",
