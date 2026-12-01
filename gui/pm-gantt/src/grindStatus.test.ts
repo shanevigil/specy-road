@@ -1,8 +1,12 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import modalSource from "./components/StatusModal.tsx?raw";
+import { StatusModal } from "./components/StatusModal";
 import { publishedCommitText } from "./components/PublishRoadmapModal";
+import { BROWSER_PREF_KEYS } from "./repoBrowserPrefs";
 import mockJson from "./fixtures/grind_status_mock.json";
 import {
   GRIND_SCOPE_PROMPT,
@@ -250,14 +254,42 @@ describe("StatusModal source", () => {
     expect(modalSource).toMatch(/onChange=\{\(e\) => changeScope\(key, e\.target\.value\)\}/);
     expect(modalSource).not.toMatch(/onBlur|onKeyDown/);
   });
+});
 
-  it("shows the blank-scope prompt in neutral text, not the error style", () => {
-    expect(GRIND_SCOPE_PROMPT).toMatch(/Enter an Until or Under/);
-    expect(modalSource).toContain('<p className="outline-meta">{GRIND_SCOPE_PROMPT}</p>');
-    expect(modalSource).toContain("loadGrindStatusForWindow");
-    expect(modalSource).toContain("if (result === null) return;");
-    expect(modalSource).toContain("{!blank && !report && error ? <p style={ERROR}>{error}</p> : null}");
-    expect(modalSource).not.toContain("style={ERROR}>{GRIND_SCOPE_PROMPT}");
+describe("rendered Status window", () => {
+  it.each([
+    ["both empty", {}],
+    [
+      "whitespace only",
+      {
+        [BROWSER_PREF_KEYS.grindStatusUntil]: "  ",
+        [BROWSER_PREF_KEYS.grindStatusUnder]: "\t",
+      },
+    ],
+  ])("a %s scope shows the prompt in neutral text and sends no request", async (_label, prefs) => {
+    const seen = await renderStatus(prefs);
+    try {
+      expect(seen.body.textContent).toContain(GRIND_SCOPE_PROMPT);
+      const prompt = smallestElementWithText(seen.body, GRIND_SCOPE_PROMPT);
+      expect(prompt).not.toBeNull();
+      expect(carriesErrorColor(prompt)).toBe(false);
+      expect(seen.requests.filter((url) => url.includes("/api/grind-status"))).toEqual([]);
+    } finally {
+      await seen.cleanup();
+    }
+  });
+
+  it.each([
+    ["Until", BROWSER_PREF_KEYS.grindStatusUntil, "M1", "/api/grind-status?until=M1"],
+    ["Under", BROWSER_PREF_KEYS.grindStatusUnder, "M2", "/api/grind-status?under=M2"],
+  ])("an %s scope sends that request and does not show the prompt", async (_label, key, value, url) => {
+    const seen = await renderStatus({ [key]: value });
+    try {
+      expect(seen.requests).toContain(url);
+      expect(seen.body.textContent).not.toContain(GRIND_SCOPE_PROMPT);
+    } finally {
+      await seen.cleanup();
+    }
   });
 });
 
@@ -274,3 +306,303 @@ describe("publishedCommitText", () => {
     );
   });
 });
+
+type StatusStyle = { color: string; setProperty: (name: string, value: string) => void };
+
+function statusStyle(): StatusStyle {
+  const values = new Map<string, string>();
+  const api = {
+    setProperty(name: string, value: string) {
+      values.set(name, value);
+    },
+    getPropertyValue(name: string) {
+      return values.get(name) ?? "";
+    },
+  };
+  return new Proxy(api, {
+    get(target, prop) {
+      if (prop === "setProperty" || prop === "getPropertyValue") return target[prop].bind(target);
+      return typeof prop === "string" ? (values.get(prop) ?? "") : undefined;
+    },
+    set(_target, prop, value) {
+      if (typeof prop === "string") values.set(prop, String(value));
+      return true;
+    },
+  }) as unknown as StatusStyle;
+}
+
+/** Enough of a document for React to mount the Status window in this Node test. */
+class StatusNode {
+  nodeType = 1;
+  nodeName = "DIV";
+  nodeValue: string | null = null;
+  parentNode: StatusNode | null = null;
+  ownerDocument: StatusNode | null = null;
+  childNodes: StatusNode[] = [];
+  attrs = new Map<string, string>();
+  style = statusStyle();
+  namespaceURI: string | null = "http://www.w3.org/1999/xhtml";
+  value = "";
+  selected = false;
+  disabled = false;
+  defaultSelected = false;
+
+  get tagName() {
+    return this.nodeName;
+  }
+  get firstChild() {
+    return this.childNodes[0] ?? null;
+  }
+  get lastChild() {
+    return this.childNodes[this.childNodes.length - 1] ?? null;
+  }
+  get nextSibling(): StatusNode | null {
+    const kids = this.parentNode?.childNodes ?? [];
+    const i = kids.indexOf(this);
+    return i >= 0 ? (kids[i + 1] ?? null) : null;
+  }
+  get parentElement(): StatusNode | null {
+    return this.parentNode?.nodeType === 1 ? this.parentNode : null;
+  }
+  get options(): StatusNode[] {
+    const opts: StatusNode[] = [];
+    const walk = (el: StatusNode) => {
+      for (const child of el.childNodes) {
+        if (child.nodeType !== 1) continue;
+        if (child.nodeName === "OPTION") opts.push(child);
+        else walk(child);
+      }
+    };
+    walk(this);
+    return opts;
+  }
+  get className() {
+    return this.attrs.get("class") ?? "";
+  }
+  set className(value: string) {
+    this.attrs.set("class", value);
+  }
+  get textContent(): string {
+    if (this.nodeType === 3 || this.nodeType === 8) return this.nodeValue ?? "";
+    return this.childNodes.map((child) => child.textContent).join("");
+  }
+  set textContent(value: string) {
+    this.childNodes = [];
+    if (value) this.appendChild(this.makeText(value));
+  }
+  setAttribute(name: string, value: string) {
+    this.attrs.set(name, String(value));
+  }
+  setAttributeNS(_ns: string, name: string, value: string) {
+    this.setAttribute(name, value);
+  }
+  getAttribute(name: string) {
+    return this.attrs.has(name) ? this.attrs.get(name)! : null;
+  }
+  removeAttribute(name: string) {
+    this.attrs.delete(name);
+  }
+  appendChild<T extends StatusNode>(child: T): T {
+    child.parentNode?.removeChild(child);
+    child.parentNode = this;
+    child.ownerDocument = this.nodeType === 9 ? this : this.ownerDocument;
+    this.childNodes.push(child);
+    return child;
+  }
+  insertBefore<T extends StatusNode>(child: T, before: StatusNode | null): T {
+    if (!before) return this.appendChild(child);
+    child.parentNode?.removeChild(child);
+    child.parentNode = this;
+    child.ownerDocument = this.nodeType === 9 ? this : this.ownerDocument;
+    const i = this.childNodes.indexOf(before);
+    if (i < 0) this.childNodes.push(child);
+    else this.childNodes.splice(i, 0, child);
+    return child;
+  }
+  removeChild<T extends StatusNode>(child: T): T {
+    const i = this.childNodes.indexOf(child);
+    if (i >= 0) this.childNodes.splice(i, 1);
+    child.parentNode = null;
+    return child;
+  }
+  addEventListener() {
+    return undefined;
+  }
+  removeEventListener() {
+    return undefined;
+  }
+  focus() {
+    return undefined;
+  }
+  contains(node: StatusNode | null): boolean {
+    let cur = node;
+    while (cur) {
+      if (cur === this) return true;
+      cur = cur.parentNode;
+    }
+    return false;
+  }
+  createElement(name: string) {
+    const el = new StatusNode();
+    el.nodeName = name.toUpperCase();
+    el.ownerDocument = this.nodeType === 9 ? this : this.ownerDocument;
+    return el;
+  }
+  createElementNS(_ns: string, name: string) {
+    return this.createElement(name);
+  }
+  createTextNode(value: string) {
+    return this.makeText(value);
+  }
+  createComment(value: string) {
+    const text = this.makeText(value);
+    text.nodeType = 8;
+    text.nodeName = "#comment";
+    return text;
+  }
+  private makeText(value: string) {
+    const text = new StatusNode();
+    text.nodeType = 3;
+    text.nodeName = "#text";
+    text.nodeValue = value;
+    text.ownerDocument = this.nodeType === 9 ? this : this.ownerDocument;
+    return text;
+  }
+}
+
+function smallestElementWithText(root: StatusNode, text: string): StatusNode | null {
+  let found: StatusNode | null = null;
+  const walk = (el: StatusNode) => {
+    if (el.nodeType !== 1 || !el.textContent.includes(text)) return;
+    found = el;
+    for (const child of el.childNodes) walk(child);
+  };
+  walk(root);
+  return found;
+}
+
+/** The error colour is the inline `var(--bar-blocked)` the refusal uses. */
+function carriesErrorColor(el: StatusNode | null): boolean {
+  let cur = el;
+  while (cur) {
+    const color = cur.style.color;
+    const attr = cur.getAttribute("style") ?? "";
+    if (color.includes("--bar-blocked") || attr.includes("--bar-blocked")) return true;
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+function installStatusDocument(prefs: Record<string, string>) {
+  const doc = new StatusNode();
+  doc.nodeType = 9;
+  doc.nodeName = "#document";
+  doc.ownerDocument = doc;
+  const html = doc.createElement("html");
+  const head = doc.createElement("head");
+  const body = doc.createElement("body");
+  doc.appendChild(html);
+  html.appendChild(head);
+  html.appendChild(body);
+  const stored = new Map(Object.entries(prefs));
+  const localStorage = {
+    getItem: (key: string) => (stored.has(key) ? stored.get(key)! : null),
+    setItem: (key: string, value: string) => {
+      stored.set(key, String(value));
+    },
+    removeItem: (key: string) => {
+      stored.delete(key);
+    },
+    clear: () => stored.clear(),
+  };
+  const win = {
+    document: doc,
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    localStorage,
+    innerWidth: 1200,
+    innerHeight: 800,
+    navigator: { userAgent: "vitest", platform: "Linux" },
+    getComputedStyle: () => statusStyle(),
+    requestAnimationFrame: (cb: (time: number) => void) => setTimeout(() => cb(Date.now()), 0),
+    cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+    addEventListener() {
+      return undefined;
+    },
+    removeEventListener() {
+      return undefined;
+    },
+    HTMLIFrameElement: class HTMLIFrameElement {},
+  };
+  Object.assign(doc, {
+    body,
+    head,
+    documentElement: html,
+    defaultView: win,
+    activeElement: body,
+  });
+  const previous = new Map<string, unknown>();
+  const g = globalThis as unknown as Record<string, unknown>;
+  for (const [key, value] of [
+    ["window", win],
+    ["document", doc],
+    ["navigator", win.navigator],
+    ["localStorage", localStorage],
+    ["getComputedStyle", win.getComputedStyle],
+    ["requestAnimationFrame", win.requestAnimationFrame],
+    ["cancelAnimationFrame", win.cancelAnimationFrame],
+    ["IS_REACT_ACT_ENVIRONMENT", true],
+  ] as const) {
+    previous.set(key, g[key]);
+    try {
+      g[key] = value;
+    } catch {
+      Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+    }
+    if (g[key] !== value) {
+      Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+    }
+  }
+  return {
+    doc: doc as StatusNode & { body: StatusNode },
+    restore() {
+      for (const [key, value] of previous) {
+        if (value === undefined) delete g[key];
+        else g[key] = value;
+      }
+    },
+  };
+}
+
+async function renderStatus(prefs: Record<string, string>) {
+  const requests: string[] = [];
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    requests.push(String(input));
+    return new Response(JSON.stringify(mock), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+  const installed = installStatusDocument(prefs);
+  const host = installed.doc.createElement("div");
+  installed.doc.body.appendChild(host);
+  const root: Root = createRoot(host as unknown as Element);
+  await act(async () => {
+    root.render(createElement(StatusModal, { onClose: () => undefined, repoId: null }));
+  });
+  return {
+    requests,
+    body: installed.doc.body,
+    cleanup: async () => {
+      await act(async () => {
+        root.unmount();
+      });
+      globalThis.fetch = previousFetch;
+      installed.restore();
+    },
+  };
+}
