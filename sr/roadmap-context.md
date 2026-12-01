@@ -397,6 +397,7 @@ Do not pick these up.
 - `M22.87` on `feature/rm-the-tool-call-guard-classifies-the-command-in-a-case-arm` since 2026-11-30
 - `M22.88` on `feature/rm-codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a` since 2026-11-30
 - `M22.89` on `feature/rm-safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so` since 2026-11-30
+- `M22.91` on `feature/rm-loading-the-roadmap-reads-each-committed-model-profile-once-per` since 2026-11-30
 
 ## Quality by area
 
