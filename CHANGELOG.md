@@ -18,6 +18,7 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ### Fixed
 
+- `finish-this-task` in merge mode exits 1 before the bookkeeping commit when the leaf's registration commit is on neither the local nor the remote-tracking ref of the configured integration branch, and names `SPECY_ROAD_INTEGRATION_BRANCH` or `--on-complete pr` as the way to land it.
 - `upgrade` and `upgrade --dry-run` name how many non-scaffold files under `work/` are tracked, and that new files there will not show in `git status`.
 - `upgrade` records the running version in an existing `.specyrd/manifest.json` and lists it in `--dry-run`;
   it still creates no manifest where none exists.

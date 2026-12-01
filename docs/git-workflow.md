@@ -17,6 +17,7 @@
 - `feature/rm-*` patterns and milestone rollups → "Branch naming"
 - the pre-claim checklist → "Before implementation"
 - the registration commit and `registry-prune` → "Registration commit (mandatory)" and "Releasing a claim whose branch is gone (`registry-prune`)"
+- claiming on a branch other than the configured integration branch (`--base`) → "Claiming with `--base`"
 - touch zones and worktrees while implementing → "While working"
 - code in separately versioned repositories under the project root (`nested_repos`) → "Nested repositories (`nested_repos`)"
 - a virtual environment and ignored files (`.python-version`, `.env`) in each new leaf worktree (`env_setup`) → "Worktree environment (`env_setup`)"
@@ -305,6 +306,16 @@ The **registration commit** contains **only** the registry update (or equivalent
 `specy-road do-next-available-task` appends common CI-skip tokens to the registration commit message by default (best-effort; your pipeline may still require `paths` / `paths-ignore` rules). Manual commits should use the same pattern if you want consistent CI behavior.
 
 Only **after** registration (and branching) should you add implementation commits on the feature branch.
+
+### Claiming with `--base`
+
+`specy-road do-next-available-task --base <branch>` registers the leaf on `<branch>` instead of the integration branch in `roadmap/git-workflow.yaml`, then creates `feature/rm-<codename>` from that commit. The claim does not record `<branch>`.
+
+These commands still read the configured integration branch — the value in that file, unless the command's own `--base` or `SPECY_ROAD_INTEGRATION_BRANCH` overrides it — and not the branch the leaf was claimed on: `sync`, `abort-task-pickup`, `registry-prune`, `reconcile-branch`, `doctor --prune`, `worktree prune`, `finish-this-task`, and the diff base of `review packet` and `review status`.
+
+`finish-this-task` with `on_complete: merge` finds the leaf's newest registration commit from the feature-branch tip the same way the review-policy pin does. When that commit is an ancestor of neither the local nor the remote-tracking ref of the configured integration branch, finish exits 1 before the bookkeeping commit. No ref moves and nothing is pushed. The message names that branch. Re-run with `SPECY_ROAD_INTEGRATION_BRANCH` set to the branch the leaf was claimed on — the merge then lands there — or use `--on-complete pr`.
+
+Review policy is never read from `SPECY_ROAD_INTEGRATION_BRANCH` or from `--base`. The review gate and the policy pin read the integration branch named by the committed `roadmap/git-workflow.yaml` on the remote's default branch.
 
 ### Releasing a claim whose branch is gone (`registry-prune`)
 
