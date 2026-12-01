@@ -26,6 +26,7 @@ from specy_road.finish_modes import (
     close_merged_checkout,
     delete_branch_preflight,
     merge_landing_preflight,
+    refuse_merge_of_foreign_claim,
 )
 from specy_road.finish_on_complete_override import on_complete_override_or_exit
 from specy_road.finish_pr_body import pr_body_modes, write_pr_body
@@ -403,6 +404,9 @@ def _resolve_main_context(root: Path, args: argparse.Namespace, branch: str) -> 
         allow_empty=args.allow_empty_implementation,
     )
     if on_mode == "merge":
+        refuse_merge_of_foreign_claim(
+            root, codename=codename, ib=ib, remote=gw_remote,
+        )
         merge_landing_preflight(root, ib)
     print(f"Finishing [{node_id}] {node.get('title', '')}")
     print(f"Branch:   {branch}")
