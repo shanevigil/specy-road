@@ -39,7 +39,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.21_a-repeatable-clean-environment-run-of-the-harness-rows-on-the_d34044d0-92db-49d8-855c-0e94cca6eb13.md",
       "sibling_order": 17,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "A repeatable clean-environment run of the harness rows on the host",
       "touch_zones": [
         "sr/tools/harness-rows/"
