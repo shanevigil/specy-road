@@ -469,7 +469,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.22_shipped-templates-and-public-files-carry-no-private-process_04220b37-6888-4613-a14a-c92cb72830a3.md",
       "sibling_order": 18,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Shipped templates and public files carry no private process material",
       "touch_zones": [
         "specy_road/templates/project/model-profiles/",
