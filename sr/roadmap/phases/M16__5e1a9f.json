@@ -120,6 +120,91 @@
         "specy_road/templates/specyrd/commands/specyrd-grind-session.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: with on_complete merge, when the leaf's newest registration commit (found from the leaf tip the way the review-policy pin finds it) is an ancestor of neither the local nor the remote-tracking ref of the configured integration branch, finish-this-task exits 1 before any bookkeeping commit; stderr names the configured integration branch and says to re-run with SPECY_ROAD_INTEGRATION_BRANCH set to the branch the leaf was claimed on, or to use --on-complete pr. No ref moves and nothing is pushed (tests/flows/finish/test_finish_merge_mode.py).",
+        "A2: the same claim finishes and lands on its claim branch when SPECY_ROAD_INTEGRATION_BRANCH names it; that branch's ref moves and the configured branch's local and remote refs do not (same test, parametrized).",
+        "A3: a claim registered on the configured integration branch finishes exactly as today, and pr and auto modes are unchanged (existing finish tests pass unchanged).",
+        "A4: docs/git-workflow.md has a short section on claiming with --base: which commands still read the configured integration branch, the environment-variable workaround, and that review policy is never read from that variable.",
+        "A5: CHANGELOG.md [Unreleased] has one Fixed line; no file outside the touch zones changes. Out of scope: recording the claim's base, and every other command that reads the configured branch."
+      ],
+      "codename": "finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another",
+      "dependencies": [
+        "29496324-b6a2-4e63-b886-4f1742678a13"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.23",
+      "node_key": "321450e8-c47c-4626-923a-5c3fc5892725",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.23_finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another_321450e8-c47c-4626-923a-5c3fc5892725.md",
+      "sibling_order": 19,
+      "status": "Not Started",
+      "title": "finish-this-task in merge mode refuses a leaf claimed on another branch, and the docs name the workaround",
+      "touch_zones": [
+        "specy_road/bundled_scripts/finish_task.py",
+        "specy_road/finish_modes.py",
+        "tests/flows/finish/test_finish_merge_mode.py",
+        "docs/git-workflow.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: in final_answer, an answer whose last top-level JSON object is followed only by whitespace is handled exactly as today. When non-whitespace text follows it, every top-level object (never one nested inside another value) that passes the verdict schema and names a commit is collected; if any is a block, the last such block is filed with a note that text followed it; otherwise the same rerun reason as today is returned, byte for byte (tests/unit/test_review_answer.py, one parametrized test).",
+        "A2: the rows of that test cover: block then prose gives block; approve then prose gives the rerun; approve, then block, then prose gives block; block, then a quoted valid approve, then prose gives block; approve then prose quoting a block that is not schema-valid gives the rerun; a fenced block gives block and a fenced approve the rerun; a block nested inside another object then prose gives the rerun.",
+        "A3: every existing row in tests/unit/test_review_answer.py and tests/flows/review/test_review_record_write.py keeps its outcome, except block-followed-by-text rows, which the commit names.",
+        "A4: prompt --channel cli --run gets the one parse-repair turn review delegate already has: an approve followed by prose, then a valid repair answer, is filed after exactly one repair turn whose prompt carries the parse reason; two parse failures record the run incomplete naming both reasons, with no third turn (tests/flows/review/test_review_record_write.py). review delegate keeps its repair turn for an approve followed by prose and takes none for a salvaged block (tests/unit/test_review_delegate_repair.py).",
+        "A5: docs/orchestration-reviewer-output.md states the block-salvage rule; CHANGELOG.md [Unreleased] has one Fixed line; specy_road/review_delegate.py is not changed; no file outside the touch zones changes."
+      ],
+      "codename": "the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.24",
+      "node_key": "4ea13fa6-f6f8-4425-94de-b4628e24234b",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.24_the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it_4ea13fa6-f6f8-4425-94de-b4628e24234b.md",
+      "sibling_order": 20,
+      "status": "Not Started",
+      "title": "The reviewer answer parser keeps a block that has text after it, and a --run review gets one repair turn",
+      "touch_zones": [
+        "specy_road/review_answer.py",
+        "specy_road/review_record_write.py",
+        "tests/unit/test_review_answer.py",
+        "tests/flows/review/test_review_record_write.py",
+        "tests/unit/test_review_delegate_repair.py",
+        "docs/orchestration-reviewer-output.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: specy-road apply --help says the file is a top-level list (or a changes: list), gives one add-node and one edit-node example, and states that add-node entries take add-node's long option names (parent_id, sibling_order, and singular touch_zone and dependency, repeatable) while edit-node set: takes node field names (touch_zones); both examples pass apply --dry-run in a test; the help golden tests/parity/golden/help/specy-road__apply.txt is updated.",
+        "A2: grind-session --plan --under P lists in gates_open, in JSON, in text and in the totals, every gate inside P's subtree that is not Complete, including one that no node depends on; a gate outside P that blocks nothing in P is not listed (tests/unit/test_session_plan.py).",
+        "A3: existing plan goldens change only where they hold such a gate, and the commit names each; docs/roadmap-authoring.md's apply section matches the help; CHANGELOG.md [Unreleased] has one line for each fix; no file outside the touch zones changes. Out of scope: aliases that accept both touch_zone and touch_zones."
+      ],
+      "codename": "apply-help-states-the-entry-format-and-the-plan-view-lists-a",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.25",
+      "node_key": "0e977fbb-078c-4487-96a2-3739175ed988",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.25_apply-help-states-the-entry-format-and-the-plan-view-lists-a_0e977fbb-078c-4487-96a2-3739175ed988.md",
+      "sibling_order": 21,
+      "status": "Not Started",
+      "title": "apply --help states the entry format, and the plan view lists a gate nothing depends on yet",
+      "touch_zones": [
+        "specy_road/bundled_scripts/roadmap_crud_argparse.py",
+        "specy_road/orchestration/grind/session_plan.py",
+        "tests/unit/test_session_plan.py",
+        "tests/parity/golden/help/specy-road__apply.txt",
+        "tests/parity/grind/golden/",
+        "docs/roadmap-authoring.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }
