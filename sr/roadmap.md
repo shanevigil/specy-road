@@ -96,7 +96,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.18` | An operator decision carries across the registry stamp mark-implementation-reviewed writes | task | Agentic-led | Not Started |
 | `M16.8.19` | pyproject.toml declares its license as an SPDX string | task | Agentic-led | Complete |
 | `M16.8.20` | A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded | task | Mixed | Not Started |
-| `M16.8.21` | A repeatable clean-environment run of the harness rows on the host | task | Mixed | Not Started |
+| `M16.8.21` | A repeatable clean-environment run of the harness rows on the host | task | Mixed | Complete |
 | `M16.8.22` | Shipped templates and public files carry no private process material | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
