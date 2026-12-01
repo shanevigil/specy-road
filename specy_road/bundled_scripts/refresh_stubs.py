@@ -42,7 +42,9 @@ import tempfile
 from pathlib import Path
 
 from specy_road import __version__, safe_write
-from specy_road.agent_guide_block import AGENT_GUIDE, apply_agent_guide_block
+from specy_road.agent_guide_block import (
+    AGENT_GUIDE, CLAUDE_MD_BLOCK, CLAUDE_MD_NONE, apply_agent_guide_block, claude_md_block_mode,
+)
 from specy_road.agents_md_block import (
     AGENTS_FILES, agents_block_mode, apply_agents_and_report, apply_agents_files, print_migration,
 )
@@ -212,6 +214,32 @@ def _prefix(repo_root: Path, project: Path | None) -> str:
     return prefix_within(repo_root, recorded_project_root(repo_root) or project or repo_root)
 
 
+def _claude_md_block(repo_root: Path, manifest: dict) -> str:
+    """``claude_md_block`` from the git root's manifest, using the dict already loaded for that root.
+
+    ``agents_block`` is read from that same file. When ``repo_root`` is not the git root, the
+    loader already used here reads the git root's manifest instead of a second parser.
+    """
+    root = git_root(repo_root)
+    data = manifest if root is None or root == repo_root.resolve() else _load_manifest(root)
+    return claude_md_block_mode(data.get(CLAUDE_MD_BLOCK))
+
+
+def _apply_guide(
+    repo_root: Path, prefix: str, written: list[str], *, mode: str, dry_run: bool,
+) -> None:
+    """Insert or rewrite an existing ``CLAUDE.md`` block. ``none`` leaves the file untouched.
+
+    The file is never created here; only ``specyrd init --ai claude-code`` creates it.
+    ``none`` also leaves a block that is already there.
+    """
+    if mode == CLAUDE_MD_NONE or not (repo_root / AGENT_GUIDE).is_file():
+        return
+    outcome = apply_agent_guide_block(repo_root, prefix, dry_run=dry_run)
+    if outcome != UNCHANGED:
+        written.append(Written(AGENT_GUIDE, outcome))
+
+
 def refresh_stubs(
     repo_root: Path, *, dry_run: bool = False, project: Path | None = None, prune: bool = False
 ) -> tuple[list[str], list[str]]:
@@ -223,6 +251,7 @@ def refresh_stubs(
     manifest records none. ``prune`` deletes the orphans it returns.
     """
     manifest = _load_manifest(repo_root)
+    guide = _claude_md_block(repo_root, manifest)
     agents: dict[str, list[str]] = manifest.get("agents") or {}
 
     prefix = _prefix(repo_root, project)
@@ -248,12 +277,7 @@ def refresh_stubs(
         if not dry_run:
             agents[agent] = current
 
-    # Refresh or insert the block in a CLAUDE.md the consumer has, whatever the packs;
-    # never create the file (only `specyrd init --ai claude-code` does).
-    if (repo_root / AGENT_GUIDE).is_file():
-        outcome = apply_agent_guide_block(repo_root, prefix, dry_run=dry_run)
-        if outcome != UNCHANGED:
-            written.append(Written(AGENT_GUIDE, outcome))
+    _apply_guide(repo_root, prefix, written, mode=guide, dry_run=dry_run)
     apply_and_report(repo_root, prefix, written, dry_run=dry_run)
     apply_agents_and_report(repo_root / prefix if prefix else repo_root, written, dry_run=dry_run,
                             prefix=prefix)
@@ -300,7 +324,8 @@ def _block_previews(repo_root: Path, prefix: str, tmp: Path) -> dict[str, tuple[
         (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(repo_root / rel, tmp / rel)
     (tmp / prefix).mkdir(parents=True, exist_ok=True)
-    apply_agent_guide_block(tmp, prefix)
+    if _claude_md_block(repo_root, _load_manifest(repo_root)) != CLAUDE_MD_NONE:
+        apply_agent_guide_block(tmp, prefix)
     apply_agent_ignores(tmp, prefix)
     # the setting is not copied to tmp
     apply_agents_files(tmp / prefix, mode=agents_block_mode(repo_root / prefix))

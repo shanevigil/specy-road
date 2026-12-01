@@ -1,5 +1,6 @@
 {
   "specyrd_version": "0.3.1rc1",
   "agents": {},
-  "project_root": "sr"
+  "project_root": "sr",
+  "claude_md_block": "none"
 }

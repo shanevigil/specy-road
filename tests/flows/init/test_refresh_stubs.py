@@ -43,7 +43,7 @@ OLD_DEV_STUBS = (
 CONSUMER_CLAUDE_MD = "# My App\n\n## Rules\n\n- Never push to main.\n"
 
 
-def _old_repo(tmp_path: Path, *, extra_recorded: list[str] | None = None) -> Path:
+def _old_repo(tmp_path: Path, extra_recorded: list[str] | None = None, block=None, at=".") -> Path:
     """A repo scaffolded by an older specyrd: stale stubs, no context tools."""
     commands = tmp_path / ".claude" / "commands"
     commands.mkdir(parents=True)
@@ -62,7 +62,7 @@ def _old_repo(tmp_path: Path, *, extra_recorded: list[str] | None = None) -> Pat
                 "specyrd_version": OLD_VERSION,
                 "agents": {"claude-code": recorded},
                 "role": "dev",
-                "project_root": ".",
+                "project_root": at, **({} if block is None else {"claude_md_block": block}),
             },
             indent=2,
         ),
@@ -515,6 +515,113 @@ def test_the_commands_hint_is_only_for_old_harness_stubs() -> None:
     assert rs.old_command_stub(".cursor/commands/specyrd-x.md")
     assert not rs.old_command_stub("docs/commands/specyrd-x.md")
 
+
+def _git(path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+
+
+def _upgrade(root: Path, *, stubs: bool, dry_run: bool) -> int:
+    from specy_road.bundled_scripts.upgrade import main as upgrade_main
+
+    argv = ["--repo-root", str(root)]
+    if stubs:
+        argv += ["--only", "stubs"]
+    if dry_run:
+        argv.append("--dry-run")
+    try:
+        upgrade_main(argv)
+    except SystemExit as exc:
+        return int(exc.code or 0)
+    return 0
+
+
+def _lists_claude(out: str) -> bool:
+    """Whether the refresh report names ``CLAUDE.md`` as a file it would write or wrote."""
+    return any(
+        line.startswith(("wrote CLAUDE.md", "would write CLAUDE.md"))
+        for line in out.splitlines()
+    )
+
+
+_STALE_GUIDE = CONSUMER_CLAUDE_MD + render_block(["old guide line"], style=HTML_COMMENT)
+
+
+@pytest.mark.parametrize("stubs", [False, True])
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize("body", [CONSUMER_CLAUDE_MD, _STALE_GUIDE], ids=["insert", "rewrite"])
+def test_claude_md_block_none_leaves_the_file_unlisted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], stubs: bool, dry_run: bool, body: str,
+) -> None:
+    """``none``: upgrade and upgrade --only stubs, and both dry runs, neither insert nor rewrite."""
+    _git(tmp_path)
+    _old_repo(tmp_path, block="none")
+    (tmp_path / "CLAUDE.md").write_text(body, encoding="utf-8")
+
+    _upgrade(tmp_path, stubs=stubs, dry_run=dry_run)
+
+    assert (tmp_path / "CLAUDE.md").read_text(encoding="utf-8") == body
+    assert not _lists_claude(capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("stubs", [False, True])
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize("key", [None, "managed"], ids=["absent", "managed"])
+def test_claude_md_block_absent_or_managed_still_writes_the_block(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], stubs: bool, dry_run: bool, key: str | None,
+) -> None:
+    """Absent or ``managed``: the same four commands still insert the block and list it."""
+    _git(tmp_path)
+    _old_repo(tmp_path, **({} if key is None else {"block": key}))
+
+    _upgrade(tmp_path, stubs=stubs, dry_run=dry_run)
+
+    text = (tmp_path / "CLAUDE.md").read_text(encoding="utf-8")
+    assert _lists_claude(capsys.readouterr().out)
+    if dry_run:
+        assert text == CONSUMER_CLAUDE_MD
+    else:
+        assert text.startswith(CONSUMER_CLAUDE_MD)
+        assert "specy-road managed block" in text and "@.specyrd/AGENTS.md" in text
+
+
+@pytest.mark.parametrize("stubs", [False, True])
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_claude_md_block_other_value_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], stubs: bool, dry_run: bool,
+) -> None:
+    """Any other value is refused, and the message names ``managed`` and ``none``."""
+    _git(tmp_path)
+    _old_repo(tmp_path, block="off")
+
+    code = _upgrade(tmp_path, stubs=stubs, dry_run=dry_run)
+
+    err = capsys.readouterr().err
+    assert code == 1 and "managed" in err and "none" in err
+    assert (tmp_path / "CLAUDE.md").read_text(encoding="utf-8") == CONSUMER_CLAUDE_MD
+
+
+@pytest.mark.parametrize(("git_key", "project_key", "writes"), [
+    ("none", "managed", False),
+    (None, "none", True),
+])
+def test_claude_md_block_is_the_git_root_manifest_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    git_key: str | None, project_key: str | None, writes: bool,
+) -> None:
+    """A key under the project folder does not decide; the git root's manifest does."""
+    _git(tmp_path)
+    _old_repo(tmp_path, at="sr", **({} if git_key is None else {"block": git_key}))
+    _old_repo(tmp_path / "sr", **({} if project_key is None else {"block": project_key}))
+
+    _upgrade(tmp_path, stubs=True, dry_run=False)
+
+    text = (tmp_path / "CLAUDE.md").read_text(encoding="utf-8")
+    out = capsys.readouterr().out
+    if writes:
+        assert text.startswith(CONSUMER_CLAUDE_MD) and "specy-road managed block" in text
+        assert _lists_claude(out)
+    else:
+        assert text == CONSUMER_CLAUDE_MD and not _lists_claude(out)
 
 
 # --- B7, F4 -------------------------------------------------------------------

@@ -12,6 +12,10 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+### Added
+
+- `"claude_md_block": "none"` in the git root's `.specyrd/manifest.json` keeps `upgrade` and `upgrade --only stubs` (and their `--dry-run`) from inserting or rewriting the managed block in a hand-maintained `CLAUDE.md`; absent or `"managed"` is unchanged, and `none` does not remove a block already there.
+
 ### Fixed
 
 - `upgrade` records the running version in an existing `.specyrd/manifest.json` and lists it in `--dry-run`;
