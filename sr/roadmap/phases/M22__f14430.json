@@ -46,7 +46,7 @@
       "parent_id": "M22",
       "planning_dir": "planning/M22.87_the-tool-call-guard-classifies-the-command-in-a-case-arm_43f99751-202a-49e0-843b-536d71419d65.md",
       "sibling_order": 87,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "The tool-call guard classifies the command in a case arm",
       "touch_zones": [
         "specy_road/orchestration/guard/tool_call_guard.py",
