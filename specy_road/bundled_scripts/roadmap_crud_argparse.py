@@ -312,6 +312,16 @@ def _p_remove_dependency(sub: argparse._SubParsersAction) -> None:
     sp.set_defaults(func=cmd_remove_dependency)
 
 
+# Strings ``apply --help`` prints; the dry-run test rehearses these same examples.
+APPLY_ADD_NODE_EXAMPLE = (
+    "[{op: add-node, id: M2.4, type: task, title: Export CSV, parent_id: M2, "
+    "sibling_order: 1, touch_zone: [src/export.py], dependency: [M2.3]}]"
+)
+APPLY_EDIT_NODE_EXAMPLE = (
+    "{changes: [{op: edit-node, node: M2.3, set: {touch_zones: [src/export.py]}}]}"
+)
+
+
 def _p_apply(sub: argparse._SubParsersAction) -> None:
     sp = sub.add_parser(
         "apply",
@@ -321,12 +331,19 @@ def _p_apply(sub: argparse._SubParsersAction) -> None:
         ),
         description=link_toolkit_docs(
             "Apply a change file in order, all or nothing: if any change is "
-            "refused, every file the batch touched is restored. Each entry is "
-            "op: plus the subcommand's long options (node: and dependency: for "
-            "the positionals, set: {field: value} for edit-node; node:, nodes:, "
+            "refused, every file the batch touched is restored. The file is a "
+            "top-level list (or a changes: list). Each entry is op: plus the "
+            "subcommand's long options (node: and dependency: for the "
+            "positionals, set: {field: value} for edit-node; node:, nodes:, "
             "to_parent:, into_new:, title:, type:, id:, fill_gaps: and "
-            "rewrite_refs: for the restructure ops). The final graph is "
-            "validated once. See docs/roadmap-authoring.md."
+            "rewrite_refs: for the restructure ops). Add-node entries take "
+            "add-node's long option names (parent_id, sibling_order, and "
+            "singular touch_zone and dependency, repeatable) while edit-node "
+            "set: takes node field names (touch_zones). Add-node example: "
+            + APPLY_ADD_NODE_EXAMPLE
+            + ". Edit-node example: "
+            + APPLY_EDIT_NODE_EXAMPLE
+            + ". The final graph is validated once. See docs/roadmap-authoring.md."
         ),
     )
     sp.add_argument("changes_file", metavar="CHANGES.yaml")

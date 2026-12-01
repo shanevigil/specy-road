@@ -20,6 +20,12 @@ body. Keep section bodies focused; link to PRs for detail.
 
 - A reviewer block whose JSON object is followed by more text is filed, and its notes say that text followed it. An approve still has to end the message. `prompt --channel cli --run` gives a parse failure one repair turn, as `review delegate` does.
   The repair turn uses the prompt file that launch was given, including `--output`.
+- `apply --help` says the file is a top-level list (or a `changes:` list) and gives one add-node
+  example (long option names `parent_id`, `sibling_order`, singular `touch_zone` and `dependency`,
+  repeatable) and one edit-node example (`set:` takes node field names, such as `touch_zones`).
+- `grind-session --plan --under` lists every gate in that subtree that is not Complete, including
+  one nothing depends on, in the JSON, the text and the totals. A gate outside the subtree that
+  blocks nothing in it is left out.
 - `upgrade` and `upgrade --dry-run` name how many non-scaffold files under `work/` are tracked, and that new files there will not show in `git status`.
 - `upgrade` records the running version in an existing `.specyrd/manifest.json` and lists it in `--dry-run`;
   it still creates no manifest where none exists.
