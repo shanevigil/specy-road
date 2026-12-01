@@ -360,9 +360,9 @@
         "tests/parity/checks_migration/test_checks_migration.py",
         "tests/parity/golden/upgrade/",
         "CHANGELOG.md",
-        "specy_road/bundled_scripts/upgrade_*.py",
-        "tests/flows/init/",
-        "tests/parity/"
+        "specy_road/bundled_scripts/upgrade_generated.py",
+        "specy_road/bundled_scripts/upgrade_plan.py",
+        "tests/parity/test_generated_outputs.py"
       ],
       "type": "task"
     },
@@ -423,8 +423,7 @@
         "tests/parity/golden/help/",
         "CHANGELOG.md",
         "tests/flows/brainstorm/test_brainstorm_prompt_fixes.py",
-        "tests/unit/test_brainstorm_v2.py",
-        "tests/flows/brainstorm/"
+        "tests/unit/test_brainstorm_v2.py"
       ],
       "type": "task"
     },
