@@ -107,7 +107,7 @@ def print_pr_gated_state(
         "the work with it.\n"
         f"  Cleaning up stops here: do not merge {branch} into "
         f"{integration_branch} yourself or delete it;\n"
-        "  the PR is the team's review step, and `branches prune --delete` "
+        "  the PR is the team's review step, and `doctor --prune --kind branches` "
         "removes the branch once the PR has merged it."
     )
 
@@ -179,7 +179,7 @@ def delete_branch_preflight(on_mode: str, *, delete_branch: bool, rollup: bool =
             "error: --delete-branch needs a merge landing (--on-complete merge "
             "or auto). Under pr the feature branch is the only copy of the "
             "work until the PR merges; delete it after that with "
-            "`specy-road branches prune --delete`.",
+            "`specy-road doctor --prune --kind branches`.",
             file=sys.stderr,
         )
         raise SystemExit(1)

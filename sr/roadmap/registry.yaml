@@ -78,89 +78,6 @@ entries:
     started: '2026-11-20'
     owner: savigil
     implementation_review: pending
-  - codename: hints-and-messages-name-current-commands-and-registry-prune
-    node_id: M16.8.16
-    branch: feature/rm-hints-and-messages-name-current-commands-and-registry-prune
-    touch_zones:
-      - specy_road/refresh_stubs_staleness.py
-      - specy_road/specyrd_cli.py
-      - specy_road/gui_app.py
-      - specy_road/review_override.py
-      - specy_road/cli_init_argparse.py
-      - specy_road/cli.py
-      - specy_road/orchestration/model_profiles.py
-      - specy_road/orchestration/roster_generate.py
-      - specy_road/agents_md_block.py
-      - specy_road/init_project.py
-      - specy_road/bundled_scripts/review_cli.py
-      - specy_road/bundled_scripts/refresh_profiles.py
-      - specy_road/bundled_scripts/refresh_schemas.py
-      - specy_road/finish_modes.py
-      - specy_road/finish_work_artifacts.py
-      - specy_road/cleanup_plan.py
-      - specy_road/planning_scaffold_check.py
-      - specy_road/planning_sheet_bootstrap.py
-      - specy_road/version_skew.py
-      - tests/repo/test_no_deprecated_command_hints.py
-      - tests/unit/test_version_skew_install.py
-      - tests/unit/test_finish_modes_pr_body.py
-      - tests/flows/doctor/test_doctor.py
-      - tests/parity/command_map.yaml
-      - tests/parity/golden/
-      - docs/orchestration-workers.md
-      - docs/git-workflow.md
-      - docs/dev-workflow.md
-      - CHANGELOG.md
-      - tests/parity/cleanup/test_reconciliation.py
-      - tests/parity/test_group_map.py
-      - specy_road/bundled_scripts/registry_prune.py
-      - docs/whats-new.md
-      - specy_road/bundled_scripts/do_next_task_args.py
-      - specy_road/bundled_scripts/finish_task.py
-      - specy_road/bundled_scripts/roadmap_rebalance.py
-      - specy_road/bundled_scripts/validate_roadmap_checks.py
-      - specy_road/do_next_milestone_pickup.py
-      - specy_road/finish_milestone_rollout.py
-      - specy_road/grind_status.py
-      - specy_road/milestone_lock.py
-      - specy_road/checks_config.py
-      - tests/cli/test_doctor_version_skew.py
-      - tests/flows/finish/test_finish_work_cleanup.py
-      - tests/flows/init/test_init_project_gitignore.py
-      - tests/flows/init/test_refresh_stubs.py
-      - tests/flows/init/test_upgrade.py
-      - tests/flows/orchestrate/test_grind_status.py
-      - tests/flows/pickup/test_unauthored_leaf_guard.py
-      - tests/flows/pickup/test_verify_cmd.py
-      - tests/flows/review/test_review_node.py
-      - tests/flows/roadmap/test_author_approach.py
-      - tests/flows/roadmap/test_roadmap_rebalance.py
-      - tests/flows/roadmap/test_validate_roadmap.py
-      - tests/flows/worker/test_roster_generate.py
-      - tests/gui/test_gui_app_milestone_lock.py
-      - tests/gui/test_gui_app_pm_decisions.py
-      - tests/parity/checks_migration/rows.yaml
-      - tests/parity/golden/dogfood/validate.txt
-      - tests/parity/golden/help/specy-road__do-next-available-task.txt
-      - tests/parity/golden/help/specy-road__finish-this-task.txt
-      - tests/parity/golden/help/specy-road__init__project.txt
-      - tests/parity/golden/help/specyrd__init.txt
-      - tests/parity/golden/packet/nested-PACKET.md
-      - tests/parity/golden/packet/over-budget-PACKET.md
-      - tests/parity/golden/upgrade/rc3-dry-run.txt
-      - tests/parity/process/golden/milestone_close.txt
-      - tests/parity/process/golden/repo_root_positions.txt
-      - tests/parity/process/golden/two_roots.txt
-      - tests/parity/test_generated_outputs.py
-      - tests/sandbox/pm_gui_orchestration/browser_check.py
-      - tests/unit/test_refresh_profiles_roster.py
-      - tests/unit/test_refresh_schemas.py
-      - gui/pm-gantt/src/components/EditModal.tsx
-      - specy_road/pm_gantt_static/
-      - gui/pm-gantt/src/fixtures/grind_status_mock.json
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
   - codename: an-operator-decision-carries-across-the-registry-stamp-mark
     node_id: M16.8.18
     branch: feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark
@@ -195,5 +112,45 @@ entries:
       - specy_road/review_delegate.py
       - specy_road/reviewer_run_failure.py
     started: '2026-11-30'
+    owner: savigil
+    implementation_review: pending
+  - codename: finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another
+    node_id: M16.8.23
+    branch: feature/rm-finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another
+    touch_zones:
+      - specy_road/bundled_scripts/finish_task.py
+      - specy_road/finish_modes.py
+      - tests/flows/finish/test_finish_merge_mode.py
+      - docs/git-workflow.md
+      - CHANGELOG.md
+    started: '2026-12-01'
+    owner: savigil
+    implementation_review: pending
+  - codename: the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it
+    node_id: M16.8.24
+    branch: feature/rm-the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it
+    touch_zones:
+      - specy_road/review_answer.py
+      - specy_road/review_record_write.py
+      - tests/unit/test_review_answer.py
+      - tests/flows/review/test_review_record_write.py
+      - tests/unit/test_review_delegate_repair.py
+      - docs/orchestration-reviewer-output.md
+      - CHANGELOG.md
+    started: '2026-12-01'
+    owner: savigil
+    implementation_review: pending
+  - codename: apply-help-states-the-entry-format-and-the-plan-view-lists-a
+    node_id: M16.8.25
+    branch: feature/rm-apply-help-states-the-entry-format-and-the-plan-view-lists-a
+    touch_zones:
+      - specy_road/bundled_scripts/roadmap_crud_argparse.py
+      - specy_road/orchestration/grind/session_plan.py
+      - tests/unit/test_session_plan.py
+      - tests/parity/golden/help/specy-road__apply.txt
+      - tests/parity/grind/golden/
+      - docs/roadmap-authoring.md
+      - CHANGELOG.md
+    started: '2026-12-01'
     owner: savigil
     implementation_review: pending

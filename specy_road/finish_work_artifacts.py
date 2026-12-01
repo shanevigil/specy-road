@@ -152,8 +152,8 @@ def _keep_untracked_summary(root_r: Path, node_id: str) -> None:
         return
     reviews = reviews_root(root_r)   # the main checkout's work/reviews, walked from its project root
     dst = safe_write.copy(reviews.parents[1], src, reviews / node_id / src.name)
-    print(f"[warn] {rel} was never committed; kept a copy at {dst} "
-          "(commit the summary on the feature branch to keep it in history)")
+    print(f"[note] {rel} is in no commit; kept a copy at {dst} "
+          "beside the reviews that judged it")
 
 
 def _main_git_root(repo_root: Path) -> Path | None:

@@ -20,7 +20,7 @@ options:
                         else. Consumer-owned files (CLAUDE.md, .gitignore, .cursorindexingignore)
                         are always merged inside their managed block, never replaced, with or
                         without this flag. To refresh an already-initialized repo, prefer specy-
-                        road refresh-stubs.
+                        road upgrade --only stubs.
   --ai-commands-dir REL_PATH
                         Required for --ai generic: relative path under repo root for command .md
                         files.

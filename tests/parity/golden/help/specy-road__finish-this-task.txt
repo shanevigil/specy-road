@@ -11,7 +11,7 @@ Mark the current roadmap task complete, validate, export, digest, commit.
 
 Finishing the last open leaf under a parent also flips that parent to Complete, in the same bookkeeping commit, walking up as far as the rollup reaches. Nothing is printed when there is nothing to close, so a run that leaves other leaves open looks the same as one with no parents to close.
 
-The exception is a node carrying a milestone_execution block (written by start-milestone-session): its status belongs to the milestone-rollup state machine, which closes it only once the rollup branch is proven merged. Use specy-road reconcile-milestone-status for those.
+The exception is a node carrying a milestone_execution block (written by milestone start): its status belongs to the milestone-rollup state machine, which closes it only once the rollup branch is proven merged. Use specy-road milestone status for those.
 
 --on-complete merge (and auto when merge succeeds) lands on the integration branch and pushes it. --push only pushes the feature branch; it does not open the PR. The printed gh/glab command is pasteable.
 

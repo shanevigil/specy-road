@@ -91,13 +91,16 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.13` upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base `upgrade-records-the-running-version-writes-a-missing-roadmap-md` — task — **Complete**
     - `M16.8.14` PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed `pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and` — task — **Complete**
     - `M16.8.15` Release runbook and promotion tooling match how this line is released `release-runbook-and-promotion-tooling-match-how-this-line-is` — task — **Complete**
-    - `M16.8.16` Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row `hints-and-messages-name-current-commands-and-registry-prune` — task — **Not Started**
+    - `M16.8.16` Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row `hints-and-messages-name-current-commands-and-registry-prune` — task — **Complete**
     - `M16.8.17` brainstorm start does not silently reopen a session, and docs say what the scaffold ignores `brainstorm-start-does-not-silently-reopen-a-session-and-docs-say` — task — **Complete**
     - `M16.8.18` An operator decision carries across the registry stamp mark-implementation-reviewed writes `an-operator-decision-carries-across-the-registry-stamp-mark` — task — **Not Started**
     - `M16.8.19` pyproject.toml declares its license as an SPDX string `pyproject-toml-declares-its-license-as-an-spdx-string` — task — **Complete**
     - `M16.8.20` A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded `a-nested-project-root-can-keep-specy-road-s-block-out-of-the-git` — task — **Complete**
     - `M16.8.21` A repeatable clean-environment run of the harness rows on the host `a-repeatable-clean-environment-run-of-the-harness-rows-on-the` — task — **Complete**
     - `M16.8.22` Shipped templates and public files carry no private process material `shipped-templates-and-public-files-carry-no-private-process` — task — **Complete**
+    - `M16.8.23` finish-this-task in merge mode refuses a leaf claimed on another branch, and the docs name the workaround `finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another` — task — **Not Started**
+    - `M16.8.24` The reviewer answer parser keeps a block that has text after it, and a --run review gets one repair turn `the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it` — task — **Not Started**
+    - `M16.8.25` apply --help states the entry format, and the plan view lists a gate nothing depends on yet `apply-help-states-the-entry-format-and-the-plan-view-lists-a` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -384,8 +387,10 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.16` on `feature/rm-hints-and-messages-name-current-commands-and-registry-prune` since 2026-11-30
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
+- `M16.8.23` on `feature/rm-finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another` since 2026-12-01
+- `M16.8.24` on `feature/rm-the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it` since 2026-12-01
+- `M16.8.25` on `feature/rm-apply-help-states-the-entry-format-and-the-plan-view-lists-a` since 2026-12-01
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
@@ -403,10 +408,11 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `CHANGELOG.md` **flagged** | 30 | 0 | 2.53 | 63% | 20 | 1 |
+| `CHANGELOG.md` **flagged** | 31 | 0 | 2.65 | 65% | 21 | 1 |
 | `README.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 14 | 0 | 4.21 | 86% | 332 | 1 |
-| `docs` **flagged** | 16 | 0 | 3.31 | 75% | 303 | 1 |
+| `constraints` **flagged** | 13 | 0 | 4.23 | 85% | 330 | 1 |
+| `docs` **flagged** | 17 | 0 | 3.47 | 76% | 304 | 1 |
+| `gui` **flagged** | 5 | 0 | 3.40 | 60% | 2 | 0 |
 | `planning` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `pyproject.toml` **flagged** | 4 | 0 | 4.75 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
@@ -414,12 +420,11 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `roadmap` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap-context.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `scripts` **flagged** | 12 | 0 | 4.33 | 92% | 345 | 1 |
-| `specy_road` **flagged** | 30 | 0 | 2.63 | 60% | 27 | 1 |
+| `scripts` **flagged** | 11 | 0 | 4.36 | 91% | 343 | 1 |
+| `specy_road` **flagged** | 30 | 0 | 2.70 | 60% | 26 | 1 |
 | `suggested_prompts` **flagged** | 2 | 0 | 5.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 43 | 0 | 2.84 | 63% | 375 | 2 |
+| `tests` **flagged** | 43 | 0 | 2.88 | 63% | 374 | 2 |
 | `tools` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `gui` | 4 | 0 | 2.75 | 50% | 1 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

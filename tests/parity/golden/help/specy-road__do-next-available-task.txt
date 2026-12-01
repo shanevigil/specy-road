@@ -86,7 +86,7 @@ options:
                         on_complete and https://github.com/shanevigil/specy-
                         road/blob/<DOCS_REF>/docs/git-workflow.md.
   --milestone-subtree   Limit pickup to leaves under the parent from work/.milestone-session.yaml
-                        (run specy-road start-milestone-session first).
+                        (run specy-road milestone start first).
   --under NODE_ID       Limit pickup to leaves under this roadmap node (e.g. M7). Pass a parent id
                         to scope to its whole subtree, or a single leaf id to target exactly that
                         leaf — the scope includes the node itself. If work/.milestone-session.yaml

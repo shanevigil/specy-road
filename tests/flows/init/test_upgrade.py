@@ -65,7 +65,7 @@ def test_no_roster_upgrade_writes_only_the_readme_and_names_profiles_all_on_ever
     repeat, names `--profiles all` instead of claiming every shipped profile is present."""
     root = old_repo(tmp_path)
     (root / "roadmap" / "orchestration.yaml").unlink()
-    hint = "`specy-road refresh-profiles --profiles all` adds every one"
+    hint = "`specy-road upgrade --only profiles --profiles all` adds every one"
     for _run in range(2):
         assert run_upgrade(root) == 0
         out = capsys.readouterr().out

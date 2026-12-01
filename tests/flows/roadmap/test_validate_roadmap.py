@@ -415,8 +415,8 @@ def test_validate_missing_planning_dir_lists_every_node_and_scaffold_fix(capsys)
     err = capsys.readouterr().err
     assert "roadmap: node M1 (type phase):" in err
     assert "roadmap: node M2 (type task):" in err
-    assert err.count("fix: specy-road scaffold-planning M1") == 1
-    assert err.count("fix: specy-road scaffold-planning M2") == 1
+    assert err.count("fix: specy-road planning scaffold M1") == 1
+    assert err.count("fix: specy-road planning scaffold M2") == 1
 
 
 
