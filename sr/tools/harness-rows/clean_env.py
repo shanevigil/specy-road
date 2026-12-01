@@ -7,6 +7,23 @@ their state, and bind-mounts each login file read-only. It does not copy a
 login into an image, a log or the results, and it never talks to a sandbox guest.
 The rows are prepared and not run. Apply is for after the maintainer has
 approved a plan; this file does not approve itself.
+
+Bounded rules:
+
+* The wheel is mounted under its own basename. ``pip install --dry-run
+  --no-deps --no-index`` must accept that file. A basename pip rejects is
+  refused. The check does not rename the file.
+* The setup id is the sha256 of the base image id, the wheel sha256, the
+  pip-reported dependency pins, the sha256 of the node binary and each harness
+  entrypoint, and the toolkit commit. A second apply with those same inputs
+  rebuilds from scratch. A library file that changes while those entrypoints
+  stay byte-for-byte the same does not change the id.
+* Disposable apps are the three names in ``APP_NAMES``. Each becomes a git
+  repository with a bare remote and ``origin/HEAD``. The toolkit tree is a
+  ``git archive`` of the named commit. Filling a moderate roadmap is a row
+  this script does not run.
+* Debian ``git`` is the only package added to the base image. Its bytes follow
+  the image id. Python distributions are the pip pins.
 """
 
 from __future__ import annotations
@@ -15,6 +32,7 @@ import argparse
 import contextlib
 import hashlib
 import io
+import json
 import os
 import shlex
 import shutil
@@ -22,6 +40,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import zipfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,10 +48,15 @@ from pathlib import Path
 IMAGE = "python:3.12-slim"
 LOCAL_TAG = "harness-rows-clean:local"
 CONTAINER = "harness-rows-clean"
-WHEEL_TARGET = "/opt/harness-rows/wheel.whl"
+WHEEL_DIR = "/opt/harness-rows"
 NODE_BIN_TARGET = "/opt/harness/node/bin/node"
 NODE_LIB_TARGET = "/opt/harness/node/lib"
 CONTAINER_HOME = "/home/harness"
+TOOLKIT_DIR = "/opt/harness-rows/toolkit"
+ARCHIVE_TARGET = "/opt/harness-rows/toolkit.tar"
+PREPARED_ROWS = "/opt/harness-rows/prepared-rows.txt"
+VENV_DIR = "/opt/venv"
+APP_NAMES = ("todo", "calculator", "notes")
 RESULTS_NAME = Path("sr") / "work" / "harness-rows-clean" / "setup.txt"
 
 #: id, where it is defined, what the container is prepared to run later
@@ -98,6 +122,7 @@ class Prepared:
     argv0: str
     container_path: str
     via_node: bool
+    source: Path
 
 
 @dataclass(frozen=True)
@@ -109,6 +134,10 @@ class Plan:
     results: Path
     uid: int
     gid: int
+    image_id: str | None
+    pins: tuple[str, ...]
+    binary_hashes: tuple[tuple[str, str], ...]
+    toolkit_commit: str
     mounts: tuple[Mount, ...]
     commands: tuple[Prepared, ...]
     refusals: tuple[str, ...]
@@ -180,11 +209,18 @@ def within(path: Path, root: Path) -> bool:
     return True
 
 
-def dockerfile_text(uid: int, gid: int) -> str:
-    """An image skeleton. It has no COPY and no login; the host uid owns the empty home."""
+def dockerfile_text(uid: int, gid: int, image_id: str) -> str:
+    """An image skeleton. It has no COPY and no login; the host uid owns the empty home.
+
+    ``git`` is installed from the base image's Debian archive. The image id in
+    the comment is the pin; apply refuses when the local id has moved.
+    """
     return (
         f"FROM {IMAGE}\n"
-        f"RUN getent group {gid} >/dev/null || groupadd --gid {gid} harness \\\n"
+        f"# image-id: {image_id}\n"
+        f"RUN apt-get update && apt-get install -y --no-install-recommends git \\\n"
+        f"    && rm -rf /var/lib/apt/lists/* \\\n"
+        f"    && getent group {gid} >/dev/null || groupadd --gid {gid} harness \\\n"
         f"    && useradd --uid {uid} --gid {gid} --create-home --home-dir {CONTAINER_HOME} \\\n"
         f"        --shell /bin/bash --no-log-init harness \\\n"
         f"    && mkdir -p {CONTAINER_HOME}/.claude {CONTAINER_HOME}/.codex \\\n"
@@ -238,7 +274,7 @@ def _command_mounts(env: Mapping[str, str], lib: Path | None, refusals: list[str
             target = EXTRA_TARGET[harness]
             mounts.append(Mount("binary", harness, root, target))
             placed = f"{target}/{found.resolve().relative_to(root.resolve()).as_posix()}"
-        commands.append(Prepared(harness, argv0, placed, harness == "codex"))
+        commands.append(Prepared(harness, argv0, placed, harness == "codex", found))
     return mounts, commands
 
 
@@ -269,6 +305,59 @@ def _credential_target(harness: str) -> str:
     return f"{CONTAINER_HOME}/.config/cursor/auth.json"
 
 
+def metadata_requires(path: Path) -> bool:
+    """True when the wheel's METADATA declares ``Requires-Dist``. A non-zip is false."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
+            if len(names) != 1:
+                return False
+            text = archive.read(names[0]).decode("utf-8", "replace")
+    except (OSError, zipfile.BadZipFile):
+        return False
+    return any(line.startswith("Requires-Dist:") for line in text.splitlines())
+
+
+def _report_pins(text: str) -> tuple[str, ...] | str:
+    start = text.find("{")
+    if start < 0:
+        return "dependency pins are unknown"
+    try:
+        data, _end = json.JSONDecoder().raw_decode(text[start:])
+    except json.JSONDecodeError:
+        return "dependency pins are unknown"
+    pins: list[str] = []
+    for item in data.get("install") or []:
+        meta = item.get("metadata") or {}
+        name, version = meta.get("name"), meta.get("version")
+        if not name or not version:
+            return "dependency pins are unknown"
+        pins.append(f"{name}=={version}")
+    if not pins:
+        return "dependency pins are unknown"
+    return tuple(sorted(set(pins)))
+
+
+def wheel_pins(path: Path) -> tuple[str, ...] | str:
+    """Pins from ``pip --report``. A basename pip rejects is its own refusal.
+
+    A wheel with no ``Requires-Dist`` is resolved with ``--no-index --no-deps``.
+    One that declares dependencies is resolved from the package index.
+    """
+    argv = [sys.executable, "-m", "pip", "install", "--dry-run", "--ignore-installed",
+            "--report", "-", "--no-cache-dir"]
+    if not metadata_requires(path):
+        argv.extend(["--no-index", "--no-deps"])
+    argv.append(os.fspath(path))
+    proc = subprocess.run(argv, capture_output=True, text=True, check=False)
+    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+    if "Invalid wheel filename" in combined:
+        return "wheel filename is not a wheel name"
+    if proc.returncode != 0:
+        return "wheel is not installable"
+    return _report_pins(proc.stdout or "")
+
+
 def _wheel_mount(wheel: Path, refusals: list[str]) -> tuple[Mount | None, str | None]:
     problem = source_problem(wheel)
     if problem:
@@ -281,7 +370,18 @@ def _wheel_mount(wheel: Path, refusals: list[str]) -> tuple[Mount | None, str | 
     if refuse:
         refusals.append(refuse)
         return None, None
-    return Mount("wheel", "", wheel.resolve(), WHEEL_TARGET), digest
+    return Mount("wheel", "", wheel.resolve(), f"{WHEEL_DIR}/{wheel.name}"), digest
+
+
+def _recorded_pins(wheel: Path, mount: Mount | None, refusals: list[str]) -> tuple[str, ...]:
+    """Pins for a readable wheel. A filename pip rejects is recorded and the mount stays visible."""
+    if mount is None:
+        return ()
+    pins = wheel_pins(wheel)
+    if isinstance(pins, str):
+        refusals.append(pins)
+        return ()
+    return pins
 
 
 def _path_refusals(mounts: Sequence[Mount], refusals: list[str]) -> None:
@@ -294,28 +394,208 @@ def _path_refusals(mounts: Sequence[Mount], refusals: list[str]) -> None:
         refusals.append("two mounts share a container path")
 
 
-def setup_identity(wheel_sha256: str | None, mounts: Sequence[Mount]) -> str:
-    """Identity of the construction. A second from-scratch apply with the same wheel repeats it."""
-    lines = [IMAGE, wheel_sha256 or ""]
+def binary_hashes(mounts: Sequence[Mount], commands: Sequence[Prepared]) -> tuple[tuple[str, str], ...] | str:
+    """Sha256 of the node binary and each harness entrypoint. Directories are not hashed."""
+    rows: list[tuple[str, str]] = []
+    for mount in mounts:
+        if mount.kind != "runtime" or not mount.source.is_file():
+            continue
+        digest, problem = file_sha256(mount.source)
+        if problem or digest is None:
+            return f"harness binary is not readable: {mount.target}"
+        rows.append((mount.target, digest))
+    for command in commands:
+        digest, problem = file_sha256(command.source)
+        if problem or digest is None:
+            return f"harness binary is not readable: {command.argv0}"
+        rows.append((command.harness, digest))
+    return tuple(rows)
+
+
+def toolkit_commit() -> str | None:
+    """HEAD of this checkout. The archive apply writes is this commit."""
+    proc = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        text=True, capture_output=True, check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip()
+
+
+def local_image_id() -> str | None:
+    """The local base image id. A read of the daemon; it does not start a container."""
+    proc = subprocess.run(
+        ["docker", "image", "inspect", "--format", "{{.Id}}", IMAGE],
+        text=True, capture_output=True, check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip() or None
+
+
+def setup_identity(
+    image_id: str | None,
+    wheel_sha256: str | None,
+    pins: Sequence[str],
+    hashes: Sequence[tuple[str, str]],
+    commit: str,
+    mounts: Sequence[Mount],
+) -> str:
+    """Identity of the inputs. The same inputs rebuild the same setup from scratch."""
+    lines = [image_id or "", wheel_sha256 or "", commit]
+    lines.extend(pins)
+    lines.extend(f"{name} {digest}" for name, digest in hashes)
     lines.extend(f"{mount.kind} {mount.target}" for mount in sorted(mounts, key=lambda item: item.target))
     lines.extend(row[0] for row in ROWS)
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
-def build_plan(wheel: Path, home: Path, env: Mapping[str, str], results: Path, uid: int, gid: int) -> Plan:
+def build_plan(
+    wheel: Path, home: Path, env: Mapping[str, str], results: Path, uid: int, gid: int,
+    image_id: str | None = None, commit: str | None = None,
+) -> Plan:
     """Stat the wheel, binaries and login paths. It does not read a login file."""
     refusals: list[str] = []
     if message := root_user_refusal(uid):
         refusals.append(message)
+    return _assemble(wheel, home, env, results, uid, gid, image_id, commit, refusals)
+
+
+def _assemble(
+    wheel: Path, home: Path, env: Mapping[str, str], results: Path, uid: int, gid: int,
+    image_id: str | None, commit: str | None, refusals: list[str],
+) -> Plan:
+    """The plan fields after the root-user check. Missing image or commit is a refusal."""
+    resolved_image = image_id if image_id is not None else local_image_id()
+    resolved_commit = commit if commit is not None else toolkit_commit()
+    refusals.extend(_missing_inputs(resolved_image, resolved_commit))
     wheel_mount, digest = _wheel_mount(wheel, refusals)
+    pins = _recorded_pins(wheel, wheel_mount, refusals)
     runtime, lib = _runtime_mounts(env, refusals)
     binaries, commands = _command_mounts(env, lib, refusals)
     credentials = _credential_mounts(home, env, refusals)
-    mounts = [item for item in (wheel_mount, *runtime, *binaries, *credentials) if item is not None]
+    archive_mount = _archive_mount(results, refusals)
+    mounts = [item for item in (wheel_mount, archive_mount, *runtime, *binaries, *credentials) if item is not None]
     _path_refusals(mounts, refusals)
     ordered = tuple(sorted(mounts, key=lambda item: (item.kind, item.target, os.fspath(item.source))))
+    hashed = binary_hashes(ordered, commands)
+    if isinstance(hashed, str):
+        refusals.append(hashed)
+        hashed = ()
     unique = tuple(dict.fromkeys(refusals))
-    return Plan(wheel, digest, results, uid, gid, ordered, tuple(commands), unique, setup_identity(digest, ordered))
+    identity = setup_identity(resolved_image, digest, pins, hashed, resolved_commit or "", ordered)
+    return Plan(
+        wheel, digest, results, uid, gid, resolved_image, pins, hashed, resolved_commit or "",
+        ordered, tuple(commands), unique, identity,
+    )
+
+
+def _missing_inputs(image_id: str | None, commit: str | None) -> tuple[str, ...]:
+    rows = []
+    if not image_id:
+        rows.append("base image id is unknown")
+    if not commit:
+        rows.append("toolkit commit is unknown")
+    return tuple(rows)
+
+
+def _archive_mount(results: Path, refusals: list[str]) -> Mount | None:
+    archive = results.parent / "toolkit.tar"
+    if problem := source_problem(archive):
+        refusals.append(problem)
+        return None
+    return Mount("archive", "toolkit", archive, ARCHIVE_TARGET)
+
+
+def wheel_target(plan: Plan) -> str:
+    """Container path of the wheel. It keeps the supplied basename."""
+    for mount in plan.mounts:
+        if mount.kind == "wheel":
+            return mount.target
+    return f"{WHEEL_DIR}/{plan.wheel.name}"
+
+
+def local_pin(plan: Plan) -> str | None:
+    """The pin whose name is the wheel's own distribution, so apply does not fetch that name."""
+    stem = plan.wheel.name[:-4] if plan.wheel.name.endswith(".whl") else plan.wheel.name
+    dist = stem.split("-", 1)[0].replace("_", "-")
+    for pin in plan.pins:
+        if pin.split("==", 1)[0] == dist:
+            return pin
+    return None
+
+
+def pip_install_argv(plan: Plan) -> tuple[str, ...]:
+    """Install the mounted wheel and the other pins. ``--no-deps`` keeps the pins exact."""
+    own = local_pin(plan)
+    others = tuple(pin for pin in plan.pins if pin != own)
+    target = wheel_target(plan)
+    return ("/opt/venv/bin/pip", "install", "--disable-pip-version-check",
+            "--no-cache-dir", "--no-deps", target, *others)
+
+
+def created_paths(plan: Plan) -> tuple[tuple[str, str], ...]:
+    """Every path apply writes, on the host or in the container."""
+    context = plan.results.parent / "image-context"
+    rows = [
+        ("build-context", os.fspath(context)),
+        ("dockerfile", os.fspath(context / "Dockerfile")),
+        ("toolkit-archive", os.fspath(plan.results.parent / "toolkit.tar")),
+        ("prepared-rows", PREPARED_ROWS),
+        ("venv", VENV_DIR),
+        ("wheel", wheel_target(plan)),
+        ("toolkit", TOOLKIT_DIR),
+    ]
+    rows.extend((f"wrapper-{command.argv0}", f"{CONTAINER_HOME}/.local/bin/{command.argv0}")
+                for command in plan.commands)
+    rows.extend((name, f"/opt/harness-rows/apps/{name}") for name in APP_NAMES)
+    rows.extend((f"{name}-remote", f"/opt/harness-rows/apps/{name}.git") for name in APP_NAMES)
+    return tuple(rows)
+
+
+def apply_steps(plan: Plan) -> tuple[str, ...]:
+    """The apply actions, in order, each naming the path it writes or mounts."""
+    context = plan.results.parent / "image-context"
+    archive = plan.results.parent / "toolkit.tar"
+    install = " ".join(pip_install_argv(plan))
+    return (
+        f"dry-run pip against {plan.wheel.name} and record pins",
+        f"record base image id {plan.image_id or ''}",
+        f"write {context / 'Dockerfile'} and build {LOCAL_TAG}; then remove {context}",
+        f"git archive {plan.toolkit_commit} to {archive}",
+        f"docker rm -f {CONTAINER} and start a new container with the mounts below",
+        f"extract {ARCHIVE_TARGET} to {TOOLKIT_DIR}",
+        "create todo, calculator and notes, each with a bare remote and origin/HEAD",
+        f"python -m venv {VENV_DIR} and {install}",
+        f"write wrappers under {CONTAINER_HOME}/.local/bin",
+        f"write {PREPARED_ROWS}; do not run the rows",
+        f"record versions, pins and hashes at {plan.results}",
+    )
+
+
+def prepare_tree_script(root: str) -> str:
+    """Extract the toolkit archive when it is present, then create the three app repos."""
+    names = " ".join(shlex.quote(name) for name in APP_NAMES)
+    return (
+        "set -eu\n"
+        f"root={shlex.quote(root)}\n"
+        'if [ -f "$root/toolkit.tar" ]; then\n'
+        '  mkdir -p "$root/toolkit"\n'
+        '  tar -xf "$root/toolkit.tar" -C "$root/toolkit"\n'
+        "fi\n"
+        f"for name in {names}; do\n"
+        '  app="$root/apps/$name"\n'
+        '  remote="$root/apps/$name.git"\n'
+        '  git init --bare "$remote"\n'
+        '  git init -b main "$app"\n'
+        "  git -C \"$app\" -c user.email=harness-rows@example.com -c user.name=harness-rows \\\n"
+        "    commit --allow-empty -m initial\n"
+        '  git -C "$app" remote add origin "$remote"\n'
+        '  git -C "$app" push -u origin main\n'
+        '  git -C "$app" remote set-head origin main\n'
+        "done\n"
+    )
 
 
 def render_plan(plan: Plan) -> str:
@@ -327,29 +607,31 @@ def render_plan(plan: Plan) -> str:
         "counts_as: clean environment on the host, not a guest run",
         "guest: none (nothing is installed or logged in on a sandbox guest)",
         f"image: {IMAGE}",
+        f"image_id: {plan.image_id or ''}",
         f"local_tag: {LOCAL_TAG}",
         f"container: {CONTAINER}",
         f"container_home: {CONTAINER_HOME} (empty except the read-only login files)",
         f"container_user: {plan.uid}:{plan.gid}",
+        f"toolkit_commit: {plan.toolkit_commit}",
         "from_scratch: docker rm -f the container, then a new container and a new virtual environment",
         "image_build: Dockerfile only; no COPY; no login file in the build context; docker commit is not used",
         f"wheel: {plan.wheel}",
+        f"wheel_in_container: {wheel_target(plan)}",
         f"wheel_sha256: {plan.wheel_sha256 or ''}",
         f"setup_id: {plan.setup_id}",
         f"results: {plan.results}",
-        "results_record: wheel sha256, setup id, harness version lines, row ids",
+        "results_record: wheel sha256, image id, pins, binary hashes, harness version lines, row ids",
         "results_omit: credential bytes, host environment, guest addresses",
-        "steps:",
-        "  1. hash the wheel",
-        "  2. resolve harness binaries and login files (stat only)",
-        "  3. build the local image from the skeleton Dockerfile",
-        "  4. remove any existing harness-rows-clean container",
-        "  5. start a new container with the read-only mounts below and a clean environment",
-        "  6. create a virtual environment and pip install only the mounted wheel",
-        "  7. record harness version lines and the wheel sha256",
-        "  8. write the prepared-row list; do not run the rows",
-        "mounts:",
+        "dependency_pins:",
     ]
+    lines.extend(f"  {pin}" for pin in plan.pins)
+    lines.append("binary_sha256:")
+    lines.extend(f"  {name}\t{digest}" for name, digest in plan.binary_hashes)
+    lines.append("steps:")
+    lines.extend(f"  {index}. {step}" for index, step in enumerate(apply_steps(plan), start=1))
+    lines.append("created_paths:")
+    lines.extend(f"  {kind}\t{path}" for kind, path in created_paths(plan))
+    lines.append("mounts:")
     for mount in plan.mounts:
         lines.append(
             f"  {mount.kind}\tro\t{mount.target}\t{mount.source}"
@@ -390,9 +672,15 @@ def results_text(plan: Plan, versions: Mapping[str, str]) -> str:
         "counts_as: clean environment on the host, not a guest run",
         "guest: none",
         f"wheel_sha256: {plan.wheel_sha256 or ''}",
+        f"image_id: {plan.image_id or ''}",
+        f"toolkit_commit: {plan.toolkit_commit}",
         f"setup_id: {plan.setup_id}",
-        "harness_versions:",
+        "dependency_pins:",
     ]
+    lines.extend(f"  {pin}" for pin in plan.pins)
+    lines.append("binary_sha256:")
+    lines.extend(f"  {name}: {digest}" for name, digest in plan.binary_hashes)
+    lines.append("harness_versions:")
     for harness, _argv0 in HARNESS_COMMANDS:
         lines.append(f"  {harness}: {versions.get(harness, 'not recorded')}")
     lines.append("credential_handling: read-only mounts, contents not recorded")
@@ -475,23 +763,36 @@ def _version_line(plan: Plan, command: Prepared) -> str:
     return line or "exit 0"
 
 
+def _apply_refusal(plan: Plan) -> str | None:
+    """Why apply must stop. An image id that moved is the same kind of stop as a plan refusal."""
+    if plan.refusals:
+        return "\n".join(plan.refusals)
+    if local_image_id() != plan.image_id:
+        return "base image id changed"
+    return None
+
+
 def apply_plan(plan: Plan) -> int:
     """Build the environment from scratch. Refusals return before any docker call."""
-    if plan.refusals:
-        for item in plan.refusals:
-            print(item, file=sys.stderr)
+    refusal = _apply_refusal(plan)
+    if refusal:
+        print(refusal, file=sys.stderr)
         return 2
-    context = Path(tempfile.mkdtemp(prefix="harness-rows-image-"))
+    context = plan.results.parent / "image-context"
+    archive = plan.results.parent / "toolkit.tar"
     try:
         try:
-            (context / "Dockerfile").write_text(dockerfile_text(plan.uid, plan.gid))
+            context.mkdir(parents=True, exist_ok=True)
+            (context / "Dockerfile").write_text(dockerfile_text(plan.uid, plan.gid, plan.image_id or ""))
             _run(["docker", "build", "-t", LOCAL_TAG, os.fspath(context)])
         finally:
-            shutil.rmtree(context)
+            shutil.rmtree(context, ignore_errors=True)
+        _run(["git", "archive", "--format=tar", "-o", os.fspath(archive), plan.toolkit_commit])
         subprocess.run(["docker", "rm", "-f", CONTAINER], check=False)
         _run(docker_run_argv(plan))
-        _exec(plan, "python", "-m", "venv", "/opt/venv")
-        _exec(plan, "/opt/venv/bin/pip", "install", "--disable-pip-version-check", "--no-cache-dir", WHEEL_TARGET)
+        _exec(plan, "sh", "-c", prepare_tree_script(WHEEL_DIR))
+        _exec(plan, "python", "-m", "venv", VENV_DIR)
+        _exec(plan, *pip_install_argv(plan))
         _write_wrappers(plan)
         versions = {command.harness: _version_line(plan, command) for command in plan.commands}
         row_list = "".join(f"{row_id}\tprepared\tnot-run\n" for row_id, _cite, _action in ROWS)
@@ -532,11 +833,12 @@ def _self_check_tree(root: Path) -> int:
     results = root / "setup.txt"
     env["PATH"] = os.fspath(root / "bin") + os.pathsep + env.get("PATH", "")
     _plant_docker_trap(root / "bin" / "docker", marker)
-    plan = build_plan(wheel, home, env, results, uid=1000, gid=1000)
+    plan = build_plan(wheel, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture")
     first = render_plan(plan)
-    second = render_plan(build_plan(wheel, home, env, results, uid=1000, gid=1000))
+    second = render_plan(build_plan(
+        wheel, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture"))
     problems = _check_plan(plan, first, second, results, marker)
-    problems.extend(_check_guards(home, env, results, marker))
+    problems.extend(_check_guards(home, env, results, marker, wheel))
     if problems:
         print("\n".join(problems), file=sys.stderr)
         return 1
@@ -544,6 +846,9 @@ def _self_check_tree(root: Path) -> int:
     print("self-check: credential bytes were not read")
     print("self-check: docker was not invoked")
     print("self-check: a credential directory, an unreadable wheel, a bad mount path and root are refused")
+    print("self-check: the wheel basename is preserved and a renamed wheel is refused")
+    print("self-check: the setup id changes with the image id and the harness bytes")
+    print("self-check: plan lists the build context, wrappers, prepared rows and workspaces")
     return 0
 
 
@@ -574,10 +879,27 @@ def _fixture(root: Path) -> tuple[Path, dict[str, str], Path]:
     bindir.mkdir()
     for name, source in (("claude", claude), ("codex", codex), ("agent", agent), ("node", node)):
         (bindir / name).symlink_to(source)
-    wheel = root / "candidate.whl"
-    wheel.write_bytes(b"wheel-bytes")
+    wheel = root / "example_harness_rows-0.0.0-py3-none-any.whl"
+    wheel.write_bytes(_minimal_wheel())
     env = {"PATH": os.fspath(bindir), "HOME": os.fspath(home)}
     return home, env, wheel
+
+
+def _minimal_wheel() -> bytes:
+    """A no-dependency wheel whose basename pip accepts."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        dist = "example_harness_rows-0.0.0.dist-info"
+        archive.writestr(
+            f"{dist}/WHEEL",
+            "Wheel-Version: 1.0\nGenerator: clean-env\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+        )
+        archive.writestr(
+            f"{dist}/METADATA",
+            "Metadata-Version: 2.1\nName: example-harness-rows\nVersion: 0.0.0\n",
+        )
+        archive.writestr(f"{dist}/RECORD", "")
+    return buffer.getvalue()
 
 
 def _check_plan(plan: Plan, first: str, second: str, results: Path, marker: Path) -> list[str]:
@@ -590,9 +912,9 @@ def _check_plan(plan: Plan, first: str, second: str, results: Path, marker: Path
         problems.append("fixture plan was refused")
     if results.exists() or marker.exists():
         problems.append("plan wrote results or invoked docker")
-    rendered = dockerfile_text(1000, 1000)
-    if "COPY " in rendered or "\nADD " in rendered:
-        problems.append("dockerfile copies files")
+    rendered = dockerfile_text(1000, 1000, plan.image_id or "")
+    if "COPY " in rendered or "\nADD " in rendered or "apt-get install" not in rendered:
+        problems.append("dockerfile copies files or does not install git")
     argv = " ".join(docker_run_argv(plan))
     if argv.count("readonly") != len(plan.mounts) or "commit" in argv:
         problems.append("a mount is not read-only")
@@ -604,8 +926,9 @@ def _check_plan(plan: Plan, first: str, second: str, results: Path, marker: Path
     if "docker rm -f" not in first or "guest: none" not in first:
         problems.append("plan does not say from-scratch or no guest")
     kinds = {mount.kind for mount in plan.mounts}
-    if kinds != {"wheel", "runtime", "binary", "credential"}:
+    if kinds != {"wheel", "runtime", "binary", "credential", "archive"}:
         problems.append("mount kinds are incomplete")
+    problems.extend(_plan_gaps(plan, first))
     if any(mount.kind == "credential" and mount.source.is_dir() for mount in plan.mounts):
         problems.append("a credential mount is a directory")
     if not any(command.container_path.startswith(NODE_LIB_TARGET + "/") for command in plan.commands):
@@ -613,7 +936,9 @@ def _check_plan(plan: Plan, first: str, second: str, results: Path, marker: Path
     return problems
 
 
-def _check_guards(home: Path, env: Mapping[str, str], results: Path, marker: Path) -> list[str]:
+def _check_guards(
+    home: Path, env: Mapping[str, str], results: Path, marker: Path, wheel: Path,
+) -> list[str]:
     problems = []
     spaced = source_problem(Path("a b"))
     if source_problem(Path("a,b")) is None or spaced is None or root_user_refusal(0) is None or root_user_refusal(1000):
@@ -626,18 +951,84 @@ def _check_guards(home: Path, env: Mapping[str, str], results: Path, marker: Pat
     directory = bad_home / ".codex" / "auth.json"
     directory.parent.mkdir(parents=True, exist_ok=True)
     directory.mkdir()
-    refused = build_plan(home.parent / "candidate.whl", bad_home, env, results, uid=1000, gid=1000)
+    refused = build_plan(
+        wheel, bad_home, env, results, uid=1000, gid=1000, image_id="sha256:fixture")
     captured = io.StringIO()
     with contextlib.redirect_stderr(captured):
         refused_code = apply_plan(refused)
     if refused_code != 2 or "directory" not in captured.getvalue() or marker.exists():
         problems.append("a directory credential was not refused before docker")
-    blocked = home.parent / "blocked.whl"
-    blocked.write_bytes(b"x")
+    blocked = home.parent / "blocked_wheel-0.0.0-py3-none-any.whl"
+    blocked.write_bytes(_minimal_wheel())
     blocked.chmod(0o000)
-    unreadable = build_plan(blocked, home, env, results, uid=1000, gid=1000)
+    unreadable = build_plan(
+        blocked, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture")
     if "wheel is not readable" not in unreadable.refusals:
         problems.append("an unreadable wheel was not refused")
+    problems.extend(_check_identity_cases(home, env, results, wheel))
+    problems.extend(_check_repos(home.parent))
+    return problems
+
+
+def _plan_gaps(plan: Plan, first: str) -> list[str]:
+    """Basename, pin and created-path lines the plan must show."""
+    problems = []
+    target = wheel_target(plan)
+    if not target.endswith(plan.wheel.name) or target.endswith("wheel.whl"):
+        problems.append("wheel basename was not preserved")
+    if "example-harness-rows==0.0.0" not in plan.pins:
+        problems.append("dependency pin is missing")
+    labels = ("image-context", "prepared-rows.txt", ".local/bin/claude", "toolkit.tar",
+              "/opt/harness-rows/apps/notes", "/opt/harness-rows/toolkit")
+    missing = [label for label in labels if label not in first]
+    if missing:
+        problems.append("plan omits " + ", ".join(missing))
+    return problems
+
+
+def _check_identity_cases(
+    home: Path, env: Mapping[str, str], results: Path, wheel: Path,
+) -> list[str]:
+    """A renamed wheel is refused, and the setup id follows the image id and the harness bytes."""
+    problems = []
+    renamed = home.parent / "wheel.whl"
+    renamed.write_bytes(_minimal_wheel())
+    invalid = build_plan(
+        renamed, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture")
+    if "wheel filename is not a wheel name" not in invalid.refusals:
+        problems.append("a renamed wheel was accepted")
+    if wheel_target(invalid).endswith("wheel.whl") is False:
+        problems.append("refused wheel hid its basename")
+    before = build_plan(
+        wheel, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture")
+    moved = build_plan(
+        wheel, home, env, results, uid=1000, gid=1000, image_id="sha256:other")
+    if before.setup_id == moved.setup_id:
+        problems.append("setup id ignored the image id")
+    node = home.parent / "prefix" / "bin" / "node"
+    node.write_text("#!/bin/sh\nexit 1\n")
+    changed = build_plan(
+        wheel, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture")
+    if changed.setup_id == before.setup_id:
+        problems.append("setup id ignored a harness binary change")
+    return problems
+
+
+def _check_repos(root: Path) -> list[str]:
+    """The workspace script creates three git repos with origin/HEAD, without docker."""
+    work = root / "workspaces"
+    script = prepare_tree_script(os.fspath(work))
+    proc = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        return ["workspace script failed"]
+    problems = []
+    for name in APP_NAMES:
+        head = subprocess.run(
+            ["git", "-C", os.fspath(work / "apps" / name), "rev-parse", "--abbrev-ref", "origin/HEAD"],
+            capture_output=True, text=True, check=False,
+        )
+        if head.stdout.strip() != "origin/main":
+            problems.append(f"{name} has no origin/HEAD")
     return problems
 
 

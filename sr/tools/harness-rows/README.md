@@ -24,9 +24,17 @@ python3 sr/tools/harness-rows/clean_env.py --wheel PATH --apply
 python3 sr/tools/harness-rows/clean_env.py --self-check
 ```
 
-`--apply` removes any existing `harness-rows-clean` container first, then creates a new container and a new virtual environment. A second apply with the same wheel builds that same setup again rather than reusing the old container filesystem. Two plan runs print the same text, including the same setup id.
+`--apply` removes any existing `harness-rows-clean` container first, then creates a new container and a new virtual environment. A second apply with the same wheel, the same base image id, the same pins and the same harness bytes builds that same setup again rather than reusing the old container filesystem. Two plan runs print the same text, including the same setup id. Apply refuses when the local base image id is no longer the id the plan recorded.
 
-The setup record is written only by `--apply`, at `sr/work/harness-rows-clean/setup.txt` under the git root (gitignored). It holds the wheel sha256, the setup id, the harness version lines and the row ids. It does not hold credential bytes.
+The wheel stays under the filename that was supplied, at `/opt/harness-rows/<basename>`. Plan runs `pip install --dry-run` on that file and refuses a basename pip rejects. It does not rename the file to `wheel.whl`.
+
+Plan prints every apply step and every path apply creates: the temporary build context (`<results-parent>/image-context`, removed after the image build), the Dockerfile in that context, the toolkit archive, the prepared-row file, the virtual environment, the wheel path, the toolkit directory, the wrappers under `/home/harness/.local/bin`, and the three app repositories and their bare remotes. Plan does not create those paths.
+
+The setup id is the sha256 of the base image id, the wheel sha256, the pip-reported pins, the sha256 of the node binary and each harness entrypoint, and the toolkit commit. A library file that changes while those entrypoints stay byte-for-byte the same does not change the id. Debian `git` is the only package added to the base image, and its bytes follow the image id.
+
+The three disposable apps (`todo`, `calculator`, `notes`) are git repositories with a bare remote and `origin/HEAD`. The toolkit tree is a `git archive` of the recorded commit, extracted to `/opt/harness-rows/toolkit`. Filling a moderate roadmap is itself a harness row; the script does not generate that roadmap and does not run it.
+
+The setup record is written only by `--apply`, at `sr/work/harness-rows-clean/setup.txt` under the git root (gitignored). It holds the wheel sha256, the image id, the toolkit commit, the pins, the binary hashes, the setup id, the harness version lines and the row ids. It does not hold credential bytes.
 
 ## Credential handling
 
