@@ -446,10 +446,11 @@ def _strip_trailing_paren(word: str) -> str:
 
 
 def _head(tokens: list[str], *, keep_signals: bool = False) -> tuple[list[str], int]:
-    """The tokens with glued ``(`` peeled and ``env`` replaced, and the index of the command head.
+    """The tokens with glued ``(`` split off and ``env`` replaced, and the index of the command head.
 
-    A ``(`` glued to the next word is peeled and that word is read, including when an opener
-    precedes it (``! (git stash)``). ``env``'s options are read with getopt, so ``--unset`` and
+    A ``(`` glued to the next word becomes its own ``(`` word and that word is read, including when
+    an opener precedes it (``! (git stash)``), so every subshell opened before the head is a ``(``
+    word in ``tokens[:i]``. ``env``'s options are read with getopt, so ``--unset`` and
     ``--chdir`` consume their values. Every other wrapper uses its own option table the same way.
     With ``keep_signals``, unwrapping stops at ``env``'s split-string or a ``GIT_CONFIG*``
     assignment so the opaque checks still see them.
@@ -460,7 +461,7 @@ def _head(tokens: list[str], *, keep_signals: bool = False) -> tuple[list[str], 
         if keep_signals and _is_opaque_subject(tokens, i):
             break
         if t.startswith("(") and len(t) > 1:
-            tokens = [*tokens[:i], t[1:], *tokens[i + 1:]]  # re-read the word the parenthesis hid
+            tokens = [*tokens[:i], "(", t[1:], *tokens[i + 1:]]  # re-read the word the parenthesis hid
             continue
         if ("=" in t and not t.startswith("-")) or t in _OPENERS:
             i += 1
@@ -475,13 +476,16 @@ def _head(tokens: list[str], *, keep_signals: bool = False) -> tuple[list[str], 
 def _unwrap(tokens: list[str], *, keep_signals: bool = False) -> list[str]:
     """Strip ``VAR=x``, wrappers, control-flow openers, and subshell parens (see ``_head``).
 
-    ``)`` and ``}`` are dropped. A longer word made only of ``)`` is dropped only in the trailing
-    run of such words, where it closes subshells (``( (git commit ))``); earlier it may be an
-    option's value (``git -C '))' stash``), so it stays and the options are read as written.
+    ``)`` and ``}`` are dropped, as before. A longer word made only of ``)`` is dropped only when it
+    closes subshells: it is in the trailing run of closers and has no more ``)`` than the ``(``
+    still open before the head (``( (git commit ))``). Any other such word is an argument as
+    written: an option's value (``git -C '))' stash``) or a path (``(git commit -m x '))')``).
     """
     tokens, i = _head(tokens, keep_signals=keep_signals)
-    end = len(tokens)
-    while end > i and (tokens[end - 1] == "}" or tokens[end - 1] and not tokens[end - 1].strip(")")):
+    end, opened = len(tokens), tokens[:i].count("(")
+    while end > i and (tokens[end - 1] == "}" or 0 < len(tokens[end - 1]) <= opened
+                       and not tokens[end - 1].strip(")")):
+        opened -= len(tokens[end - 1].strip("}"))
         end -= 1
     return [_strip_trailing_paren(t) for t in tokens[i:end] if t not in (")", "}")]
 

@@ -174,6 +174,8 @@ ORDINARY = [
     "( (git checkout ))",
     "( (git status ))",
     "( (git commit --only src/a.py ))",
+    "git commit -m x '))'",
+    "(git commit -m x '))')",
     "foo() { gi?; }",
     "foo() ( gi? )",
 ]
