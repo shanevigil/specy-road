@@ -88,7 +88,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.10` | Gate: 0.3.1 tagged | gate | Human-led | Not Started |
 | `M16.8.11` | Two tests pass in the CI environment: Node 20 and a dev-only install | task | Agentic-led | Complete |
 | `M16.8.12` | Three tests pass in the CI environment: CI variables set and git 2.48 or later | task | Agentic-led | Complete |
-| `M16.8.13` | upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base | task | Agentic-led | Not Started |
+| `M16.8.13` | upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base | task | Agentic-led | Complete |
 | `M16.8.14` | PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed | task | Agentic-led | Complete |
 | `M16.8.15` | Release runbook and promotion tooling match how this line is released | task | Agentic-led | Complete |
 | `M16.8.16` | Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row | task | Agentic-led | Not Started |

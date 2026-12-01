@@ -12,6 +12,20 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+### Fixed
+
+- `upgrade` records the running version in an existing `.specyrd/manifest.json` and lists it in `--dry-run`;
+  it still creates no manifest where none exists.
+- `upgrade` writes a missing `roadmap.md` when validate passes (listed by `--dry-run`), so `export --check`
+  passes after one run.
+- The `checks:` migration of `roadmap/git-workflow.yaml` puts `checks:` where the first legacy key was, so
+  the comment above that key stays above it.
+- With a nested project root, `upgrade` and `upgrade --dry-run` name the files they write from the git root
+  (`sr/schemas/...`, `sr/roadmap.md`), as they already named the agent guide and the stubs.
+- `upgrade --prune` no longer fails when a directory it removes still holds a file of yours (an ignored
+  one): it keeps that directory, names it and applies the rest.
+- `upgrade` writes each file into the checkout by atomic replace, so an interrupted run cannot leave one
+  truncated.
 - `project.license` is the SPDX expression `MIT`, `project.license-files` lists `LICENSE`, and the build requires setuptools >= 77.0.0, the first release that accepts that form.
 - PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error.
 - PM GUI Publish, after a successful publish, shows the commit's short sha, the branch and whether it was pushed.
