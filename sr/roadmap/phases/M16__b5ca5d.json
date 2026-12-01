@@ -421,7 +421,8 @@
         "tests/parity/cleanup/test_reconciliation.py",
         "tests/parity/test_group_map.py",
         "specy_road/bundled_scripts/registry_prune.py",
-        "docs/whats-new.md"
+        "docs/whats-new.md",
+        "tests/"
       ],
       "type": "task"
     },

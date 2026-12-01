@@ -135,6 +135,7 @@ entries:
       - tests/parity/test_group_map.py
       - specy_road/bundled_scripts/registry_prune.py
       - docs/whats-new.md
+      - tests/
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
