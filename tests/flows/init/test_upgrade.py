@@ -359,3 +359,28 @@ def test_prune_keeps_a_directory_holding_an_ignored_file_and_writes_by_replacing
     assert mine.read_text(encoding="utf-8") == "mine\n" and not (root / OLD_STUB).exists()
     assert (root / ".agents" / "skills" / "specyrd-validate" / "SKILL.md").is_file()
     assert schema.read_bytes() != old and (tmp_path / "old-schema.json").read_bytes() == old
+
+
+@pytest.mark.parametrize("dry_run", [True, False], ids=["dry-run", "run"])
+def test_a_nested_project_s_refusals_name_their_paths_from_the_git_root(
+    tmp_path: Path, capsys, dry_run: bool,
+) -> None:
+    """M16.8.13 A4 (review round 1): a refused generated file and a skipped shipped doc are named from the git
+    root, and so are the paths in their reasons; an absolute link target in the checkout is too, in the dry
+    run's copy as in the run."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    project = tmp_path / "sr"
+    assert run_init_project(project) == 0
+    (project / "mine.md").write_text("mine\n", encoding="utf-8")
+    (project / DIGEST).unlink()
+    (project / DIGEST).symlink_to(project / "mine.md")
+    (project / SHIPPED_DOC).unlink()
+    (project / "docs").rename(project / "mydocs")
+    (project / "docs").symlink_to("mydocs", target_is_directory=True)
+    capsys.readouterr()
+
+    assert run_upgrade(project, dry_run=dry_run) == 1
+
+    lines = capsys.readouterr().out.splitlines()
+    assert f"refused sr/{DIGEST} (sr/{DIGEST} is a symlink (to sr/mine.md), not a regular file)" in lines
+    assert f"skipped sr/{SHIPPED_DOC} (sr/docs is a symlink (to mydocs), not a directory)" in lines

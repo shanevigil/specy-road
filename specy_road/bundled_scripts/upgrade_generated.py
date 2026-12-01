@@ -95,6 +95,22 @@ def use_live_history(copy: Path, live: Path, caller_env: dict[str, str]) -> None
         checked(git_subprocess.run(["remote", "add", name, str(live)], copy), "remote add")
 
 
+def git_root_relative(text: str, project: Path, shown: str) -> str:
+    """``text`` (a refusal reason, which names absolute paths) with each path under the git root
+    written from that root; ``shown`` is ``project``'s path within it (``"sr/"`` or ``""``).
+
+    The one rule for a reason in upgrade's report: a path in the checkout, or in the dry run's
+    temporary copy of it, is named as in the real checkout; a path outside it (a link's target out
+    of the repository) stays as written.
+    """
+    top = project
+    for _part in Path(shown).parts:
+        top = top.parent
+    for root in dict.fromkeys((str(top.resolve()), str(top))):
+        text = text.replace(root + os.sep, "")
+    return text
+
+
 def regenerate(project: Path, tracked_in: Path, verb: str, caller_env: dict[str, str],
                prefix: str = "") -> bool:
     """Write each drifted generated file into ``project``: the digest, and ``roadmap.md`` if ``tracked_in`` tracks it
@@ -109,7 +125,8 @@ def regenerate(project: Path, tracked_in: Path, verb: str, caller_env: dict[str,
     their environment without ``GIT_`` variables), with only the command-running
     ``core.fsmonitor`` off. Exit 1 is untracked; any other failure raises
     :class:`GitFailed` before a file is written. Each path is printed with ``prefix``, the project's
-    path within the git root, so the report names every path from the git root.
+    path within the git root, and a refusal's reason through :func:`git_root_relative`, so the report
+    names every path from the git root.
     """
     r = git_subprocess.run(["-c", "core.fsmonitor=false", "ls-files", "--error-unmatch", "roadmap.md"], tracked_in,
                            env=caller_env)
@@ -123,7 +140,7 @@ def regenerate(project: Path, tracked_in: Path, verb: str, caller_env: dict[str,
     for rel, body, command in files:
         path = project / rel
         if why := refused_link(project, path):   # checked before any read: a link is never opened
-            print(f"refused {prefix}{rel} ({why})")
+            print(f"refused {prefix}{rel} ({git_root_relative(why, project, prefix)})")
             refused = wrote = True
             continue
         if path.is_file() and path.read_bytes() == body.encode("utf-8"):

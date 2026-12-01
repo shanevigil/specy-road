@@ -97,7 +97,7 @@ from specy_road.bundled_scripts.refresh_schemas import (
 )
 from specy_road.bundled_scripts.refresh_stubs import _prefix, _resolve_root, refresh_stubs, report
 from specy_road.bundled_scripts.upgrade_generated import (
-    GitFailed, checked, regenerate, scratch_environ, use_live_history,
+    GitFailed, checked, git_root_relative, regenerate, scratch_environ, use_live_history,
 )
 from specy_road.bundled_scripts.upgrade_plan import (
     Entry, Mirror, Plan, apply_plan, check_changes, conflicts, make_plan, snapshot_outside,
@@ -149,7 +149,8 @@ def copy_missing_docs(
     them, so a repo scaffolded before a doc shipped has a load order pointing at
     nothing. An existing file (or link) is the project's and stays as it is.
     A doc the safe-write rule refuses (a link on its path) is appended to ``declined`` and its
-    ``skipped`` line names it with ``shown``, the project's path within the git root.
+    ``skipped`` line names it, and the paths in its reason, from the git root (``shown`` is the
+    project's path within it).
     """
     src_root = project_template_root()
     copied: list[str] = []
@@ -158,7 +159,7 @@ def copy_missing_docs(
         if not rel.startswith("docs/") or not src.is_file() or dst.exists() or dst.is_symlink():
             continue
         if why := refused_link(project, dst):
-            print(f"skipped {shown}{rel} ({why})")
+            print(f"skipped {shown}{rel} ({git_root_relative(why, project, shown)})")
             if declined is not None:
                 declined.append(rel)
             continue
@@ -729,6 +730,14 @@ def _checkout_ignore_note(checkout: Path, plan: Plan):
             print_matches(found, estimated=False)
 
 
+def _report_kept(kept: list[str]) -> None:
+    """Name each directory the plan removes that :func:`apply_plan` left because it holds a file."""
+    for rel in kept:
+        print(f"notice: kept {rel}/: it still holds files of your own (ignored by git, so the"
+              " upgrade did not see them); move them and run specy-road upgrade --prune again to"
+              " remove it")
+
+
 def _apply(project: Path, checkout: Path, *, prune: bool) -> bool:
     """Make the plan, write it into the checkout, then check its writes against the line caps.
 
@@ -746,10 +755,7 @@ def _apply(project: Path, checkout: Path, *, prune: bool) -> bool:
                          " run it again")
     check_changes(plan)
     other, ignore = _aside(plan, gitignore=False), _aside(plan, gitignore=True)
-    for rel in apply_plan(other):
-        print(f"notice: kept {rel}/: it still holds files of your own (ignored by git, so the"
-              " upgrade did not see them); move them and run specy-road upgrade --prune again to"
-              " remove it")
+    _report_kept(apply_plan(other))
     with _checkout_ignore_note(checkout, ignore):
         apply_plan(ignore)
     copy_missing_work_templates(project)
