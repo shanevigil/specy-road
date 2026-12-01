@@ -156,3 +156,14 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
+  - codename: an-operator-decision-carries-across-the-registry-stamp-mark
+    node_id: M16.8.18
+    branch: feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark
+    touch_zones:
+      - specy_road/review_override.py
+      - tests/flows/review/test_review_override.py
+      - tests/parity/review_gate/cases/gate_rows.yaml
+      - CHANGELOG.md
+    started: '2026-11-30'
+    owner: savigil
+    implementation_review: pending
