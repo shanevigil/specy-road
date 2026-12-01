@@ -335,7 +335,7 @@
         "A1: when .specyrd/manifest.json exists and records another version, upgrade --dry-run lists it and upgrade writes the running version; a second run changes nothing; with no manifest, none is created (tests/flows/init/test_upgrade.py).",
         "A2: on a project with no roadmap.md, upgrade --dry-run lists roadmap.md and upgrade writes it; export --check then exits 0 (the rc3 fixture tests/parity/fixtures/rc3_consumer).",
         "A3: the checks: migration puts the checks: block where the first removed legacy key was, so the comment lines directly above that key sit directly above checks:; the result loads to the same mapping and layout_kept stays true (tests/parity/checks_migration/test_checks_migration.py). Other layouts are out of scope and keep today's rewrite.",
-        "A4: in a nested project root (the project under a subfolder of the git root), every path upgrade and upgrade --dry-run print is relative to the git root, and each exists there after the run.",
+        "A4: in a nested project root (the project under a subfolder of the git root), every path in upgrade's own report (and the same lines of upgrade --dry-run) is relative to the git root and exists there after the run: the files added or changed, the schema and profile refresh sections it writes, its notices and its generated-files lines. Lines upgrade relays from other commands (the profile refresh's own notices, digest --check, validate's messages) are out of scope (maintainer, 2026-11-30).",
         "A5: CHANGELOG.md [Unreleased] has one line per behaviour above; the diff changes no file outside the touch zones.",
         "A6: upgrade --prune does not fail or leave a partial result when a directory it planned to remove still holds a file of the user's own (for example an ignored file beside pruned stubs): it leaves that directory, says so in the report, applies the rest and exits 0; and upgrade writes each file into the checkout so that an interrupted run cannot leave it truncated (tests/flows/init/test_upgrade.py)."
       ],
@@ -360,9 +360,9 @@
         "tests/parity/checks_migration/test_checks_migration.py",
         "tests/parity/golden/upgrade/",
         "CHANGELOG.md",
-        "specy_road/bundled_scripts/upgrade_*.py",
-        "tests/flows/init/",
-        "tests/parity/"
+        "specy_road/bundled_scripts/upgrade_generated.py",
+        "specy_road/bundled_scripts/upgrade_plan.py",
+        "tests/parity/test_generated_outputs.py"
       ],
       "type": "task"
     },
@@ -423,8 +423,7 @@
         "tests/parity/golden/help/",
         "CHANGELOG.md",
         "tests/flows/brainstorm/test_brainstorm_prompt_fixes.py",
-        "tests/unit/test_brainstorm_v2.py",
-        "tests/flows/brainstorm/"
+        "tests/unit/test_brainstorm_v2.py"
       ],
       "type": "task"
     },
@@ -432,7 +431,7 @@
       "acceptance": [
         "A1: project.license is an SPDX expression string naming the same license as today, with the license file declared the way current setuptools expects, and the build-system setuptools floor raised to the lowest version that accepts that form; project.version is unchanged.",
         "A2: python -m build produces the sdist and wheel with no license deprecation warning, the wheel-contents check passes, and the built metadata names the same license and ships the license file.",
-        "A3: the dependency-change steps of docs/supply-chain-security.md are followed for the build requirement and recorded in the implementation summary; no runtime dependency changes.",
+        "A3: the lock regeneration that docs/supply-chain-security.md asks for was run for this change and its result is recorded in the implementation summary; the build requirement is not part of requirements-ci.txt, so this leaf does not update the lock or any pin in it; docs/supply-chain-security.md states that build-system requirements are outside the compiled lock and need no recompile; no runtime dependency changes.",
         "A4: CHANGELOG.md [Unreleased] has one line; no file outside the touch zones changes."
       ],
       "codename": "pyproject-toml-declares-its-license-as-an-spdx-string",

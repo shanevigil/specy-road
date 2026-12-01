@@ -26,6 +26,8 @@ body. Keep section bodies focused; link to PRs for detail.
   one): it keeps that directory, names it and applies the rest.
 - `upgrade` writes each file into the checkout by atomic replace, so an interrupted run cannot leave one
   truncated.
+- PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error.
+- PM GUI Publish, after a successful publish, shows the commit's short sha, the branch and whether it was pushed.
 
 ## [v0.3.1-rc5] - 2026-11-24
 
