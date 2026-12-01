@@ -227,7 +227,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.87` The tool-call guard classifies the command in a case arm `the-tool-call-guard-classifies-the-command-in-a-case-arm` — task — **Not Started**
   - `M22.88` Codex reviewers get a strict output schema the API accepts, and a schema refusal is not retried `codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a` — task — **Not Started**
   - `M22.89` safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there `safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so` — task — **Complete**
-  - `M22.90` upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ `upgrade-says-when-files-under-work-are-tracked-now-that-the` — task — **Not Started**
+  - `M22.90` upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ `upgrade-says-when-files-under-work-are-tracked-now-that-the` — task — **Complete**
   - `M22.91` Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones `loading-the-roadmap-reads-each-committed-model-profile-once-per` — task — **Complete**
 - `M17` 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 `pm-gui-orchestration-view` — phase — **In Progress**
   - `M17.1` Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 `pm-gui-orchestration-plan` — gate — **Complete**
@@ -395,7 +395,6 @@ Do not pick these up.
 - `M22.82` on `feature/rm-audit-every-path-that-writes-and-reads-back-text-or-rewrites-a` since 2026-11-20
 - `M22.87` on `feature/rm-the-tool-call-guard-classifies-the-command-in-a-case-arm` since 2026-11-30
 - `M22.88` on `feature/rm-codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a` since 2026-11-30
-- `M22.90` on `feature/rm-upgrade-says-when-files-under-work-are-tracked-now-that-the` since 2026-12-01
 
 ## Quality by area
 
