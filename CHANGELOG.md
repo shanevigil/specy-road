@@ -15,6 +15,11 @@ body. Keep section bodies focused; link to PRs for detail.
 - `project.license` is the SPDX expression `MIT`, `project.license-files` lists `LICENSE`, and the build requires setuptools >= 77.0.0, the first release that accepts that form.
 - PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error.
 - PM GUI Publish, after a successful publish, shows the commit's short sha, the branch and whether it was pushed.
+
+### Fixed
+
+- Loading the roadmap reads each committed model profile once per process, and only when the commit is a full sha, so a command no longer repeats those git reads for every held milestone.
+
 ### Changed
 
 - **Promotion drops the root `.specyrd/manifest.json`.** `scripts/check_public_hygiene.py --drop-denied` now removes

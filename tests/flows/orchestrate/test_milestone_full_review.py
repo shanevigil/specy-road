@@ -24,7 +24,11 @@ from specy_road.bundled_scripts import review_packet as rp
 from specy_road.bundled_scripts import role_prompt
 from specy_road.roadmap_chunk_utils import load_json_chunk
 from specy_road.roadmap_load import load_roadmap
+from specy_road.milestone_review_hold import held_milestones
 from specy_road.finish_ancestor_rollup import complete_rolled_up_ancestors
+from specy_road.bundled_scripts.validate_roadmap import validate_at
+from specy_road.orchestration_pinned import pinned_profile_for_entry
+from tests.scenarios.milestone.repos import milestone_repo
 from specy_road.review_files import PACKET_NAME, reviews_dir
 from specy_road.review_target import resolve_target
 from tests.support.extracted.milestone_full_review import POLICY_OFF
@@ -40,10 +44,11 @@ def _effective_rollup(root: Path, nid: str) -> str:
     return next(n["rollup_status"] for n in load_roadmap(root)["nodes"] if n["id"] == nid)
 
 
-def _review(root: Path, model: str = "human", commit: str | None = None) -> None:
-    d = reviews_dir(root, "M2")
+def _review(root: Path, model: str = "human", commit: str | None = None, node: str = "M2",
+            verdict: str = "approve") -> None:
+    d = reviews_dir(root, node)
     d.mkdir(parents=True, exist_ok=True)
-    data = {"node_id": "M2", "model": model, "date": "2026-11-02", "verdict": "approve",
+    data = {"node_id": node, "model": model, "date": "2026-11-02", "verdict": verdict,
             "commit": commit or git(root, "rev-parse", "dev"), "acceptance": {},
             "findings": {"correctness": [], "regression": [], "boundary": [], "test_integrity": []},
             "commands_rerun": [], "required_changes": [], "fresh_session": True, "authored_fix": False,
@@ -131,12 +136,20 @@ def test_policy_off_restores_the_plain_rollup(tmp_path: Path, capsys) -> None:
     assert "[hold]" not in capsys.readouterr().out
 
 
-def test_effective_rollup_is_held_until_approval_and_complete_when_policy_is_off(tmp_path: Path) -> None:
+def test_effective_rollup_is_held_until_approval_and_complete_when_policy_is_off(tmp_path: Path, capsys) -> None:
     """Sol R1: consumers of load_roadmap must not see Complete while the full review is pending."""
     root = make_milestone_repo(tmp_path)
     complete_rolled_up_ancestors(root, "M2.2")
     assert _statuses(root)["M2"] == "Not Started"
     assert _effective_rollup(root, "M2") == "In Progress"
+    reason = held_milestones(root, load_roadmap(root)["nodes"])["M2"]
+    assert reason == ("its full review is not approved at refs/heads/dev "
+                      "(0/1 approvals, 0 block(s): not met)")
+    capsys.readouterr()
+    validate_at(root)
+    notice = capsys.readouterr().out
+    assert notice.count("milestone review: notice — M2 is held at In Progress") == 1
+    assert f"every leaf is Complete but {reason}" in notice
     _review(root)
     complete_rolled_up_ancestors(root, "M2.2")
     assert _statuses(root)["M2"] == "Complete"
@@ -282,3 +295,81 @@ def test_close_refuses_a_divergent_integration_tip(tmp_path: Path, capsys) -> No
         capsys.readouterr().err
     assert _statuses(root)["M2"] == "Not Started"
     assert "local work past" in git(root, "log", "-1", "--format=%s")
+
+
+# Measured on this leaf. A cold load_roadmap makes 120 subprocess calls for three
+# held milestones and 228 for six; the growth is 108 (36 per added milestone).
+# The caps add about a third so a later git can add a few plumbing calls. Reading
+# four profiles for four roster entries again on each of three more milestones is
+# at least 4×4×2×3 git calls on top of that growth, which is past this margin.
+_THREE_LOAD_MAX = 158
+_EXTRA_MAX = 141
+_HELD = ("M2", "M3", "M4")
+
+
+def _subprocess_runs(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Count ``subprocess.run`` through the git helper's public module attribute."""
+    import specy_road.git_subprocess as git_subprocess
+
+    seen: list[int] = []
+    real = git_subprocess.subprocess.run
+
+    def wrapped(*args, **kwargs):
+        seen.append(0)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(git_subprocess.subprocess, "run", wrapped)
+    return seen
+
+
+def _held_view(root: Path) -> tuple[dict[str, str], dict[str, str]]:
+    nodes = load_roadmap(root)["nodes"]
+    roll = {n["id"]: n["rollup_status"] for n in nodes if n["id"] in _HELD}
+    why = held_milestones(root, nodes)
+    return roll, {mid: why[mid] for mid in _HELD}
+
+
+def test_load_roadmap_profile_reads_grow_by_a_constant_per_held_milestone(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    """A1, A2: one load stays bounded, and three more milestones add a constant, not roster×profiles."""
+    three = milestone_repo(tmp_path / "three", land=True, held=3, profiles=4, publish=False)
+    six = milestone_repo(tmp_path / "six", land=True, held=6, profiles=4, publish=False)
+    runs = _subprocess_runs(monkeypatch)
+    load_roadmap(three)
+    first = len(runs)
+    load_roadmap(six)
+    extra = len(runs) - first
+    assert first <= _THREE_LOAD_MAX
+    assert extra - first <= _EXTRA_MAX
+    view = _held_view(three)
+    assert view == _held_view(three)
+    assert set(view[0].values()) == {"In Progress"}
+    capsys.readouterr()
+    validate_at(three)
+    notice = capsys.readouterr().out
+    validate_at(three)
+    assert capsys.readouterr().out == notice
+    for mid, reason in view[1].items():
+        assert f"milestone review: notice — {mid} is held at In Progress" in notice
+        assert reason in notice
+
+
+def test_one_process_sees_reviews_profile_commits_and_working_tree_drift(tmp_path: Path) -> None:
+    """A3: records and a new commit are seen in-process; a drifted working tree is still refused."""
+    root = milestone_repo(tmp_path, land=True, held=3, profiles=4, publish=False)
+    _review(root, model="r0", node="M4")
+    assert _effective_rollup(root, "M4") == "Complete"
+    assert "M4" not in held_milestones(root, load_roadmap(root)["nodes"])
+    _review(root, model="r1", node="M3", verdict="block")
+    reasons = held_milestones(root, load_roadmap(root)["nodes"])
+    assert _effective_rollup(root, "M3") == "In Progress"
+    assert "1 block(s)" in reasons["M3"]
+    rel = "model-profiles/f/p3.md"
+    original = (root / rel).read_text(encoding="utf-8")
+    (root / rel).write_text(original + "\nedited\n", encoding="utf-8")
+    refused = pinned_profile_for_entry(root, {"id": "r0", "family": "fam-r0", "harness_model": "p3"})
+    assert refused is not None and "differs from the copy on the integration branch" in refused.errors[0]
+    tip = commit_file(root, rel, "not a profile\n", "profile no longer parses")
+    _review(root, model="r0", node="M4", commit=tip)
+    assert _effective_rollup(root, "M4") == "In Progress"
+    assert "not met" in held_milestones(root, load_roadmap(root)["nodes"])["M4"]
