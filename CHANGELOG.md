@@ -15,6 +15,10 @@ body. Keep section bodies focused; link to PRs for detail.
 - `project.license` is the SPDX expression `MIT`, `project.license-files` lists `LICENSE`, and the build requires setuptools >= 77.0.0, the first release that accepts that form.
 - PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error.
 - PM GUI Publish, after a successful publish, shows the commit's short sha, the branch and whether it was pushed.
+
+### Fixed
+
+- Codex reviewers receive a strict output schema with no `$ref` beside another keyword, and a harness `invalid_request_error` is recorded as a toolkit fault instead of an incomplete rerun.
 ### Changed
 
 - **Promotion drops the root `.specyrd/manifest.json`.** `scripts/check_public_hygiene.py --drop-denied` now removes
