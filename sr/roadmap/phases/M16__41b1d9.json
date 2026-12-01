@@ -391,6 +391,59 @@
         "CHANGELOG.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: brainstorm start without --slug, whose derived slug names an existing session, exits non-zero, changes no file, and names the --slug form that reopens it; with --slug it reopens as today (tests/flows/brainstorm/test_brainstorm_cli.py).",
+        "A2: the shard and round prompts list brainstorm start among the commands the agent must not run.",
+        "A3: docs/brainstorming.md, brainstorm -h and start's integration-branch warning describe the session file as ignored by the scaffold's managed .gitignore; no text calls it tracked.",
+        "A4: CHANGELOG.md [Unreleased] has one line per behaviour; no file outside the touch zones changes."
+      ],
+      "codename": "brainstorm-start-does-not-silently-reopen-a-session-and-docs-say",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.17",
+      "node_key": "de854abe-78a3-4ed9-8a39-0b51831a29ae",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.17_brainstorm-start-does-not-silently-reopen-a-session-and-docs-say_de854abe-78a3-4ed9-8a39-0b51831a29ae.md",
+      "sibling_order": 13,
+      "status": "Not Started",
+      "title": "brainstorm start does not silently reopen a session, and docs say what the scaffold ignores",
+      "touch_zones": [
+        "specy_road/bundled_scripts/brainstorm_cli.py",
+        "specy_road/bundled_scripts/brainstorm_cli_args.py",
+        "specy_road/bundled_scripts/brainstorm_fields.py",
+        "specy_road/bundled_scripts/brainstorm_prompt_diverge.py",
+        "docs/brainstorming.md",
+        "tests/flows/brainstorm/test_brainstorm_cli.py",
+        "tests/parity/golden/help/",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: project.license is an SPDX expression string naming the same license as today, with the license file declared the way current setuptools expects, and the build-system setuptools floor raised to the lowest version that accepts that form; project.version is unchanged.",
+        "A2: python -m build produces the sdist and wheel with no license deprecation warning, the wheel-contents check passes, and the built metadata names the same license and ships the license file.",
+        "A3: the dependency-change steps of docs/supply-chain-security.md are followed for the build requirement and recorded in the implementation summary; no runtime dependency changes.",
+        "A4: CHANGELOG.md [Unreleased] has one line; no file outside the touch zones changes."
+      ],
+      "codename": "pyproject-toml-declares-its-license-as-an-spdx-string",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.19",
+      "node_key": "bcaedb68-e2fd-4dd7-a9f7-be39abe92d44",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.19_pyproject-toml-declares-its-license-as-an-spdx-string_bcaedb68-e2fd-4dd7-a9f7-be39abe92d44.md",
+      "sibling_order": 15,
+      "status": "Not Started",
+      "title": "pyproject.toml declares its license as an SPDX string",
+      "touch_zones": [
+        "pyproject.toml",
+        "docs/supply-chain-security.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }

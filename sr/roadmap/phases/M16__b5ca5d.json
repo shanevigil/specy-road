@@ -367,6 +367,83 @@
         "CHANGELOG.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: no user-facing string in specy_road/ names a deprecated command as something to run; the aliases' own parsers and the alias map are out of scope. Checked by a new repo test that scans string literals against the deprecated-command list (tests/repo/test_no_deprecated_command_hints.py).",
+        "A2: finish-this-task's pr-mode text names doctor --prune --kind branches (tests/unit/test_finish_modes_pr_body.py).",
+        "A3: registry-prune is no longer a deprecated command: it prints no deprecation line, its help does not point elsewhere, and doctor names registry-prune --remove for a stale registry row that is not Complete (tests/flows/doctor/test_doctor.py; tests/parity/command_map.yaml and the affected goldens updated; docs and CHANGELOG no longer list it under Deprecated).",
+        "A4: no brief or prompt text names verify_cmd as the way to set the test command; it names checks: with when: prompt.",
+        "A5: finish-this-task does not tell the user to commit the implementation summary when implementation_summary is local.",
+        "A6: the running-older warning says the project was upgraded to the recorded version and to upgrade the install, then names an older install earlier on PATH as the other cause (tests/unit/test_version_skew_install.py); the managed block's minimum-version text is unchanged.",
+        "A7: CHANGELOG.md [Unreleased] lists the changed hints; in the four trust-path files (finish_modes.py, finish_work_artifacts.py, review_override.py, bundled_scripts/review_cli.py) the diff changes string literals only; no file outside the touch zones changes."
+      ],
+      "codename": "hints-and-messages-name-current-commands-and-registry-prune",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.16",
+      "node_key": "29496324-b6a2-4e63-b886-4f1742678a13",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.16_hints-and-messages-name-current-commands-and-registry-prune_29496324-b6a2-4e63-b886-4f1742678a13.md",
+      "sibling_order": 12,
+      "status": "Not Started",
+      "title": "Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row",
+      "touch_zones": [
+        "specy_road/refresh_stubs_staleness.py",
+        "specy_road/specyrd_cli.py",
+        "specy_road/gui_app.py",
+        "specy_road/review_override.py",
+        "specy_road/cli_init_argparse.py",
+        "specy_road/cli.py",
+        "specy_road/orchestration/model_profiles.py",
+        "specy_road/orchestration/roster_generate.py",
+        "specy_road/agents_md_block.py",
+        "specy_road/init_project.py",
+        "specy_road/bundled_scripts/review_cli.py",
+        "specy_road/bundled_scripts/refresh_profiles.py",
+        "specy_road/bundled_scripts/refresh_schemas.py",
+        "specy_road/finish_modes.py",
+        "specy_road/finish_work_artifacts.py",
+        "specy_road/cleanup_plan.py",
+        "specy_road/planning_scaffold_check.py",
+        "specy_road/planning_sheet_bootstrap.py",
+        "specy_road/version_skew.py",
+        "tests/repo/test_no_deprecated_command_hints.py",
+        "tests/unit/test_version_skew_install.py",
+        "tests/unit/test_finish_modes_pr_body.py",
+        "tests/flows/doctor/test_doctor.py",
+        "tests/parity/command_map.yaml",
+        "tests/parity/golden/",
+        "docs/orchestration-workers.md",
+        "docs/git-workflow.md",
+        "docs/dev-workflow.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: after review operator-decision, then mark-implementation-reviewed, then finish-this-task, finish accepts the decided leaf with no second decision; covered by a test that runs decision, mark, finish in that order (tests/flows/review/test_review_override.py) and a row in tests/parity/review_gate/cases/gate_rows.yaml.",
+        "A2: a commit after the decision that changes any path other than the ones the registry stamp writes still voids the decision; every existing gate row stays green and none is edited or removed.",
+        "A3: CHANGELOG.md [Unreleased] has one line; no file outside the touch zones changes."
+      ],
+      "codename": "an-operator-decision-carries-across-the-registry-stamp-mark",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.18",
+      "node_key": "5e1a9fe5-a09f-43c8-8334-77ec1c2fc963",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.18_an-operator-decision-carries-across-the-registry-stamp-mark_5e1a9fe5-a09f-43c8-8334-77ec1c2fc963.md",
+      "sibling_order": 14,
+      "status": "Not Started",
+      "title": "An operator decision carries across the registry stamp mark-implementation-reviewed writes",
+      "touch_zones": [
+        "specy_road/review_override.py",
+        "tests/flows/review/test_review_override.py",
+        "tests/parity/review_gate/cases/gate_rows.yaml",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }
