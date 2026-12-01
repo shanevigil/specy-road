@@ -395,6 +395,7 @@ Do not pick these up.
 - `M19.7` on `feature/rm-notices-for-how-the-agent-files-fit-together-missing-claude-md-import-two-load-orders-floor-read-twice` since 2026-11-05
 - `M22.82` on `feature/rm-audit-every-path-that-writes-and-reads-back-text-or-rewrites-a` since 2026-11-20
 - `M22.87` on `feature/rm-the-tool-call-guard-classifies-the-command-in-a-case-arm` since 2026-11-30
+- `M22.88` on `feature/rm-codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a` since 2026-11-30
 
 ## Quality by area
 
