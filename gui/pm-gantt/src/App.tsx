@@ -453,8 +453,9 @@ export default function App() {
   }, [refreshGovernanceCompletion, refreshPublishStatus]);
 
   const handlePublishRoadmap = useCallback(async (message: string) => {
+    let published: Awaited<ReturnType<typeof postPublish>>;
     try {
-      await postPublish(message);
+      published = await postPublish(message);
     } catch (e: unknown) {
       if (e instanceof PmGuiConcurrencyError) {
         await loadSnapshot();
@@ -462,6 +463,7 @@ export default function App() {
       throw e;
     }
     await loadSnapshot();
+    return published;
   }, [loadSnapshot]);
 
   const {

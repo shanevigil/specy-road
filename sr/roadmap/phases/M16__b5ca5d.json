@@ -354,7 +354,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.14_pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and_fd8c3993-b7b9-4fc2-ab52-794f684f90c3.md",
       "sibling_order": 10,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed",
       "touch_zones": [
         "gui/pm-gantt/src/components/StatusModal.tsx",

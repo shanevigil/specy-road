@@ -178,21 +178,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and
-    node_id: M16.8.14
-    branch: feature/rm-pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and
-    touch_zones:
-      - gui/pm-gantt/src/components/StatusModal.tsx
-      - gui/pm-gantt/src/grindStatus.ts
-      - gui/pm-gantt/src/grindStatus.test.ts
-      - gui/pm-gantt/src/components/PublishRoadmapModal.tsx
-      - gui/pm-gantt/src/App.tsx
-      - specy_road/pm_gantt_static/
-      - docs/pm-gui.md
-      - CHANGELOG.md
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
   - codename: release-runbook-and-promotion-tooling-match-how-this-line-is
     node_id: M16.8.15
     branch: feature/rm-release-runbook-and-promotion-tooling-match-how-this-line-is
