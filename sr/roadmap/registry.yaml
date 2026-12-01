@@ -241,16 +241,3 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: loading-the-roadmap-reads-each-committed-model-profile-once-per
-    node_id: M22.91
-    branch: feature/rm-loading-the-roadmap-reads-each-committed-model-profile-once-per
-    touch_zones:
-      - specy_road/orchestration_pinned.py
-      - specy_road/review_gate.py
-      - tests/flows/orchestrate/test_milestone_full_review.py
-      - tests/scenarios/milestone/repos.py
-      - CHANGELOG.md
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-01T06:46:04+00:00'

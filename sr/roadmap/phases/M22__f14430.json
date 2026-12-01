@@ -147,7 +147,7 @@
       "parent_id": "M22",
       "planning_dir": "planning/M22.91_loading-the-roadmap-reads-each-committed-model-profile-once-per_67545cb6-162a-455b-aab5-7aba331ea076.md",
       "sibling_order": 91,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones",
       "touch_zones": [
         "specy_road/orchestration_pinned.py",
