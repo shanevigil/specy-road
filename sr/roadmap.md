@@ -89,14 +89,15 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.11` | Two tests pass in the CI environment: Node 20 and a dev-only install | task | Agentic-led | Complete |
 | `M16.8.12` | Three tests pass in the CI environment: CI variables set and git 2.48 or later | task | Agentic-led | Complete |
 | `M16.8.13` | upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base | task | Agentic-led | Not Started |
-| `M16.8.14` | PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed | task | Agentic-led | Not Started |
-| `M16.8.15` | Release runbook and promotion tooling match how this line is released | task | Agentic-led | Not Started |
+| `M16.8.14` | PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed | task | Agentic-led | Complete |
+| `M16.8.15` | Release runbook and promotion tooling match how this line is released | task | Agentic-led | Complete |
 | `M16.8.16` | Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row | task | Agentic-led | Not Started |
 | `M16.8.17` | brainstorm start does not silently reopen a session, and docs say what the scaffold ignores | task | Agentic-led | Not Started |
 | `M16.8.18` | An operator decision carries across the registry stamp mark-implementation-reviewed writes | task | Agentic-led | Not Started |
 | `M16.8.19` | pyproject.toml declares its license as an SPDX string | task | Agentic-led | Not Started |
 | `M16.8.20` | A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded | task | Mixed | Not Started |
 | `M16.8.21` | A repeatable clean-environment run of the harness rows on the host | task | Mixed | Not Started |
+| `M16.8.22` | Shipped templates and public files carry no private process material | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |

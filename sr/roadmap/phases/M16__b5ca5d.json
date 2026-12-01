@@ -354,7 +354,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.14_pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and_fd8c3993-b7b9-4fc2-ab52-794f684f90c3.md",
       "sibling_order": 10,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed",
       "touch_zones": [
         "gui/pm-gantt/src/components/StatusModal.tsx",
@@ -419,7 +419,19 @@
         "docs/dev-workflow.md",
         "CHANGELOG.md",
         "tests/parity/cleanup/test_reconciliation.py",
-        "tests/parity/test_group_map.py"
+        "tests/parity/test_group_map.py",
+        "specy_road/bundled_scripts/registry_prune.py",
+        "docs/whats-new.md",
+        "tests/",
+        "specy_road/bundled_scripts/do_next_task_args.py",
+        "specy_road/bundled_scripts/finish_task.py",
+        "specy_road/bundled_scripts/roadmap_rebalance.py",
+        "specy_road/bundled_scripts/validate_roadmap_checks.py",
+        "specy_road/do_next_milestone_pickup.py",
+        "specy_road/finish_milestone_rollout.py",
+        "specy_road/grind_status.py",
+        "specy_road/milestone_lock.py",
+        "specy_road/checks_config.py"
       ],
       "type": "task"
     },
