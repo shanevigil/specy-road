@@ -464,52 +464,6 @@
         "tests/unit/test_refresh_schemas.py"
       ],
       "type": "task"
-    },
-    {
-      "acceptance": [
-        "A1: after review operator-decision, then mark-implementation-reviewed, then finish-this-task, finish accepts the decided leaf with no second decision; covered by a test that runs decision, mark, finish in that order (tests/flows/review/test_review_override.py) and a row in tests/parity/review_gate/cases/gate_rows.yaml.",
-        "A2: a commit after the decision that changes any path other than the ones the registry stamp writes still voids the decision; every existing gate row stays green and none is edited or removed.",
-        "A3: CHANGELOG.md [Unreleased] has one line; no file outside the touch zones changes."
-      ],
-      "codename": "an-operator-decision-carries-across-the-registry-stamp-mark",
-      "dependencies": [],
-      "execution_milestone": "Agentic-led",
-      "id": "M16.8.18",
-      "node_key": "5e1a9fe5-a09f-43c8-8334-77ec1c2fc963",
-      "parent_id": "M16.8",
-      "planning_dir": "planning/M16.8.18_an-operator-decision-carries-across-the-registry-stamp-mark_5e1a9fe5-a09f-43c8-8334-77ec1c2fc963.md",
-      "sibling_order": 14,
-      "status": "Not Started",
-      "title": "An operator decision carries across the registry stamp mark-implementation-reviewed writes",
-      "touch_zones": [
-        "specy_road/review_override.py",
-        "tests/flows/review/test_review_override.py",
-        "tests/parity/review_gate/cases/gate_rows.yaml",
-        "CHANGELOG.md"
-      ],
-      "type": "task"
-    },
-    {
-      "acceptance": [
-        "A1: a script under sr/tools/harness-rows/ builds a clean environment on the host from a wheel path (a fresh container or user with an empty home and only the wheel installed) and prepares the harness rows of the pre-release pass: E5 and sandbox runbook sections 5 and 6, and the harness steps of sections 1 to 4, 7.2 and 9; it records the harness versions and the wheel sha256, and a second run from scratch builds the same setup.",
-        "A2: the script has a plan mode that prints every step, every path it would mount and every credential source it would read, and changes nothing; the harness login is lent read-only for the run, is never copied into an image, a log or the results, and nothing is installed or logged in on any sandbox guest.",
-        "A3: a README beside the script states what the result counts as (clean environment on the host, not a guest run), how a host-driven review is recorded, how often it is meant to run (once to prove the script, once in the pre-final pass), and any network or firewall condition found that blocks it, with the evidence.",
-        "A4 human: the maintainer approves the environment and the credential handling from the plan-mode output before the first real run."
-      ],
-      "codename": "a-repeatable-clean-environment-run-of-the-harness-rows-on-the",
-      "dependencies": [],
-      "execution_milestone": "Mixed",
-      "id": "M16.8.21",
-      "node_key": "d34044d0-92db-49d8-855c-0e94cca6eb13",
-      "parent_id": "M16.8",
-      "planning_dir": "planning/M16.8.21_a-repeatable-clean-environment-run-of-the-harness-rows-on-the_d34044d0-92db-49d8-855c-0e94cca6eb13.md",
-      "sibling_order": 17,
-      "status": "Not Started",
-      "title": "A repeatable clean-environment run of the harness rows on the host",
-      "touch_zones": [
-        "sr/tools/harness-rows/"
-      ],
-      "type": "task"
     }
   ]
 }
