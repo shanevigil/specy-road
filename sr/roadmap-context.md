@@ -227,7 +227,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.84` Bundled harness facts and profiles take in the dated harness-facts report `bundled-harness-facts-and-profiles-take-in-the-dated-harness` — task — **Complete**
   - `M22.85` The round-trip and rewrite paths the audit lists keep line endings and line-break characters exactly `the-round-trip-and-rewrite-paths-the-audit-lists-keep-line` — task — **Not Started**
   - `M22.86` The tool-call guard keeps the unlisted-option refusal when a subshell's closing paren touches the next word `the-tool-call-guard-keeps-the-unlisted-option-refusal-when-a` — task — **Complete**
-  - `M22.87` The tool-call guard classifies the command in a case arm `the-tool-call-guard-classifies-the-command-in-a-case-arm` — task — **Not Started**
+  - `M22.87` The tool-call guard classifies the command in a case arm `the-tool-call-guard-classifies-the-command-in-a-case-arm` — task — **Complete**
   - `M22.88` Codex reviewers get a strict output schema the API accepts, and a schema refusal is not retried `codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a` — task — **Not Started**
   - `M22.89` safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there `safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so` — task — **Complete**
   - `M22.90` upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ `upgrade-says-when-files-under-work-are-tracked-now-that-the` — task — **Complete**
@@ -397,7 +397,6 @@ Do not pick these up.
 - `M19.6` on `feature/rm-the-orchestrator-cleans-up-landed-leaves-and-stale-worktrees-automatically-saving-hand-off-files-first` since 2026-11-05
 - `M19.7` on `feature/rm-notices-for-how-the-agent-files-fit-together-missing-claude-md-import-two-load-orders-floor-read-twice` since 2026-11-05
 - `M22.82` on `feature/rm-audit-every-path-that-writes-and-reads-back-text-or-rewrites-a` since 2026-11-20
-- `M22.87` on `feature/rm-the-tool-call-guard-classifies-the-command-in-a-case-arm` since 2026-11-30
 - `M22.88` on `feature/rm-codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a` since 2026-11-30
 
 ## Quality by area
@@ -407,24 +406,23 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
-| `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `CHANGELOG.md` **flagged** | 31 | 0 | 2.65 | 65% | 21 | 1 |
-| `README.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 13 | 0 | 4.23 | 85% | 330 | 1 |
-| `docs` **flagged** | 17 | 0 | 3.47 | 76% | 304 | 1 |
-| `gui` **flagged** | 5 | 0 | 3.40 | 60% | 2 | 0 |
+| `CHANGELOG.md` **flagged** | 26 | 0 | 2.62 | 65% | 18 | 1 |
+| `README.md` **flagged** | 2 | 0 | 4.00 | 100% | 0 | 0 |
+| `constraints` **flagged** | 18 | 0 | 3.44 | 72% | 380 | 1 |
+| `docs` **flagged** | 17 | 0 | 3.12 | 71% | 332 | 1 |
 | `planning` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `pyproject.toml` **flagged** | 4 | 0 | 4.75 | 100% | 6 | 0 |
+| `playground` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
+| `pyproject.toml` **flagged** | 3 | 0 | 5.67 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap-context.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `scripts` **flagged** | 11 | 0 | 4.36 | 91% | 343 | 1 |
-| `specy_road` **flagged** | 30 | 0 | 2.70 | 60% | 26 | 1 |
-| `suggested_prompts` **flagged** | 2 | 0 | 5.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 43 | 0 | 2.88 | 63% | 374 | 2 |
-| `tools` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
+| `scripts` **flagged** | 17 | 0 | 3.59 | 76% | 395 | 1 |
+| `specy_road` **flagged** | 33 | 0 | 2.55 | 61% | 75 | 1 |
+| `suggested_prompts` **flagged** | 5 | 0 | 3.80 | 100% | 2 | 0 |
+| `tests` **flagged** | 45 | 0 | 2.78 | 62% | 423 | 2 |
+| `gui` | 6 | 0 | 2.33 | 50% | 1 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 
