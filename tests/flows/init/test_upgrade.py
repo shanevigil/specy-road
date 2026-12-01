@@ -279,24 +279,29 @@ def test_upgrade_moves_the_full_agents_md_section_into_the_rules_file_once(tmp_p
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file() and ".git" not in p.parts} == files
 
 
-@pytest.mark.parametrize("has_manifest", [True, False], ids=["older-version", "no-manifest"])
+@pytest.mark.parametrize("manifest", ["as-shipped", "without-agents", None],
+                         ids=["older-version", "older-version-without-agents", "no-manifest"])
 def test_upgrade_records_the_running_version_in_an_existing_manifest(
-    tmp_path: Path, capsys, has_manifest: bool,
+    tmp_path: Path, capsys, manifest: str | None,
 ) -> None:
     """M16.8.13 A1: the rc3 consumer's manifest records 0.3.1rc3 and no agent pack. The dry run lists it and
-    the run writes the running version, every other key kept; a second run changes nothing; with no
-    manifest, none is created."""
+    the run writes the running version, every other key kept as written (an absent agents key stays absent);
+    a second run changes nothing; with no manifest, none is created."""
     root = repo_copy(RC3_CONSUMER, tmp_path / "app")
     path = root / ".specyrd" / "manifest.json"
     recorded = json.loads(path.read_text(encoding="utf-8"))
-    if not has_manifest:
+    if manifest is None:
         path.unlink()
+    elif manifest == "without-agents":
+        del recorded["agents"]
+        path.write_text(json.dumps(recorded), encoding="utf-8")
+    capsys.readouterr()
 
     assert run_upgrade(root, dry_run=True) == 0
-    assert ("would write .specyrd/manifest.json (updated)" in capsys.readouterr().out) is has_manifest
+    assert ("would write .specyrd/manifest.json (updated)" in capsys.readouterr().out) is bool(manifest)
     assert run_upgrade(root) == 0
     written = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
-    assert written == ({**recorded, "specyrd_version": __version__} if has_manifest else None)
+    assert written == ({**recorded, "specyrd_version": __version__} if manifest else None)
     capsys.readouterr()
     assert run_upgrade(root) == 0
     assert ".specyrd/manifest.json" not in capsys.readouterr().out
