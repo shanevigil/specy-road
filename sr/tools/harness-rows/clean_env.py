@@ -22,8 +22,19 @@ Bounded rules:
   repository with a bare remote and ``origin/HEAD``. The toolkit tree is a
   ``git archive`` of the named commit. Filling a moderate roadmap is a row
   this script does not run.
-* Debian ``git`` is the only package added to the base image. Its bytes follow
-  the image id. Python distributions are the pip pins.
+* Debian ``git`` is the only added OS package. It is downloaded from one
+  snapshot.debian.org timestamp at one version, and the deb sha256 must match.
+  The live Debian mirror is not used. Dependency debs are that snapshot's
+  and are not hashed one by one.
+* A wheel with ``Requires-Dist`` is resolved by ``pip --dry-run`` in the base
+  image, so markers and tags are the container's Python 3.12. A wheel with no
+  ``Requires-Dist`` is checked on the host with ``--no-index --no-deps``.
+* Distribution names are compared with PEP 503 normalization, so the supplied
+  wheel is not also fetched from the index.
+* The gui extra is requested when the wheel declares it, and the container
+  publishes ``127.0.0.1:8765`` for the section 6.8 panel. The panel is not started.
+* The image build context is a new ``image-context-<unique>`` directory.
+  An existing directory is not reused or removed.
 """
 
 from __future__ import annotations
@@ -34,6 +45,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -58,6 +70,16 @@ PREPARED_ROWS = "/opt/harness-rows/prepared-rows.txt"
 VENV_DIR = "/opt/venv"
 APP_NAMES = ("todo", "calculator", "notes")
 RESULTS_NAME = Path("sr") / "work" / "harness-rows-clean" / "setup.txt"
+GIT_SNAPSHOT = "20261105T000000Z"
+GIT_SUITE = "trixie"
+GIT_ARCH = "amd64"
+GIT_VERSION = "1:2.47.3-0+deb13u1"
+GIT_SHA256 = "3e35662fd5c46add561703e54031a1d8ad9df45811927689f0a51122b13be722"
+GIT_DEB = "git_1%3a2.47.3-0+deb13u1_amd64.deb"
+SNAPSHOT_URL = f"https://snapshot.debian.org/archive/debian/{GIT_SNAPSHOT}"
+GUI_PORT = "8765"
+GUI_PUBLISH = f"127.0.0.1:{GUI_PORT}:{GUI_PORT}"
+GUI_BIND = "0.0.0.0"
 
 #: id, where it is defined, what the container is prepared to run later
 ROWS: tuple[tuple[str, str, str], ...] = (
@@ -80,7 +102,7 @@ ROWS: tuple[tuple[str, str, str], ...] = (
     ("S6.5", "sandbox runbook section 6", "converge"),
     ("S6.6", "sandbox runbook section 6", "evidence and verify"),
     ("S6.7", "sandbox runbook section 6", "triage and promote"),
-    ("S6.8", "sandbox runbook section 6", "brainstorm panel"),
+    ("S6.8", "sandbox runbook section 6", "brainstorm panel on the published gui port"),
     ("S1.3", "sandbox runbook section 1", "invoke the three skills in each harness"),
     ("S2.3", "sandbox runbook section 2", "review record in a fresh harness session"),
     ("S2.8", "sandbox runbook section 2", "lean prompts on each harness executor"),
@@ -212,14 +234,21 @@ def within(path: Path, root: Path) -> bool:
 def dockerfile_text(uid: int, gid: int, image_id: str) -> str:
     """An image skeleton. It has no COPY and no login; the host uid owns the empty home.
 
-    ``git`` is installed from the base image's Debian archive. The image id in
-    the comment is the pin; apply refuses when the local id has moved.
+    ``git`` comes from one snapshot timestamp. The deb sha256 is checked before
+    install. The live Debian mirror is not configured.
     """
     return (
         f"FROM {IMAGE}\n"
         f"# image-id: {image_id}\n"
-        f"RUN apt-get update && apt-get install -y --no-install-recommends git \\\n"
-        f"    && rm -rf /var/lib/apt/lists/* \\\n"
+        f"# git-snapshot: {GIT_SNAPSHOT} {GIT_SUITE} {GIT_ARCH} {GIT_VERSION} {GIT_SHA256}\n"
+        "RUN rm -f /etc/apt/sources.list && rm -rf /etc/apt/sources.list.d \\\n"
+        "    && printf '%s\\n' 'deb [check-valid-until=no signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] "
+        f"{SNAPSHOT_URL} {GIT_SUITE} main' > /etc/apt/sources.list \\\n"
+        "    && apt-get update \\\n"
+        f"    && apt-get download 'git={GIT_VERSION}' \\\n"
+        f"    && echo '{GIT_SHA256}  {GIT_DEB}' | sha256sum -c - \\\n"
+        f"    && apt-get install -y --no-install-recommends './{GIT_DEB}' \\\n"
+        f"    && rm -f './{GIT_DEB}' && rm -rf /var/lib/apt/lists/* \\\n"
         f"    && getent group {gid} >/dev/null || groupadd --gid {gid} harness \\\n"
         f"    && useradd --uid {uid} --gid {gid} --create-home --home-dir {CONTAINER_HOME} \\\n"
         f"        --shell /bin/bash --no-log-init harness \\\n"
@@ -305,17 +334,29 @@ def _credential_target(harness: str) -> str:
     return f"{CONTAINER_HOME}/.config/cursor/auth.json"
 
 
-def metadata_requires(path: Path) -> bool:
-    """True when the wheel's METADATA declares ``Requires-Dist``. A non-zip is false."""
+def metadata_text(path: Path) -> str:
+    """Wheel METADATA, or empty when the file is not a one-metadata wheel."""
     try:
         with zipfile.ZipFile(path) as archive:
             names = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
             if len(names) != 1:
-                return False
-            text = archive.read(names[0]).decode("utf-8", "replace")
+                return ""
+            return archive.read(names[0]).decode("utf-8", "replace")
     except (OSError, zipfile.BadZipFile):
-        return False
-    return any(line.startswith("Requires-Dist:") for line in text.splitlines())
+        return ""
+
+
+def metadata_requires(path: Path) -> bool:
+    """True when the wheel's METADATA declares ``Requires-Dist``. A non-zip is false."""
+    return any(line.startswith("Requires-Dist:") for line in metadata_text(path).splitlines())
+
+
+def gui_extra(path: Path) -> str:
+    """``[gui]`` when the wheel declares that extra, else empty."""
+    lines = metadata_text(path).splitlines()
+    if any(line.strip() == "Provides-Extra: gui" for line in lines):
+        return "[gui]"
+    return ""
 
 
 def _report_pins(text: str) -> tuple[str, ...] | str:
@@ -338,18 +379,28 @@ def _report_pins(text: str) -> tuple[str, ...] | str:
     return tuple(sorted(set(pins)))
 
 
-def wheel_pins(path: Path) -> tuple[str, ...] | str:
-    """Pins from ``pip --report``. A basename pip rejects is its own refusal.
+def pin_argv(path: Path) -> list[str]:
+    """The dry-run that produces pins. Dependencies are resolved in the base image.
 
-    A wheel with no ``Requires-Dist`` is resolved with ``--no-index --no-deps``.
-    One that declares dependencies is resolved from the package index.
+    A wheel with no ``Requires-Dist`` stays on the host with ``--no-index --no-deps``,
+    so plan mode does not start a container for it. Either command keeps the basename.
     """
-    argv = [sys.executable, "-m", "pip", "install", "--dry-run", "--ignore-installed",
-            "--report", "-", "--no-cache-dir"]
-    if not metadata_requires(path):
-        argv.extend(["--no-index", "--no-deps"])
-    argv.append(os.fspath(path))
-    proc = subprocess.run(argv, capture_output=True, text=True, check=False)
+    extra = gui_extra(path)
+    if metadata_requires(path):
+        target = f"/tmp/{path.name}"
+        return [
+            "docker", "run", "--rm", "--network", "bridge",
+            "--mount", f"type=bind,source={path.resolve()},target={target},readonly",
+            IMAGE, "python", "-m", "pip", "install", "--dry-run", "--ignore-installed",
+            "--report", "-", "--no-cache-dir", f"{target}{extra}",
+        ]
+    return [sys.executable, "-m", "pip", "install", "--dry-run", "--ignore-installed",
+            "--report", "-", "--no-cache-dir", "--no-index", "--no-deps", f"{path}{extra}"]
+
+
+def wheel_pins(path: Path) -> tuple[str, ...] | str:
+    """Pins from ``pip --report``. A basename pip rejects is its own refusal."""
+    proc = subprocess.run(pin_argv(path), capture_output=True, text=True, check=False)
     combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
     if "Invalid wheel filename" in combined:
         return "wheel filename is not a wheel name"
@@ -443,7 +494,12 @@ def setup_identity(
     mounts: Sequence[Mount],
 ) -> str:
     """Identity of the inputs. The same inputs rebuild the same setup from scratch."""
-    lines = [image_id or "", wheel_sha256 or "", commit]
+    lines = [
+        image_id or "", wheel_sha256 or "", commit,
+        f"git {GIT_SNAPSHOT} {GIT_SUITE} {GIT_ARCH} {GIT_VERSION} {GIT_SHA256}",
+        "python cpython 3.12",
+        f"gui {GUI_PUBLISH}",
+    ]
     lines.extend(pins)
     lines.extend(f"{name} {digest}" for name, digest in hashes)
     lines.extend(f"{mount.kind} {mount.target}" for mount in sorted(mounts, key=lambda item: item.target))
@@ -516,12 +572,17 @@ def wheel_target(plan: Plan) -> str:
     return f"{WHEEL_DIR}/{plan.wheel.name}"
 
 
+def distribution_name(value: str) -> str:
+    """PEP 503 name. Case and ``-_.`` separators do not make a second distribution."""
+    return re.sub(r"[-_.]+", "-", value).lower()
+
+
 def local_pin(plan: Plan) -> str | None:
     """The pin whose name is the wheel's own distribution, so apply does not fetch that name."""
     stem = plan.wheel.name[:-4] if plan.wheel.name.endswith(".whl") else plan.wheel.name
-    dist = stem.split("-", 1)[0].replace("_", "-")
+    dist = distribution_name(stem.split("-", 1)[0])
     for pin in plan.pins:
-        if pin.split("==", 1)[0] == dist:
+        if distribution_name(pin.split("==", 1)[0]) == dist:
             return pin
     return None
 
@@ -530,17 +591,23 @@ def pip_install_argv(plan: Plan) -> tuple[str, ...]:
     """Install the mounted wheel and the other pins. ``--no-deps`` keeps the pins exact."""
     own = local_pin(plan)
     others = tuple(pin for pin in plan.pins if pin != own)
-    target = wheel_target(plan)
+    target = f"{wheel_target(plan)}{gui_extra(plan.wheel)}"
     return ("/opt/venv/bin/pip", "install", "--disable-pip-version-check",
             "--no-cache-dir", "--no-deps", target, *others)
 
 
+def fresh_build_context(parent: Path) -> Path:
+    """A new build directory. An existing ``image-context`` directory is left in place."""
+    parent.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix="image-context-", dir=parent))
+
+
 def created_paths(plan: Plan) -> tuple[tuple[str, str], ...]:
     """Every path apply writes, on the host or in the container."""
-    context = plan.results.parent / "image-context"
+    parent = plan.results.parent
     rows = [
-        ("build-context", os.fspath(context)),
-        ("dockerfile", os.fspath(context / "Dockerfile")),
+        ("build-context", f"{parent}/image-context-<unique> (created at apply; an existing directory is not removed)"),
+        ("dockerfile", f"{parent}/image-context-<unique>/Dockerfile"),
         ("toolkit-archive", os.fspath(plan.results.parent / "toolkit.tar")),
         ("prepared-rows", PREPARED_ROWS),
         ("venv", VENV_DIR),
@@ -556,13 +623,14 @@ def created_paths(plan: Plan) -> tuple[tuple[str, str], ...]:
 
 def apply_steps(plan: Plan) -> tuple[str, ...]:
     """The apply actions, in order, each naming the path it writes or mounts."""
-    context = plan.results.parent / "image-context"
-    archive = plan.results.parent / "toolkit.tar"
+    parent = plan.results.parent
+    archive = parent / "toolkit.tar"
     install = " ".join(pip_install_argv(plan))
     return (
-        f"dry-run pip against {plan.wheel.name} and record pins",
-        f"record base image id {plan.image_id or ''}",
-        f"write {context / 'Dockerfile'} and build {LOCAL_TAG}; then remove {context}",
+        f"dry-run pip for {plan.wheel.name} in the base image when it has dependencies, "
+        "else on the host with --no-index --no-deps; keep the basename",
+        f"record base image id {plan.image_id or ''} and git {GIT_SNAPSHOT} {GIT_VERSION} {GIT_SHA256}",
+        f"create {parent}/image-context-<unique>, write its Dockerfile, build {LOCAL_TAG}, then remove that directory",
         f"git archive {plan.toolkit_commit} to {archive}",
         f"docker rm -f {CONTAINER} and start a new container with the mounts below",
         f"extract {ARCHIVE_TARGET} to {TOOLKIT_DIR}",
@@ -613,6 +681,10 @@ def render_plan(plan: Plan) -> str:
         f"container_home: {CONTAINER_HOME} (empty except the read-only login files)",
         f"container_user: {plan.uid}:{plan.gid}",
         f"toolkit_commit: {plan.toolkit_commit}",
+        f"git_snapshot: {GIT_SNAPSHOT} {GIT_SUITE} {GIT_ARCH} {GIT_VERSION} {GIT_SHA256}",
+        "git_source: snapshot.debian.org only; the live Debian mirror is not configured",
+        "python_target: cpython 3.12 in the base image when the wheel declares dependencies",
+        f"gui: publish {GUI_PUBLISH}; row command is specy-road gui --host {GUI_BIND} --port {GUI_PORT}; the panel is not started",
         "from_scratch: docker rm -f the container, then a new container and a new virtual environment",
         "image_build: Dockerfile only; no COPY; no login file in the build context; docker commit is not used",
         f"wheel: {plan.wheel}",
@@ -620,7 +692,7 @@ def render_plan(plan: Plan) -> str:
         f"wheel_sha256: {plan.wheel_sha256 or ''}",
         f"setup_id: {plan.setup_id}",
         f"results: {plan.results}",
-        "results_record: wheel sha256, image id, pins, binary hashes, harness version lines, row ids",
+        "results_record: wheel sha256, image id, git snapshot, pins, binary hashes, harness version lines, row ids",
         "results_omit: credential bytes, host environment, guest addresses",
         "dependency_pins:",
     ]
@@ -673,6 +745,8 @@ def results_text(plan: Plan, versions: Mapping[str, str]) -> str:
         "guest: none",
         f"wheel_sha256: {plan.wheel_sha256 or ''}",
         f"image_id: {plan.image_id or ''}",
+        f"git_snapshot: {GIT_SNAPSHOT} {GIT_VERSION} {GIT_SHA256}",
+        f"gui: {GUI_PUBLISH}",
         f"toolkit_commit: {plan.toolkit_commit}",
         f"setup_id: {plan.setup_id}",
         "dependency_pins:",
@@ -695,6 +769,7 @@ def docker_run_argv(plan: Plan) -> list[str]:
     argv = [
         "docker", "run", "-d", "--name", CONTAINER, "--network", "bridge",
         "--user", f"{plan.uid}:{plan.gid}",
+        "-p", GUI_PUBLISH,
         "-e", f"HOME={CONTAINER_HOME}",
         "-e", "PYTHONNOUSERSITE=1",
         "-w", "/opt/harness-rows",
@@ -772,21 +847,25 @@ def _apply_refusal(plan: Plan) -> str | None:
     return None
 
 
+def _build_local_image(plan: Plan) -> None:
+    """Build from a new directory and remove that directory. A pre-existing one is not removed."""
+    context = fresh_build_context(plan.results.parent)
+    try:
+        (context / "Dockerfile").write_text(dockerfile_text(plan.uid, plan.gid, plan.image_id or ""))
+        _run(["docker", "build", "-t", LOCAL_TAG, os.fspath(context)])
+    finally:
+        shutil.rmtree(context)
+
+
 def apply_plan(plan: Plan) -> int:
     """Build the environment from scratch. Refusals return before any docker call."""
     refusal = _apply_refusal(plan)
     if refusal:
         print(refusal, file=sys.stderr)
         return 2
-    context = plan.results.parent / "image-context"
     archive = plan.results.parent / "toolkit.tar"
     try:
-        try:
-            context.mkdir(parents=True, exist_ok=True)
-            (context / "Dockerfile").write_text(dockerfile_text(plan.uid, plan.gid, plan.image_id or ""))
-            _run(["docker", "build", "-t", LOCAL_TAG, os.fspath(context)])
-        finally:
-            shutil.rmtree(context, ignore_errors=True)
+        _build_local_image(plan)
         _run(["git", "archive", "--format=tar", "-o", os.fspath(archive), plan.toolkit_commit])
         subprocess.run(["docker", "rm", "-f", CONTAINER], check=False)
         _run(docker_run_argv(plan))
@@ -849,6 +928,7 @@ def _self_check_tree(root: Path) -> int:
     print("self-check: the wheel basename is preserved and a renamed wheel is refused")
     print("self-check: the setup id changes with the image id and the harness bytes")
     print("self-check: plan lists the build context, wrappers, prepared rows and workspaces")
+    print("self-check: cased names, the gui extra, container resolution and a unique build context")
     return 0
 
 
@@ -885,18 +965,20 @@ def _fixture(root: Path) -> tuple[Path, dict[str, str], Path]:
     return home, env, wheel
 
 
-def _minimal_wheel() -> bytes:
-    """A no-dependency wheel whose basename pip accepts."""
+def _minimal_wheel(
+    name: str = "example-harness-rows", version: str = "0.0.0", extra: str = "",
+) -> bytes:
+    """A wheel whose basename pip accepts. ``extra`` is appended to METADATA."""
+    dist = f"{distribution_name(name).replace('-', '_')}-{version}.dist-info"
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        dist = "example_harness_rows-0.0.0.dist-info"
         archive.writestr(
             f"{dist}/WHEEL",
             "Wheel-Version: 1.0\nGenerator: clean-env\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
         )
         archive.writestr(
             f"{dist}/METADATA",
-            "Metadata-Version: 2.1\nName: example-harness-rows\nVersion: 0.0.0\n",
+            f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n{extra}",
         )
         archive.writestr(f"{dist}/RECORD", "")
     return buffer.getvalue()
@@ -913,8 +995,8 @@ def _check_plan(plan: Plan, first: str, second: str, results: Path, marker: Path
     if results.exists() or marker.exists():
         problems.append("plan wrote results or invoked docker")
     rendered = dockerfile_text(1000, 1000, plan.image_id or "")
-    if "COPY " in rendered or "\nADD " in rendered or "apt-get install" not in rendered:
-        problems.append("dockerfile copies files or does not install git")
+    if "COPY " in rendered or "\nADD " in rendered or GIT_SHA256 not in rendered or "deb.debian.org" in rendered:
+        problems.append("dockerfile copies files or does not pin the git deb")
     argv = " ".join(docker_run_argv(plan))
     if argv.count("readonly") != len(plan.mounts) or "commit" in argv:
         problems.append("a mount is not read-only")
@@ -967,6 +1049,7 @@ def _check_guards(
         problems.append("an unreadable wheel was not refused")
     problems.extend(_check_identity_cases(home, env, results, wheel))
     problems.extend(_check_repos(home.parent))
+    problems.extend(_check_names_and_context(home, env, results, wheel))
     return problems
 
 
@@ -979,7 +1062,7 @@ def _plan_gaps(plan: Plan, first: str) -> list[str]:
     if "example-harness-rows==0.0.0" not in plan.pins:
         problems.append("dependency pin is missing")
     labels = ("image-context", "prepared-rows.txt", ".local/bin/claude", "toolkit.tar",
-              "/opt/harness-rows/apps/notes", "/opt/harness-rows/toolkit")
+              "/opt/harness-rows/apps/notes", "/opt/harness-rows/toolkit", GUI_PUBLISH, GIT_SHA256)
     missing = [label for label in labels if label not in first]
     if missing:
         problems.append("plan omits " + ", ".join(missing))
@@ -1029,6 +1112,43 @@ def _check_repos(root: Path) -> list[str]:
         )
         if head.stdout.strip() != "origin/main":
             problems.append(f"{name} has no origin/HEAD")
+    return problems
+
+
+def _check_names_and_context(
+    home: Path, env: Mapping[str, str], results: Path, wheel: Path,
+) -> list[str]:
+    """Cased names, the gui extra, container resolution, and a unique build context."""
+    problems = []
+    cased = home.parent / "Specy_Road-1.0.0-py3-none-any.whl"
+    cased.write_bytes(_minimal_wheel("specy-road", "1.0.0"))
+    plan = build_plan(cased, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture")
+    install = pip_install_argv(plan)
+    if local_pin(plan) != "specy-road==1.0.0" or "specy-road==1.0.0" in install:
+        problems.append("a cased wheel name was also fetched from the index")
+    gui = home.parent / "example_harness_rows-0.0.1-py3-none-any.whl"
+    gui.write_bytes(_minimal_wheel("example-harness-rows", "0.0.1", "Provides-Extra: gui\n"))
+    if not pin_argv(gui)[-1].endswith("[gui]") or not pip_install_argv(build_plan(
+        gui, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture",
+    ))[-1].endswith("[gui]"):
+        problems.append("the gui extra was not requested")
+    needed = home.parent / "example_harness_rows-0.0.2-py3-none-any.whl"
+    needed.write_bytes(_minimal_wheel("example-harness-rows", "0.0.2", "Requires-Dist: packaging>=24\n"))
+    command = pin_argv(needed)
+    if command[0] != "docker" or IMAGE not in command or needed.name not in command[-1] or sys.executable in command:
+        problems.append("dependencies were not resolved in the base image")
+    if pin_argv(wheel)[0] != sys.executable:
+        problems.append("a wheel with no dependencies started a container")
+    parent = home.parent / "context-parent"
+    existing = parent / "image-context"
+    existing.mkdir(parents=True)
+    (existing / "keep").write_text("keep")
+    created = fresh_build_context(parent)
+    if created == existing or not (existing / "keep").exists():
+        problems.append("build context reused an existing directory")
+    shutil.rmtree(created)
+    if not (existing / "keep").exists():
+        problems.append("removing the new context removed the existing directory")
     return problems
 
 
