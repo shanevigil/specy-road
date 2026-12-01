@@ -12,10 +12,35 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+### Added
+
+- `"claude_md_block": "none"` in the git root's `.specyrd/manifest.json` keeps `upgrade` and `upgrade --only stubs` (and their `--dry-run`) from inserting or rewriting the managed block in a hand-maintained `CLAUDE.md`; absent or `"managed"` is unchanged, a JSON null is refused, and `none` does not remove a block already there.
+
+### Fixed
+
+- `upgrade` and `upgrade --dry-run` name how many non-scaffold files under `work/` are tracked, and that new files there will not show in `git status`.
+- `upgrade` records the running version in an existing `.specyrd/manifest.json` and lists it in `--dry-run`;
+  it still creates no manifest where none exists.
+- `upgrade` writes a missing `roadmap.md` when validate passes (listed by `--dry-run`), so `export --check`
+  passes after one run.
+- The `checks:` migration of `roadmap/git-workflow.yaml` puts `checks:` where the first legacy key was, so
+  the comment above that key stays above it.
+- With a nested project root, `upgrade` and `upgrade --dry-run` name the files they write from the git root
+  (`sr/schemas/...`, `sr/roadmap.md`), as they already named the agent guide and the stubs.
+- `upgrade --prune` no longer fails when a directory it removes still holds a file of yours (an ignored
+  one): it keeps that directory, names it and applies the rest.
+- `upgrade` writes each file into the checkout by atomic replace, so an interrupted run cannot leave one
+  truncated.
 - `project.license` is the SPDX expression `MIT`, `project.license-files` lists `LICENSE`, and the build requires setuptools >= 77.0.0, the first release that accepts that form.
 - PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error.
 - PM GUI Publish, after a successful publish, shows the commit's short sha, the branch and whether it was pushed.
 - **Security:** the tool-call guard judges the command in a `case` arm as it judges that command alone, so `case a in a) $X;; esac` and `case a in a) sudo -Q $X;; esac` are refused, and a word made only of `)` closes subshells instead of being read as a path, so `( (git commit ))` is refused like `git commit`. Newly refused: a case-arm command refused on its own, a quoted first word ending in `)` before a refused command, and a commit option value made only of `)`; `( (git checkout ))` is now allowed.
+- Shipped model-profile templates and public docs no longer cite private research paths, operator notes or a private sandbox service; a repo test keeps them out of `specy_road/templates/`.
+
+### Fixed
+
+- Loading the roadmap reads each committed model profile once per process, and only when the commit is a full sha, so a command no longer repeats those git reads for every held milestone.
+
 ### Changed
 
 - **Promotion drops the root `.specyrd/manifest.json`.** `scripts/check_public_hygiene.py --drop-denied` now removes
@@ -31,6 +56,10 @@ body. Keep section bodies focused; link to PRs for detail.
   must not run.
 - `docs/brainstorming.md`, `brainstorm -h` and the integration-branch warning from `start` describe
   the session file as ignored by the scaffold's managed `.gitignore`.
+
+### Fixed
+
+- On macOS, `upgrade` and `init` no longer crash while copying a schema or shipped doc: `safe_write.copy` keeps the file's mode and times without passing a descriptor to `chflags`.
 
 ## [v0.3.1-rc5] - 2026-11-24
 
@@ -214,7 +243,7 @@ renamed commands, the `checks:` block and the symlink refusals change behaviour.
 
 ### Changed
 
-- `python scripts/lean_metrics.py --check` prints package, test and docs size, the C901 and long-line counts, and the command and alias counts against the M16.1.7 baseline in `constraints/lean-baseline.json`. It fails when the canonical command count is above the bound recorded by M16.4.4, when no rc5 effectiveness is recorded, when the recorded coverage TOTAL is below the current `fail_under`, or, on a tree that matches the recorded commit, when that coverage is below the merge base or lost a covered arc on an identical module. A difference in `specy_road`, `tests`, or the `[tool.coverage]` settings, committed or only in the working tree, means the recording is for another tree: the check prints that effectiveness and coverage were recorded at that commit and are not judged for this one, with the recorded figures labelled as recorded, and how to re-record. It does not print that the gates passed. Staleness alone exits 0. The recorded TOTAL is compared with the current `fail_under` every time, so a floor raised above that TOTAL fails the check. The check does not run a coverage suite. Line counts and suite time are printed and do not fail it. The informational estimate sums it prints are the ones stored in the rc5 end-state section of that file, so the check does not load the product roadmap and still completes after promotion removes it. The baseline numbers stay; rc5 is a separate end-state section. With no mode the script no longer rewrites the baseline.
+- `python scripts/lean_metrics.py --check` prints package, test and docs size, the C901 and long-line counts, and the command and alias counts against the baseline in `constraints/lean-baseline.json`. It fails when the canonical command count is above the recorded bound, when no rc5 effectiveness is recorded, when the recorded coverage TOTAL is below the current `fail_under`, or, on a tree that matches the recorded commit, when that coverage is below the merge base or lost a covered arc on an identical module. A difference in `specy_road`, `tests`, or the `[tool.coverage]` settings, committed or only in the working tree, means the recording is for another tree: the check prints that effectiveness and coverage were recorded at that commit and are not judged for this one, with the recorded figures labelled as recorded, and how to re-record. It does not print that the gates passed. Staleness alone exits 0. The recorded TOTAL is compared with the current `fail_under` every time, so a floor raised above that TOTAL fails the check. The check does not run a coverage suite. Line counts and suite time are printed and do not fail it. The informational estimate sums it prints are the ones stored in the rc5 end-state section of that file, so the check runs without a roadmap. The baseline numbers stay; rc5 is a separate end-state section. With no mode the script no longer rewrites the baseline.
 
 - Shipped Codex guidance leaves `goals` on. `harness-facts.yaml` classifies it as `use` (the 2026-11-02
   F15 `avoid` is superseded by the operator decision of 2026-11-20, "goals same as multi_agent"). The Codex
@@ -492,7 +521,7 @@ are removed in the release after 0.3.1:
 - A presence session stops counting as live once its recorded worktree is gone or its branch is deleted;
   `session list --all` marks it `stale: worktree gone` or `stale: branch gone`. `worker terminate` ends the
   presence session the worker's harness started in its worktree, and leaves other agents' sessions alone.
-- Worker terminate and finish rollback (rc4 final review, M22.20). `worker terminate` lists the
+- Worker terminate and finish rollback. `worker terminate` lists the
   group's escaped descendants at every step and signals them with the group's SIGTERM and SIGKILL,
   not after its grace, so a child one of them forks during the grace is caught too; a zombie
   descendant or group member is no survivor; `descendants_unchecked` stays on the worker record

@@ -84,11 +84,15 @@ def _reported_lines(golden: Path) -> list[str]:
     return sorted(line for line in lines if line.strip() and not line.startswith("== "))
 
 
-#: Lines the after report may add to the before's (A2 as amended): each a ``would write`` of a
-#: bundled file whose text M16.4.2 changes under A4, mapped to that file. Nothing else may differ.
+#: Lines the after report may add to the before's (A2 as amended): each a ``would write`` caused by
+#: a file a later change edits, mapped to that file: a bundled schema whose text changed, the
+#: manifest's recorded version (the stub refresh) and a missing roadmap.md (the generated-files
+#: step). Nothing else may differ.
 ALLOWED_ADDED = {
     "would write schemas/harness-facts.schema.json":
         "specy_road/templates/project/schemas/harness-facts.schema.json",
+    "would write .specyrd/manifest.json (updated)": "specy_road/bundled_scripts/refresh_stubs.py",
+    "would write roadmap.md (specy-road export)": "specy_road/bundled_scripts/upgrade_generated.py",
 }
 
 
@@ -96,7 +100,7 @@ def test_the_one_upgrade_report_keeps_the_lines_it_reported_before() -> None:
     """The four-section report (M16.4.2) groups the same lines under new headings, nothing else.
 
     ``rc3-dry-run-before.txt`` is frozen at the commit before the report changed. The after report
-    holds exactly its lines plus :data:`ALLOWED_ADDED`, each caused by a file M16.4.2 edits; any
+    holds exactly its lines plus :data:`ALLOWED_ADDED`, each caused by the file it names; any
     other added or dropped line fails.
     """
     before = _reported_lines(GOLDEN / "upgrade" / "rc3-dry-run-before.txt")

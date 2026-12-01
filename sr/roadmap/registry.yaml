@@ -78,26 +78,6 @@ entries:
     started: '2026-11-20'
     owner: savigil
     implementation_review: pending
-  - codename: upgrade-records-the-running-version-writes-a-missing-roadmap-md
-    node_id: M16.8.13
-    branch: feature/rm-upgrade-records-the-running-version-writes-a-missing-roadmap-md
-    touch_zones:
-      - specy_road/bundled_scripts/upgrade.py
-      - specy_road/bundled_scripts/refresh_stubs.py
-      - specy_road/checks_config.py
-      - specy_road/specyrd_init.py
-      - tests/flows/init/test_upgrade.py
-      - tests/flows/init/test_upgrade_preview.py
-      - tests/flows/init/test_refresh_stubs.py
-      - tests/parity/checks_migration/test_checks_migration.py
-      - tests/parity/golden/upgrade/
-      - CHANGELOG.md
-      - specy_road/bundled_scripts/upgrade_generated.py
-      - specy_road/bundled_scripts/upgrade_plan.py
-      - tests/parity/test_generated_outputs.py
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
   - codename: hints-and-messages-name-current-commands-and-registry-prune
     node_id: M16.8.16
     branch: feature/rm-hints-and-messages-name-current-commands-and-registry-prune
@@ -175,6 +155,9 @@ entries:
       - tests/sandbox/pm_gui_orchestration/browser_check.py
       - tests/unit/test_refresh_profiles_roster.py
       - tests/unit/test_refresh_schemas.py
+      - gui/pm-gantt/src/components/EditModal.tsx
+      - specy_road/pm_gantt_static/
+      - gui/pm-gantt/src/fixtures/grind_status_mock.json
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
@@ -189,30 +172,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: a-repeatable-clean-environment-run-of-the-harness-rows-on-the
-    node_id: M16.8.21
-    branch: feature/rm-a-repeatable-clean-environment-run-of-the-harness-rows-on-the
-    touch_zones:
-      - sr/tools/harness-rows/
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
-  - codename: shipped-templates-and-public-files-carry-no-private-process
-    node_id: M16.8.22
-    branch: feature/rm-shipped-templates-and-public-files-carry-no-private-process
-    touch_zones:
-      - specy_road/templates/project/model-profiles/
-      - constraints/README.md
-      - constraints/lean-baseline.json
-      - docs/agentic-sandbox-runbook.md
-      - docs/grind-session.md
-      - tests/repo/
-      - tests/flows/worker/test_claude_config_dir.py
-      - CHANGELOG.md
-      - tests/flows/orchestrate/test_orchestration_guard_hooks.py
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
   - codename: the-tool-call-guard-classifies-the-command-in-a-case-arm
     node_id: M22.87
     branch: feature/rm-the-tool-call-guard-classifies-the-command-in-a-case-arm
@@ -220,6 +179,21 @@ entries:
       - specy_road/orchestration/guard/tool_call_guard.py
       - tests/support/guard_cases.py
       - CHANGELOG.md
+    started: '2026-11-30'
+    owner: savigil
+    implementation_review: pending
+  - codename: codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a
+    node_id: M22.88
+    branch: feature/rm-codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a
+    touch_zones:
+      - specy_road/review_record_write.py
+      - specy_road/review_answer.py
+      - specy_road/schemas/review-record.schema.json
+      - tests/flows/review/test_review_record_write.py
+      - tests/flows/review/test_review_delegate.py
+      - CHANGELOG.md
+      - specy_road/review_delegate.py
+      - specy_road/reviewer_run_failure.py
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending

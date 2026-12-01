@@ -78,7 +78,9 @@
         "specy_road/schemas/review-record.schema.json",
         "tests/flows/review/test_review_record_write.py",
         "tests/flows/review/test_review_delegate.py",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "specy_road/review_delegate.py",
+        "specy_road/reviewer_run_failure.py"
       ],
       "type": "task"
     },
@@ -96,7 +98,7 @@
       "parent_id": "M22",
       "planning_dir": "planning/M22.89_safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so_51e7c424-313e-4088-a8dd-b2e69d0de98a.md",
       "sibling_order": 89,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there",
       "touch_zones": [
         "specy_road/safe_write.py",
@@ -121,12 +123,39 @@
       "parent_id": "M22",
       "planning_dir": "planning/M22.90_upgrade-says-when-files-under-work-are-tracked-now-that-the_36b4b7de-a7a1-4c1d-b78b-3df8bfc984a0.md",
       "sibling_order": 90,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/",
       "touch_zones": [
         "specy_road/bundled_scripts/upgrade.py",
         "tests/flows/init/test_upgrade.py",
         "tests/parity/golden/upgrade/",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: on a fixture repository with at least three held milestones, four roster entries and four committed profiles, the subprocess calls one load_roadmap makes stay under a bound the leaf sets from its measured post-fix value plus a stated margin, and adding three more held milestones raises the count by at most a small constant per milestone, not by milestones times roster entries times profiles; counted by wrapping subprocess.run through a public seam, no private name patched (tests/flows/orchestrate/test_milestone_full_review.py).",
+        "A2: on the same fixture, every rollup_status, every held_milestones reason and validate's notice text are identical before and after the change; an existing test there is extended or parametrized, not duplicated.",
+        "A3: in one process, recording an approval and reloading releases a held milestone, and recording a block and reloading keeps it held; a profile edited and committed to the integration ref changes the gate result in the same process, and a differing working-tree copy is still refused.",
+        "A4: only content addressed by a full commit sha is cached (committed profile blobs, and their parsed form only if the parsed object is never mutated); a read under a ref name that is not a full sha is not cached; review records, READY files, decisions, the integration tip and the policy source are still read on every evaluation; no gate verdict, rollup, message or hold condition changes; the hold still runs on every loader.",
+        "A5: CHANGELOG.md [Unreleased] has one Fixed line; pytest -n 4, validate, export --check, digest --check on the dogfood fixture and file-limits pass; no file outside the touch zones changes. Out of scope: making held_milestones reuse a load's result, caching across processes, and any change to gate semantics."
+      ],
+      "codename": "loading-the-roadmap-reads-each-committed-model-profile-once-per",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M22.91",
+      "node_key": "67545cb6-162a-455b-aab5-7aba331ea076",
+      "parent_id": "M22",
+      "planning_dir": "planning/M22.91_loading-the-roadmap-reads-each-committed-model-profile-once-per_67545cb6-162a-455b-aab5-7aba331ea076.md",
+      "sibling_order": 91,
+      "status": "Complete",
+      "title": "Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones",
+      "touch_zones": [
+        "specy_road/orchestration_pinned.py",
+        "specy_road/review_gate.py",
+        "tests/flows/orchestrate/test_milestone_full_review.py",
+        "tests/scenarios/milestone/repos.py",
         "CHANGELOG.md"
       ],
       "type": "task"

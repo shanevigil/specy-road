@@ -608,28 +608,43 @@ def check_changes(plan: Plan) -> None:
         raise safe_write.SafeWriteError(f"{'; '.join(found)}; nothing was written")
 
 
-def apply_plan(plan: Plan, locate: Callable[[Path], Path] = lambda p: p) -> None:
+def apply_plan(plan: Plan, locate: Callable[[Path], Path] = lambda p: p) -> list[str]:
     """Make every change in ``plan`` at ``locate(real path)``: removals deepest first, then directories, then the rest.
 
     Every change's real target is checked by the safe-write rule first; any
     refusal raises ``SafeWriteError`` naming each path, and nothing is applied
-    (neither to the checkout nor to ``locate``'s copy).
+    (neither to the checkout nor to ``locate``'s copy). Each file is written
+    through :func:`specy_road.safe_write.write`, so an interrupted run leaves the
+    old file or the new one, never a truncated one.
+
+    Returns the path of each directory the plan removes that still holds a file
+    the mirror left out (an ignored file of the user's beside pruned stubs). That
+    directory, its parents and any change at their paths are left as they are;
+    the rest is applied.
     """
     check_changes(plan)
     changes = plan.changes()
+    kept: list[Entry] = []
     for e in sorted((e for e in changes if _replaces(e)), key=lambda e: -len(e.target.parts)):
         where = locate(e.target)
         if e.before and e.before[0] == "dir":
+            if any(where.iterdir()):
+                kept.append(e)
+                continue
             where.rmdir()
         else:
             where.unlink()
+    held = {e.target for e in kept}
+    changes = [e for e in changes if e.target not in held]
     for e in sorted((e for e in changes if e.action == "mkdir"), key=lambda e: len(e.target.parts)):
         locate(e.target).mkdir(exist_ok=True)
+    root = locate(plan.checkout)
     for e in changes:
         where = locate(e.target)
         if e.action == "link" and e.link is not None:
             os.symlink(str(locate(Path(e.link))) if os.path.isabs(e.link) else e.link, where)
         elif e.action == "write":
-            where.write_bytes(e.data or b"")
-            if e.mode is not None and (e.before is None or e.before[0] != "file" or e.before[3] != e.mode):
-                where.chmod(e.mode)
+            safe_write.write(root, where, e.data or b"", mode=e.mode)
+    # a parent kept only because it holds a kept directory is not named again
+    return [e.path for e in kept
+            if not any(o is not e and o.target.is_relative_to(e.target) for o in kept)]

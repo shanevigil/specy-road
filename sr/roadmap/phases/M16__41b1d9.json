@@ -347,7 +347,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.13_upgrade-records-the-running-version-writes-a-missing-roadmap-md_bec59384-6f8c-446b-ba47-74c645b5ed3b.md",
       "sibling_order": 9,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base",
       "touch_zones": [
         "specy_road/bundled_scripts/upgrade.py",
@@ -362,7 +362,8 @@
         "CHANGELOG.md",
         "specy_road/bundled_scripts/upgrade_generated.py",
         "specy_road/bundled_scripts/upgrade_plan.py",
-        "tests/parity/test_generated_outputs.py"
+        "tests/parity/test_generated_outputs.py",
+        "tests/support/manifest_allowlist.txt"
       ],
       "type": "task"
     },
@@ -454,7 +455,7 @@
     {
       "acceptance": [
         "A1: no file under specy_road/templates/ names a path under the private roadmap folder, an operator or maintainer note, a date-stamped internal decision, or the orchestration host; each such citation in the model-profile templates is replaced by the public sources already listed beside it or by a neutral description of an unpublished report, and the rendered README block is regenerated from harness-facts.yaml, not edited by hand.",
-        "A2: constraints/README.md states its lean-core and quality rules with no roadmap leaf id, maintainer note, date-stamped decision or internal process step; the rules themselves are unchanged in meaning.",
+        "A2: constraints/README.md states its lean-core and quality rules with none of: (a) a roadmap leaf id (text matching M followed by digits and a dot, as in M16.2.6); (b) an attribution to a maintainer or operator; (c) a date in YYYY-MM-DD form; (d) an internal process step, meaning an instruction that names an artifact or role of the toolkit's own development line that an adopter does not have: a READY hand-off, an implementation summary, the intake, the planner or coordinator, or a named milestone such as M16 ending. A sentence that states what every change or review follows (behaviour preserved, the five-condition test rule, round limits, what reviewers check including that a new input class is handled as separate work, the quality and line-estimate rules) is a rule, not a process step, and is kept with its meaning unchanged. Out of scope: other files, and the wording of a rule beyond removing (a)-(d).",
         "A3: docs/agentic-sandbox-runbook.md has no section describing a private sandbox service or its tool names, and no index line or link pointing at one; the steps a reader can run on any clean machine are unchanged.",
         "A4: docs/grind-session.md uses a neutral example id; CHANGELOG.md's v0.3.1-rc5 block has no roadmap leaf id and no clause about promotion of a private roadmap, with the meaning of each entry kept; constraints/lean-baseline.json records no processor or kernel name.",
         "A5: a repo test under tests/repo/ fails, naming file and line, when a file under specy_road/templates/ matches one of the patterns of A1 (a path under the private roadmap folder, the word operator followed by a date, the orchestration host); it reuses the pattern helpers of scripts/check_public_hygiene.py where one exists; the test that covers private wrapper scripts and always skips on the release line is removed or moved out of the public tree, and the summary names it.",
@@ -468,7 +469,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.22_shipped-templates-and-public-files-carry-no-private-process_04220b37-6888-4613-a14a-c92cb72830a3.md",
       "sibling_order": 18,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Shipped templates and public files carry no private process material",
       "touch_zones": [
         "specy_road/templates/project/model-profiles/",
