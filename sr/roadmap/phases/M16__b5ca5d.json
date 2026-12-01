@@ -461,7 +461,10 @@
         "tests/parity/test_generated_outputs.py",
         "tests/sandbox/pm_gui_orchestration/browser_check.py",
         "tests/unit/test_refresh_profiles_roster.py",
-        "tests/unit/test_refresh_schemas.py"
+        "tests/unit/test_refresh_schemas.py",
+        "gui/pm-gantt/src/components/EditModal.tsx",
+        "specy_road/pm_gantt_static/",
+        "gui/pm-gantt/src/fixtures/grind_status_mock.json"
       ],
       "type": "task"
     }
