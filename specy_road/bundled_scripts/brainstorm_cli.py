@@ -158,31 +158,46 @@ def _write_shard_prompts(root, session: BrainstormSession, *, count: int) -> lis
                          pass_name=f"r{session.round}-s{k}") for k in range(1, session.panel + 1)]
 
 
-def integration_branch_warning(root, slug: str) -> str | None:
-    """A warning when ``start`` runs on the integration branch, where the tracked session
-    would land."""
+def integration_branch_warning(root) -> str | None:
+    """A warning when ``start`` runs on the integration branch.
+
+    The scaffold's managed ``.gitignore`` ignores the session file, so the
+    warning says that.
+    """
     base, _remote, _warnings = resolve_integration_defaults(
         root, explicit_base=None, explicit_remote=None)
     if current_branch_name(root) != base:
         return None
-    return (f"warning: on the integration branch {base!r}; the session file is tracked, "
-            f"so brainstorm "
-            f"on a branch of its own: git checkout -b chore/brainstorm-{slug}")
+    return (f"warning: on the integration branch {base!r}; the session file is ignored "
+            "by the scaffold's managed .gitignore")
+
+
+def _refuse_reopen_without_slug(root, path: Path, slug: str, given_slug: str) -> None:
+    """``start`` without ``--slug`` must not reopen, and so reset, a session that exists."""
+    if given_slug or not path.is_file():
+        return
+    raise BrainstormError(
+        f"{path.relative_to(root)} already exists — reopen it with "
+        f"`specy-road brainstorm start --slug {slug}`"
+    )
 
 
 def cmd_start(ns: argparse.Namespace) -> int:
     """``start``: open or reopen a session and write its round prompt (plus panel shards)."""
     root = resolve_repo_root(ns)
     topic = (ns.topic or "").strip()
-    slug = (ns.slug or "").strip() or slugify(topic)
+    given_slug = (ns.slug or "").strip()
+    slug = given_slug or slugify(topic)
     if not slug:
         raise BrainstormError(
             "cannot derive a session name — pass --topic '<question>' or --slug SLUG"
         )
-    warning = integration_branch_warning(root, slug)
+    warning = integration_branch_warning(root)
     if warning:
         print(warning, file=sys.stderr)
-    if session_path(root, slug).is_file():
+    path = session_path(root, slug)
+    _refuse_reopen_without_slug(root, path, slug, given_slug)
+    if path.is_file():
         session = read_session(root, slug)
         if topic:
             session.topic = topic
@@ -814,7 +829,7 @@ def cmd_sessions(ns: argparse.Namespace) -> int:
 # A session has no closed state inside the file; ``list_slugs`` simply globs
 # ``work/brainstorm-*.yaml``, so a finished session kept counting as open and
 # forced ``--slug`` on every later command. ``close`` moves it one directory down,
-# out of that glob, while keeping the tracked record of what was considered.
+# out of that glob, while keeping the record of what was considered.
 
 
 def closed_dir(root: Path) -> Path:

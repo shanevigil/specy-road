@@ -8,7 +8,7 @@ usage: specy-road brainstorm [-h]
 Brainstorm roadmap ideas with an agent, then promote the ones you keep. Two modes: `start`
 diverges (Socratic questioning, then quantity; no research in round 1, `next-round` opens it) and
 `recommend` converges (clustering and ranking). Both write a prompt under work/ for your agent to
-run; ideas land in work/brainstorm-<slug>.yaml, which is tracked.
+run; ideas land in work/brainstorm-<slug>.yaml, ignored by the scaffold's managed .gitignore.
 
 positional arguments:
   {start,add-idea,list,sessions,close,accept,reject,realize,revise,recommend,promote,next-round,frame,evidence,add-evidence,verify,park,decide,merge,cluster}

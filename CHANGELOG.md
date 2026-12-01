@@ -12,6 +12,14 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+- `brainstorm start` without `--slug` exits non-zero and changes no file when the derived slug
+  already names a session, and prints the `--slug` command that reopens it. With `--slug`, start
+  reopens that session as before.
+- Diverge round prompts and shard prompts list `brainstorm start` among the commands the agent
+  must not run.
+- `docs/brainstorming.md`, `brainstorm -h` and the integration-branch warning from `start` describe
+  the session file as ignored by the scaffold's managed `.gitignore`.
+
 ## [v0.3.1-rc5] - 2026-11-24
 
 Fifth prerelease for v0.3.1. Routed to TestPyPI by release-publish.yml.
