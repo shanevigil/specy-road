@@ -78,7 +78,9 @@
         "specy_road/schemas/review-record.schema.json",
         "tests/flows/review/test_review_record_write.py",
         "tests/flows/review/test_review_delegate.py",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "specy_road/review_delegate.py",
+        "specy_road/reviewer_run_failure.py"
       ],
       "type": "task"
     },
