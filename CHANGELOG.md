@@ -32,6 +32,10 @@ body. Keep section bodies focused; link to PRs for detail.
 - `docs/brainstorming.md`, `brainstorm -h` and the integration-branch warning from `start` describe
   the session file as ignored by the scaffold's managed `.gitignore`.
 
+### Fixed
+
+- On macOS, `upgrade` and `init` no longer crash while copying a schema or shipped doc: `safe_write.copy` keeps the file's mode and times without passing a descriptor to `chflags`.
+
 ## [v0.3.1-rc5] - 2026-11-24
 
 Fifth prerelease for v0.3.1. Routed to TestPyPI by release-publish.yml.

@@ -403,9 +403,29 @@ def write(root: Path, path: Path | str, data: str | bytes, mode: int | None = No
     return _replace(root, path, data.encode("utf-8") if isinstance(data, str) else data, _keep_mode(mode))
 
 
+def _copy_metadata(src: Path | str, dst: Path | str | int) -> None:
+    """``src``'s mode and times onto ``dst`` (as ``shutil.copy2``).
+
+    A descriptor is passed only to a call in ``os.supports_fd``. File flags are copied only where
+    ``os.chflags`` accepts a descriptor. The flags are not kept: on macOS ``chflags`` takes no
+    descriptor, so ``shutil.copystat`` raised ``TypeError`` and ``upgrade`` and ``init`` crashed.
+    """
+    if not isinstance(dst, int):   # a path is not a descriptor
+        shutil.copystat(src, dst)
+        return
+    found = os.stat(src)
+    if os.utime in os.supports_fd:
+        os.utime(dst, ns=(found.st_atime_ns, found.st_mtime_ns))
+    if os.chmod in os.supports_fd:
+        os.chmod(dst, stat.S_IMODE(found.st_mode))
+    chflags = getattr(os, "chflags", None)
+    if chflags in os.supports_fd and hasattr(found, "st_flags"):
+        chflags(dst, found.st_flags)
+
+
 def copy(root: Path, src: Path | str, dst: Path | str) -> Path:
     """:func:`write` ``src``'s bytes to ``dst``, keeping its mode and times (as ``shutil.copy2``)."""
-    return _replace(root, dst, Path(src).read_bytes(), lambda tmp, _old: shutil.copystat(src, tmp))
+    return _replace(root, dst, Path(src).read_bytes(), lambda tmp, _old: _copy_metadata(src, tmp))
 
 
 def _hold_file(stack: contextlib.ExitStack, base: Path, parts: tuple[str, ...], create: bool):
