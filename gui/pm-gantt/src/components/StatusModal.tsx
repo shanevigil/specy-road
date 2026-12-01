@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import {
   GRIND_STATUS_INTERVALS,
+  GRIND_SCOPE_PROMPT,
   applyGrindStatus,
+  grindScopeIsBlank,
   grindStatusSections,
   lastUpdatedText,
-  loadGrindStatus,
+  loadGrindStatusForWindow,
   parseIntervalSec,
   grindStatusUrl,
   pollGrindStatus,
@@ -188,7 +190,8 @@ export function StatusModal({ onClose, repoId }: Props) {
 
   const load = useCallback(async () => {
     const requested = scopeRef.current;
-    const result = await loadGrindStatus(fetchImpl, requested);
+    const result = await loadGrindStatusForWindow(fetchImpl, requested);
+    if (result === null) return;
     setStatus((s) => applyGrindStatus(s, grindStatusUrl(requested), result));
     setNow(new Date());
   }, []);
@@ -221,6 +224,7 @@ export function StatusModal({ onClose, repoId }: Props) {
   };
 
   const { report, error } = status;
+  const blank = grindScopeIsBlank(scope);
   const field = (key: keyof GrindScope, label: string) => (
     <label>
       {label}{" "}
@@ -237,8 +241,8 @@ export function StatusModal({ onClose, repoId }: Props) {
   return (
     <ModalFrame title="Grind status" titleId="grind-status-title" onClose={onClose} storageKey="grind-status">
       <p className="outline-meta">
-        `specy-road grind-session --status` for this server&apos;s checkout. Both fields empty: the milestone
-        session&apos;s parent. Decisions you record below go to the integration branch for a coordinator.
+        `specy-road grind-session --status` for this server&apos;s checkout. Decisions you record below go to
+        the integration branch for a coordinator.
       </p>
       <div className="workspace-notes-actions" style={CONTROLS}>
         {field("until", "Until")}
@@ -263,8 +267,9 @@ export function StatusModal({ onClose, repoId }: Props) {
           <IconRefresh />
         </button>
       </div>
-      {!report && !error ? <p className="outline-meta">Loading…</p> : null}
-      {report ? (
+      {blank ? <p className="outline-meta">{GRIND_SCOPE_PROMPT}</p> : null}
+      {!blank && !report && !error ? <p className="outline-meta">Loading…</p> : null}
+      {!blank && report ? (
         <>
           <h4 className="worker-section-title">
             Goal {report.goal}: {report.scope.rule}
@@ -276,8 +281,8 @@ export function StatusModal({ onClose, repoId }: Props) {
           </p>
         </>
       ) : null}
-      {!report && error ? <p style={ERROR}>{error}</p> : null}
-      {report
+      {!blank && !report && error ? <p style={ERROR}>{error}</p> : null}
+      {!blank && report
         ? grindStatusSections(report).map((s) => (
             <section key={s.title}>
               <h4 className="worker-section-title">{s.title}</h4>
@@ -285,7 +290,7 @@ export function StatusModal({ onClose, repoId }: Props) {
             </section>
           ))
         : null}
-      {report ? <DecisionPanel report={report} onRecorded={() => pollRef.current?.refreshNow()} /> : null}
+      {!blank && report ? <DecisionPanel report={report} onRecorded={() => pollRef.current?.refreshNow()} /> : null}
     </ModalFrame>
   );
 }

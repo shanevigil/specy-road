@@ -2,14 +2,17 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import modalSource from "./components/StatusModal.tsx?raw";
+import { publishedCommitText } from "./components/PublishRoadmapModal";
 import mockJson from "./fixtures/grind_status_mock.json";
 import {
+  GRIND_SCOPE_PROMPT,
   applyGrindStatus,
   grindStatusSections,
   grindStatusUrl,
   lastUpdatedText,
   loadFailureText,
   loadGrindStatus,
+  loadGrindStatusForWindow,
   pollGrindStatus,
   requestScope,
   type GrindScope,
@@ -69,6 +72,22 @@ describe("loadGrindStatus", () => {
   it("never throws: a network failure is an error", async () => {
     const r = await loadGrindStatus(recordingFetch(() => Promise.reject(new TypeError("offline"))).fetchImpl, A);
     expect(r).toEqual({ kind: "error", message: "TypeError: offline" });
+  });
+
+  it("a blank scope sends no request; a bare call's 400 still comes back from loadGrindStatus", async () => {
+    const { requests, fetchImpl } = recordingFetch(() => Promise.resolve(json(mock, 200)));
+    expect(await loadGrindStatusForWindow(fetchImpl, { until: "", under: "" })).toBeNull();
+    expect(await loadGrindStatusForWindow(fetchImpl, { until: "  ", under: "\t" })).toBeNull();
+    expect(requests).toEqual([]);
+    expect(await loadGrindStatusForWindow(fetchImpl, A)).toEqual({ kind: "ok", report: mock });
+    expect(requests).toEqual(["/api/grind-status?until=M1"]);
+    const detail = "grind-session --status needs a scope: pass --until NODE or --under NODE, or start a session";
+    const bare = await loadGrindStatus(
+      recordingFetch(() => Promise.resolve(json({ detail }, 400))).fetchImpl,
+      { until: "", under: "" },
+    );
+    expect(bare).toEqual({ kind: "refused", detail });
+    expect(loadFailureText(bare as Exclude<GrindStatusLoad, { kind: "ok" }>)).toBe(detail);
   });
 });
 
@@ -230,5 +249,28 @@ describe("StatusModal source", () => {
   it("applies an Until or Under edit from the change handler, not on blur or Enter", () => {
     expect(modalSource).toMatch(/onChange=\{\(e\) => changeScope\(key, e\.target\.value\)\}/);
     expect(modalSource).not.toMatch(/onBlur|onKeyDown/);
+  });
+
+  it("shows the blank-scope prompt in neutral text, not the error style", () => {
+    expect(GRIND_SCOPE_PROMPT).toMatch(/Enter an Until or Under/);
+    expect(modalSource).toContain('<p className="outline-meta">{GRIND_SCOPE_PROMPT}</p>');
+    expect(modalSource).toContain("loadGrindStatusForWindow");
+    expect(modalSource).toContain("if (result === null) return;");
+    expect(modalSource).toContain("{!blank && !report && error ? <p style={ERROR}>{error}</p> : null}");
+    expect(modalSource).not.toContain("style={ERROR}>{GRIND_SCOPE_PROMPT}");
+  });
+});
+
+describe("publishedCommitText", () => {
+  it("shows the short sha, the branch and whether the response says it was pushed", () => {
+    expect(publishedCommitText({ commit_sha: "abc1234", branch: "main", pushed: true })).toBe(
+      "Committed abc1234 on main and pushed.",
+    );
+    expect(publishedCommitText({ commit_sha: "abc1234", branch: "main", pushed: false })).toBe(
+      "Committed abc1234 on main; not pushed.",
+    );
+    expect(publishedCommitText({ commit_sha: "  ", branch: null })).toBe(
+      "Committed — on —; push was not in the response.",
+    );
   });
 });
