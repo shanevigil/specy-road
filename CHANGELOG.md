@@ -12,6 +12,8 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+- `project.license` is the SPDX expression `MIT`, `project.license-files` lists `LICENSE`, and the build requires setuptools >= 77.0.0, the first release that accepts that form.
+
 ## [v0.3.1-rc5] - 2026-11-24
 
 Fifth prerelease for v0.3.1. Routed to TestPyPI by release-publish.yml.
