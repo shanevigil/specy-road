@@ -110,6 +110,12 @@ def test_warning_names_the_command_that_fixes_it(
     err = capsys.readouterr().err
     assert "roadmap.schema.json" in err
     assert "specy-road upgrade --only schemas" in err
+    # after a refresh, each next step is a whole command, executable included
+    from specy_road.bundled_scripts.refresh_schemas import main
+
+    main(["--repo-root", str(repo)])
+    assert ("Next: specy-road upgrade --only profiles, then specy-road upgrade --only stubs "
+            in capsys.readouterr().out)
 
 
 def test_a_schema_new_in_this_version_is_labelled(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

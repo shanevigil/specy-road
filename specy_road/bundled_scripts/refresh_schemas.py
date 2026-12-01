@@ -179,7 +179,7 @@ def run(args: argparse.Namespace) -> None:
     print(
         "\nReview the diff and run specy-road validate. Schemas are the only "
         "files this command touches.\n"
-        "Next: specy-road upgrade --only profiles, then upgrade --only stubs "
+        "Next: specy-road upgrade --only profiles, then specy-road upgrade --only stubs "
         "(specy-road upgrade runs the whole sequence)."
     )
 

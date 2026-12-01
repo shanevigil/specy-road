@@ -7,10 +7,11 @@ lines; a wrapped line still reads as one):
 * **Instruction: always a hint.** A run word (``run``, ``use``, ``prefer``, ``try``, ``then``,
   ``with``, ``via``, ``fix:``, ``next:``) followed by a deprecated invocation, or by a list of them
   that continues from it (``use refresh-schemas, refresh-profiles and refresh-stubs``). The
-  invocation may follow ``specy-road`` or open a code span; written bare, it must have a hyphen or a
-  space (``refresh-stubs``, ``branches prune``), since a one-word invocation (``update``) is too
-  common a word. A paragraph that says ``deprecated`` does not excuse an instruction
-  (``This option is deprecated; run specy-road refresh-stubs``).
+  invocation may follow ``specy-road`` or open a code span. Written bare, :data:`RUN_WORDS` says
+  which invocations count: after ``run`` (or ``run:``) any of them (``run update``); after the other
+  words only one with a hyphen or a space (``refresh-stubs``, ``branches prune``), since "then
+  update the summary" is English. A paragraph that says ``deprecated`` does not excuse an
+  instruction (``This option is deprecated; run specy-road refresh-stubs``).
 * **Quoted mention: a hint unless its paragraph says ``deprecated``.** ``specy-road <old>`` or a
   code span opening with ``<old>``, with no run word before it; such a paragraph describes the alias
   (``refresh-profiles --only API_ID`` beside "which are deprecated aliases").
@@ -49,7 +50,6 @@ from tests.support.same.declared_package_data_d6ce072f444e import declared_packa
 
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = REPO / "specy_road"
-RUN_WORDS = r"run|use|prefer|try|then|with|via|fix:|next:"
 
 
 def deprecated_invocations() -> list[str]:
@@ -73,9 +73,19 @@ def _alternation(olds: list[str]) -> str:
 
 _ANY = _alternation(OLDS)
 _BARE = _alternation([old for old in OLDS if "-" in old or " " in old])
-_ITEM = rf"(?:`?specy-road\s+(?:{_ANY})|`(?:{_ANY})|(?:{_BARE})){_END}"
 _SEP = r"(?:\s*,\s*(?:then\s+)?|\s+(?:and|or|then)\s+)"
-INSTRUCTION = re.compile(rf"(?<![\w-])(?:{RUN_WORDS})\s+({_ITEM}(?:{_SEP}{_ITEM})*)", re.IGNORECASE)
+
+#: Each run word, and the invocations it introduces when they are written bare (prefixed or
+#: quoted, every invocation counts after every word).
+RUN_WORDS = {r"run:?": _ANY, r"use|prefer|try|then|with|via|fix:|next:": _BARE}
+
+
+def _instruction(words: str, bare: str) -> re.Pattern[str]:
+    item = rf"(?:`?specy-road\s+(?:{_ANY})|`(?:{_ANY})|(?:{bare})){_END}"
+    return re.compile(rf"(?<![\w-])(?:{words})\s+({item}(?:{_SEP}{item})*)", re.IGNORECASE)
+
+
+INSTRUCTIONS = [_instruction(words, bare) for words, bare in RUN_WORDS.items()]
 QUOTED = re.compile(rf"(?:specy-road\s+|`)({_ANY}){_END}")
 NAMED = re.compile(rf"(?<![\w-])({_ANY}){_END}", re.IGNORECASE)
 
@@ -98,7 +108,8 @@ def hint_spans(text: str) -> list[tuple[int, str]]:
         if "deprecated" not in paragraph.lower():
             found |= {base + m.start(1): m.group(1) for m in QUOTED.finditer(paragraph)}
         found |= {base + m.start(1) + n.start(1): n.group(1)
-                  for m in INSTRUCTION.finditer(paragraph) for n in NAMED.finditer(m.group(1))}
+                  for pattern in INSTRUCTIONS for m in pattern.finditer(paragraph)
+                  for n in NAMED.finditer(m.group(1))}
     return [(at, " ".join(found[at].split())) for at in sorted(found)]
 
 
@@ -196,7 +207,9 @@ def test_the_deprecated_list_comes_from_the_command_map() -> None:
     ("still has scaffold-planning's placeholder", []),
     ("pass --allow-scaffold-planning", []),
     ("run `refresh-stubs-x`", []),
-    ("run update", []),
+    ("To install the latest version, run update.", ["update"]),
+    ("Run: update", ["update"]),
+    ("then update the summary", []),   # a one-word invocation bare counts only after run
     ("`specy-road refresh-stubs` is deprecated; use `specy-road upgrade --only stubs`.", []),
     ("A paragraph naming `refresh-stubs`, deprecated.\n\nRun specy-road refresh-schemas.",
      ["refresh-schemas"]),
