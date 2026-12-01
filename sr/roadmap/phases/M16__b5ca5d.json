@@ -417,7 +417,9 @@
         "docs/orchestration-workers.md",
         "docs/git-workflow.md",
         "docs/dev-workflow.md",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "tests/parity/cleanup/test_reconciliation.py",
+        "tests/parity/test_group_map.py"
       ],
       "type": "task"
     },
@@ -442,6 +444,28 @@
         "tests/flows/review/test_review_override.py",
         "tests/parity/review_gate/cases/gate_rows.yaml",
         "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: a script under sr/tools/harness-rows/ builds a clean environment on the host from a wheel path (a fresh container or user with an empty home and only the wheel installed) and prepares the harness rows of the pre-release pass: E5 and sandbox runbook sections 5 and 6, and the harness steps of sections 1 to 4, 7.2 and 9; it records the harness versions and the wheel sha256, and a second run from scratch builds the same setup.",
+        "A2: the script has a plan mode that prints every step, every path it would mount and every credential source it would read, and changes nothing; the harness login is lent read-only for the run, is never copied into an image, a log or the results, and nothing is installed or logged in on any sandbox guest.",
+        "A3: a README beside the script states what the result counts as (clean environment on the host, not a guest run), how a host-driven review is recorded, how often it is meant to run (once to prove the script, once in the pre-final pass), and any network or firewall condition found that blocks it, with the evidence.",
+        "A4 human: the maintainer approves the environment and the credential handling from the plan-mode output before the first real run."
+      ],
+      "codename": "a-repeatable-clean-environment-run-of-the-harness-rows-on-the",
+      "dependencies": [],
+      "execution_milestone": "Mixed",
+      "id": "M16.8.21",
+      "node_key": "d34044d0-92db-49d8-855c-0e94cca6eb13",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.21_a-repeatable-clean-environment-run-of-the-harness-rows-on-the_d34044d0-92db-49d8-855c-0e94cca6eb13.md",
+      "sibling_order": 17,
+      "status": "Not Started",
+      "title": "A repeatable clean-environment run of the harness rows on the host",
+      "touch_zones": [
+        "sr/tools/harness-rows/"
       ],
       "type": "task"
     }
