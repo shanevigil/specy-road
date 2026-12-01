@@ -43,7 +43,7 @@ from pathlib import Path
 
 from specy_road import __version__, safe_write
 from specy_road.agent_guide_block import (
-    AGENT_GUIDE, CLAUDE_MD_BLOCK, CLAUDE_MD_NONE, apply_agent_guide_block, claude_md_block_mode,
+    AGENT_GUIDE, CLAUDE_MD_NONE, apply_agent_guide_block, claude_md_block_mode,
 )
 from specy_road.agents_md_block import (
     AGENTS_FILES, agents_block_mode, apply_agents_and_report, apply_agents_files, print_migration,
@@ -218,11 +218,12 @@ def _claude_md_block(repo_root: Path, manifest: dict) -> str:
     """``claude_md_block`` from the git root's manifest, using the dict already loaded for that root.
 
     ``agents_block`` is read from that same file. When ``repo_root`` is not the git root, the
-    loader already used here reads the git root's manifest instead of a second parser.
+    loader already used here reads the git root's manifest instead of a second parser. The dict
+    is passed whole, so a JSON null stays distinct from a missing key.
     """
     root = git_root(repo_root)
     data = manifest if root is None or root == repo_root.resolve() else _load_manifest(root)
-    return claude_md_block_mode(data.get(CLAUDE_MD_BLOCK))
+    return claude_md_block_mode(data)
 
 
 def _apply_guide(

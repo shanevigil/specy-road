@@ -43,7 +43,7 @@ OLD_DEV_STUBS = (
 CONSUMER_CLAUDE_MD = "# My App\n\n## Rules\n\n- Never push to main.\n"
 
 
-def _old_repo(tmp_path: Path, extra_recorded: list[str] | None = None, block=None, at=".") -> Path:
+def _old_repo(tmp_path: Path, extra_recorded: list[str] | None = None, block=..., at=".") -> Path:
     """A repo scaffolded by an older specyrd: stale stubs, no context tools."""
     commands = tmp_path / ".claude" / "commands"
     commands.mkdir(parents=True)
@@ -62,7 +62,7 @@ def _old_repo(tmp_path: Path, extra_recorded: list[str] | None = None, block=Non
                 "specyrd_version": OLD_VERSION,
                 "agents": {"claude-code": recorded},
                 "role": "dev",
-                "project_root": at, **({} if block is None else {"claude_md_block": block}),
+                "project_root": at, **({} if block is ... else {"claude_md_block": block}),
             },
             indent=2,
         ),
@@ -586,12 +586,17 @@ def test_claude_md_block_absent_or_managed_still_writes_the_block(
 
 @pytest.mark.parametrize("stubs", [False, True])
 @pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize("block", ["off", None], ids=["string", "null"])
 def test_claude_md_block_other_value_is_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], stubs: bool, dry_run: bool,
+    block: str | None,
 ) -> None:
-    """Any other value is refused, and the message names ``managed`` and ``none``."""
+    """A string other than the two accepted ones, and a JSON null, are refused.
+
+    The message names ``managed`` and ``none``, and ``CLAUDE.md`` is left unchanged.
+    """
     _git(tmp_path)
-    _old_repo(tmp_path, block="off")
+    _old_repo(tmp_path, block=block)
 
     code = _upgrade(tmp_path, stubs=stubs, dry_run=dry_run)
 

@@ -70,12 +70,15 @@ def block_template(name: str) -> str:
     return strip_provenance(text).replace("{{SPECYRD_VERSION}}", __version__)
 
 
-def claude_md_block_mode(value: object) -> str:
-    """``managed`` when the git-root key is absent or ``managed``; ``none`` skips the block.
+def claude_md_block_mode(manifest: dict) -> str:
+    """``managed`` when ``claude_md_block`` is absent or ``managed``; ``none`` skips the block.
 
-    Any other value is refused, and the message names both accepted values.
+    The argument is the git-root manifest, not the value taken out of it: a present JSON null
+    is not an absent key. Only the strings ``managed`` and ``none`` are accepted. Null and any
+    other value are refused, and the message names both.
     """
-    if value is None or value == CLAUDE_MD_MANAGED:
+    value = manifest[CLAUDE_MD_BLOCK] if CLAUDE_MD_BLOCK in manifest else CLAUDE_MD_MANAGED
+    if value == CLAUDE_MD_MANAGED:
         return CLAUDE_MD_MANAGED
     if value == CLAUDE_MD_NONE:
         return CLAUDE_MD_NONE
