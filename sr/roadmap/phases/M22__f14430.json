@@ -96,7 +96,7 @@
       "parent_id": "M22",
       "planning_dir": "planning/M22.89_safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so_51e7c424-313e-4088-a8dd-b2e69d0de98a.md",
       "sibling_order": 89,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there",
       "touch_zones": [
         "specy_road/safe_write.py",
