@@ -147,7 +147,7 @@
         "tests/test_suggested_prompts_commands.py",
         "tests/repo/test_suggested_prompts_commands.py",
         "specy_road/templates/specyrd/agents-rules.md",
-        "specy_road/templates/specyrd/commands/"
+        "specy_road/templates/specyrd/commands/specyrd-grind-session.md"
       ],
       "type": "task"
     },
