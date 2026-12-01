@@ -411,7 +411,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.17_brainstorm-start-does-not-silently-reopen-a-session-and-docs-say_de854abe-78a3-4ed9-8a39-0b51831a29ae.md",
       "sibling_order": 13,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "brainstorm start does not silently reopen a session, and docs say what the scaffold ignores",
       "touch_zones": [
         "specy_road/bundled_scripts/brainstorm_cli.py",
