@@ -491,6 +491,8 @@ def _case_arm(segment: str) -> list[str]:
 
     A pattern is the head word when it ends in ``)`` after other text (``a)``, ``(a)``, a later
     arm ``b)``), or, only directly after ``case W in``, a word followed by a lone ``)``.
+    A word whose ``)`` follows ``(`` (``foo()``) names a function, never a pattern: it is left to
+    the whole-segment reading, so a function body keeps the function-definition refusal.
     """
     try:
         tokens, i = _head(shlex.split(segment, comments=True))
@@ -501,7 +503,8 @@ def _case_arm(segment: str) -> list[str]:
         if rest[1:2] == [")"]:
             return rest[2:]
         tokens, i = _head(rest)
-    if i < len(tokens) and tokens[i].endswith(")") and tokens[i].strip(")"):
+    word = tokens[i] if i < len(tokens) else ""
+    if word.endswith(")") and word.rstrip(")") and not word.rstrip(")").endswith("("):
         return tokens[i + 1:]
     return []
 

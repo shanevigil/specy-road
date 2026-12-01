@@ -120,6 +120,7 @@ DESTRUCTIVE = [
     ("( ( (git commit )))", "commits whatever another session staged"),
     ("git --namespace '))' stash", "stash stack is shared"),
     ("git -C '))' stash", "stash stack is shared"),
+    ("foo() { git checkout main; }", "defines a shell function"),
 ]
 
 #: Commands the guard allows.
@@ -173,6 +174,8 @@ ORDINARY = [
     "( (git checkout ))",
     "( (git status ))",
     "( (git commit --only src/a.py ))",
+    "foo() { gi?; }",
+    "foo() ( gi? )",
 ]
 
 #: Shapes the guard cannot follow when they mention git, and bare commits: refused.
