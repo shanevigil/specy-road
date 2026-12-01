@@ -126,7 +126,8 @@ entries:
       - specy_road/review_policy_pin.py
     started: '2026-12-01'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-01T20:37:09+00:00'
   - codename: the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it
     node_id: M16.8.24
     branch: feature/rm-the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it
