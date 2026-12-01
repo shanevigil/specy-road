@@ -114,3 +114,15 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
+  - codename: finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another
+    node_id: M16.8.23
+    branch: feature/rm-finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another
+    touch_zones:
+      - specy_road/bundled_scripts/finish_task.py
+      - specy_road/finish_modes.py
+      - tests/flows/finish/test_finish_merge_mode.py
+      - docs/git-workflow.md
+      - CHANGELOG.md
+    started: '2026-12-01'
+    owner: savigil
+    implementation_review: pending
