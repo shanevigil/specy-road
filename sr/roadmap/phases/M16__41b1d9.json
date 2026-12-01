@@ -418,7 +418,9 @@
         "tests/flows/brainstorm/test_brainstorm_cli.py",
         "tests/parity/golden/help/",
         "CHANGELOG.md",
-        "tests/flows/brainstorm/test_brainstorm_prompt_fixes.py"
+        "tests/flows/brainstorm/test_brainstorm_prompt_fixes.py",
+        "tests/unit/test_brainstorm_v2.py",
+        "tests/flows/brainstorm/"
       ],
       "type": "task"
     },

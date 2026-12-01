@@ -156,6 +156,8 @@ entries:
       - tests/parity/golden/help/
       - CHANGELOG.md
       - tests/flows/brainstorm/test_brainstorm_prompt_fixes.py
+      - tests/unit/test_brainstorm_v2.py
+      - tests/flows/brainstorm/
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
