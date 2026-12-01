@@ -22,6 +22,11 @@ Bounded rules:
   repository with a bare remote and ``origin/HEAD``. The toolkit tree is a
   ``git archive`` of the named commit. Filling a moderate roadmap is a row
   this script does not run.
+* ``toolkit.tar`` beside the results file is this script's scratch archive
+  only when ``toolkit.tar.marker`` contains ``harness-rows-scratch``. Plan
+  and apply refuse when the tar exists without that marker, and the plan
+  prints the refusal. A marked archive is replaced on the next apply and is
+  not an unrelated file. The tar itself is not read to decide.
 * Debian ``git`` is the only added OS package. It is downloaded from one
   snapshot.debian.org timestamp at one version, and the deb sha256 must match.
   The live Debian mirror is not used. Dependency debs are that snapshot's
@@ -69,6 +74,9 @@ NODE_LIB_TARGET = "/opt/harness/node/lib"
 CONTAINER_HOME = "/home/harness"
 TOOLKIT_DIR = "/opt/harness-rows/toolkit"
 ARCHIVE_TARGET = "/opt/harness-rows/toolkit.tar"
+ARCHIVE_NAME = "toolkit.tar"
+MARKER_NAME = "toolkit.tar.marker"
+MARKER_TEXT = "harness-rows-scratch\n"
 PREPARED_ROWS = "/opt/harness-rows/prepared-rows.txt"
 VENV_DIR = "/opt/venv"
 APP_NAMES = ("todo", "calculator", "notes")
@@ -598,6 +606,7 @@ def _assemble(
     binaries, commands = _command_mounts(env, lib, refusals)
     credentials = _credential_mounts(home, env, refusals)
     archive_mount = _archive_mount(results, refusals)
+    _note_archive(results, refusals)
     mounts = [item for item in (wheel_mount, archive_mount, *runtime, *binaries, *credentials) if item is not None]
     _path_refusals(mounts, refusals)
     ordered = tuple(sorted(mounts, key=lambda item: (item.kind, item.target, os.fspath(item.source))))
@@ -622,8 +631,35 @@ def _missing_inputs(image_id: str | None, commit: str | None) -> tuple[str, ...]
     return tuple(rows)
 
 
+def scratch_archive(results: Path) -> Path:
+    return results.parent / ARCHIVE_NAME
+
+
+def archive_marker(results: Path) -> Path:
+    return results.parent / MARKER_NAME
+
+
+def archive_refusal(results: Path) -> str | None:
+    """Refuse an unmarked tar. A missing tar, or a tar with this script's marker, is scratch."""
+    if not scratch_archive(results).exists():
+        return None
+    try:
+        marked = archive_marker(results).read_text() == MARKER_TEXT
+    except OSError:
+        marked = False
+    if marked:
+        return None
+    return "unrelated toolkit archive"
+
+
+def _note_archive(results: Path, refusals: list[str]) -> None:
+    message = archive_refusal(results)
+    if message:
+        refusals.append(message)
+
+
 def _archive_mount(results: Path, refusals: list[str]) -> Mount | None:
-    archive = results.parent / "toolkit.tar"
+    archive = scratch_archive(results)
     if problem := source_problem(archive):
         refusals.append(problem)
         return None
@@ -674,7 +710,8 @@ def created_paths(plan: Plan) -> tuple[tuple[str, str], ...]:
     rows = [
         ("build-context", f"{parent}/image-context-<unique> (created at apply; an existing directory is not removed)"),
         ("dockerfile", f"{parent}/image-context-<unique>/Dockerfile"),
-        ("toolkit-archive", os.fspath(plan.results.parent / "toolkit.tar")),
+        ("toolkit-archive", os.fspath(scratch_archive(plan.results))),
+        ("toolkit-marker", os.fspath(archive_marker(plan.results))),
         ("prepared-rows", PREPARED_ROWS),
         ("venv", VENV_DIR),
         ("wheel", wheel_target(plan)),
@@ -690,13 +727,13 @@ def created_paths(plan: Plan) -> tuple[tuple[str, str], ...]:
 def apply_steps(plan: Plan) -> tuple[str, ...]:
     """The apply actions, in order, each naming the path it writes or mounts."""
     parent = plan.results.parent
-    archive = parent / "toolkit.tar"
+    archive = scratch_archive(plan.results)
     install = " ".join(pip_install_argv(plan))
     return (
         f"dry-run pip on the host for {plan.wheel.name}; do not start a container or pull an image",
         f"record base image id {plan.image_id or ''} and git {GIT_SNAPSHOT} {GIT_VERSION} {GIT_SHA256}",
         f"create {parent}/image-context-<unique>, write its Dockerfile, build {LOCAL_TAG}, then remove that directory",
-        f"refuse when {archive} exists; otherwise git archive {plan.toolkit_commit} to {archive}",
+        f"refuse an unmarked {archive}; otherwise git archive {plan.toolkit_commit} to {archive} and write its marker",
         f"docker rm -f {CONTAINER} and start a new container with the mounts below",
         f"extract {ARCHIVE_TARGET} to {TOOLKIT_DIR}",
         "create todo, calculator and notes, each with a bare remote and origin/HEAD",
@@ -903,18 +940,15 @@ def _version_line(plan: Plan, command: Prepared) -> str:
     return line or "exit 0"
 
 
-def existing_archive(results: Path) -> str | None:
-    """A pre-existing toolkit archive is left untouched."""
-    archive = results.parent / "toolkit.tar"
-    if archive.exists():
-        return "toolkit archive already exists"
-    return None
+def mark_scratch_archive(results: Path) -> None:
+    """Record that the scratch tar was written by this script."""
+    archive_marker(results).write_text(MARKER_TEXT)
 
 
 def _apply_preflight(plan: Plan) -> str | None:
     if local_image_id() != plan.image_id:
         return "base image id changed"
-    return existing_archive(plan.results)
+    return None
 
 
 def _apply_refusal(plan: Plan) -> str | None:
@@ -940,10 +974,11 @@ def apply_plan(plan: Plan) -> int:
     if refusal:
         print(refusal, file=sys.stderr)
         return 2
-    archive = plan.results.parent / "toolkit.tar"
+    archive = scratch_archive(plan.results)
     try:
         _build_local_image(plan)
         _run(["git", "archive", "--format=tar", "-o", os.fspath(archive), plan.toolkit_commit])
+        mark_scratch_archive(plan.results)
         subprocess.run(["docker", "rm", "-f", CONTAINER], check=False)
         _run(docker_run_argv(plan))
         _exec(plan, "sh", "-c", prepare_tree_script(WHEEL_DIR))
@@ -1006,7 +1041,8 @@ def _self_check_tree(root: Path) -> int:
     print("self-check: the setup id changes with the image id and the harness bytes")
     print("self-check: plan lists the build context, wrappers, prepared rows and workspaces")
     print("self-check: cased names, the gui extra, host resolution and a unique build context")
-    print("self-check: an earlier image-build failure stops, and an existing archive is kept")
+    print("self-check: an earlier image-build failure stops")
+    print("self-check: an unmarked archive is refused in the plan, and a marked archive is not")
     return 0
 
 
@@ -1132,6 +1168,7 @@ def _check_guards(
     problems.extend(_check_repos(home.parent))
     problems.extend(_check_names_and_context(home, env, results, wheel))
     problems.extend(_check_fail_closed(home, results))
+    problems.extend(_check_archive_rule(home, env, results, wheel))
     return problems
 
 
@@ -1265,12 +1302,33 @@ def _check_fail_closed(home: Path, results: Path) -> list[str]:
         problems.append("an earlier failure was masked by the group fallback")
     if group_fails.returncode == 0 or "continues" in (group_fails.stdout or ""):
         problems.append("a failed group fallback did not stop the build")
-    archive = results.parent / "toolkit.tar"
+    return problems
+
+
+def _check_archive_rule(
+    home: Path, env: Mapping[str, str], results: Path, wheel: Path,
+) -> list[str]:
+    """An unmarked tar is refused in the plan. A marked tar is the next scratch apply."""
+    problems = []
+    archive = scratch_archive(results)
     archive.write_text("keep")
-    if existing_archive(results) != "toolkit archive already exists" or archive.read_text() != "keep":
-        problems.append("an existing toolkit archive was not refused")
+    refused = build_plan(wheel, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture")
+    text = render_plan(refused)
+    if (
+        archive_refusal(results) != "unrelated toolkit archive"
+        or archive.read_text() != "keep"
+        or "unrelated toolkit archive" not in text
+        or "apply: refused" not in text
+    ):
+        problems.append("an unmarked toolkit archive was not shown in the plan")
+    archive_marker(results).write_text(MARKER_TEXT)
+    allowed = build_plan(wheel, home, env, results, uid=1000, gid=1000, image_id="sha256:fixture")
+    if archive_refusal(results) is not None or "unrelated toolkit archive" in render_plan(allowed):
+        problems.append("a marked toolkit archive blocked a second apply")
+    archive.unlink()
+    archive_marker(results).unlink()
     missing = home.parent / "no-archive" / "setup.txt"
-    if existing_archive(missing) is not None:
+    if archive_refusal(missing) is not None:
         problems.append("a missing toolkit archive was refused")
     return problems
 
