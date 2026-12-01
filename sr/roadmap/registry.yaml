@@ -209,3 +209,14 @@ entries:
     started: '2026-12-01'
     owner: savigil
     implementation_review: pending
+  - codename: upgrade-says-when-files-under-work-are-tracked-now-that-the
+    node_id: M22.90
+    branch: feature/rm-upgrade-says-when-files-under-work-are-tracked-now-that-the
+    touch_zones:
+      - specy_road/bundled_scripts/upgrade.py
+      - tests/flows/init/test_upgrade.py
+      - tests/parity/golden/upgrade/
+      - CHANGELOG.md
+    started: '2026-12-01'
+    owner: savigil
+    implementation_review: pending
