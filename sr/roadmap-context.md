@@ -90,7 +90,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.12` Three tests pass in the CI environment: CI variables set and git 2.48 or later `three-tests-pass-in-the-ci-environment-ci-variables-set-and-git` — task — **Complete**
     - `M16.8.13` upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base `upgrade-records-the-running-version-writes-a-missing-roadmap-md` — task — **Not Started**
     - `M16.8.14` PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed `pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and` — task — **Complete**
-    - `M16.8.15` Release runbook and promotion tooling match how this line is released `release-runbook-and-promotion-tooling-match-how-this-line-is` — task — **Not Started**
+    - `M16.8.15` Release runbook and promotion tooling match how this line is released `release-runbook-and-promotion-tooling-match-how-this-line-is` — task — **Complete**
     - `M16.8.16` Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row `hints-and-messages-name-current-commands-and-registry-prune` — task — **Not Started**
     - `M16.8.17` brainstorm start does not silently reopen a session, and docs say what the scaffold ignores `brainstorm-start-does-not-silently-reopen-a-session-and-docs-say` — task — **Not Started**
     - `M16.8.18` An operator decision carries across the registry stamp mark-implementation-reviewed writes `an-operator-decision-carries-across-the-registry-stamp-mark` — task — **Not Started**
@@ -381,7 +381,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.13` on `feature/rm-upgrade-records-the-running-version-writes-a-missing-roadmap-md` since 2026-11-30
-- `M16.8.15` on `feature/rm-release-runbook-and-promotion-tooling-match-how-this-line-is` since 2026-11-30
 - `M16.8.16` on `feature/rm-hints-and-messages-name-current-commands-and-registry-prune` since 2026-11-30
 - `M16.8.17` on `feature/rm-brainstorm-start-does-not-silently-reopen-a-session-and-docs-say` since 2026-11-30
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
@@ -403,22 +402,22 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
-| `CHANGELOG.md` **flagged** | 26 | 0 | 2.62 | 65% | 18 | 1 |
+| `CHANGELOG.md` **flagged** | 26 | 0 | 2.54 | 65% | 18 | 1 |
 | `README.md` **flagged** | 2 | 0 | 4.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 18 | 0 | 3.44 | 72% | 380 | 1 |
-| `docs` **flagged** | 17 | 0 | 3.12 | 71% | 332 | 1 |
+| `docs` **flagged** | 17 | 0 | 3.00 | 71% | 332 | 1 |
 | `planning` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `playground` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
+| `playground` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 5.67 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap-context.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `scripts` **flagged** | 17 | 0 | 3.59 | 76% | 395 | 1 |
-| `specy_road` **flagged** | 33 | 0 | 2.55 | 61% | 75 | 1 |
-| `suggested_prompts` **flagged** | 5 | 0 | 3.80 | 100% | 2 | 0 |
-| `tests` **flagged** | 45 | 0 | 2.78 | 62% | 423 | 2 |
+| `scripts` **flagged** | 18 | 0 | 3.50 | 78% | 395 | 1 |
+| `specy_road` **flagged** | 32 | 0 | 2.50 | 59% | 75 | 1 |
+| `suggested_prompts` **flagged** | 4 | 0 | 3.75 | 100% | 2 | 0 |
+| `tests` **flagged** | 45 | 0 | 2.73 | 62% | 423 | 2 |
 | `gui` | 6 | 0 | 2.33 | 50% | 1 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.

@@ -195,15 +195,18 @@ the repository's documented standards (`constitution/`, `constraints/README.md`,
 `docs/supply-chain-security.md`) and at the delta below. The roadmap-specific
 review contract stays in [`orchestration.md`](orchestration.md).
 
-Use the previous release tag as the baseline:
+Use the previous release tag as the baseline, compared as trees. Promotion
+squashes the working line into one commit on `main`, so no release tag is an
+ancestor of the working line and `git log vX.Y.Z..HEAD` lists its whole
+history. Diff the two trees instead, leaving out `sr/` (it never ships):
 
 ```bash
 git fetch origin --tags
-git log --oneline vX.Y.Z..HEAD
-git diff --name-only vX.Y.Z..HEAD
+git diff --stat      vX.Y.Z HEAD -- . ':(exclude)sr/'
+git diff --name-only vX.Y.Z HEAD -- . ':(exclude)sr/'
 ```
 
-Baseline rule:
+Baseline rule (each range below is that tree diff, `sr/` excluded):
 
 - For the first RC or a final with no RCs, diff from the latest
   **final** tag (for example, a `v0.1.2` final with no RCs uses
@@ -257,7 +260,16 @@ Install the candidate toolkit from the `WIP/pre-release-checks` checkout
 into a fresh virtual environment and use that `specy-road` executable
 for all app tests. Each app must be a real git repo with a configured
 remote (a local bare remote is fine) so registry and branch workflows
-exercise the same assumptions as users' repos.
+exercise the same assumptions as users' repos. Set the remote HEAD too:
+the review gate pins its policy to the remote's default branch, and a
+fresh `git remote add` leaves `origin/HEAD` unset.
+
+```bash
+git init --bare ../todo-app-remote.git
+git remote add origin ../todo-app-remote.git
+git push -u origin main
+git remote set-head origin main
+```
 
 At least one of the three apps must have a **moderate-complexity
 roadmap**, not just a smoke scaffold. The moderate roadmap should
@@ -356,7 +368,7 @@ Record `origin/main` and the selected WIP snapshot (the improvements-line tip, o
 git fetch origin
 MAIN_TIP=$(git rev-parse origin/main)
 WIP=$(git rev-parse origin/WIP/improvements-x-y-z)   # the selected snapshot
-RELEASE=$(mktemp -d)
+RELEASE="$(git rev-parse --path-format=absolute --git-common-dir)/../../specy-road-release-v0-2-0-rc1"
 git worktree add --detach "$RELEASE" "$MAIN_TIP"
 cd "$RELEASE"
 git checkout -B chore/release-v0-2-0-rc1
@@ -364,7 +376,9 @@ git read-tree -u --reset "$WIP"
 python scripts/check_public_hygiene.py --drop-denied
 ```
 
-`--drop-denied` removes every tracked path the promotion denylist refuses: `sr/`, `docs/design-notes/`, `scripts/census/`, `scripts/review_effort_study.py`, a `research` directory, a `*-prompt.md` or `handoff-*` file. Paths under `specy_road/templates/` and `tests/parity/` stay; they ship in the package.
+The worktree sits beside the main checkout, not in the system temp folder: the worker sandbox hides the temp folder, so the worker tests the pre-flight runs fail in a worktree created there. The path is derived from the repository, so no machine path is written down.
+
+`--drop-denied` removes every tracked path the promotion denylist refuses: `sr/`, `docs/design-notes/`, `scripts/census/`, `scripts/review_effort_study.py`, a `research` directory, a `*-prompt.md` or `handoff-*` file, and the root `.specyrd/manifest.json`. Paths under `specy_road/templates/` and `tests/parity/` stay; they ship in the package.
 
 Bump `pyproject.toml`:
 
@@ -380,13 +394,15 @@ Add a CHANGELOG block at the top (above `## [Unreleased]`):
 
 First prerelease for v0.2.0. Routed to TestPyPI by
 release-publish.yml. Install with the TestPyPI recipe in
-docs/install-and-usage.md (Install a release candidate);
-wheel sha256 `<from A.3 step 4>`.
+docs/install-and-usage.md (Install a release candidate).
 
 ### Headline changes vs v0.1.0
 
 - ...
 ```
+
+Leave the wheel's URL and sha256 out: they exist only after the publish, and
+release-publish.yml appends them to the GitHub Release body itself.
 
 #### What's new
 
@@ -414,16 +430,39 @@ The README carries one line under its tagline (add it if missing,
 repoint it each release):
 `**What's new:** [specy-road 0.2.0](docs/whats-new.md#specy-road-020) — <summary>.`
 
-Local pre-flight (mirrors what CI will run):
+Local pre-flight (mirrors what CI will run). Run it in an environment that
+matches CI ([`.github/workflows/validate.yml`](../.github/workflows/validate.yml)),
+because the working line does not run CI and a CI-only failure otherwise
+first shows on the release PR:
+
+- CI's Python (3.12) and Node (20) versions.
+- A fresh virtual environment, outside the worktree so `git add -A` cannot
+  pick it up, installed from `requirements-ci.txt` only, plus the pip upgrade
+  and `pip-audit` that validate.yml installs in its own steps: no other
+  packages from your own environment.
+- CI's variables set: `CI=true` and `GITHUB_ACTIONS=true`.
+
+```bash
+python3.12 -m venv "$RELEASE-venv"
+"$RELEASE-venv/bin/pip" install -q -r requirements-ci.txt
+"$RELEASE-venv/bin/pip" install -q --upgrade 'pip>=25.3' pip-audit
+. "$RELEASE-venv/bin/activate"
+export CI=true GITHUB_ACTIONS=true
+node --version    # v20.x
+```
+
+`pytest` runs before the fixture commands: `validate` and `export` leave a
+cache under the fixture's `.specyrd/`, and pytest then refuses to start. When
+re-running, clear it first with `rm -rf tests/fixtures/specy_road_dogfood/.specyrd`.
 
 ```bash
 python scripts/check_release_version.py v0.2.0-rc1
+pytest -q
 specy-road validate --repo-root tests/fixtures/specy_road_dogfood
 specy-road export   --check --repo-root tests/fixtures/specy_road_dogfood
 specy-road file-limits
-pytest -q
 ( cd gui/pm-gantt && npm ci && npm run lint && npm test && npm run build )
-pip-audit
+pip-audit --ignore-vuln CVE-2026-3219   # validate.yml's ignore list
 ( cd gui/pm-gantt && npm audit --omit=dev )
 ```
 
@@ -531,9 +570,29 @@ After the landing:
 ### A.4 Cleanup
 
 ```bash
+cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."   # leave for the main checkout
+git worktree remove "$RELEASE"
 git push origin --delete chore/release-v0-2-0-rc1
 git branch -D chore/release-v0-2-0-rc1
 ```
+
+Bring the release commit's CHANGELOG section, `docs/whats-new.md` section and
+`project.version` back to the active working line, which the squashed
+promotion never touches. Apply only what the release commit changed in those
+three files since the selected snapshot (`$WIP` from A.2), so work landed on
+the line since then stays:
+
+```bash
+git fetch origin --tags          # the release tag was pushed by CI or by hand, not here
+git checkout WIP/improvements-x-y-z
+git pull --ff-only
+git diff "$WIP" v0.2.0-rc1 -- CHANGELOG.md docs/whats-new.md pyproject.toml | git apply --3way
+git diff -- pyproject.toml      # only project.version changed
+git commit --only CHANGELOG.md docs/whats-new.md pyproject.toml -m "chore: bring v0.2.0-rc1 CHANGELOG, whats-new and version back to the working line"
+git push
+```
+
+Resolve any conflict by hand, keeping the line's own `[Unreleased]` entries.
 
 Back-merge to `dev` is **NOT required for an RC** in the common case
 where the `chore/release-...` branch was cut from `dev` and contained
@@ -597,7 +656,14 @@ last RC and this final.
 What's new (A.2): set the status line to `*Released YYYY-MM-DD.*`, fold
 in post-RC changes, and point the CHANGELOG link at the final's heading.
 
-Branch + PR: the same isolated worktree as A.2, with branch `chore/release-v0-2-0` and commit message `release: v0.2.0`. The tree is the selected WIP snapshot with denied paths removed, and the commit's only parent is `origin/main`'s recorded tip. Do not merge the WIP line. Push that branch and open the PR to `main`.
+Branch + PR: the same isolated worktree as A.2, built beside the main checkout and not in the system temp folder (the worker sandbox hides the temp folder), with branch `chore/release-v0-2-0` and commit message `release: v0.2.0`:
+
+```bash
+RELEASE="$(git rev-parse --path-format=absolute --git-common-dir)/../../specy-road-release-v0-2-0"
+git worktree add --detach "$RELEASE" "$MAIN_TIP"
+```
+
+ The tree is the selected WIP snapshot with denied paths removed, and the commit's only parent is `origin/main`'s recorded tip. Do not merge the WIP line. Push that branch and open the PR to `main`.
 
 PR title: `release: v0.2.0`. Same base/body shape as A.2.
 
@@ -631,9 +697,12 @@ Identical to A.3 with these adjustments:
 ### B.4 Back-merge + cleanup
 
 Back-merge is **mandatory for finals** so `dev` carries the release
-commit + tag history. Mirror the rc4 commit `7236352`:
+commit + tag history. Mirror the rc4 commit `7236352`. Leave and remove the
+release worktree first, as A.4 does:
 
 ```bash
+cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."   # leave for the main checkout
+git worktree remove "$RELEASE"
 git checkout dev
 git pull --ff-only
 git merge --no-ff origin/main -m "chore: back-merge main (v0.2.0 release commit + tag history) into dev"
@@ -643,6 +712,11 @@ git push origin dev
 Then delete the `chore/release-v0-2-0` branch and any `cursor/*`
 session aliases. The remote should be back to `main` + `dev` +
 active feature branches only.
+
+Bring the release commit's CHANGELOG section, `docs/whats-new.md` section and
+`project.version` back to the active working line with A.4's commands, `v0.2.0`
+in place of `v0.2.0-rc1`, starting with `git fetch origin --tags`; the diff step becomes
+`git diff "$WIP" v0.2.0 -- CHANGELOG.md docs/whats-new.md pyproject.toml | git apply --3way`.
 
 ## 6. Recovery: "If something goes wrong"
 
@@ -868,19 +942,23 @@ These are the gates `release-publish.yml` already runs in CI; the
 agent runs them **locally first** to catch issues before opening the
 PR.
 
+Use the CI-matched environment from A.2's pre-flight. `pytest` runs before
+the fixture commands, whose cache under the fixture's `.specyrd/` stops pytest
+from starting (on a re-run, `rm -rf tests/fixtures/specy_road_dogfood/.specyrd` first).
+
 ```bash
 # Python / roadmap
 python scripts/check_release_version.py vX.Y.Z[-rcN]
+pytest -q
 specy-road validate --repo-root tests/fixtures/specy_road_dogfood
 specy-road export   --check --repo-root tests/fixtures/specy_road_dogfood
 specy-road file-limits
-pytest -q
 
 # PM Gantt frontend
 ( cd gui/pm-gantt && npm ci && npm run lint && npm test && npm run build )
 
 # Supply-chain audits
-pip install pip-audit && pip-audit
+pip-audit --ignore-vuln CVE-2026-3219   # validate.yml's ignore list
 ( cd gui/pm-gantt && npm audit --omit=dev )
 ```
 
@@ -902,8 +980,8 @@ other deltas.
   recorded in `scripts/ruff_quality_baseline.json`: C901, PL, B, SIM,
   RET, N, and D102/D103
 - [ ] The line-width total against `scripts/line_width_baseline.json`
-- [ ] M16.2.6's import-cycle count, from the committed report in
-  `constraints/import-layers-baseline.json` (M16.2.6 records the value)
+- [ ] The import-cycle count, from the committed report in
+  `constraints/import-layers-baseline.json`
 
 ## 9. Where this runbook lives in the docs graph
 
