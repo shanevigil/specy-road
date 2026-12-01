@@ -118,6 +118,8 @@ DESTRUCTIVE = [
     ("case a in a) case b in b) $X;; esac;; esac", "command name comes from a shell expansion"),
     ("( (git commit ))", "commits whatever another session staged"),
     ("( ( (git commit )))", "commits whatever another session staged"),
+    ("git --namespace '))' stash", "stash stack is shared"),
+    ("git -C '))' stash", "stash stack is shared"),
 ]
 
 #: Commands the guard allows.

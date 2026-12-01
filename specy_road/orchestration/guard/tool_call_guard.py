@@ -475,10 +475,15 @@ def _head(tokens: list[str], *, keep_signals: bool = False) -> tuple[list[str], 
 def _unwrap(tokens: list[str], *, keep_signals: bool = False) -> list[str]:
     """Strip ``VAR=x``, wrappers, control-flow openers, and subshell parens (see ``_head``).
 
-    A word made only of ``)`` closes subshells (``( (git commit ))``) and is dropped, as ``}`` is.
+    ``)`` and ``}`` are dropped. A longer word made only of ``)`` is dropped only in the trailing
+    run of such words, where it closes subshells (``( (git commit ))``); earlier it may be an
+    option's value (``git -C '))' stash``), so it stays and the options are read as written.
     """
     tokens, i = _head(tokens, keep_signals=keep_signals)
-    return [_strip_trailing_paren(t) for t in tokens[i:] if t != "}" and not (t and not t.strip(")"))]
+    end = len(tokens)
+    while end > i and (tokens[end - 1] == "}" or tokens[end - 1] and not tokens[end - 1].strip(")")):
+        end -= 1
+    return [_strip_trailing_paren(t) for t in tokens[i:end] if t not in (")", "}")]
 
 
 def _case_arm(segment: str) -> list[str]:
