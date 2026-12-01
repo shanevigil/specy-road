@@ -2,8 +2,8 @@
 
 ``init project`` and ``upgrade`` copy ``specy_road/templates/`` into adopters' repositories, so no file there may
 cite a path under the private roadmap folder, an operator or maintainer note with a date, or the orchestration host.
-A dated note is the word operator or maintainer and an ISO date (YYYY-MM-DD) on one line, at most 40 characters apart,
-in either order; a note that spells the date another way or puts it further away is not caught.
+A dated note is a line holding the word operator or maintainer (or its plural) and an ISO date (YYYY-MM-DD), anywhere
+on that line and in either order; a note that spells the date another way or splits it across lines is not caught.
 The scan reuses ``scripts/check_public_hygiene.py``'s ``SR_MENTION`` pattern and its ``text_hits`` reporter.
 """
 
@@ -28,9 +28,8 @@ _ACTOR, _DATE = "operator|maintainer", r"\d{4}-\d{2}-\d{2}"
 PRIVATE_PROCESS = [
     ("private roadmap path", hygiene.SR_MENTION),
     ("private roadmap path", re.compile(r"(?<![\w.-])sr/(?:docs|research)/")),
-    # An operator or maintainer and an ISO date within 40 characters of each other on one line, in either order.
-    ("dated operator note", re.compile(
-        rf"\b(?:{_ACTOR})s?\b[^\n]{{0,40}}?{_DATE}|{_DATE}[^\n]{{0,40}}?\b(?:{_ACTOR})s?\b", re.I)),
+    # An operator or maintainer and an ISO date anywhere on the same line, in either order.
+    ("dated operator note", re.compile(rf"^(?=.*\b(?:{_ACTOR})s?\b)(?=.*{_DATE})", re.I)),
     ("orchestration host", re.compile("orchestration" + r"\s+host", re.I)),
 ]
 RULES = hygiene.Rules(allowed=[], bots=[], public=None, text=PRIVATE_PROCESS, handle_urls=None)
@@ -60,6 +59,7 @@ def test_shipped_templates_carry_no_private_process_material():
     ("multi_agent stays on (" + "operator" + " decision of 2026-11-20)", "dated operator note"),
     ("the " + "maintainer" + " decided on 2026-11-02 to write this profile", "dated operator note"),
     ("goals stays on (2026-11-20, " + "operator" + ")", "dated operator note"),
+    ("operator" + " approved this configuration after the review on 2026-11-20", "dated operator note"),
     ("trust_level entries in the " + "orchestration" + " host's config.toml", "orchestration host"),
 ])
 def test_each_private_process_pattern_names_file_and_line(tmp_path, line, category):
