@@ -14,6 +14,7 @@ body. Keep section bodies focused; link to PRs for detail.
 
 - PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error.
 - PM GUI Publish, after a successful publish, shows the commit's short sha, the branch and whether it was pushed.
+- Shipped model-profile templates and public docs no longer cite private research paths, operator notes or a private sandbox service; a repo test keeps them out of `specy_road/templates/`.
 
 ## [v0.3.1-rc5] - 2026-11-24
 
@@ -197,7 +198,7 @@ renamed commands, the `checks:` block and the symlink refusals change behaviour.
 
 ### Changed
 
-- `python scripts/lean_metrics.py --check` prints package, test and docs size, the C901 and long-line counts, and the command and alias counts against the M16.1.7 baseline in `constraints/lean-baseline.json`. It fails when the canonical command count is above the bound recorded by M16.4.4, when no rc5 effectiveness is recorded, when the recorded coverage TOTAL is below the current `fail_under`, or, on a tree that matches the recorded commit, when that coverage is below the merge base or lost a covered arc on an identical module. A difference in `specy_road`, `tests`, or the `[tool.coverage]` settings, committed or only in the working tree, means the recording is for another tree: the check prints that effectiveness and coverage were recorded at that commit and are not judged for this one, with the recorded figures labelled as recorded, and how to re-record. It does not print that the gates passed. Staleness alone exits 0. The recorded TOTAL is compared with the current `fail_under` every time, so a floor raised above that TOTAL fails the check. The check does not run a coverage suite. Line counts and suite time are printed and do not fail it. The informational estimate sums it prints are the ones stored in the rc5 end-state section of that file, so the check does not load the product roadmap and still completes after promotion removes it. The baseline numbers stay; rc5 is a separate end-state section. With no mode the script no longer rewrites the baseline.
+- `python scripts/lean_metrics.py --check` prints package, test and docs size, the C901 and long-line counts, and the command and alias counts against the baseline in `constraints/lean-baseline.json`. It fails when the canonical command count is above the recorded bound, when no rc5 effectiveness is recorded, when the recorded coverage TOTAL is below the current `fail_under`, or, on a tree that matches the recorded commit, when that coverage is below the merge base or lost a covered arc on an identical module. A difference in `specy_road`, `tests`, or the `[tool.coverage]` settings, committed or only in the working tree, means the recording is for another tree: the check prints that effectiveness and coverage were recorded at that commit and are not judged for this one, with the recorded figures labelled as recorded, and how to re-record. It does not print that the gates passed. Staleness alone exits 0. The recorded TOTAL is compared with the current `fail_under` every time, so a floor raised above that TOTAL fails the check. The check does not run a coverage suite. Line counts and suite time are printed and do not fail it. The informational estimate sums it prints are the ones stored in the rc5 end-state section of that file, so the check runs without a roadmap. The baseline numbers stay; rc5 is a separate end-state section. With no mode the script no longer rewrites the baseline.
 
 - Shipped Codex guidance leaves `goals` on. `harness-facts.yaml` classifies it as `use` (the 2026-11-02
   F15 `avoid` is superseded by the operator decision of 2026-11-20, "goals same as multi_agent"). The Codex
@@ -475,7 +476,7 @@ are removed in the release after 0.3.1:
 - A presence session stops counting as live once its recorded worktree is gone or its branch is deleted;
   `session list --all` marks it `stale: worktree gone` or `stale: branch gone`. `worker terminate` ends the
   presence session the worker's harness started in its worktree, and leaves other agents' sessions alone.
-- Worker terminate and finish rollback (rc4 final review, M22.20). `worker terminate` lists the
+- Worker terminate and finish rollback. `worker terminate` lists the
   group's escaped descendants at every step and signals them with the group's SIGTERM and SIGKILL,
   not after its grace, so a child one of them forks during the grace is caught too; a zombie
   descendant or group member is no survivor; `descendants_unchecked` stays on the worker record
