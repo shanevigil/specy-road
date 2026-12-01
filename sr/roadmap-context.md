@@ -387,6 +387,7 @@ Do not pick these up.
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.19` on `feature/rm-pyproject-toml-declares-its-license-as-an-spdx-string` since 2026-11-30
 - `M16.8.21` on `feature/rm-a-repeatable-clean-environment-run-of-the-harness-rows-on-the` since 2026-11-30
+- `M16.8.22` on `feature/rm-shipped-templates-and-public-files-carry-no-private-process` since 2026-11-30
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
