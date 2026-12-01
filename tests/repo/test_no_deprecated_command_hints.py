@@ -16,21 +16,28 @@ lines, its whitespace collapsed so a wrapped line reads as one):
 * **Text scanned.** Every string literal except a docstring and a ``prog=`` value; and a module's
   docstring when it is shown as help: the module reads its own ``__doc__`` (``description=__doc__``)
   or another module imports it (``from m import __doc__``), unless the module's ``prog=`` is a
-  deprecated alias (that alias's own help, like the alias map in ``specy_road/cli.py``).
+  deprecated alias (that alias's own help, like the alias map in ``specy_road/cli.py``). And every
+  other file the wheel ships (``[tool.setuptools.package-data]`` in ``pyproject.toml``: templates,
+  the built PM GUI, schemas), split by :data:`SHIPPED_TEXTS`: each string literal of a ``.js``
+  bundle, each string value of a ``.json`` file, any other file whole.
 
-Limits: a hint phrased without a run word (``refresh-stubs fixes this``) and text built at run time
+Limits: a hint phrased without a run word (``refresh-stubs fixes this``), text built at run time,
+and a bundle string the literal pattern cannot delimit (one inside a regular-expression literal)
 are not seen.
 """
 
 from __future__ import annotations
 
 import ast
+import json
 import re
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 
 from tests.parity.command_map import command_map_rows
+from tests.support.same.declared_package_data_d6ce072f444e import declared_package_data
 
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = REPO / "specy_road"
@@ -127,6 +134,31 @@ def package_hints(sources: dict[str, str]) -> list[tuple[str, int, str]]:
     ]
 
 
+_JS_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'|`(?:[^`\\]|\\.)*`')
+
+
+def _json_strings(value: object) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict | list):
+        for item in value.values() if isinstance(value, dict) else value:
+            yield from _json_strings(item)
+
+
+#: How a shipped file splits into the texts the rule reads, by suffix; any other suffix is read
+#: whole.
+SHIPPED_TEXTS: dict[str, Callable[[str], list[str]]] = {
+    ".js": lambda raw: [m.group(0)[1:-1] for m in _JS_STRING.finditer(raw)],
+    ".json": lambda raw: list(_json_strings(json.loads(raw))),
+}
+
+
+def shipped_file_hints(suffix: str, raw: str) -> list[str]:
+    """The hints in one shipped non-Python file's text."""
+    split = SHIPPED_TEXTS.get(suffix, lambda text: [text])
+    return [hint for text in split(raw) for hint in hints_in_text(text)]
+
+
 def test_the_deprecated_list_comes_from_the_command_map() -> None:
     assert "refresh-stubs" in OLDS and "doctor --fix" in OLDS
     assert "registry-prune" not in OLDS   # a current command, not an alias
@@ -175,6 +207,34 @@ def test_a_docstring_counts_only_where_it_is_shown_as_help() -> None:
         ("pkg.lib", 1, "refresh-stubs"),
         ("pkg.message", 1, "refresh-schemas"),
     ]
+
+
+@pytest.mark.parametrize(("suffix", "raw", "hints"), [
+    # the shipped EditModal bundle before this change: the command is its own template literal
+    (".js", "children:[`No feature sheet yet for this node. Run`,` `,(0,x.jsx)(`code`,"
+            "{children:`specy-road scaffold-planning <NODE_ID>`}),` to create`]",
+     ["scaffold-planning"]),
+    (".js", 'warn("x is deprecated");msg="run specy-road refresh-stubs"', ["refresh-stubs"]),
+    (".js", 'k="scaffold-planning";t=`--allow-scaffold-planning`', []),
+    (".json", '{"description": "run `specy-road refresh-stubs`", "deprecated": true}',
+     ["refresh-stubs"]),
+    (".md", "Use refresh-schemas.\n\nThe `review-packet` alias is deprecated.\n",
+     ["refresh-schemas"]),
+])
+def test_a_shipped_file_is_read_string_by_string(suffix: str, raw: str, hints: list[str]) -> None:
+    """A bundle's or a JSON file's strings are each a text, so a "deprecated" elsewhere in the file
+    hides nothing; a Markdown file is read by paragraph."""
+    assert shipped_file_hints(suffix, raw) == hints
+
+
+@pytest.mark.repo
+def test_no_shipped_file_names_a_deprecated_command_to_run() -> None:
+    shipped = sorted({path for pattern in declared_package_data() for path in PACKAGE.glob(pattern)
+                      if path.is_file() and path.suffix != ".py"})
+    assert any(path.parent.name == "assets" for path in shipped)   # the built PM GUI is read
+    found = [f"{path.relative_to(REPO)}: {hint}" for path in shipped
+             for hint in shipped_file_hints(path.suffix, path.read_text(encoding="utf-8"))]
+    assert not found, "a shipped file names a deprecated command:\n" + "\n".join(found)
 
 
 @pytest.mark.repo
