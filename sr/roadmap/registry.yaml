@@ -92,6 +92,9 @@ entries:
       - tests/parity/checks_migration/test_checks_migration.py
       - tests/parity/golden/upgrade/
       - CHANGELOG.md
+      - specy_road/bundled_scripts/upgrade_*.py
+      - tests/flows/init/
+      - tests/parity/
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
@@ -130,6 +133,8 @@ entries:
       - CHANGELOG.md
       - tests/parity/cleanup/test_reconciliation.py
       - tests/parity/test_group_map.py
+      - specy_road/bundled_scripts/registry_prune.py
+      - docs/whats-new.md
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending

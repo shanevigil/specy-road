@@ -419,7 +419,9 @@
         "docs/dev-workflow.md",
         "CHANGELOG.md",
         "tests/parity/cleanup/test_reconciliation.py",
-        "tests/parity/test_group_map.py"
+        "tests/parity/test_group_map.py",
+        "specy_road/bundled_scripts/registry_prune.py",
+        "docs/whats-new.md"
       ],
       "type": "task"
     },
