@@ -140,3 +140,17 @@ entries:
     started: '2026-12-01'
     owner: savigil
     implementation_review: pending
+  - codename: apply-help-states-the-entry-format-and-the-plan-view-lists-a
+    node_id: M16.8.25
+    branch: feature/rm-apply-help-states-the-entry-format-and-the-plan-view-lists-a
+    touch_zones:
+      - specy_road/bundled_scripts/roadmap_crud_argparse.py
+      - specy_road/orchestration/grind/session_plan.py
+      - tests/unit/test_session_plan.py
+      - tests/parity/golden/help/specy-road__apply.txt
+      - tests/parity/grind/golden/
+      - docs/roadmap-authoring.md
+      - CHANGELOG.md
+    started: '2026-12-01'
+    owner: savigil
+    implementation_review: pending
