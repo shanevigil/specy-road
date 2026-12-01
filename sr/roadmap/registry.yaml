@@ -209,6 +209,7 @@ entries:
       - tests/repo/
       - tests/flows/worker/test_claude_config_dir.py
       - CHANGELOG.md
+      - tests/flows/orchestrate/test_orchestration_guard_hooks.py
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
