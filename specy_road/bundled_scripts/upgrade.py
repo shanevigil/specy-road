@@ -579,7 +579,7 @@ def _report_file_limits_default(project: Path, shown: str, out: Report) -> None:
 
 
 def _tracked_work_notice(checkout: Path, project: Path, real: Path) -> str | None:
-    """One notice when the managed block ignores ``work/`` and git tracks other files there."""
+    """One notice for tracked files under ``work/`` besides the scaffold (top-level README.md, .gitkeep and the bundled template names)."""
     work = f"{_prefix(checkout, project)}work"
     ignore = checkout / GITIGNORE
     text = ignore.read_text(encoding="utf-8") if ignore.is_file() else ""
@@ -590,12 +590,12 @@ def _tracked_work_notice(checkout: Path, project: Path, real: Path) -> str | Non
     root = git_root(real)
     raw = b"" if root is None else git_bytes(
         ["-c", "core.quotepath=false", "ls-files", "-z", "--", work], root)
-    n = 0
+    n, scaffold = 0, bundled_work_template_names() | {"README.md", ".gitkeep"}
     for rel in (os.fsdecode(p) for p in raw.split(b"\0") if p):
         if not rel.startswith(f"{work}/"):
             continue
         name = rel[len(work) + 1:]
-        if "/" not in name and (name in {"README.md", ".gitkeep"} or name.endswith(".template.md")):
+        if "/" not in name and name in scaffold:
             continue
         n += 1
     if not n:
