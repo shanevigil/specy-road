@@ -432,7 +432,7 @@
       "acceptance": [
         "A1: project.license is an SPDX expression string naming the same license as today, with the license file declared the way current setuptools expects, and the build-system setuptools floor raised to the lowest version that accepts that form; project.version is unchanged.",
         "A2: python -m build produces the sdist and wheel with no license deprecation warning, the wheel-contents check passes, and the built metadata names the same license and ships the license file.",
-        "A3: the dependency-change steps of docs/supply-chain-security.md are followed for the build requirement and recorded in the implementation summary; no runtime dependency changes.",
+        "A3: the lock regeneration that docs/supply-chain-security.md asks for was run for this change and its result is recorded in the implementation summary; the build requirement is not part of requirements-ci.txt, so this leaf does not update the lock or any pin in it; docs/supply-chain-security.md states that build-system requirements are outside the compiled lock and need no recompile; no runtime dependency changes.",
         "A4: CHANGELOG.md [Unreleased] has one line; no file outside the touch zones changes."
       ],
       "codename": "pyproject-toml-declares-its-license-as-an-spdx-string",

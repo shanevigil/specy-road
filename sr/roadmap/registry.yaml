@@ -136,6 +136,15 @@ entries:
       - specy_road/bundled_scripts/registry_prune.py
       - docs/whats-new.md
       - tests/
+      - specy_road/bundled_scripts/do_next_task_args.py
+      - specy_road/bundled_scripts/finish_task.py
+      - specy_road/bundled_scripts/roadmap_rebalance.py
+      - specy_road/bundled_scripts/validate_roadmap_checks.py
+      - specy_road/do_next_milestone_pickup.py
+      - specy_road/finish_milestone_rollout.py
+      - specy_road/grind_status.py
+      - specy_road/milestone_lock.py
+      - specy_road/checks_config.py
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
