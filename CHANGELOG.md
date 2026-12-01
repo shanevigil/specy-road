@@ -14,6 +14,7 @@ body. Keep section bodies focused; link to PRs for detail.
 
 - PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error.
 - PM GUI Publish, after a successful publish, shows the commit's short sha, the branch and whether it was pushed.
+- **Security:** the tool-call guard judges the command in a `case` arm as it judges that command alone, so `case a in a) $X;; esac` and `case a in a) sudo -Q $X;; esac` are refused, and a word made only of `)` closes subshells instead of being read as a path, so `( (git commit ))` is refused like `git commit`. Newly refused: a case-arm command refused on its own, a quoted first word ending in `)` before a refused command, and a commit option value made only of `)`; `( (git checkout ))` is now allowed.
 
 ## [v0.3.1-rc5] - 2026-11-24
 

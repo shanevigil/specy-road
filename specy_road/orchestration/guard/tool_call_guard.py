@@ -445,8 +445,8 @@ def _strip_trailing_paren(word: str) -> str:
     return word
 
 
-def _unwrap(tokens: list[str], *, keep_signals: bool = False) -> list[str]:
-    """Strip ``VAR=x``, wrappers, control-flow openers, and subshell parens.
+def _head(tokens: list[str], *, keep_signals: bool = False) -> tuple[list[str], int]:
+    """The tokens with glued ``(`` peeled and ``env`` replaced, and the index of the command head.
 
     A ``(`` glued to the next word is peeled and that word is read, including when an opener
     precedes it (``! (git stash)``). ``env``'s options are read with getopt, so ``--unset`` and
@@ -469,8 +469,36 @@ def _unwrap(tokens: list[str], *, keep_signals: bool = False) -> list[str]:
         if step is None:
             break
         tokens, i = step
-    out = tokens[i:]
-    return [_strip_trailing_paren(t) for t in out if t not in (")", "}")]
+    return tokens, i
+
+
+def _unwrap(tokens: list[str], *, keep_signals: bool = False) -> list[str]:
+    """Strip ``VAR=x``, wrappers, control-flow openers, and subshell parens (see ``_head``).
+
+    A word made only of ``)`` closes subshells (``( (git commit ))``) and is dropped, as ``}`` is.
+    """
+    tokens, i = _head(tokens, keep_signals=keep_signals)
+    return [_strip_trailing_paren(t) for t in tokens[i:] if t != "}" and not (t and not t.strip(")"))]
+
+
+def _case_arm(segment: str) -> list[str]:
+    """The words of the command in a case arm, or nothing when the segment opens no arm.
+
+    A pattern is the head word when it ends in ``)`` after other text (``a)``, ``(a)``, a later
+    arm ``b)``), or, only directly after ``case W in``, a word followed by a lone ``)``.
+    """
+    try:
+        tokens, i = _head(shlex.split(segment, comments=True))
+    except ValueError:
+        return []
+    if tokens[i:i + 1] == ["case"] and tokens[i + 2:i + 3] == ["in"]:
+        rest = tokens[i + 3:]
+        if rest[1:2] == [")"]:
+            return rest[2:]
+        tokens, i = _head(rest)
+    if i < len(tokens) and tokens[i].endswith(")") and tokens[i].strip(")"):
+        return tokens[i + 1:]
+    return []
 
 
 def _git_subcommand(tokens: list[str]) -> tuple[str | None, list[str]]:  # noqa: C901 — baseline 2026-10-28; simplify, then drop this
@@ -747,9 +775,13 @@ def _may_name_git(word: str) -> bool:
 
 
 def classify(command: str) -> str | None:
-    """The first destructive segment's reason, else ``None``."""
+    """The first destructive segment's reason, else ``None``.
+
+    A case arm's command is judged alone first; the whole segment is still judged after it.
+    """
     for seg in split_segments(shapes.inline_git_vars(command).strip()):
-        reason = classify_segment(seg)
+        arm = _case_arm(seg)
+        reason = (classify(shlex.join(arm)) if arm else None) or classify_segment(seg)
         if reason:
             return reason
     return None
