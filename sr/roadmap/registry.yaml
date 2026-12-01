@@ -95,3 +95,39 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
+  - codename: hints-and-messages-name-current-commands-and-registry-prune
+    node_id: M16.8.16
+    branch: feature/rm-hints-and-messages-name-current-commands-and-registry-prune
+    touch_zones:
+      - specy_road/refresh_stubs_staleness.py
+      - specy_road/specyrd_cli.py
+      - specy_road/gui_app.py
+      - specy_road/review_override.py
+      - specy_road/cli_init_argparse.py
+      - specy_road/cli.py
+      - specy_road/orchestration/model_profiles.py
+      - specy_road/orchestration/roster_generate.py
+      - specy_road/agents_md_block.py
+      - specy_road/init_project.py
+      - specy_road/bundled_scripts/review_cli.py
+      - specy_road/bundled_scripts/refresh_profiles.py
+      - specy_road/bundled_scripts/refresh_schemas.py
+      - specy_road/finish_modes.py
+      - specy_road/finish_work_artifacts.py
+      - specy_road/cleanup_plan.py
+      - specy_road/planning_scaffold_check.py
+      - specy_road/planning_sheet_bootstrap.py
+      - specy_road/version_skew.py
+      - tests/repo/test_no_deprecated_command_hints.py
+      - tests/unit/test_version_skew_install.py
+      - tests/unit/test_finish_modes_pr_body.py
+      - tests/flows/doctor/test_doctor.py
+      - tests/parity/command_map.yaml
+      - tests/parity/golden/
+      - docs/orchestration-workers.md
+      - docs/git-workflow.md
+      - docs/dev-workflow.md
+      - CHANGELOG.md
+    started: '2026-11-30'
+    owner: savigil
+    implementation_review: pending
