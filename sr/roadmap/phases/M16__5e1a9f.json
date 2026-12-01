@@ -146,7 +146,8 @@
         "specy_road/finish_modes.py",
         "tests/flows/finish/test_finish_merge_mode.py",
         "docs/git-workflow.md",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "specy_road/review_policy_pin.py"
       ],
       "type": "task"
     },
@@ -175,7 +176,9 @@
         "tests/flows/review/test_review_record_write.py",
         "tests/unit/test_review_delegate_repair.py",
         "docs/orchestration-reviewer-output.md",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "specy_road/orchestration/role_prompt_cli.py",
+        "tests/unit/test_headless_limits_denials.py"
       ],
       "type": "task"
     },
