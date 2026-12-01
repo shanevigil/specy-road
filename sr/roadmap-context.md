@@ -88,7 +88,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.6` Gate: the maintainer has tried the release candidate in their dependent projects `gate-the-maintainer-has-tried-the-release-candidate-in-their` — gate — **Not Started**
     - `M16.8.11` Two tests pass in the CI environment: Node 20 and a dev-only install `two-tests-pass-in-the-ci-environment-node-20-and-a-dev-only` — task — **Complete**
     - `M16.8.12` Three tests pass in the CI environment: CI variables set and git 2.48 or later `three-tests-pass-in-the-ci-environment-ci-variables-set-and-git` — task — **Complete**
-    - `M16.8.13` upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base `upgrade-records-the-running-version-writes-a-missing-roadmap-md` — task — **Not Started**
+    - `M16.8.13` upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base `upgrade-records-the-running-version-writes-a-missing-roadmap-md` — task — **Complete**
     - `M16.8.14` PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed `pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and` — task — **Complete**
     - `M16.8.15` Release runbook and promotion tooling match how this line is released `release-runbook-and-promotion-tooling-match-how-this-line-is` — task — **Complete**
     - `M16.8.16` Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row `hints-and-messages-name-current-commands-and-registry-prune` — task — **Not Started**
@@ -384,7 +384,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.13` on `feature/rm-upgrade-records-the-running-version-writes-a-missing-roadmap-md` since 2026-11-30
 - `M16.8.16` on `feature/rm-hints-and-messages-name-current-commands-and-registry-prune` since 2026-11-30
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.22` on `feature/rm-shipped-templates-and-public-files-carry-no-private-process` since 2026-11-30
@@ -406,23 +405,23 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
-| `CHANGELOG.md` **flagged** | 25 | 0 | 2.52 | 60% | 18 | 1 |
-| `README.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
+| `CHANGELOG.md` **flagged** | 26 | 0 | 2.65 | 65% | 18 | 1 |
+| `README.md` **flagged** | 2 | 0 | 4.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 18 | 0 | 3.44 | 72% | 380 | 1 |
-| `docs` **flagged** | 16 | 0 | 3.00 | 62% | 332 | 1 |
+| `docs` **flagged** | 17 | 0 | 3.18 | 71% | 332 | 1 |
 | `planning` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `pyproject.toml` **flagged** | 4 | 0 | 4.75 | 100% | 6 | 0 |
+| `playground` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
+| `pyproject.toml` **flagged** | 3 | 0 | 5.67 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap-context.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `scripts` **flagged** | 17 | 0 | 3.59 | 76% | 395 | 1 |
-| `specy_road` **flagged** | 30 | 0 | 2.50 | 53% | 75 | 1 |
-| `suggested_prompts` **flagged** | 2 | 0 | 5.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 43 | 0 | 2.74 | 58% | 423 | 2 |
-| `tools` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `gui` | 5 | 0 | 2.40 | 40% | 1 | 0 |
+| `specy_road` **flagged** | 33 | 0 | 2.58 | 61% | 75 | 1 |
+| `suggested_prompts` **flagged** | 6 | 0 | 3.67 | 100% | 3 | 0 |
+| `tests` **flagged** | 46 | 0 | 2.78 | 63% | 424 | 2 |
+| `gui` | 5 | 0 | 2.40 | 40% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 
