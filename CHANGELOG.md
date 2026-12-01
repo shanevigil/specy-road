@@ -12,6 +12,7 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+- `project.license` is the SPDX expression `MIT`, `project.license-files` lists `LICENSE`, and the build requires setuptools >= 77.0.0, the first release that accepts that form.
 - PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error.
 - PM GUI Publish, after a successful publish, shows the commit's short sha, the branch and whether it was pushed.
 - **Security:** the tool-call guard judges the command in a `case` arm as it judges that command alone, so `case a in a) $X;; esac` and `case a in a) sudo -Q $X;; esac` are refused, and a word made only of `)` closes subshells instead of being read as a path, so `( (git commit ))` is refused like `git commit`. Newly refused: a case-arm command refused on its own, a quoted first word ending in `)` before a refused command, and a commit option value made only of `)`; `( (git checkout ))` is now allowed.
@@ -23,6 +24,13 @@ body. Keep section bodies focused; link to PRs for detail.
   checkout instead of the system temp folder, runs `pytest` before the fixture commands in a CI-matched environment,
   diffs trees from the previous tag, sets the test apps' remote HEAD and brings the release's CHANGELOG, whats-new
   page and version back to the working line.
+- `brainstorm start` without `--slug` exits non-zero and changes no file when the derived slug
+  already names a session, and prints the `--slug` command that reopens it. With `--slug`, start
+  reopens that session as before.
+- Diverge round prompts and shard prompts list `brainstorm start` among the commands the agent
+  must not run.
+- `docs/brainstorming.md`, `brainstorm -h` and the integration-branch warning from `start` describe
+  the session file as ignored by the scaffold's managed `.gitignore`.
 
 ## [v0.3.1-rc5] - 2026-11-24
 

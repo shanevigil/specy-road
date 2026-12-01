@@ -161,7 +161,7 @@ def test_round_one_plans_then_generates_without_anchors(repo: Path) -> None:
     assert "Do not open `roadmap-context.md`, `roadmap.md`, anything under `roadmap/`" in text
     assert "this instruction overrides that rule" in text
     assert "the next round opens them" in text
-    start_fn(repo, "--rounds", "1")   # no next round: say what does open them
+    start_fn(repo, "--rounds", "1", "--slug", SLUG)   # no next round: say what does open them
     text = prompt(repo)
     assert "next round" not in text and "converge (`brainstorm recommend`) shows the roadmap" in text
     assert "--origin" in text and "--hypothesis" in text
@@ -174,7 +174,7 @@ def test_frame_answers_and_allocation_are_recorded_and_shown(repo: Path) -> None
                         "--allocation", "SCAMPER x segments: 6")
     assert code == 0 and "2 answer(s)" in out and "allocation recorded" in out
     assert session_fn(repo).frame == {"outcome": "fewer failed payments", "served": "SMBs"}
-    start_fn(repo)
+    start_fn(repo, "--slug", SLUG)
     text = prompt(repo)
     assert "**outcome:** fewer failed payments" in text and "SCAMPER x segments: 6" in text
     code, _, err = cli(repo, "frame", "--answer", "nonsense")

@@ -135,7 +135,6 @@ entries:
       - tests/parity/test_group_map.py
       - specy_road/bundled_scripts/registry_prune.py
       - docs/whats-new.md
-      - tests/
       - specy_road/bundled_scripts/do_next_task_args.py
       - specy_road/bundled_scripts/finish_task.py
       - specy_road/bundled_scripts/roadmap_rebalance.py
@@ -145,33 +144,37 @@ entries:
       - specy_road/grind_status.py
       - specy_road/milestone_lock.py
       - specy_road/checks_config.py
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
-  - codename: pyproject-toml-declares-its-license-as-an-spdx-string
-    node_id: M16.8.19
-    branch: feature/rm-pyproject-toml-declares-its-license-as-an-spdx-string
-    touch_zones:
-      - pyproject.toml
-      - docs/supply-chain-security.md
-      - CHANGELOG.md
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
-  - codename: brainstorm-start-does-not-silently-reopen-a-session-and-docs-say
-    node_id: M16.8.17
-    branch: feature/rm-brainstorm-start-does-not-silently-reopen-a-session-and-docs-say
-    touch_zones:
-      - specy_road/bundled_scripts/brainstorm_cli.py
-      - specy_road/bundled_scripts/brainstorm_cli_args.py
-      - specy_road/bundled_scripts/brainstorm_fields.py
-      - specy_road/bundled_scripts/brainstorm_prompt_diverge.py
-      - docs/brainstorming.md
-      - tests/flows/brainstorm/test_brainstorm_cli.py
-      - tests/parity/golden/help/
-      - CHANGELOG.md
-      - tests/flows/brainstorm/test_brainstorm_prompt_fixes.py
-      - tests/unit/test_brainstorm_v2.py
+      - tests/cli/test_doctor_version_skew.py
+      - tests/flows/finish/test_finish_work_cleanup.py
+      - tests/flows/init/test_init_project_gitignore.py
+      - tests/flows/init/test_refresh_stubs.py
+      - tests/flows/init/test_upgrade.py
+      - tests/flows/orchestrate/test_grind_status.py
+      - tests/flows/pickup/test_unauthored_leaf_guard.py
+      - tests/flows/pickup/test_verify_cmd.py
+      - tests/flows/review/test_review_node.py
+      - tests/flows/roadmap/test_author_approach.py
+      - tests/flows/roadmap/test_roadmap_rebalance.py
+      - tests/flows/roadmap/test_validate_roadmap.py
+      - tests/flows/worker/test_roster_generate.py
+      - tests/gui/test_gui_app_milestone_lock.py
+      - tests/gui/test_gui_app_pm_decisions.py
+      - tests/parity/checks_migration/rows.yaml
+      - tests/parity/golden/dogfood/validate.txt
+      - tests/parity/golden/help/specy-road__do-next-available-task.txt
+      - tests/parity/golden/help/specy-road__finish-this-task.txt
+      - tests/parity/golden/help/specy-road__init__project.txt
+      - tests/parity/golden/help/specyrd__init.txt
+      - tests/parity/golden/packet/nested-PACKET.md
+      - tests/parity/golden/packet/over-budget-PACKET.md
+      - tests/parity/golden/upgrade/rc3-dry-run.txt
+      - tests/parity/process/golden/milestone_close.txt
+      - tests/parity/process/golden/repo_root_positions.txt
+      - tests/parity/process/golden/two_roots.txt
+      - tests/parity/test_generated_outputs.py
+      - tests/sandbox/pm_gui_orchestration/browser_check.py
+      - tests/unit/test_refresh_profiles_roster.py
+      - tests/unit/test_refresh_schemas.py
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
@@ -206,6 +209,7 @@ entries:
       - tests/repo/
       - tests/flows/worker/test_claude_config_dir.py
       - CHANGELOG.md
+      - tests/flows/orchestrate/test_orchestration_guard_hooks.py
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
