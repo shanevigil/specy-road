@@ -141,3 +141,18 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
+  - codename: brainstorm-start-does-not-silently-reopen-a-session-and-docs-say
+    node_id: M16.8.17
+    branch: feature/rm-brainstorm-start-does-not-silently-reopen-a-session-and-docs-say
+    touch_zones:
+      - specy_road/bundled_scripts/brainstorm_cli.py
+      - specy_road/bundled_scripts/brainstorm_cli_args.py
+      - specy_road/bundled_scripts/brainstorm_fields.py
+      - specy_road/bundled_scripts/brainstorm_prompt_diverge.py
+      - docs/brainstorming.md
+      - tests/flows/brainstorm/test_brainstorm_cli.py
+      - tests/parity/golden/help/
+      - CHANGELOG.md
+    started: '2026-11-30'
+    owner: savigil
+    implementation_review: pending

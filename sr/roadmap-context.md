@@ -379,6 +379,7 @@ Do not pick these up.
 
 - `M16.8.13` on `feature/rm-upgrade-records-the-running-version-writes-a-missing-roadmap-md` since 2026-11-30
 - `M16.8.16` on `feature/rm-hints-and-messages-name-current-commands-and-registry-prune` since 2026-11-30
+- `M16.8.17` on `feature/rm-brainstorm-start-does-not-silently-reopen-a-session-and-docs-say` since 2026-11-30
 - `M16.8.19` on `feature/rm-pyproject-toml-declares-its-license-as-an-spdx-string` since 2026-11-30
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
