@@ -362,7 +362,8 @@
         "CHANGELOG.md",
         "specy_road/bundled_scripts/upgrade_generated.py",
         "specy_road/bundled_scripts/upgrade_plan.py",
-        "tests/parity/test_generated_outputs.py"
+        "tests/parity/test_generated_outputs.py",
+        "tests/support/manifest_allowlist.txt"
       ],
       "type": "task"
     },
@@ -478,7 +479,8 @@
         "docs/grind-session.md",
         "tests/repo/",
         "tests/flows/worker/test_claude_config_dir.py",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "tests/flows/orchestrate/test_orchestration_guard_hooks.py"
       ],
       "type": "task"
     }

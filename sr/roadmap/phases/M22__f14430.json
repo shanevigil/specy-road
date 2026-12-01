@@ -130,6 +130,33 @@
         "CHANGELOG.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: on a fixture repository with at least three held milestones, four roster entries and four committed profiles, the subprocess calls one load_roadmap makes stay under a bound the leaf sets from its measured post-fix value plus a stated margin, and adding three more held milestones raises the count by at most a small constant per milestone, not by milestones times roster entries times profiles; counted by wrapping subprocess.run through a public seam, no private name patched (tests/flows/orchestrate/test_milestone_full_review.py).",
+        "A2: on the same fixture, every rollup_status, every held_milestones reason and validate's notice text are identical before and after the change; an existing test there is extended or parametrized, not duplicated.",
+        "A3: in one process, recording an approval and reloading releases a held milestone, and recording a block and reloading keeps it held; a profile edited and committed to the integration ref changes the gate result in the same process, and a differing working-tree copy is still refused.",
+        "A4: only content addressed by a full commit sha is cached (committed profile blobs, and their parsed form only if the parsed object is never mutated); a read under a ref name that is not a full sha is not cached; review records, READY files, decisions, the integration tip and the policy source are still read on every evaluation; no gate verdict, rollup, message or hold condition changes; the hold still runs on every loader.",
+        "A5: CHANGELOG.md [Unreleased] has one Fixed line; pytest -n 4, validate, export --check, digest --check on the dogfood fixture and file-limits pass; no file outside the touch zones changes. Out of scope: making held_milestones reuse a load's result, caching across processes, and any change to gate semantics."
+      ],
+      "codename": "loading-the-roadmap-reads-each-committed-model-profile-once-per",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M22.91",
+      "node_key": "67545cb6-162a-455b-aab5-7aba331ea076",
+      "parent_id": "M22",
+      "planning_dir": "planning/M22.91_loading-the-roadmap-reads-each-committed-model-profile-once-per_67545cb6-162a-455b-aab5-7aba331ea076.md",
+      "sibling_order": 91,
+      "status": "Not Started",
+      "title": "Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones",
+      "touch_zones": [
+        "specy_road/orchestration_pinned.py",
+        "specy_road/review_gate.py",
+        "tests/flows/orchestrate/test_milestone_full_review.py",
+        "tests/scenarios/milestone/repos.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }
