@@ -417,7 +417,9 @@
         "docs/orchestration-workers.md",
         "docs/git-workflow.md",
         "docs/dev-workflow.md",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "tests/parity/cleanup/test_reconciliation.py",
+        "tests/parity/test_group_map.py"
       ],
       "type": "task"
     },

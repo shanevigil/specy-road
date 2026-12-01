@@ -128,6 +128,8 @@ entries:
       - docs/git-workflow.md
       - docs/dev-workflow.md
       - CHANGELOG.md
+      - tests/parity/cleanup/test_reconciliation.py
+      - tests/parity/test_group_map.py
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
@@ -153,6 +155,7 @@ entries:
       - tests/flows/brainstorm/test_brainstorm_cli.py
       - tests/parity/golden/help/
       - CHANGELOG.md
+      - tests/flows/brainstorm/test_brainstorm_prompt_fixes.py
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
