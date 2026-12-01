@@ -195,3 +195,17 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
+  - codename: a-nested-project-root-can-keep-specy-road-s-block-out-of-the-git
+    node_id: M16.8.20
+    branch: feature/rm-a-nested-project-root-can-keep-specy-road-s-block-out-of-the-git
+    touch_zones:
+      - specy_road/bundled_scripts/refresh_stubs.py
+      - specy_road/agent_guide_block.py
+      - specy_road/specyrd_init.py
+      - docs/install-and-usage.md
+      - .specyrd/manifest.json
+      - tests/flows/init/test_refresh_stubs.py
+      - CHANGELOG.md
+    started: '2026-12-01'
+    owner: savigil
+    implementation_review: pending
