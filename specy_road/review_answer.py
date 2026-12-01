@@ -17,6 +17,8 @@ output (``review delegate`` and ``prompt --channel cli`` pass the log after the 
   (a fence's closing line included), an unfinished object or excessive nesting is a rerun request.
   An object nested in another value is never the answer;
 * the object must pass :func:`output_schema` (``null`` optional fields removed first), else a rerun request.
+  A harness ``error`` or ``turn.failed`` event that reports ``invalid_request_error`` (the refusal Codex prints
+  when the API rejects the request) is a :class:`ToolkitFault` instead: the refusal text, not a rerun.
 
 An output with none of the row's event types is the ``generic`` row's: the whole output is the one terminal
 message (a ``channels.cli`` wrapper, Antigravity's ``agy --output-format json`` envelope, whose
@@ -72,6 +74,32 @@ def drop_nulls(data: dict[str, Any]) -> dict[str, Any]:
 class Rerun:
     """No answer to file: ``reason`` says why (it starts ``rerun requested: ``)."""
     reason: str
+
+
+@dataclass(frozen=True)
+class ToolkitFault:
+    """The harness refused the request as invalid. ``reason`` names the refusal and starts ``toolkit fault: ``."""
+    reason: str
+
+
+def _invalid_request_refusal(text: str) -> str | None:
+    """The refusal text when an ``error`` or ``turn.failed`` event reports ``invalid_request_error``, else ``None``.
+
+    Codex prints that type on the event when the API rejects the request. A reviewer's own message, a usage-limit
+    failure, and a turn that failed for another reason do not match."""
+    for line in stream_lines(text):
+        event = _object(line)
+        if event is None or event_type(event) not in ("error", "turn.failed"):
+            continue
+        if "invalid_request_error" not in json.dumps(event, ensure_ascii=False):
+            continue
+        err = event.get("error")
+        message = err.get("message") if isinstance(err, dict) else None
+        if not isinstance(message, str) or not message.strip():
+            raw = event.get("message")
+            message = raw if isinstance(raw, str) and raw.strip() else json.dumps(event, ensure_ascii=False)
+        return message
+    return None
 
 
 
@@ -153,19 +181,23 @@ def _object(line: str) -> dict[str, Any] | None:
 UNREADABLE_ANSWER = RERUN + "the final JSON does not match the review output schema: it cannot be read ({})"
 
 
-def final_answer(adapter: Adapter, text: str, output: Path | None = None) -> dict[str, Any] | Rerun:
+def final_answer(adapter: Adapter, text: str, output: Path | None = None) -> dict[str, Any] | Rerun | ToolkitFault:
     """The run's answer from this turn's whole output ``text`` (and ``output``, the file a harness writes its
-    final message to): the schema-valid object of the final turn's last terminal message, or a :class:`Rerun`
-    (module docstring).
+    final message to): the schema-valid object of the final turn's last terminal message, a :class:`ToolkitFault`
+    when the harness reports ``invalid_request_error``, or a :class:`Rerun` (module docstring).
 
     The one boundary for reviewer output, and **total**: the output is untrusted input, so any exception reading,
     parsing or validating it (``ValueError``, ``RecursionError`` from deep nesting, ``TypeError``, ``KeyError``,
     ``UnicodeError``, …) is the schema-invalid rerun request, never an exception out of ``review delegate`` or
-    ``prompt --channel cli``. An interrupt still propagates."""
+    ``prompt --channel cli``. An interrupt still propagates. The invalid-request check runs on that result too, so
+    a refusal is a toolkit fault whether or not the turn's JSON could be read."""
     try:
-        return _final_answer(adapter, text, output)
+        answer: dict[str, Any] | Rerun | ToolkitFault = _final_answer(adapter, text, output)
     except Exception as e:   # total by design (docstring)
-        return Rerun(UNREADABLE_ANSWER.format(type(e).__name__))
+        answer = Rerun(UNREADABLE_ANSWER.format(type(e).__name__))
+    if isinstance(answer, Rerun) and (refusal := _invalid_request_refusal(text)):
+        return ToolkitFault(f"toolkit fault: {refusal}")
+    return answer
 
 
 def events(adapter: Adapter, line: str, launch: Any) -> list[Any]:

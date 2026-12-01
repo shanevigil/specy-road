@@ -39,7 +39,8 @@ from specy_road.bundled_scripts import review_cli, role_prompt
 from specy_road.orchestration.model_profiles import load_profile
 from specy_road.review_delegate import DelegateError, delegate, load_run
 from specy_road.review_gate import evaluate_gate
-from specy_road.review_record_write import file_review, output_schema, review_run_lock, reviewer_env, snapshot, written
+from specy_road.review_record_write import (file_review, output_schema, review_run_lock, reviewer_env, snapshot,
+                                            strict_schema, written)
 from specy_road.review_rejected import rejected_path
 from specy_road.review_signing import notes_digest
 from specy_road.orchestration.workers.worker_adapter_base import file_instruction
@@ -623,3 +624,91 @@ def test_an_empty_body_already_on_file_still_counts_in_the_gate(tmp_path: Path) 
     (reviews / "REVIEW-opus.md").write_text(front + f"notes_sha256: {notes_digest('')}\n---\n", encoding="utf-8")
     gate = evaluate_gate(repo, NODE, head)
     assert [a.model for a in gate.approvals] == ["opus"] and gate.passed and not gate.ineligible
+
+
+# --- M22.88: Codex strict schema has no $ref beside another keyword -----------------------------------------------
+
+_REMOVAL = "removed-test: tests/test_x.py::test_old"
+
+
+def _ref_sibling_paths(node: object, at: str = "") -> list[str]:
+    """Paths of objects that hold ``$ref`` beside any other key."""
+    found: list[str] = []
+    if isinstance(node, dict):
+        if "$ref" in node and len(node) > 1:
+            found.append(at or "/")
+        for key, value in node.items():
+            found.extend(_ref_sibling_paths(value, f"{at}/{key}"))
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            found.extend(_ref_sibling_paths(value, f"{at}/{index}"))
+    return found
+
+
+def _legacy_strict(ids: list[str], removals: list[str]) -> dict:
+    """The strict schema before a ``$ref`` with a sibling was inlined."""
+    base = output_schema()
+    props = {k: v if k in base["required"] else {"anyOf": [v, {"type": "null"}]} for k, v in base["properties"].items()}
+    acc = base["properties"]["acceptance"]
+    (removal,) = acc["patternProperties"].values()
+    keys = {a: acc["additionalProperties"] for a in ids}
+    keys |= {r: {"anyOf": [{"type": "string", "enum": [removal["const"]], "description": removal["description"]},
+                           {"type": "null"}]} for r in removals}
+    props["acceptance"] = {"type": "object", "description": acc["description"], "additionalProperties": False,
+                           "required": list(keys), "properties": keys}
+    return {**base, "required": list(props), "properties": props}
+
+
+def _strict_instance(schema: dict, **over: object) -> dict:
+    """One strict-mode object: every property present, ``over`` applied, acceptance keys filled the same way."""
+    inst = {k: None for k in schema["properties"]}
+    acc = {k: None for k in schema["properties"]["acceptance"]["properties"]}
+    body: dict = {
+        "node_id": "M1.1", "model": "sol", "date": "2026-11-30", "verdict": "approve", "commit": "a" * 40,
+        "findings": {k: ["noted"] for k in ("correctness", "regression", "boundary", "test_integrity")},
+        "fresh_session": True, "authored_fix": False, "is_coordinator": False, "notes": "reviewed",
+        "commands_rerun": ["pytest -q"], "verify_pre_existing": ["pytest -n 4"],
+        "required_changes": ["fix the check"],
+        "acceptance": {"A1": "pass", "A2": "fail", _REMOVAL: "pass"},
+    }
+    body.update(over)
+    acc.update(body.pop("acceptance"))
+    inst.update(body)
+    inst["acceptance"] = acc
+    return inst
+
+
+def test_the_strict_schema_has_no_ref_beside_another_key_and_admits_the_same_values() -> None:
+    """A leaf with acceptance ids and one unplanned removal. A $ref with a sibling fails this, naming the path."""
+    schema = strict_schema(["A1", "A2"], [_REMOVAL])
+    paths = _ref_sibling_paths(schema)
+    assert paths == [], "strict schema has $ref beside another key at " + ", ".join(paths)
+    old = _legacy_strict(["A1", "A2"], [_REMOVAL])
+    admitted = _strict_instance(schema)
+    samples = [
+        admitted,
+        _strict_instance(schema, commands_rerun=None),
+        _strict_instance(schema, verify_pre_existing=None),
+        _strict_instance(schema, acceptance={"A1": "pass", "A2": "n/a", _REMOVAL: None}),
+        _strict_instance(schema, verdict="maybe"),
+        _strict_instance(schema, commands_rerun="pytest -q"),
+        _strict_instance(schema, commands_rerun=[""]),
+        _strict_instance(schema, acceptance={"A1": "pass", "A2": "pass", _REMOVAL: "fail"}),
+    ]
+    extra = _strict_instance(schema)
+    extra["extra"] = 1
+    samples.append(extra)
+    for value in samples:
+        assert Draft202012Validator(old).is_valid(value) == Draft202012Validator(schema).is_valid(value)
+    assert Draft202012Validator(schema).is_valid(admitted)
+    assert not Draft202012Validator(schema).is_valid(samples[-1])
+    record = output_schema()["properties"]
+    assert set(record["commands_rerun"]) == {"$ref", "description"}   # the non-strict schema is unchanged
+
+
+def test_descriptions_beside_ref_still_reach_the_reviewer_in_the_strict_schema() -> None:
+    record = json.loads((Path(rf.__file__).parent / "schemas" / "review-record.schema.json").read_text())
+    text = json.dumps(strict_schema(["A1", "A2"], [_REMOVAL]))
+    for key in ("commands_rerun", "verify_pre_existing"):
+        description = record["properties"][key]["description"]
+        assert description and description in text
