@@ -46,7 +46,8 @@ WRITE_ALLOW_LINES = [
     "claims until the PM promotes them.",
     "- **Do not write under `work/`** except through the commands above; "
     "do not hand-edit `work/brainstorm-*.yaml`.",
-    "- `accept`, `reject`, `park`, and `promote` are the PM's commands.",
+    "- Do not run `brainstorm start`, `accept`, `reject`, `park`, or "
+    "`promote`. They are the PM's commands.",
     "",
 ]
 

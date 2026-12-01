@@ -178,8 +178,8 @@ def test_start_warns_on_the_integration_branch_only(repo: Path, monkeypatch: pyt
 
     code, _out, err = start(repo)
     assert code == 0
-    assert ("warning: on the integration branch 'main'; the session file is tracked, so brainstorm on a "
-            f"branch of its own: git checkout -b chore/brainstorm-{SLUG}") in err
+    assert ("warning: on the integration branch 'main'; the session file is ignored "
+            "by the scaffold's managed .gitignore") in err
 
     subprocess.run(["git", "checkout", "-q", "-b", f"chore/brainstorm-{SLUG}"], cwd=repo, check=True)
     assert "integration branch" not in start(repo)[2]

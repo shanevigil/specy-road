@@ -47,9 +47,10 @@ def test_start_writes_a_session_and_a_prompt(repo: Path) -> None:
 
 
 def test_the_slug_falls_out_of_the_topic(repo: Path) -> None:
-    assert _start(repo).returncode == 0
+    r = _start(repo)
 
-    assert "brainstorm-how-do-we-expand-payments.yaml" in _start(repo).stdout
+    assert r.returncode == 0
+    assert "brainstorm-how-do-we-expand-payments.yaml" in r.stdout
 
 
 def test_start_without_a_topic_or_slug_is_refused(repo: Path) -> None:
@@ -60,11 +61,16 @@ def test_start_without_a_topic_or_slug_is_refused(repo: Path) -> None:
 
 
 def test_the_diverge_prompt_asks_for_volume_and_forbids_ranking(repo: Path) -> None:
-    _start(repo, "--count", "40")
+    _start(repo, "--count", "40", "--panel", "2")
 
     text = _prompt(repo)
     assert "at least 40 distinct ideas" in text
     assert "Do not rank, cluster, sequence, or estimate" in text
+    must_not_run = (
+        "Do not run `brainstorm start`, `accept`, `reject`, `park`, or `promote`."
+    )
+    assert must_not_run in text
+    assert must_not_run in _prompt(repo, "r1-s1")
 
 
 def test_the_diverge_prompt_carries_the_brainstorming_techniques(repo: Path) -> None:
@@ -279,13 +285,30 @@ def test_sessions_lists_every_open_brainstorm(repo: Path) -> None:
 
 
 @pytest.mark.slow
+def test_start_without_slug_refuses_to_reopen(repo: Path) -> None:
+    """A second start without --slug must not reset the session it already wrote."""
+    assert _start(repo).returncode == 0
+    assert _run(repo, "add-idea", "--title", "One").returncode == 0
+    work = repo / "work"
+    before = {p.relative_to(work): p.read_bytes() for p in work.rglob("*") if p.is_file()}
+
+    again = _start(repo)
+
+    assert again.returncode == 1
+    assert "specy-road brainstorm start --slug how-do-we-expand-payments" in again.stderr
+    after = {p.relative_to(work): p.read_bytes() for p in work.rglob("*") if p.is_file()}
+    assert after == before
+
+
+@pytest.mark.slow
 def test_reopening_a_session_keeps_its_ideas(repo: Path) -> None:
     _start(repo)
     _run(repo, "add-idea", "--title", "One")
     _run(repo, "recommend")
 
-    r = _start(repo)
+    r = _start(repo, "--slug", "how-do-we-expand-payments")
 
+    assert r.returncode == 0, r.stderr
     assert "(1 ideas, round 1 of 2" in r.stdout
     assert json.loads(_run(repo, "list", "--json").stdout)["mode"] == "brainstorm"
 
