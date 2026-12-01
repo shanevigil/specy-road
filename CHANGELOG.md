@@ -14,6 +14,7 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ### Fixed
 
+- `upgrade` and `upgrade --dry-run` name how many non-scaffold files under `work/` are tracked, and that new files there will not show in `git status`.
 - `upgrade` records the running version in an existing `.specyrd/manifest.json` and lists it in `--dry-run`;
   it still creates no manifest where none exists.
 - `upgrade` writes a missing `roadmap.md` when validate passes (listed by `--dry-run`), so `export --check`
