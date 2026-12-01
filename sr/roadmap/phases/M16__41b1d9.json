@@ -336,7 +336,8 @@
         "A2: on a project with no roadmap.md, upgrade --dry-run lists roadmap.md and upgrade writes it; export --check then exits 0 (the rc3 fixture tests/parity/fixtures/rc3_consumer).",
         "A3: the checks: migration puts the checks: block where the first removed legacy key was, so the comment lines directly above that key sit directly above checks:; the result loads to the same mapping and layout_kept stays true (tests/parity/checks_migration/test_checks_migration.py). Other layouts are out of scope and keep today's rewrite.",
         "A4: in a nested project root (the project under a subfolder of the git root), every path upgrade and upgrade --dry-run print is relative to the git root, and each exists there after the run.",
-        "A5: CHANGELOG.md [Unreleased] has one line per behaviour above; the diff changes no file outside the touch zones."
+        "A5: CHANGELOG.md [Unreleased] has one line per behaviour above; the diff changes no file outside the touch zones.",
+        "A6: upgrade --prune does not fail or leave a partial result when a directory it planned to remove still holds a file of the user's own (for example an ignored file beside pruned stubs): it leaves that directory, says so in the report, applies the rest and exits 0; and upgrade writes each file into the checkout so that an interrupted run cannot leave it truncated (tests/flows/init/test_upgrade.py)."
       ],
       "codename": "upgrade-records-the-running-version-writes-a-missing-roadmap-md",
       "dependencies": [],
@@ -358,7 +359,10 @@
         "tests/flows/init/test_refresh_stubs.py",
         "tests/parity/checks_migration/test_checks_migration.py",
         "tests/parity/golden/upgrade/",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "specy_road/bundled_scripts/upgrade_*.py",
+        "tests/flows/init/",
+        "tests/parity/"
       ],
       "type": "task"
     },
@@ -418,7 +422,9 @@
         "tests/flows/brainstorm/test_brainstorm_cli.py",
         "tests/parity/golden/help/",
         "CHANGELOG.md",
-        "tests/flows/brainstorm/test_brainstorm_prompt_fixes.py"
+        "tests/flows/brainstorm/test_brainstorm_prompt_fixes.py",
+        "tests/unit/test_brainstorm_v2.py",
+        "tests/flows/brainstorm/"
       ],
       "type": "task"
     },
@@ -442,6 +448,37 @@
       "touch_zones": [
         "pyproject.toml",
         "docs/supply-chain-security.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: no file under specy_road/templates/ names a path under the private roadmap folder, an operator or maintainer note, a date-stamped internal decision, or the orchestration host; each such citation in the model-profile templates is replaced by the public sources already listed beside it or by a neutral description of an unpublished report, and the rendered README block is regenerated from harness-facts.yaml, not edited by hand.",
+        "A2: constraints/README.md states its lean-core and quality rules with no roadmap leaf id, maintainer note, date-stamped decision or internal process step; the rules themselves are unchanged in meaning.",
+        "A3: docs/agentic-sandbox-runbook.md has no section describing a private sandbox service or its tool names, and no index line or link pointing at one; the steps a reader can run on any clean machine are unchanged.",
+        "A4: docs/grind-session.md uses a neutral example id; CHANGELOG.md's v0.3.1-rc5 block has no roadmap leaf id and no clause about promotion of a private roadmap, with the meaning of each entry kept; constraints/lean-baseline.json records no processor or kernel name.",
+        "A5: a repo test under tests/repo/ fails, naming file and line, when a file under specy_road/templates/ matches one of the patterns of A1 (a path under the private roadmap folder, the word operator followed by a date, the orchestration host); it reuses the pattern helpers of scripts/check_public_hygiene.py where one exists; the test that covers private wrapper scripts and always skips on the release line is removed or moved out of the public tree, and the summary names it.",
+        "A6: CHANGELOG.md [Unreleased] has one line; no file outside the touch zones changes; no rule, command, flag or profile fact is removed, only its private citation."
+      ],
+      "codename": "shipped-templates-and-public-files-carry-no-private-process",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.22",
+      "node_key": "04220b37-6888-4613-a14a-c92cb72830a3",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.22_shipped-templates-and-public-files-carry-no-private-process_04220b37-6888-4613-a14a-c92cb72830a3.md",
+      "sibling_order": 18,
+      "status": "Not Started",
+      "title": "Shipped templates and public files carry no private process material",
+      "touch_zones": [
+        "specy_road/templates/project/model-profiles/",
+        "constraints/README.md",
+        "constraints/lean-baseline.json",
+        "docs/agentic-sandbox-runbook.md",
+        "docs/grind-session.md",
+        "tests/repo/",
+        "tests/flows/worker/test_claude_config_dir.py",
         "CHANGELOG.md"
       ],
       "type": "task"
