@@ -121,7 +121,7 @@
       "parent_id": "M22",
       "planning_dir": "planning/M22.90_upgrade-says-when-files-under-work-are-tracked-now-that-the_36b4b7de-a7a1-4c1d-b78b-3df8bfc984a0.md",
       "sibling_order": 90,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/",
       "touch_zones": [
         "specy_road/bundled_scripts/upgrade.py",

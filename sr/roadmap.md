@@ -95,7 +95,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.17` | brainstorm start does not silently reopen a session, and docs say what the scaffold ignores | task | Agentic-led | Complete |
 | `M16.8.18` | An operator decision carries across the registry stamp mark-implementation-reviewed writes | task | Agentic-led | Not Started |
 | `M16.8.19` | pyproject.toml declares its license as an SPDX string | task | Agentic-led | Complete |
-| `M16.8.20` | A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded | task | Mixed | Not Started |
+| `M16.8.20` | A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded | task | Mixed | Complete |
 | `M16.8.21` | A repeatable clean-environment run of the harness rows on the host | task | Mixed | Complete |
 | `M16.8.22` | Shipped templates and public files carry no private process material | task | Agentic-led | Complete |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
@@ -297,7 +297,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M22.87` | The tool-call guard classifies the command in a case arm | task | Agentic-led | Not Started |
 | `M22.88` | Codex reviewers get a strict output schema the API accepts, and a schema refusal is not retried | task | Agentic-led | Not Started |
 | `M22.89` | safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there | task | Agentic-led | Complete |
-| `M22.90` | upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ | task | Agentic-led | Not Started |
+| `M22.90` | upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ | task | Agentic-led | Complete |
 | `M22.91` | Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones | task | Agentic-led | Complete |
 | `M23` | Post-0.3.1 field feedback | phase | — | Not Started |
 | `M23.1` | Sibling heads come from the reviewed checkout and only the leaf's repositories can stale a review | task | — | Not Started |
