@@ -389,3 +389,68 @@ def test_a_nested_project_s_refusals_name_their_paths_from_the_git_root(
     lines = capsys.readouterr().out.splitlines()
     assert f"refused sr/{DIGEST} (sr/{DIGEST} is a symlink (to sr/mine.md), not a regular file)" in lines
     assert f"skipped sr/{SHIPPED_DOC} (sr/docs is a symlink (to mydocs), not a directory)" in lines
+
+
+def _notice_section(out: str) -> str:
+    return out.split("== notices", 1)[1].split("\n== ", 1)[0]
+
+
+def _work_rules(root: Path) -> list[str]:
+    text = (root / ".gitignore").read_text(encoding="utf-8")
+    return [ln for ln in text.splitlines() if "work/" in ln and not ln.lstrip().startswith("#")]
+
+
+@pytest.mark.parametrize("sub", ["", "sr"], ids=["git-root", "nested"])
+def test_upgrade_notices_tracked_files_under_work_besides_the_scaffold(
+    tmp_path: Path, capsys, sub: str,
+) -> None:
+    """M22.90: one notices line, the work path from the git root, for tracked files under work/ other
+    than the scaffold; nothing when only the scaffold is tracked. Dry run and run leave the ignore
+    rules and the tracked files as they are."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    project = tmp_path / sub if sub else tmp_path
+    assert run_init_project(project) == 0
+    (project / "work" / "mine.template.md").write_text("t\n", encoding="utf-8")
+    commit(tmp_path, "scaffold")
+    capsys.readouterr()
+    prefix = f"{sub}/" if sub else ""
+
+    for dry in (True, False):
+        assert run_upgrade(project, dry_run=dry) == 0
+        assert "will not show in git status" not in capsys.readouterr().out
+    rules = _work_rules(tmp_path)
+
+    def track(rel: str, body: str) -> None:
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+        git(tmp_path, "add", "-f", "--", rel)
+        git(tmp_path, "commit", "-qm", rel)
+
+    track(f"{prefix}work/brief-M1.md", "b\n")
+    capsys.readouterr()
+    one = f"{prefix}work/: 1 tracked file; new files there will not show in git status"
+    assert run_upgrade(project, dry_run=True) == 0
+    dry_out = capsys.readouterr().out
+    assert one in _notice_section(dry_out) and dry_out.count(one) == 1
+
+    track(f"{prefix}work/nested/note.md", "n\n")
+    capsys.readouterr()
+    two = f"{prefix}work/: 2 tracked files; new files there will not show in git status"
+    assert run_upgrade(project) == 0
+    out = capsys.readouterr().out
+    assert two in _notice_section(out) and out.count(two) == 1
+    assert git(tmp_path, "ls-files", "--", f"{prefix}work/brief-M1.md") == f"{prefix}work/brief-M1.md"
+    assert git(tmp_path, "ls-files", "--", f"{prefix}work/nested/note.md") == f"{prefix}work/nested/note.md"
+    assert _work_rules(tmp_path) == rules
+
+    if sub:
+        return
+    target = tmp_path / "own-ignore"
+    target.write_text("*.pyc\n", encoding="utf-8")
+    gi = tmp_path / ".gitignore"
+    gi.unlink()
+    gi.symlink_to(target.name)
+    capsys.readouterr()
+    run_upgrade(project, dry_run=True)
+    assert "will not show in git status" not in capsys.readouterr().out

@@ -108,12 +108,14 @@ from specy_road.generated_files import GENERATED_COMMITTED
 from specy_road.file_limits_engine import (
     build_overlay_match_sets, collect_tracked_files, line_count, resolve_limits,
 )
-from specy_road.git_subprocess import git_root, git_text
+from specy_road.git_subprocess import git_bytes, git_root, git_text
 from specy_road.ignore_report import (
     GITIGNORE, attempt, observe, observed, print_matches, scratch_git_env,
 )
 from specy_road import safe_write
-from specy_road.managed_block import refused_link, resolves_outside, rule_refusal
+from specy_road.managed_block import (
+    MARKER_END, MARKER_START, refused_link, resolves_outside, rule_refusal,
+)
 from specy_road.safe_write import SafeWriteError
 from specy_road.orchestration import PROFILES_REL
 from specy_road.runtime_paths import (
@@ -418,6 +420,9 @@ def _refresh(
     _migrate_git_workflow(project, verb, shown, out, migrate_grind_text,
                           "grind_session_* keys move under grind:")
     _report_file_limits_default(existence_project or project, shown, out)
+    notice = _tracked_work_notice(checkout, project, existence_project or project)
+    if notice:
+        out.add(NOTICES, notice)
     out.print()
     return declined
 
@@ -571,6 +576,32 @@ def _report_file_limits_default(project: Path, shown: str, out: Report) -> None:
     out.add(NOTICES, f"{shown}{FILE_LIMITS} caps files at {cap} lines with {warning}; the template"
             f" default is now {new_cap} lines with a warning at {new_warn}. upgrade leaves this"
             " file as it is; edit it to adopt the default.")
+
+
+def _tracked_work_notice(checkout: Path, project: Path, real: Path) -> str | None:
+    """One notice when the managed block ignores ``work/`` and git tracks other files there."""
+    work = f"{_prefix(checkout, project)}work"
+    ignore = checkout / GITIGNORE
+    text = ignore.read_text(encoding="utf-8") if ignore.is_file() else ""
+    start = text.find(MARKER_START)
+    end = text.find(MARKER_END, max(start, 0))
+    if start < 0 or end < start or f"{work}/*" not in text[start:end].splitlines():
+        return None
+    root = git_root(real)
+    raw = b"" if root is None else git_bytes(
+        ["-c", "core.quotepath=false", "ls-files", "-z", "--", work], root)
+    n = 0
+    for rel in (os.fsdecode(p) for p in raw.split(b"\0") if p):
+        if not rel.startswith(f"{work}/"):
+            continue
+        name = rel[len(work) + 1:]
+        if "/" not in name and (name in {"README.md", ".gitkeep"} or name.endswith(".template.md")):
+            continue
+        n += 1
+    if not n:
+        return None
+    noun = "file" if n == 1 else "files"
+    return f"{work}/: {n} tracked {noun}; new files there will not show in git status"
 
 
 def _capped_lines(project: Path, top: Path) -> dict[str, tuple[int, int]]:
