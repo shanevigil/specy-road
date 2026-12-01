@@ -95,6 +95,7 @@ entries:
       - specy_road/bundled_scripts/upgrade_generated.py
       - specy_road/bundled_scripts/upgrade_plan.py
       - tests/parity/test_generated_outputs.py
+      - tests/support/manifest_allowlist.txt
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
