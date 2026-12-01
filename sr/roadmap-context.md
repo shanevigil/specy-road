@@ -88,14 +88,14 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.6` Gate: the maintainer has tried the release candidate in their dependent projects `gate-the-maintainer-has-tried-the-release-candidate-in-their` — gate — **Not Started**
     - `M16.8.11` Two tests pass in the CI environment: Node 20 and a dev-only install `two-tests-pass-in-the-ci-environment-node-20-and-a-dev-only` — task — **Complete**
     - `M16.8.12` Three tests pass in the CI environment: CI variables set and git 2.48 or later `three-tests-pass-in-the-ci-environment-ci-variables-set-and-git` — task — **Complete**
-    - `M16.8.13` upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base `upgrade-records-the-running-version-writes-a-missing-roadmap-md` — task — **Not Started**
+    - `M16.8.13` upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base `upgrade-records-the-running-version-writes-a-missing-roadmap-md` — task — **Complete**
     - `M16.8.14` PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed `pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and` — task — **Complete**
     - `M16.8.15` Release runbook and promotion tooling match how this line is released `release-runbook-and-promotion-tooling-match-how-this-line-is` — task — **Complete**
     - `M16.8.16` Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row `hints-and-messages-name-current-commands-and-registry-prune` — task — **Not Started**
     - `M16.8.17` brainstorm start does not silently reopen a session, and docs say what the scaffold ignores `brainstorm-start-does-not-silently-reopen-a-session-and-docs-say` — task — **Complete**
     - `M16.8.18` An operator decision carries across the registry stamp mark-implementation-reviewed writes `an-operator-decision-carries-across-the-registry-stamp-mark` — task — **Not Started**
     - `M16.8.19` pyproject.toml declares its license as an SPDX string `pyproject-toml-declares-its-license-as-an-spdx-string` — task — **Complete**
-    - `M16.8.20` A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded `a-nested-project-root-can-keep-specy-road-s-block-out-of-the-git` — task — **Not Started**
+    - `M16.8.20` A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded `a-nested-project-root-can-keep-specy-road-s-block-out-of-the-git` — task — **Complete**
     - `M16.8.21` A repeatable clean-environment run of the harness rows on the host `a-repeatable-clean-environment-run-of-the-harness-rows-on-the` — task — **Complete**
     - `M16.8.22` Shipped templates and public files carry no private process material `shipped-templates-and-public-files-carry-no-private-process` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
@@ -226,9 +226,9 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.86` The tool-call guard keeps the unlisted-option refusal when a subshell's closing paren touches the next word `the-tool-call-guard-keeps-the-unlisted-option-refusal-when-a` — task — **Complete**
   - `M22.87` The tool-call guard classifies the command in a case arm `the-tool-call-guard-classifies-the-command-in-a-case-arm` — task — **Not Started**
   - `M22.88` Codex reviewers get a strict output schema the API accepts, and a schema refusal is not retried `codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a` — task — **Not Started**
-  - `M22.89` safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there `safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so` — task — **Not Started**
-  - `M22.90` upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ `upgrade-says-when-files-under-work-are-tracked-now-that-the` — task — **Not Started**
-  - `M22.91` Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones `loading-the-roadmap-reads-each-committed-model-profile-once-per` — task — **Not Started**
+  - `M22.89` safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there `safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so` — task — **Complete**
+  - `M22.90` upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ `upgrade-says-when-files-under-work-are-tracked-now-that-the` — task — **Complete**
+  - `M22.91` Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones `loading-the-roadmap-reads-each-committed-model-profile-once-per` — task — **Complete**
 - `M17` 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 `pm-gui-orchestration-view` — phase — **In Progress**
   - `M17.1` Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 `pm-gui-orchestration-plan` — gate — **Complete**
   - `M17.2` PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock `gui-orch-view-model` — task — **Complete**
@@ -384,7 +384,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.13` on `feature/rm-upgrade-records-the-running-version-writes-a-missing-roadmap-md` since 2026-11-30
 - `M16.8.16` on `feature/rm-hints-and-messages-name-current-commands-and-registry-prune` since 2026-11-30
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
@@ -395,8 +394,6 @@ Do not pick these up.
 - `M22.82` on `feature/rm-audit-every-path-that-writes-and-reads-back-text-or-rewrites-a` since 2026-11-20
 - `M22.87` on `feature/rm-the-tool-call-guard-classifies-the-command-in-a-case-arm` since 2026-11-30
 - `M22.88` on `feature/rm-codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a` since 2026-11-30
-- `M22.89` on `feature/rm-safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so` since 2026-11-30
-- `M22.91` on `feature/rm-loading-the-roadmap-reads-each-committed-model-profile-once-per` since 2026-11-30
 
 ## Quality by area
 
@@ -405,10 +402,11 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
-| `CHANGELOG.md` **flagged** | 26 | 0 | 2.65 | 62% | 20 | 1 |
+| `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
+| `CHANGELOG.md` **flagged** | 30 | 0 | 2.53 | 63% | 20 | 1 |
 | `README.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 18 | 0 | 3.67 | 78% | 351 | 1 |
-| `docs` **flagged** | 16 | 0 | 3.25 | 69% | 303 | 1 |
+| `constraints` **flagged** | 14 | 0 | 4.21 | 86% | 332 | 1 |
+| `docs` **flagged** | 16 | 0 | 3.31 | 75% | 303 | 1 |
 | `planning` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `pyproject.toml` **flagged** | 4 | 0 | 4.75 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
@@ -416,12 +414,12 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `roadmap` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap-context.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `scripts` **flagged** | 16 | 0 | 3.69 | 81% | 364 | 1 |
-| `specy_road` **flagged** | 30 | 0 | 2.63 | 57% | 46 | 1 |
+| `scripts` **flagged** | 12 | 0 | 4.33 | 92% | 345 | 1 |
+| `specy_road` **flagged** | 30 | 0 | 2.63 | 60% | 27 | 1 |
 | `suggested_prompts` **flagged** | 2 | 0 | 5.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 43 | 0 | 2.84 | 60% | 394 | 2 |
+| `tests` **flagged** | 43 | 0 | 2.84 | 63% | 375 | 2 |
 | `tools` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `gui` | 5 | 0 | 2.40 | 40% | 1 | 0 |
+| `gui` | 4 | 0 | 2.75 | 50% | 1 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

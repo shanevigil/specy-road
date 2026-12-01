@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 from pathlib import Path
 
@@ -339,3 +340,67 @@ def test_a_parent_swapped_after_the_temp_file_leaves_outside_metadata_alone(
     assert (after.st_mode, after.st_mtime_ns, theirs.read_bytes()) == (before.st_mode, before.st_mtime_ns, OLD)
     assert sorted(p.name for p in outside.iterdir()) == [theirs.name]
     assert sorted(p.name for p in (tmp_path / "p" / "sub.real").iterdir()) == ["f"]   # the temp file is gone
+
+
+class _StatWithFlags:
+    """A ``stat`` result that also has ``st_flags``, as macOS reports for every file."""
+
+    def __init__(self, found: os.stat_result) -> None:
+        self._found = found
+        self.st_flags = 0
+
+    def __getattr__(self, name: str):
+        return getattr(self._found, name)
+
+
+def test_copy_keeps_mode_and_times_when_chflags_rejects_a_descriptor(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Linux forced to the macOS condition: ``os.chflags`` exists and is not in ``os.supports_fd``,
+    the anchored temp file is a descriptor, and ``stat`` carries ``st_flags``. ``copy`` finishes,
+    keeps mode and times, and still refuses a symlink. ``chflags`` raising fails the copy: flags
+    are not copied where it accepts no descriptor."""
+    root, src = tmp_path / "root", tmp_path / "src"
+    root.mkdir()
+    src.write_bytes(b"new\n")
+    os.chmod(src, 0o640)
+    os.utime(src, ns=(1_000_000_000_000, 2_000_000_000_000))
+    mode, mtime = stat.S_IMODE(src.stat().st_mode), src.stat().st_mtime_ns
+    real_isdir, real_stat = os.path.isdir, os.stat
+
+    def chflags(path, flags, follow_symlinks=True):
+        kind = "int" if isinstance(path, int) else "path"
+        raise TypeError(f"chflags: path should be string, bytes or os.PathLike, not {kind}")
+
+    def isdir(path):
+        if isinstance(path, str) and path.startswith("/proc/self/fd/"):
+            return False  # no proc directory, so the anchor is the descriptor, as on macOS
+        return real_isdir(path)
+
+    def stat_result(path, *args, **kwargs):
+        found = real_stat(path, *args, **kwargs)
+        if not isinstance(path, int) and os.fspath(path) == os.fspath(src):
+            return _StatWithFlags(found)
+        return found
+
+    monkeypatch.setattr(os, "chflags", chflags, raising=False)
+    monkeypatch.setattr(os.path, "isdir", isdir)
+    monkeypatch.setattr(os, "stat", stat_result)
+    # Replacing ``os.stat`` drops it out of the supports sets and would turn directory
+    # descriptors off. macOS has them; only ``chflags`` is absent from ``supports_fd``.
+    monkeypatch.setattr(os, "supports_fd", (os.supports_fd - {chflags}) | {stat_result})
+    monkeypatch.setattr(os, "supports_dir_fd", os.supports_dir_fd | {stat_result})
+    assert chflags not in os.supports_fd and os.stat in os.supports_dir_fd
+
+    dst = root / "f"
+    safe_write.copy(root, src, dst)
+    got = dst.stat()
+    assert dst.read_bytes() == b"new\n" and not dst.is_symlink()
+    assert stat.S_IMODE(got.st_mode) == mode and got.st_mtime_ns == mtime
+    # Reading the source may move atime; the destination matches the source afterwards.
+    assert (got.st_atime_ns, got.st_mtime_ns) == (src.stat().st_atime_ns, src.stat().st_mtime_ns)
+
+    link = root / "link"
+    link.symlink_to("f")
+    with pytest.raises(SafeWriteError, match=f"^{link} is a symlink"):
+        safe_write.copy(root, src, link)
+    assert link.is_symlink() and dst.read_bytes() == b"new\n"

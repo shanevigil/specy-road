@@ -460,7 +460,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.20_a-nested-project-root-can-keep-specy-road-s-block-out-of-the-git_382d2ee2-348b-4b23-b0a8-f79b8c00671c.md",
       "sibling_order": 16,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded",
       "touch_zones": [
         "specy_road/bundled_scripts/refresh_stubs.py",

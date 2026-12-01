@@ -12,6 +12,7 @@ every work template prompts reference is present
 would write .gitignore (updated)
 would write AGENTS.md (updated)
 would write .specyrd/AGENTS.md (updated)
+would write .specyrd/manifest.json (updated)
 
 == schema refreshes
 would write schemas/decisions.schema.json
@@ -34,6 +35,7 @@ OK: roadmap and registry validate.
 
 == generated files
 would write roadmap-context.md (specy-road digest)
+would write roadmap.md (specy-road export)
 
 == digest --check
 OK: roadmap-context.md matches the roadmap.

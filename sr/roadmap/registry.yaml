@@ -78,27 +78,6 @@ entries:
     started: '2026-11-20'
     owner: savigil
     implementation_review: pending
-  - codename: upgrade-records-the-running-version-writes-a-missing-roadmap-md
-    node_id: M16.8.13
-    branch: feature/rm-upgrade-records-the-running-version-writes-a-missing-roadmap-md
-    touch_zones:
-      - specy_road/bundled_scripts/upgrade.py
-      - specy_road/bundled_scripts/refresh_stubs.py
-      - specy_road/checks_config.py
-      - specy_road/specyrd_init.py
-      - tests/flows/init/test_upgrade.py
-      - tests/flows/init/test_upgrade_preview.py
-      - tests/flows/init/test_refresh_stubs.py
-      - tests/parity/checks_migration/test_checks_migration.py
-      - tests/parity/golden/upgrade/
-      - CHANGELOG.md
-      - specy_road/bundled_scripts/upgrade_generated.py
-      - specy_road/bundled_scripts/upgrade_plan.py
-      - tests/parity/test_generated_outputs.py
-      - tests/support/manifest_allowlist.txt
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
   - codename: hints-and-messages-name-current-commands-and-registry-prune
     node_id: M16.8.16
     branch: feature/rm-hints-and-messages-name-current-commands-and-registry-prune
@@ -213,28 +192,8 @@ entries:
       - tests/flows/review/test_review_record_write.py
       - tests/flows/review/test_review_delegate.py
       - CHANGELOG.md
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
-  - codename: safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so
-    node_id: M22.89
-    branch: feature/rm-safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so
-    touch_zones:
-      - specy_road/safe_write.py
-      - tests/flows/registry/test_safe_write.py
-      - CHANGELOG.md
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
-  - codename: loading-the-roadmap-reads-each-committed-model-profile-once-per
-    node_id: M22.91
-    branch: feature/rm-loading-the-roadmap-reads-each-committed-model-profile-once-per
-    touch_zones:
-      - specy_road/orchestration_pinned.py
-      - specy_road/review_gate.py
-      - tests/flows/orchestrate/test_milestone_full_review.py
-      - tests/scenarios/milestone/repos.py
-      - CHANGELOG.md
+      - specy_road/review_delegate.py
+      - specy_road/reviewer_run_failure.py
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
