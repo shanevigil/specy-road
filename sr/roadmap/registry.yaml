@@ -95,6 +95,7 @@ entries:
       - specy_road/bundled_scripts/upgrade_generated.py
       - specy_road/bundled_scripts/upgrade_plan.py
       - tests/parity/test_generated_outputs.py
+      - tests/support/manifest_allowlist.txt
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
@@ -192,22 +193,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: shipped-templates-and-public-files-carry-no-private-process
-    node_id: M16.8.22
-    branch: feature/rm-shipped-templates-and-public-files-carry-no-private-process
-    touch_zones:
-      - specy_road/templates/project/model-profiles/
-      - constraints/README.md
-      - constraints/lean-baseline.json
-      - docs/agentic-sandbox-runbook.md
-      - docs/grind-session.md
-      - tests/repo/
-      - tests/flows/worker/test_claude_config_dir.py
-      - CHANGELOG.md
-      - tests/flows/orchestrate/test_orchestration_guard_hooks.py
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
   - codename: the-tool-call-guard-classifies-the-command-in-a-case-arm
     node_id: M22.87
     branch: feature/rm-the-tool-call-guard-classifies-the-command-in-a-case-arm
@@ -227,6 +212,28 @@ entries:
       - specy_road/schemas/review-record.schema.json
       - tests/flows/review/test_review_record_write.py
       - tests/flows/review/test_review_delegate.py
+      - CHANGELOG.md
+    started: '2026-11-30'
+    owner: savigil
+    implementation_review: pending
+  - codename: safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so
+    node_id: M22.89
+    branch: feature/rm-safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so
+    touch_zones:
+      - specy_road/safe_write.py
+      - tests/flows/registry/test_safe_write.py
+      - CHANGELOG.md
+    started: '2026-11-30'
+    owner: savigil
+    implementation_review: pending
+  - codename: loading-the-roadmap-reads-each-committed-model-profile-once-per
+    node_id: M22.91
+    branch: feature/rm-loading-the-roadmap-reads-each-committed-model-profile-once-per
+    touch_zones:
+      - specy_road/orchestration_pinned.py
+      - specy_road/review_gate.py
+      - tests/flows/orchestrate/test_milestone_full_review.py
+      - tests/scenarios/milestone/repos.py
       - CHANGELOG.md
     started: '2026-11-30'
     owner: savigil
