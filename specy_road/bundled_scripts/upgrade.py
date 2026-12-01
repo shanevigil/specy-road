@@ -72,7 +72,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import sys
 import tempfile
 from collections.abc import Callable
@@ -142,14 +141,15 @@ def _section(title: str) -> None:
 
 
 def copy_missing_docs(
-    project: Path, *, dry_run: bool = False, declined: list[str] | None = None,
+    project: Path, *, dry_run: bool = False, declined: list[str] | None = None, shown: str = "",
 ) -> list[str]:
     """Copy the ``docs/`` files this version's load order names and the project lacks.
 
     The load order sends every agent to them, and only ``init project`` copied
     them, so a repo scaffolded before a doc shipped has a load order pointing at
     nothing. An existing file (or link) is the project's and stays as it is.
-    A doc the safe-write rule refuses (a link on its path) is appended to ``declined``.
+    A doc the safe-write rule refuses (a link on its path) is appended to ``declined`` and its
+    ``skipped`` line names it with ``shown``, the project's path within the git root.
     """
     src_root = project_template_root()
     copied: list[str] = []
@@ -158,7 +158,7 @@ def copy_missing_docs(
         if not rel.startswith("docs/") or not src.is_file() or dst.exists() or dst.is_symlink():
             continue
         if why := refused_link(project, dst):
-            print(f"skipped {rel} ({why})")
+            print(f"skipped {shown}{rel} ({why})")
             if declined is not None:
                 declined.append(rel)
             continue
@@ -315,8 +315,7 @@ def copy_missing_work_templates(
         if resolves_outside(project, dst):
             continue
         if not dry_run:
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
+            safe_write.copy(project, src, dst)
         copied.append(rel)
     return copied
 
@@ -324,37 +323,37 @@ def copy_missing_work_templates(
 _DECLINED = {"refused": "refuse", "skipped": "skip", "failed": "fail"}
 
 
-def _report_schemas(project: Path, verb: str, out: Report) -> None:
+def _report_schemas(project: Path, verb: str, shown: str, out: Report) -> None:
     new = {f"{SCHEMAS_DIRNAME}/{name}" for name in missing_schema_names(project)}
     schemas = refresh_schemas(project)
     for rel in schemas:
-        out.add(SCHEMAS, f"{verb} {rel}" + (" (new in this version)" if rel in new else ""))
+        out.add(SCHEMAS, f"{verb} {shown}{rel}" + (" (new in this version)" if rel in new else ""))
     if not schemas:
-        out.add(SCHEMAS, "schemas/ already current")
+        out.add(SCHEMAS, f"{shown}schemas/ already current")
 
 
-def _report_profiles(project: Path, verb: str, out: Report) -> None:
+def _report_profiles(project: Path, verb: str, shown: str, out: Report) -> None:
     profiles, kept = refresh_profiles(project)
     for rel in profiles:
-        out.add(PROFILES, f"{verb} {rel}")
+        out.add(PROFILES, f"{verb} {shown}{rel}")
     notice = selection_notice(profiles, kept, roster=True)
     if notice:
         out.add(PROFILES, notice)
 
 
 def _report_shipped_docs(
-    project: Path, verb: str, existence_root: Path, out: Report,
+    project: Path, verb: str, existence_root: Path, shown: str, out: Report,
 ) -> list[str]:
     declined_docs: list[str] = []
     with out.capture(NOTICES):   # a doc the rule refuses prints its ``skipped`` line
-        docs = copy_missing_docs(project, declined=declined_docs)
+        docs = copy_missing_docs(project, declined=declined_docs, shown=shown)
     to_copy, refused = work_template_ship_plan(existence_root)
     for rel in docs:
-        out.add(FILES, f"{verb} {rel} (named in the .specyrd/AGENTS.md load order)")
+        out.add(FILES, f"{verb} {shown}{rel} (named in the .specyrd/AGENTS.md load order)")
     for rel in to_copy:
-        out.add(FILES, f"{verb} {rel} (work template referenced by prompts)")
+        out.add(FILES, f"{verb} {shown}{rel} (work template referenced by prompts)")
     for rel in refused:
-        out.add(NOTICES, work_template_skip_message(rel))
+        out.add(NOTICES, work_template_skip_message(f"{shown}{rel}"))
     if not docs:
         out.add(FILES, "every shipped doc the load order names is present")
     if not to_copy and not refused:
@@ -406,17 +405,18 @@ def _refresh(
     was.
     """
     verb = "would write" if preview else "wrote"
+    shown = prefix_within(checkout, project)   # every path is printed from the git root
     out = Report()
-    _report_schemas(project, verb, out)
-    _report_profiles(project, verb, out)
-    declined_docs = _report_shipped_docs(project, verb, existence_project or project, out)
+    _report_schemas(project, verb, shown, out)
+    _report_profiles(project, verb, shown, out)
+    declined_docs = _report_shipped_docs(project, verb, existence_project or project, shown, out)
     declined = _report_stubs_declined(project, checkout, preview=preview, prune=prune,
                                       declined_docs=declined_docs, out=out)
-    _migrate_git_workflow(project, verb, out, migrate_text,
+    _migrate_git_workflow(project, verb, shown, out, migrate_text,
                           "baseline_cmd, land_check_cmd and verify_cmd become checks: entries")
-    _migrate_git_workflow(project, verb, out, migrate_grind_text,
+    _migrate_git_workflow(project, verb, shown, out, migrate_grind_text,
                           "grind_session_* keys move under grind:")
-    _report_file_limits_default(existence_project or project, out)
+    _report_file_limits_default(existence_project or project, shown, out)
     out.print()
     return declined
 
@@ -431,7 +431,7 @@ _REFUSED_STEP = ("Replace each path refused above (error:, refused) with a regul
 
 def _check(
     project: Path, tracked_in: Path, verb: str, refused: bool, caller_env: dict[str, str],
-    before_digest: Callable[[], None] = lambda: None,
+    before_digest: Callable[[], None] = lambda: None, *, shown: str,
 ) -> tuple[str | None, bool]:
     """``(what failed, as the first next step, or None; generated files done)``; each step prints
     its own detail.
@@ -442,7 +442,8 @@ def _check(
     The generated files are done only when validate passed (so they were
     regenerated), nothing was refused, and ``digest --check`` passes; otherwise
     ``specy-road digest`` stays a next step. ``before_digest`` runs once
-    validate has passed, before the digest is regenerated.
+    validate has passed, before the digest is regenerated. ``shown`` is the project's path within
+    the git root, which each generated file's line starts with.
     """
     _section("validate")
     try:
@@ -454,7 +455,7 @@ def _check(
     if valid:
         before_digest()
         _section("generated files")
-        generated_refused = regenerate(project, tracked_in, verb, caller_env)
+        generated_refused = regenerate(project, tracked_in, verb, caller_env, shown)
     _section("digest --check")
     ns = argparse.Namespace(output=DEFAULT_OUTPUT, check=True, repo_root=project)
     # A digest the rule refuses is never read (regenerate printed its refusal): not current.
@@ -469,7 +470,7 @@ _DIGEST_STEP = ("Run specy-road digest (and specy-road export if roadmap.md is t
                 " them. Not specy-road sync: it also fast-forwards the integration branch.")
 
 
-def _migrate_git_workflow(project: Path, verb: str, out: Report,
+def _migrate_git_workflow(project: Path, verb: str, shown: str, out: Report,
                           migrate: Callable[[str], Migration | None], what: str) -> None:
     """Write one rewrite of ``roadmap/git-workflow.yaml`` and report ``what`` it did.
 
@@ -484,7 +485,7 @@ def _migrate_git_workflow(project: Path, verb: str, out: Report,
         return
     safe_write.write(project, GIT_WORKFLOW_REL, done.text)
     layout = "" if done.layout_kept else "; written again in block style, without its comments"
-    out.add(FILES, f"{verb} {GIT_WORKFLOW_REL.as_posix()} ({what}{layout})")
+    out.add(FILES, f"{verb} {shown}{GIT_WORKFLOW_REL.as_posix()} ({what}{layout})")
 
 
 def migrate_grind_text(text: str) -> Migration | None:
@@ -558,7 +559,7 @@ def _file_cap(cfg: dict) -> tuple[object, object]:
     return cfg.get("max_lines_per_file"), warn
 
 
-def _report_file_limits_default(project: Path, out: Report) -> None:
+def _report_file_limits_default(project: Path, shown: str, out: Report) -> None:
     """One notice when the project's file cap differs from the template's; never a rewrite."""
     cfg = _file_limits_config(project)
     default = _file_limits_config(project_template_root())
@@ -566,13 +567,14 @@ def _report_file_limits_default(project: Path, out: Report) -> None:
         return
     (cap, warn), (new_cap, new_warn) = _file_cap(cfg), _file_cap(default)
     warning = "no warning" if warn is None else f"a warning at {warn}"
-    out.add(NOTICES, f"{FILE_LIMITS} caps files at {cap} lines with {warning}; the template"
+    out.add(NOTICES, f"{shown}{FILE_LIMITS} caps files at {cap} lines with {warning}; the template"
             f" default is now {new_cap} lines with a warning at {new_warn}. upgrade leaves this"
             " file as it is; edit it to adopt the default.")
 
 
-def _capped_lines(project: Path) -> dict[str, tuple[int, int]]:
-    """``{path: (lines, cap)}`` for every file the project's ``constraints/file-limits.yaml`` caps.
+def _capped_lines(project: Path, top: Path) -> dict[str, tuple[int, int]]:
+    """``{path from top: (lines, cap)}`` for every file the project's ``constraints/file-limits.yaml``
+    caps; ``top`` is the git root, so the report names each path from there.
 
     Read the way ``specy-road file-limits`` reads it: globs anchored at the
     source scan root, overlays applied, git-ignored files skipped.
@@ -585,7 +587,8 @@ def _capped_lines(project: Path) -> dict[str, tuple[int, int]]:
     out: dict[str, tuple[int, int]] = {}
     for path in collect_tracked_files(root, cfg):
         rel = path.relative_to(root).as_posix()
-        out[rel] = (line_count(path), resolve_limits(rel, cfg, overlays).max_lines_per_file)
+        out[path.relative_to(top).as_posix()] = (
+            line_count(path), resolve_limits(rel, cfg, overlays).max_lines_per_file)
     return out
 
 
@@ -732,8 +735,10 @@ def _apply(project: Path, checkout: Path, *, prune: bool) -> bool:
     Returns whether the plan has an ``error`` entry (applied as nothing, the rest applied).
     The plan's mirror has an empty index, so the ignore note is taken here. Every change but
     the top-level ``.gitignore`` write is applied first; the note brackets only that write.
+    A directory the plan removes that still holds a file the mirror left out (an ignored one)
+    is left and named.
     """
-    before = _capped_lines(project)
+    before = _capped_lines(project, checkout)
     plan = _plan(project, checkout, preview=False, prune=prune, defer_ignore=True)
     stale = conflicts(plan)
     if stale:
@@ -741,11 +746,14 @@ def _apply(project: Path, checkout: Path, *, prune: bool) -> bool:
                          " run it again")
     check_changes(plan)
     other, ignore = _aside(plan, gitignore=False), _aside(plan, gitignore=True)
-    apply_plan(other)
+    for rel in apply_plan(other):
+        print(f"notice: kept {rel}/: it still holds files of your own (ignored by git, so the"
+              " upgrade did not see them); move them and run specy-road upgrade --prune again to"
+              " remove it")
     with _checkout_ignore_note(checkout, ignore):
         apply_plan(ignore)
     copy_missing_work_templates(project)
-    _report_line_caps(before, _capped_lines(project))
+    _report_line_caps(before, _capped_lines(project, checkout))
     return any(e.action == "error" for e in plan.entries)
 
 
@@ -790,13 +798,14 @@ def _dry_run(project: Path, checkout: Path, *, prune: bool) -> int:
         copy = Mirror(checkout, root / "copy", project / "work").reuse(staging, mirror)
         _commit_copy(copy)
         copy_project = copy.to_sandbox(project.resolve())
-        before = _capped_lines(copy_project)
+        before = _capped_lines(copy_project, copy.repo)
         apply_plan(plan, copy.to_sandbox)
         copy_missing_work_templates(copy_project, existence_root=project)
-        _report_line_caps(before, _capped_lines(copy_project))
+        _report_line_caps(before, _capped_lines(copy_project, copy.repo))
         failed, _digest_ok = _check(copy_project, project, "would write",
                                     any(e.action == "error" for e in plan.entries), caller_env,
-                                    lambda: use_live_history(copy.repo, project, caller_env))
+                                    lambda: use_live_history(copy.repo, project, caller_env),
+                                    shown=prefix_within(checkout, project))
     changed = plan.changed_since()
     if changed:
         print(f"error: dry run modified {', '.join(changed)} in {checkout}; this is a bug in"
@@ -860,7 +869,8 @@ def _upgrade(repo_root: Path | None, *, dry_run: bool, prune: bool) -> int:
     except SafeWriteError as e:   # refused before the first write: nothing was applied
         print(f"error: {e}", file=sys.stderr)
         return 1
-    failed, digest_ok = _check(project, project, "wrote", refused, scratch_git_env())
+    failed, digest_ok = _check(project, project, "wrote", refused, scratch_git_env(),
+                               shown=prefix_within(checkout, project))
     _section("next")
     steps = [failed, CHECKLIST[0], None if digest_ok else _DIGEST_STEP, *CHECKLIST[1:]]
     for step in filter(None, steps):

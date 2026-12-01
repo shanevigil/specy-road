@@ -12,6 +12,21 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+### Fixed
+
+- `upgrade` records the running version in an existing `.specyrd/manifest.json` and lists it in `--dry-run`;
+  it still creates no manifest where none exists.
+- `upgrade` writes a missing `roadmap.md` when validate passes (listed by `--dry-run`), so `export --check`
+  passes after one run.
+- The `checks:` migration of `roadmap/git-workflow.yaml` puts `checks:` where the first legacy key was, so
+  the comment above that key stays above it.
+- With a nested project root, `upgrade` and `upgrade --dry-run` name the files they write from the git root
+  (`sr/schemas/...`, `sr/roadmap.md`), as they already named the agent guide and the stubs.
+- `upgrade --prune` no longer fails when a directory it removes still holds a file of yours (an ignored
+  one): it keeps that directory, names it and applies the rest.
+- `upgrade` writes each file into the checkout by atomic replace, so an interrupted run cannot leave one
+  truncated.
+
 ## [v0.3.1-rc5] - 2026-11-24
 
 Fifth prerelease for v0.3.1. Routed to TestPyPI by release-publish.yml.

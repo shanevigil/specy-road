@@ -257,9 +257,13 @@ def refresh_stubs(
     apply_agents_and_report(repo_root / prefix if prefix else repo_root, written, dry_run=dry_run,
                             prefix=prefix)
 
-    if agents and not dry_run:
-        manifest["agents"] = agents
-        _save_manifest(repo_root, manifest)
+    # An existing manifest records the running version; none is created where none exists.
+    if (repo_root / MANIFEST_REL).is_file():
+        if manifest.get("specyrd_version") != __version__:
+            written.append(Written(MANIFEST_REL.as_posix(), UPDATED))
+        if not dry_run and (agents or manifest.get("specyrd_version") != __version__):
+            manifest["agents"] = agents
+            _save_manifest(repo_root, manifest)
     # .cursor/.codex copies of an installed skill load it twice; only verbatim ones are ours to
     # prune.
     orphans = sorted(set(orphans) | set(mirrored_copies(repo_root, COMMAND_FILES, all_recorded)[0]))

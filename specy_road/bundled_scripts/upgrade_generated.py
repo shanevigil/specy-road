@@ -95,8 +95,10 @@ def use_live_history(copy: Path, live: Path, caller_env: dict[str, str]) -> None
         checked(git_subprocess.run(["remote", "add", name, str(live)], copy), "remote add")
 
 
-def regenerate(project: Path, tracked_in: Path, verb: str, caller_env: dict[str, str]) -> bool:
-    """Write each drifted generated file into ``project``: the digest, and ``roadmap.md`` if ``tracked_in`` tracks it.
+def regenerate(project: Path, tracked_in: Path, verb: str, caller_env: dict[str, str],
+               prefix: str = "") -> bool:
+    """Write each drifted generated file into ``project``: the digest, and ``roadmap.md`` if ``tracked_in`` tracks it
+    or lacks it (an export would write a missing one, and ``export --check`` fails until then).
 
     ``tracked_in`` is the checkout's project: a dry run renders and writes into its
     copy, whose index tracks everything. A path the safe-write rule
@@ -106,27 +108,29 @@ def regenerate(project: Path, tracked_in: Path, verb: str, caller_env: dict[str,
     The question goes to the caller's checkout, under their own config (``caller_env``,
     their environment without ``GIT_`` variables), with only the command-running
     ``core.fsmonitor`` off. Exit 1 is untracked; any other failure raises
-    :class:`GitFailed` before a file is written.
+    :class:`GitFailed` before a file is written. Each path is printed with ``prefix``, the project's
+    path within the git root, so the report names every path from the git root.
     """
     r = git_subprocess.run(["-c", "core.fsmonitor=false", "ls-files", "--error-unmatch", "roadmap.md"], tracked_in,
                            env=caller_env)
     checked(r, "ls-files", "the checkout" if project == tracked_in else COPY, ok=(0, 1))
-    tracked = r.ok
+    index = tracked_in / "roadmap.md"
+    exported = r.ok or not (index.exists() or index.is_symlink())
     files = [(DEFAULT_OUTPUT, render_digest(project), "specy-road digest")]
-    if tracked:
+    if exported:
         files.append(("roadmap.md", export_markdown(load_roadmap(project)["nodes"]), "specy-road export"))
     refused = wrote = False
     for rel, body, command in files:
         path = project / rel
         if why := refused_link(project, path):   # checked before any read: a link is never opened
-            print(f"refused {rel} ({why})")
+            print(f"refused {prefix}{rel} ({why})")
             refused = wrote = True
             continue
         if path.is_file() and path.read_bytes() == body.encode("utf-8"):
             continue
         wrote = True
         safe_write.write(project, path, body)
-        print(f"{verb} {rel} ({command})")
+        print(f"{verb} {prefix}{rel} ({command})")
     if not wrote:
         print("generated files already current")
     return refused
