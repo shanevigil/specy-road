@@ -78,3 +78,20 @@ entries:
     started: '2026-11-20'
     owner: savigil
     implementation_review: pending
+  - codename: upgrade-records-the-running-version-writes-a-missing-roadmap-md
+    node_id: M16.8.13
+    branch: feature/rm-upgrade-records-the-running-version-writes-a-missing-roadmap-md
+    touch_zones:
+      - specy_road/bundled_scripts/upgrade.py
+      - specy_road/bundled_scripts/refresh_stubs.py
+      - specy_road/checks_config.py
+      - specy_road/specyrd_init.py
+      - tests/flows/init/test_upgrade.py
+      - tests/flows/init/test_upgrade_preview.py
+      - tests/flows/init/test_refresh_stubs.py
+      - tests/parity/checks_migration/test_checks_migration.py
+      - tests/parity/golden/upgrade/
+      - CHANGELOG.md
+    started: '2026-11-30'
+    owner: savigil
+    implementation_review: pending
