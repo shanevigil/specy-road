@@ -70,7 +70,7 @@
       "parent_id": "M22",
       "planning_dir": "planning/M22.88_codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a_adf9f443-86eb-4023-ba4b-4171214bf7a7.md",
       "sibling_order": 88,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Codex reviewers get a strict output schema the API accepts, and a schema refusal is not retried",
       "touch_zones": [
         "specy_road/review_record_write.py",

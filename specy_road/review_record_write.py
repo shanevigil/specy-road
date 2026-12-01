@@ -16,6 +16,9 @@ outcome:
 * ``rerun`` — :func:`~specy_road.review_answer.final_answer` found no answer, or ``review record`` refuses it (a
   wrong commit, an approve with a failing item, no ``sign_key`` under ``policy.signed_reviews``): a rerun request,
   never a verdict;
+* ``toolkit_fault`` — the harness refused the request as invalid (Codex prints ``invalid_request_error``): the run
+  is a toolkit fault naming that refusal, with no rerun request and no retry. A usage limit or a turn that did not
+  finish stays a rerun;
 * ``recorded`` — specy-road wrote the notes to ``notes-<model>.md`` and ``review record`` filed the record from
   them, with every check, the roster family and the ``history/`` copy an interactive filing gets.
 
@@ -31,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import copy
 import hashlib
 import io
 import json
@@ -51,7 +55,7 @@ from typing import Any, Literal
 from specy_road.clock import utc_now_iso
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.brief_generation import index, load_nodes
-from specy_road.review_answer import (FILLED_BY_SPECY_ROAD, UNREADABLE_ANSWER, Rerun, drop_nulls, events,
+from specy_road.review_answer import (FILLED_BY_SPECY_ROAD, UNREADABLE_ANSWER, Rerun, ToolkitFault, drop_nulls, events,
                                       final_answer, output_schema, stream_lines)
 from specy_road.review_files import render_front_matter, review_path
 from specy_road.review_model_check import Check, check_note, check_run, rostered
@@ -74,6 +78,45 @@ from specy_road.orchestration.workers.worker_process import end_group
 
 
 
+def _schema_ref(schema: dict[str, Any], ref: object) -> dict[str, Any] | None:
+    """The object ``ref`` (an internal JSON pointer) names in ``schema``, or ``None``."""
+    if not isinstance(ref, str) or not ref.startswith("#/"):
+        return None
+    node: Any = schema
+    for part in ref[2:].split("/"):
+        part = part.replace("~1", "/").replace("~0", "~")
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node if isinstance(node, dict) else None
+
+
+def _walk_ref_siblings(schema: dict[str, Any], node: Any) -> None:
+    """Inline every ``$ref`` under ``node`` that sits beside another keyword."""
+    if isinstance(node, dict):
+        if "$ref" in node and len(node) > 1:
+            target = _schema_ref(schema, node["$ref"])
+            if target is not None:
+                siblings = {k: v for k, v in node.items() if k != "$ref"}
+                node.clear()
+                node.update({**copy.deepcopy(target), **siblings})
+        for value in list(node.values()):
+            _walk_ref_siblings(schema, value)
+    elif isinstance(node, list):
+        for value in node:
+            _walk_ref_siblings(schema, value)
+
+
+def _inline_ref_siblings(schema: dict[str, Any]) -> dict[str, Any]:
+    """Inline every ``$ref`` that sits beside another keyword, and return ``schema``.
+
+    OpenAI strict structured output, which Codex sends this schema as, refuses that shape (``$ref cannot have
+    sibling keyword description``). The referenced schema and the sibling keywords both stay, so what the schema
+    admits is unchanged and a description still reaches the reviewer."""
+    _walk_ref_siblings(schema, schema)
+    return schema
+
+
 def strict_schema(ids: list[str], removals: list[str] | tuple[str, ...] = ()) -> dict[str, Any]:
     """:func:`output_schema` in OpenAI strict structured-output form, which Codex's ``--output-schema`` is sent in:
     every object lists all its properties as required and allows no others, so an optional field becomes required
@@ -82,8 +125,10 @@ def strict_schema(ids: list[str], removals: list[str] | tuple[str, ...] = ()) ->
     schema's ``additionalProperties`` values, and each unplanned test removal of ``removals`` (M15.18), taking its
     ``patternProperties`` value (``pass`` only) or ``null``, which a blocking reviewer answers and
     :func:`drop_nulls` removes. Both come from :func:`output_schema`'s ``acceptance``, so the two cannot diverge.
-    Anything it admits, less its nulls, is :func:`output_schema`-valid but for the checks it cannot carry, which the
-    validator still makes."""
+    A ``$ref`` that would sit beside another keyword (the record schema's ``description`` on ``commands_rerun`` and
+    ``verify_pre_existing``) is inlined (:func:`_inline_ref_siblings`): strict mode refuses the sibling, and the
+    description stays on the inlined schema. Anything it admits, less its nulls, is :func:`output_schema`-valid but
+    for the checks it cannot carry, which the validator still makes."""
     base = output_schema()
     props = {k: v if k in base["required"] else {"anyOf": [v, {"type": "null"}]} for k, v in base["properties"].items()}
     acc = base["properties"]["acceptance"]
@@ -93,7 +138,7 @@ def strict_schema(ids: list[str], removals: list[str] | tuple[str, ...] = ()) ->
                            {"type": "null"}]} for r in removals}
     props["acceptance"] = {"type": "object", "description": acc["description"], "additionalProperties": False,
                            "required": list(keys), "properties": keys}
-    return {**base, "required": list(props), "properties": props}
+    return _inline_ref_siblings(copy.deepcopy({**base, "required": list(props), "properties": props}))
 
 
 def acceptance_keys(root: Path, node_id: str, ref: str | None) -> tuple[list[str], list[str]]:
@@ -224,7 +269,7 @@ class SpanWriter:
 class Outcome:
     """A launched reviewer run's filing: ``exit`` is the harness's exit code (``prompt --channel cli`` exits with
     it when non-zero); only ``recorded`` closes the run complete (:func:`close_review_run`)."""
-    state: Literal["recorded", "rerun", "review_failure"]
+    state: Literal["recorded", "rerun", "review_failure", "toolkit_fault"]
     reason: str = ""
     path: Path | None = None
     exit: int | None = 0
@@ -243,6 +288,11 @@ def close_review_run(repo_root: Path, t: ReviewTarget, model: str, run: dict[str
     run["outcome"] = filed.state
     if filed.state == "recorded":
         close_run(repo_root, t, model, run, exit_code=filed.exit, errors=errors, tail=tail, reason_prefix=reason)
+        return
+    if filed.state == "toolkit_fault":
+        # Not incomplete and not a rerun: the same request is refused every time, so nothing retries it.
+        run.update(state="toolkit_fault", reason="; ".join(x for x in (filed.reason, reason) if x))
+        record_reviewer_failure_event(run, filed.reason)
         return
     run.update(state="incomplete", reason="; ".join(x for x in (reason, filed.reason) if x))
     harness_failed = errors or filed.exit not in (0, None)
@@ -263,7 +313,7 @@ def _review_record(root: Path, node_id: str, model: str, verdict: str, notes: Pa
     return rc, buf.getvalue().strip()
 
 
-def file_review(root: Path, node_id: str, model: str, reviews: Path, *, answer: dict[str, Any] | Rerun,
+def file_review(root: Path, node_id: str, model: str, reviews: Path, *, answer: dict[str, Any] | Rerun | ToolkitFault,
                 before: Snapshot, after: Snapshot, ref: str | None = None,
                 launch_mode: str | None = None, sign_key: Path | None = None,
                 model_check: tuple[str | None, Check] | None = None) -> Outcome:
@@ -276,6 +326,8 @@ def file_review(root: Path, node_id: str, model: str, reviews: Path, *, answer: 
         before.restore(reviews, model)
         return Outcome("review_failure", f"review failure: the reviewer run wrote {', '.join(wrote)}; a reviewer "
                                          "writes nothing, and specy-road files its record")
+    if isinstance(answer, ToolkitFault):   # no parse or refusal: review delegate does not repair or retry it
+        return Outcome("toolkit_fault", answer.reason)
     if isinstance(answer, Rerun):   # an unreadable run log is an I/O error, not the reviewer's answer: no parse reason
         unreadable = answer.reason.startswith(UNREADABLE_ANSWER.partition("{")[0])
         return Outcome("rerun", answer.reason, parse="" if unreadable else answer.reason)

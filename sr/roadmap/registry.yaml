@@ -99,21 +99,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a
-    node_id: M22.88
-    branch: feature/rm-codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a
-    touch_zones:
-      - specy_road/review_record_write.py
-      - specy_road/review_answer.py
-      - specy_road/schemas/review-record.schema.json
-      - tests/flows/review/test_review_record_write.py
-      - tests/flows/review/test_review_delegate.py
-      - CHANGELOG.md
-      - specy_road/review_delegate.py
-      - specy_road/reviewer_run_failure.py
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
   - codename: finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another
     node_id: M16.8.23
     branch: feature/rm-finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another

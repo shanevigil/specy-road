@@ -51,6 +51,10 @@ body. Keep section bodies focused; link to PRs for detail.
 - The warning when the running specy-road is older than the version a project records says the project was
   upgraded to that version and to upgrade this install, then names an older install earlier on `PATH` as the
   other cause.
+
+### Fixed
+
+- Codex reviewers receive a strict output schema with no `$ref` beside another keyword, and a harness `invalid_request_error` is recorded as a toolkit fault instead of an incomplete rerun. Handoff status names that fault: the run line gives the reason, the problem names the refusal and offers no rerun, and the gate note names the reviewer-failure event.
 - Shipped model-profile templates and public docs no longer cite private research paths, operator notes or a private sandbox service; a repo test keeps them out of `specy_road/templates/`.
 
 ### Fixed
