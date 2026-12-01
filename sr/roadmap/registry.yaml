@@ -92,6 +92,9 @@ entries:
       - tests/parity/checks_migration/test_checks_migration.py
       - tests/parity/golden/upgrade/
       - CHANGELOG.md
+      - specy_road/bundled_scripts/upgrade_*.py
+      - tests/flows/init/
+      - tests/parity/
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
@@ -130,6 +133,18 @@ entries:
       - CHANGELOG.md
       - tests/parity/cleanup/test_reconciliation.py
       - tests/parity/test_group_map.py
+      - specy_road/bundled_scripts/registry_prune.py
+      - docs/whats-new.md
+      - tests/
+      - specy_road/bundled_scripts/do_next_task_args.py
+      - specy_road/bundled_scripts/finish_task.py
+      - specy_road/bundled_scripts/roadmap_rebalance.py
+      - specy_road/bundled_scripts/validate_roadmap_checks.py
+      - specy_road/do_next_milestone_pickup.py
+      - specy_road/finish_milestone_rollout.py
+      - specy_road/grind_status.py
+      - specy_road/milestone_lock.py
+      - specy_road/checks_config.py
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
@@ -172,21 +187,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and
-    node_id: M16.8.14
-    branch: feature/rm-pm-gui-status-asks-for-a-scope-instead-of-showing-an-error-and
-    touch_zones:
-      - gui/pm-gantt/src/components/StatusModal.tsx
-      - gui/pm-gantt/src/grindStatus.ts
-      - gui/pm-gantt/src/grindStatus.test.ts
-      - gui/pm-gantt/src/components/PublishRoadmapModal.tsx
-      - gui/pm-gantt/src/App.tsx
-      - specy_road/pm_gantt_static/
-      - docs/pm-gui.md
-      - CHANGELOG.md
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
   - codename: release-runbook-and-promotion-tooling-match-how-this-line-is
     node_id: M16.8.15
     branch: feature/rm-release-runbook-and-promotion-tooling-match-how-this-line-is
@@ -203,6 +203,21 @@ entries:
     branch: feature/rm-a-repeatable-clean-environment-run-of-the-harness-rows-on-the
     touch_zones:
       - sr/tools/harness-rows/
+    started: '2026-11-30'
+    owner: savigil
+    implementation_review: pending
+  - codename: shipped-templates-and-public-files-carry-no-private-process
+    node_id: M16.8.22
+    branch: feature/rm-shipped-templates-and-public-files-carry-no-private-process
+    touch_zones:
+      - specy_road/templates/project/model-profiles/
+      - constraints/README.md
+      - constraints/lean-baseline.json
+      - docs/agentic-sandbox-runbook.md
+      - docs/grind-session.md
+      - tests/repo/
+      - tests/flows/worker/test_claude_config_dir.py
+      - CHANGELOG.md
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
