@@ -99,7 +99,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.21` A repeatable clean-environment run of the harness rows on the host `a-repeatable-clean-environment-run-of-the-harness-rows-on-the` — task — **Complete**
     - `M16.8.22` Shipped templates and public files carry no private process material `shipped-templates-and-public-files-carry-no-private-process` — task — **Complete**
     - `M16.8.23` finish-this-task in merge mode refuses a leaf claimed on another branch, and the docs name the workaround `finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another` — task — **Complete**
-    - `M16.8.24` The reviewer answer parser keeps a block that has text after it, and a --run review gets one repair turn `the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it` — task — **Not Started**
+    - `M16.8.24` The reviewer answer parser keeps a block that has text after it, and a --run review gets one repair turn `the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it` — task — **Complete**
     - `M16.8.25` apply --help states the entry format, and the plan view lists a gate nothing depends on yet `apply-help-states-the-entry-format-and-the-plan-view-lists-a` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
@@ -388,7 +388,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.24` on `feature/rm-the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it` since 2026-12-01
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
@@ -404,10 +403,10 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `CHANGELOG.md` **flagged** | 32 | 0 | 2.62 | 62% | 8 | 1 |
+| `CHANGELOG.md` **flagged** | 33 | 0 | 2.67 | 64% | 8 | 1 |
 | `README.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 11 | 0 | 4.45 | 91% | 317 | 1 |
-| `docs` **flagged** | 16 | 0 | 3.25 | 69% | 291 | 1 |
+| `constraints` **flagged** | 10 | 0 | 4.60 | 90% | 313 | 1 |
+| `docs` **flagged** | 17 | 0 | 3.29 | 71% | 291 | 1 |
 | `gui` **flagged** | 4 | 0 | 3.75 | 75% | 2 | 0 |
 | `planning` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `pyproject.toml` **flagged** | 4 | 0 | 4.75 | 100% | 6 | 0 |
@@ -416,10 +415,10 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `roadmap` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap-context.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `scripts` **flagged** | 9 | 0 | 4.67 | 100% | 330 | 1 |
-| `specy_road` **flagged** | 30 | 0 | 2.73 | 60% | 13 | 1 |
+| `scripts` **flagged** | 8 | 0 | 4.88 | 100% | 326 | 1 |
+| `specy_road` **flagged** | 31 | 0 | 2.77 | 61% | 13 | 1 |
 | `suggested_prompts` **flagged** | 2 | 0 | 5.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 43 | 0 | 2.91 | 63% | 361 | 2 |
+| `tests` **flagged** | 43 | 0 | 2.93 | 63% | 357 | 2 |
 | `tools` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.

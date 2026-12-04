@@ -15,6 +15,9 @@ from tests.review_delegate_helpers import (
     FAKE_AGY,
     FAKE_CODEX,
     delegate_repo,
+    delegate_roster,
+    fake_calls,
+    fake_prompts,
     fake_reviewer_run,
     set_steps,
     strict_problems,
@@ -34,7 +37,7 @@ from tests.support.cli import run_main
 from specy_road import review_files as rf
 from specy_road.bundled_scripts import review_cli, role_prompt
 from specy_road.orchestration.model_profiles import load_profile
-from specy_road.review_delegate import DelegateError, delegate
+from specy_road.review_delegate import DelegateError, delegate, load_run
 from specy_road.review_gate import evaluate_gate
 from specy_road.review_record_write import (file_review, output_schema, review_run_lock, reviewer_env, snapshot,
                                             strict_schema, written)
@@ -551,6 +554,65 @@ def test_two_file_review_calls_with_different_bodies_differ_in_notes_sha256(tmp_
         assert outcome.state == "recorded", outcome.reason
         digests.append(rf.load_review(rf.review_path(repo, "M1.1", model)).data["notes_sha256"])
     assert len(set(digests)) == 2
+
+
+def _prompt_run(repo: Path) -> int:
+    return run_main(
+        role_prompt, "M1.1", "--model", "opus", "--role", "reviewer", "--channel", "cli", "--run",
+        "--repo-root", str(repo))
+
+
+def test_prompt_cli_run_repairs_an_approve_followed_by_prose(tmp_path: Path) -> None:
+    """One parse-repair turn.
+
+    The second prompt carries the parse reason, then the answer is filed.
+    """
+    repo, spec = delegate_repo(tmp_path)
+    answer = verdict_step(repo)["answer"]
+    set_steps(repo, spec, {"raw": json.dumps(answer) + "\nThat is my review."}, verdict_step(repo))
+    assert _prompt_run(repo) == 0
+    prompts = fake_prompts(spec)
+    assert len(prompts) == 2
+    assert "## Your final message could not be read" in prompts[1]
+    assert "does not end with a JSON object" in prompts[1]
+    run = load_run(repo, "M1.1", "opus")
+    assert run["state"] == "complete" and run["outcome"] == "recorded", run.get("reason")
+    assert _record(repo).is_file()
+
+
+@pytest.mark.parametrize("placeholder", ["{prompt}", "<prompt>"])
+def test_a_custom_prompt_path_is_what_the_repair_turn_reads(
+        tmp_path: Path, placeholder: str) -> None:
+    """``--output`` is the prompt file. The repair turn reads that file, not the default name."""
+    cli = "{fake} " + placeholder + " {session_flag}"
+    repo, spec = delegate_repo(tmp_path, delegate_roster(cli))
+    custom = repo / "work" / "custom-review-prompt.md"
+    answer = verdict_step(repo)["answer"]
+    set_steps(repo, spec, {"raw": json.dumps(answer) + "\nThat is my review."}, verdict_step(repo))
+    rc = run_main(
+        role_prompt, "M1.1", "--model", "opus", "--role", "reviewer", "--channel", "cli", "--run",
+        "--output", str(custom), "--repo-root", str(repo))
+    assert rc == 0, rc
+    delivered = fake_prompts(spec)[1] if placeholder == "{prompt}" else fake_calls(spec)[1][0]
+    assert delivered is not None
+    assert "## Your final message could not be read" in delivered
+    assert "does not end with a JSON object" in delivered
+    assert "## Your final message could not be read" not in custom.read_text(encoding="utf-8")
+    assert "prompt-M1.1-reviewer-opus.md" not in "\n".join(fake_calls(spec)[1])
+    assert _record(repo).is_file()
+
+
+def test_prompt_cli_run_stops_after_two_parse_failures(tmp_path: Path) -> None:
+    """Two parse failures leave the run incomplete, naming both reasons, with no third launch."""
+    repo, spec = delegate_repo(tmp_path)
+    set_steps(repo, spec, {"raw": "no json here"}, {"raw": "still no json"})
+    assert _prompt_run(repo) == 1
+    assert len(fake_prompts(spec)) == 2
+    run = load_run(repo, "M1.1", "opus")
+    assert run["state"] == "incomplete"
+    head, tail = run["reason"].split("; after the repair turn, ")
+    assert "holds no JSON object" in head and "holds no JSON object" in tail
+    assert not _record(repo).exists()
 
 
 def test_an_empty_body_already_on_file_still_counts_in_the_gate(tmp_path: Path) -> None:

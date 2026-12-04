@@ -89,19 +89,3 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it
-    node_id: M16.8.24
-    branch: feature/rm-the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it
-    touch_zones:
-      - specy_road/review_answer.py
-      - specy_road/review_record_write.py
-      - tests/unit/test_review_answer.py
-      - tests/flows/review/test_review_record_write.py
-      - tests/unit/test_review_delegate_repair.py
-      - docs/orchestration-reviewer-output.md
-      - CHANGELOG.md
-      - specy_road/orchestration/role_prompt_cli.py
-      - tests/unit/test_headless_limits_denials.py
-    started: '2026-12-01'
-    owner: savigil
-    implementation_review: pending

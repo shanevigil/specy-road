@@ -10,9 +10,13 @@ output (``review delegate`` and ``prompt --channel cli`` pass the log after the 
 * its **last terminal message** is the answer, and the only one: a final turn with none, or whose last one carries
   no answer (``null``, an error result), is a rerun request. An earlier answer is never used instead;
 * that message must **end with one complete JSON object**, or the harness's own structured output is one. For a
-  text message, text before the last top-level object is ignored and only whitespace may follow it (M21.25):
-  empty text, no object, text after the object (a code fence's closing line included), an unfinished object,
-  excessive nesting, or anything else is a rerun request; an object nested in another value is never the answer;
+  text message, text before the last top-level object is ignored. Only whitespace may follow.
+  When other text follows, every top-level object that passes :func:`output_schema` and names
+  a commit is collected. If any is a block, the last block is filed and its notes say text followed.
+  An approve is the answer only when it ends the message. Empty text, no object, or text after one
+  (a fence's closing line included) is a rerun request. So is an unfinished object, unless a block
+  before it is kept, and so is excessive nesting.
+  An object nested in another value is never the answer;
 * the object must pass :func:`output_schema` (``null`` optional fields removed first), else a rerun request.
   A harness ``error`` or ``turn.failed`` event that reports ``invalid_request_error`` (the refusal Codex prints
   when the API rejects the request) is a :class:`ToolkitFault` instead: the refusal text, not a rerun.
@@ -250,6 +254,62 @@ def _cut_short(texts: list[str], start: int) -> bool:
     return False
 
 
+#: Appended to a block's notes when text followed the last top-level object.
+TRAILING_TEXT_NOTE = "Text followed this JSON object; this block was kept."
+
+
+def _verdict(body: dict[str, Any]) -> dict[str, Any] | Rerun:
+    """``body`` against :func:`output_schema`, null optional fields removed first.
+
+    A lone surrogate still raises ``UnicodeEncodeError``. A filed answer cannot
+    carry one, and :func:`final_answer` turns that into the unreadable rerun."""
+    data = drop_nulls(body)
+    errors = [f"{'/'.join(map(str, e.path)) or '(root)'}: {e.message}"
+              for e in Draft202012Validator(output_schema()).iter_errors(data)]
+    if errors:
+        detail = "; ".join(sorted(errors)[:5])
+        reason = RERUN + "the final JSON does not match the review output schema: "
+        return Rerun(reason + detail)
+    json.dumps(data, ensure_ascii=False).encode("utf-8")
+    return data
+
+
+def _kept_block(objects: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The last top-level object that passes :func:`_verdict` (so it names a commit) and is a block.
+
+    Notes gain :data:`TRAILING_TEXT_NOTE`. An approve, or a failed check, is skipped.
+    A value that cannot be encoded is skipped. None when nothing is kept; the caller
+    then returns today's rerun for that trailing text."""
+    kept: dict[str, Any] | None = None
+    for obj in objects:
+        try:
+            data = _verdict(obj)
+        except UnicodeEncodeError:
+            continue
+        if isinstance(data, Rerun) or data.get("verdict") != "block":
+            continue
+        notes = str(data["notes"]).rstrip("\n")
+        kept = {**data, "notes": f"{notes}\n\n{TRAILING_TEXT_NOTE}\n"}
+    return kept
+
+
+def _after_scan(last: dict[str, Any] | None, end: int, objects: list[dict[str, Any]], cut: bool,
+                text: str) -> dict[str, Any] | Rerun:
+    """The answer once the scan has stopped. ``cut`` means an unfinished fragment follows ``end``.
+
+    A schema-valid block already collected is kept. With none, an unfinished fragment is today's
+    unfinished rerun, and any other trailing text is today's trailing-text rerun."""
+    unfinished = Rerun(RERUN + "the final message ends inside an unfinished JSON object")
+    if last is None:
+        return unfinished if cut else Rerun(RERUN + "the final message holds no JSON object")
+    if text[end:].strip():
+        if (kept := _kept_block(objects)) is not None:
+            return kept
+        return unfinished if cut else Rerun(
+            RERUN + "the final message does not end with a JSON object")
+    return last
+
+
 def _last_object(text: str) -> dict[str, Any] | Rerun:
     """A text message's answer: the last top-level JSON object, followed only by whitespace.
 
@@ -257,9 +317,12 @@ def _last_object(text: str) -> dict[str, Any] | Rerun:
     skipped, so a nested object, or braces inside a string, are never the answer. A ``{`` or ``[`` whose decode
     fails only because the text ends is refused; any other opener that starts no value is prose. The decoder itself
     judges a cut: the text plus the completion of one cut-off token (:data:`_FILLS`) must leave it out of text
-    rather than failing inside it, so ``{1`` or ``{"x": 1.e`` at the end is prose, never a cut. Nesting too deep for the decoder is refused, as
-    :func:`loads_untrusted` refuses it."""
-    decoder, i, last, end = json.JSONDecoder(), 0, None, 0
+    rather than failing inside it, so ``{1`` or ``{"x": 1.e`` at the end is prose, never a cut.
+    Nesting too deep is refused, as :func:`loads_untrusted` refuses it. Text after the last object,
+    including an unfinished fragment, keeps the last schema-valid block (:func:`_kept_block`).
+    With no such block, an unfinished fragment is today's unfinished rerun and any other text is
+    today's trailing-text rerun."""
+    decoder, i, last, end, objects, cut = json.JSONDecoder(), 0, None, 0, [], False
     filled = [text + f for f in _FILLS]
     while (m := _OPENER.search(text, i)) is not None:
         try:
@@ -268,16 +331,13 @@ def _last_object(text: str) -> dict[str, Any] | Rerun:
             return Rerun(RERUN + "the final message nests JSON too deeply to read")
         except json.JSONDecodeError:
             if m.group() != '"' and _cut_short(filled, m.start()):
-                return Rerun(RERUN + "the final message ends inside an unfinished JSON object")
+                cut = True
+                break
             i = m.start() + 1
             continue
         if isinstance(value, dict):
-            last, end = value, i
-    if last is None:
-        return Rerun(RERUN + "the final message holds no JSON object")
-    if text[end:].strip():
-        return Rerun(RERUN + "the final message does not end with a JSON object")
-    return last
+            last, end, objects = value, i, [*objects, value]
+    return _after_scan(last, end, objects, cut, text)
 
 
 def _answer(body: Any, *, envelope: bool) -> dict[str, Any] | Rerun:
@@ -298,10 +358,4 @@ def _answer(body: Any, *, envelope: bool) -> dict[str, Any] | Rerun:
         return Rerun(RERUN + "the final message carries no answer (null, or an error result)")
     if not isinstance(body, dict):
         return Rerun(RERUN + "the final message is not one complete JSON object")
-    data = drop_nulls(body)
-    errors = [f"{'/'.join(map(str, e.path)) or '(root)'}: {e.message}"
-              for e in Draft202012Validator(output_schema()).iter_errors(data)]
-    if errors:
-        return Rerun(RERUN + "the final JSON does not match the review output schema: " + "; ".join(sorted(errors)[:5]))
-    json.dumps(data, ensure_ascii=False).encode("utf-8")   # a lone surrogate cannot be filed: UnicodeEncodeError
-    return data
+    return _verdict(body)

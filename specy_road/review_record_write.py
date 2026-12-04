@@ -41,6 +41,7 @@ import json
 import os
 import queue
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -48,7 +49,7 @@ import threading
 import time
 from contextlib import redirect_stderr, redirect_stdout
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -73,7 +74,8 @@ from specy_road.review_write_check import (  # re-exported: the post-run write c
     written,
 )
 from specy_road.orchestration.guard.orchestration_role_env import harness_env
-from specy_road.reviewer_run_failure import close_run, harness_error_line, record_reviewer_failure_event
+from specy_road.reviewer_run_failure import (
+    close_run, harness_error_line, record_reviewer_failure_event, turn_capacity_error)
 from specy_road.orchestration.workers.worker_process import end_group
 
 
@@ -519,18 +521,10 @@ def attempt_text(log: Path, attempt: dict[str, Any]) -> str:
     return run_text(log, attempt["log_start"], attempt["log_end"], attempt.get("log_sha256"))
 
 
-def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Path, ref: str | None = None,
-                 transcript: list[str] | None = None, sign_key: Path | None = None,
-                 output: Path | None = None, cwd: Path | None = None) -> Outcome:
-    """``prompt --channel cli --run``'s reviewer turn: run ``launch`` in ``cwd`` (the leaf's worktree; default
-    ``root``), compare the model its harness reports with the roster entry's (:mod:`specy_road.review_model_check`),
-    then :func:`file_review` it (signed with
-    ``sign_key``; ``output``: the :func:`answer_scratch` file the launch writes its answer to). The caller holds
-    :func:`review_run_lock` from before it writes any of the run's files, and closes the run record from the
-    returned :class:`Outcome`. The node id is the hand-off directory's name; ``transcript`` gets the output and,
-    last, the outcome line (but a rerun request after a failed harness), which the reviewer-failure event names."""
-    path, cwd = reviews / f"RUN-{model}.log", cwd or root
-    before = snapshot(cwd, reviews, model)
+def _filed_turn(launch: Any, adapter: Any, root: Path, model: str, reviews: Path, ref: str | None,
+                transcript: list[str] | None, sign_key: Path | None, output: Path | None, cwd: Path,
+                path: Path, before: Snapshot) -> tuple[int, Outcome, str]:
+    """One launch against ``before``, then :func:`file_review` of its answer."""
     span: list[Any] = [0, 0, None]
     rc = run_logged(launch, adapter, cwd, path, transcript, span)
     text = _run_span(before.owned, path, span)
@@ -538,9 +532,83 @@ def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Pat
     reported, state = check_run(text, entry, prof)
     if note := check_note(state, reported, model):
         print(note, file=sys.stderr)
-    outcome = file_review(root, reviews.name, model, reviews, answer=final_answer(adapter, text, output),
-                          before=before, after=snapshot(cwd, reviews, model, before), ref=ref,
-                          launch_mode=launch.launch_mode, sign_key=sign_key, model_check=(reported, state))
+    answer = final_answer(adapter, text, output)
+    outcome = file_review(
+        root, reviews.name, model, reviews, answer=answer, before=before,
+        after=snapshot(cwd, reviews, model, before), ref=ref,
+        launch_mode=launch.launch_mode, sign_key=sign_key, model_check=(reported, state))
+    return rc, outcome, text
+
+
+def _repairs_parse(rc: int, outcome: Outcome, text: str) -> bool:
+    """A clean parse failure gets ``review delegate``'s one repair turn.
+
+    Exit 0, no capacity error, and :func:`final_answer`'s own reason. A record refusal, a write, a
+    non-zero exit and a capacity error get none."""
+    return bool(outcome.parse) and rc == 0 and turn_capacity_error([], stream_lines(text)) is None
+
+
+def _prompt_spellings(path: Path) -> list[Path]:
+    """The path as the caller wrote it, and its resolved spelling when that string differs.
+
+    ``{prompt}`` quotes the path it was given. Cursor names ``path.resolve()``."""
+    resolved = path.resolve()
+    return [path] if str(resolved) == str(path) else [path, resolved]
+
+
+def _repair_launch(launch: Any, prompt_path: Path, reason: str) -> Any:
+    """``launch`` again. Its prompt is the file this launch was given, plus the parse section.
+
+    Stdin already holds that text. Otherwise argv names the file, as given or resolved, bare or
+    quoted, or the text is inlined (``<prompt>``). The original file stays. A ``-repair`` sibling
+    is what a file-based launch reads next. A launch that names neither is repeated."""
+    section = repair_prompt(reason, "parse")
+    if launch.stdin is not None:
+        return replace(launch, stdin=launch.stdin.rstrip("\n") + "\n\n" + section)
+    original = prompt_path.read_text(encoding="utf-8") if prompt_path.is_file() else ""
+    full = original.rstrip("\n") + "\n\n" + section
+    argv, named = list(launch.argv), False
+    for spelled in _prompt_spellings(prompt_path):
+        old = str(spelled)
+        if old not in "\n".join(argv):
+            continue
+        repair = spelled.with_name(f"{spelled.stem}-repair{spelled.suffix}")
+        replace_file(repair, full)
+        new = str(repair)
+        argv = [a.replace(shlex.quote(old), shlex.quote(new)).replace(old, new) for a in argv]
+        named = True
+    if not named and original and shlex.quote(original) in "\n".join(argv):
+        argv = [a.replace(shlex.quote(original), shlex.quote(full)) for a in argv]
+    return replace(launch, argv=argv)
+
+
+def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Path, ref: str | None = None,
+                 transcript: list[str] | None = None, sign_key: Path | None = None,
+                 output: Path | None = None, cwd: Path | None = None, *,
+                 prompt_path: Path) -> Outcome:
+    """``prompt --channel cli --run``'s reviewer turn: run ``launch`` in ``cwd`` (the leaf's worktree; default
+    ``root``), compare the model its harness reports with the roster entry's (:mod:`specy_road.review_model_check`),
+    then :func:`file_review` it (``sign_key`` signs it; ``output`` is the answer file).
+    A clean parse failure gets one repair launch (:func:`_repair_launch`) of ``prompt_path``,
+    the file this launch was given, and a second failure names both reasons. The caller holds
+    :func:`review_run_lock` from before it writes any of the run's files, and closes the run record from the
+    returned :class:`Outcome`. The node id is the hand-off directory's name; ``transcript`` gets the output and,
+    last, the outcome line (but a rerun request after a failed harness), which the reviewer-failure event names."""
+    path, cwd = reviews / f"RUN-{model}.log", cwd or root
+    before = snapshot(cwd, reviews, model)
+    rc, outcome, text = _filed_turn(
+        launch, adapter, root, model, reviews, ref, transcript, sign_key, output, cwd, path, before)
+    if _repairs_parse(rc, outcome, text):
+        if output is not None:   # a Codex -o from the first turn must not stand in for the repair
+            output.unlink(missing_ok=True)
+        repair = _repair_launch(launch, prompt_path, outcome.parse)
+        rc, second, _second_text = _filed_turn(
+            repair, adapter, root, model, reviews, ref, transcript, sign_key, output, cwd, path,
+            snapshot(cwd, reviews, model))
+        if second.state != "recorded" and second.reason:
+            joined = f"{outcome.reason}; after the repair turn, {second.reason}"
+            second = replace(second, reason=joined)
+        outcome = second
     print(f"{outcome.state}: {outcome.path or outcome.reason}", file=sys.stderr)
     # The outcome line goes last, for the run record's reviewer-failure event; but a rerun request after a harness
     # failure is that failure's consequence, and the event reads a capacity error from the last plain line only.
