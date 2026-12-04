@@ -167,7 +167,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.24_the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it_4ea13fa6-f6f8-4425-94de-b4628e24234b.md",
       "sibling_order": 20,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "The reviewer answer parser keeps a block that has text after it, and a --run review gets one repair turn",
       "touch_zones": [
         "specy_road/review_answer.py",
