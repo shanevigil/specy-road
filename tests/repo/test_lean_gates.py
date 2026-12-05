@@ -486,6 +486,8 @@ def test_runbook_promotion_commit_drops_denied_paths_and_keeps_one_parent(tmp_pa
     _add(repo, "sr/n.md", "s\n")
     _add(repo, "research/note.md", "n\n")
     _add(repo, "specy_road/templates/project/research/README.md", "x\n")
+    _add(repo, ".specyrd/manifest.json", "{}\n")
+    _add(repo, "specy_road/templates/specyrd/.specyrd/manifest.json", "{}\n")
     _add(repo, "feature.md", "f\n")
     wip = _commit(repo, "wip snapshot")
     _git(repo, "checkout", "-q", "--detach", main)
@@ -493,8 +495,10 @@ def test_runbook_promotion_commit_drops_denied_paths_and_keeps_one_parent(tmp_pa
     assert hygiene.main(["--root", str(repo), "--drop-denied"]) == 0
     _commit(repo, "release")
     names = set(_git(repo, "ls-tree", "-r", "--name-only", "HEAD").split())
-    assert {"sr/n.md", "docs/design-notes/n.md", "research/note.md", "main-only.md"}.isdisjoint(names)
-    assert {"README.md", "feature.md", "specy_road/templates/project/research/README.md"} <= names
+    assert {"sr/n.md", "docs/design-notes/n.md", "research/note.md", "main-only.md",
+            ".specyrd/manifest.json"}.isdisjoint(names)
+    assert {"README.md", "feature.md", "specy_road/templates/project/research/README.md",
+            "specy_road/templates/specyrd/.specyrd/manifest.json"} <= names
     assert _git(repo, "rev-parse", "HEAD^@").split() == [main]
     assert hygiene.main(["--root", str(repo), "--range", f"{main}..HEAD", "--promotion"]) == 0
 

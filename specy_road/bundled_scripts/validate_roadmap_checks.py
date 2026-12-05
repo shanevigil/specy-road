@@ -192,7 +192,7 @@ def validate_required_planning_dirs(nodes: list[dict]) -> None:
             "planning/M1.1_slug_<node_key>.md",
             file=sys.stderr,
         )
-        print(f"  fix: specy-road scaffold-planning {nid}", file=sys.stderr)
+        print(f"  fix: specy-road planning scaffold {nid}", file=sys.stderr)
     raise SystemExit(1)
 
 

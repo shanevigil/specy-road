@@ -49,7 +49,7 @@ _DESCRIPTION = (
     "research in round 1, `next-round` opens it) and `recommend` converges "
     "(clustering and ranking). Both write a prompt "
     "under work/ for your agent to run; ideas land in "
-    "work/brainstorm-<slug>.yaml, which is tracked."
+    "work/brainstorm-<slug>.yaml, ignored by the scaffold's managed .gitignore."
 )
 
 _SLUG_HELP = (

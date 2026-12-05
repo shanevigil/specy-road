@@ -86,3 +86,4 @@ tests/flows/roadmap/test_validate_roadmap.py:339: project manifest (.specyrd), n
 tests/unit/test_validate_self_heal.py:25: raw roadmap manifest bytes; the builder would rewrite the sheet, the chunk encoding, or the trailing newline
 tests/unit/test_version_skew_install.py:153: project manifest (.specyrd), not a roadmap the builder writes
 tests/flows/worker/test_worker_cli_fixes.py:185: project manifest (.specyrd), not a roadmap the builder writes
+tests/flows/init/test_upgrade.py:297: project manifest (.specyrd) without an agents key, which no command writes

@@ -16,6 +16,9 @@ outcome:
 * ``rerun`` — :func:`~specy_road.review_answer.final_answer` found no answer, or ``review record`` refuses it (a
   wrong commit, an approve with a failing item, no ``sign_key`` under ``policy.signed_reviews``): a rerun request,
   never a verdict;
+* ``toolkit_fault`` — the harness refused the request as invalid (Codex prints ``invalid_request_error``): the run
+  is a toolkit fault naming that refusal, with no rerun request and no retry. A usage limit or a turn that did not
+  finish stays a rerun;
 * ``recorded`` — specy-road wrote the notes to ``notes-<model>.md`` and ``review record`` filed the record from
   them, with every check, the roster family and the ``history/`` copy an interactive filing gets.
 
@@ -31,12 +34,14 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import copy
 import hashlib
 import io
 import json
 import os
 import queue
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -44,14 +49,14 @@ import threading
 import time
 from contextlib import redirect_stderr, redirect_stdout
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
 from specy_road.clock import utc_now_iso
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.brief_generation import index, load_nodes
-from specy_road.review_answer import (FILLED_BY_SPECY_ROAD, UNREADABLE_ANSWER, Rerun, drop_nulls, events,
+from specy_road.review_answer import (FILLED_BY_SPECY_ROAD, UNREADABLE_ANSWER, Rerun, ToolkitFault, drop_nulls, events,
                                       final_answer, output_schema, stream_lines)
 from specy_road.review_files import render_front_matter, review_path
 from specy_road.review_model_check import Check, check_note, check_run, rostered
@@ -69,9 +74,49 @@ from specy_road.review_write_check import (  # re-exported: the post-run write c
     written,
 )
 from specy_road.orchestration.guard.orchestration_role_env import harness_env
-from specy_road.reviewer_run_failure import close_run, harness_error_line, record_reviewer_failure_event
+from specy_road.reviewer_run_failure import (
+    close_run, harness_error_line, record_reviewer_failure_event, turn_capacity_error)
 from specy_road.orchestration.workers.worker_process import end_group
 
+
+
+def _schema_ref(schema: dict[str, Any], ref: object) -> dict[str, Any] | None:
+    """The object ``ref`` (an internal JSON pointer) names in ``schema``, or ``None``."""
+    if not isinstance(ref, str) or not ref.startswith("#/"):
+        return None
+    node: Any = schema
+    for part in ref[2:].split("/"):
+        part = part.replace("~1", "/").replace("~0", "~")
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node if isinstance(node, dict) else None
+
+
+def _walk_ref_siblings(schema: dict[str, Any], node: Any) -> None:
+    """Inline every ``$ref`` under ``node`` that sits beside another keyword."""
+    if isinstance(node, dict):
+        if "$ref" in node and len(node) > 1:
+            target = _schema_ref(schema, node["$ref"])
+            if target is not None:
+                siblings = {k: v for k, v in node.items() if k != "$ref"}
+                node.clear()
+                node.update({**copy.deepcopy(target), **siblings})
+        for value in list(node.values()):
+            _walk_ref_siblings(schema, value)
+    elif isinstance(node, list):
+        for value in node:
+            _walk_ref_siblings(schema, value)
+
+
+def _inline_ref_siblings(schema: dict[str, Any]) -> dict[str, Any]:
+    """Inline every ``$ref`` that sits beside another keyword, and return ``schema``.
+
+    OpenAI strict structured output, which Codex sends this schema as, refuses that shape (``$ref cannot have
+    sibling keyword description``). The referenced schema and the sibling keywords both stay, so what the schema
+    admits is unchanged and a description still reaches the reviewer."""
+    _walk_ref_siblings(schema, schema)
+    return schema
 
 
 def strict_schema(ids: list[str], removals: list[str] | tuple[str, ...] = ()) -> dict[str, Any]:
@@ -82,8 +127,10 @@ def strict_schema(ids: list[str], removals: list[str] | tuple[str, ...] = ()) ->
     schema's ``additionalProperties`` values, and each unplanned test removal of ``removals`` (M15.18), taking its
     ``patternProperties`` value (``pass`` only) or ``null``, which a blocking reviewer answers and
     :func:`drop_nulls` removes. Both come from :func:`output_schema`'s ``acceptance``, so the two cannot diverge.
-    Anything it admits, less its nulls, is :func:`output_schema`-valid but for the checks it cannot carry, which the
-    validator still makes."""
+    A ``$ref`` that would sit beside another keyword (the record schema's ``description`` on ``commands_rerun`` and
+    ``verify_pre_existing``) is inlined (:func:`_inline_ref_siblings`): strict mode refuses the sibling, and the
+    description stays on the inlined schema. Anything it admits, less its nulls, is :func:`output_schema`-valid but
+    for the checks it cannot carry, which the validator still makes."""
     base = output_schema()
     props = {k: v if k in base["required"] else {"anyOf": [v, {"type": "null"}]} for k, v in base["properties"].items()}
     acc = base["properties"]["acceptance"]
@@ -93,7 +140,7 @@ def strict_schema(ids: list[str], removals: list[str] | tuple[str, ...] = ()) ->
                            {"type": "null"}]} for r in removals}
     props["acceptance"] = {"type": "object", "description": acc["description"], "additionalProperties": False,
                            "required": list(keys), "properties": keys}
-    return {**base, "required": list(props), "properties": props}
+    return _inline_ref_siblings(copy.deepcopy({**base, "required": list(props), "properties": props}))
 
 
 def acceptance_keys(root: Path, node_id: str, ref: str | None) -> tuple[list[str], list[str]]:
@@ -224,7 +271,7 @@ class SpanWriter:
 class Outcome:
     """A launched reviewer run's filing: ``exit`` is the harness's exit code (``prompt --channel cli`` exits with
     it when non-zero); only ``recorded`` closes the run complete (:func:`close_review_run`)."""
-    state: Literal["recorded", "rerun", "review_failure"]
+    state: Literal["recorded", "rerun", "review_failure", "toolkit_fault"]
     reason: str = ""
     path: Path | None = None
     exit: int | None = 0
@@ -243,6 +290,11 @@ def close_review_run(repo_root: Path, t: ReviewTarget, model: str, run: dict[str
     run["outcome"] = filed.state
     if filed.state == "recorded":
         close_run(repo_root, t, model, run, exit_code=filed.exit, errors=errors, tail=tail, reason_prefix=reason)
+        return
+    if filed.state == "toolkit_fault":
+        # Not incomplete and not a rerun: the same request is refused every time, so nothing retries it.
+        run.update(state="toolkit_fault", reason="; ".join(x for x in (filed.reason, reason) if x))
+        record_reviewer_failure_event(run, filed.reason)
         return
     run.update(state="incomplete", reason="; ".join(x for x in (reason, filed.reason) if x))
     harness_failed = errors or filed.exit not in (0, None)
@@ -263,7 +315,7 @@ def _review_record(root: Path, node_id: str, model: str, verdict: str, notes: Pa
     return rc, buf.getvalue().strip()
 
 
-def file_review(root: Path, node_id: str, model: str, reviews: Path, *, answer: dict[str, Any] | Rerun,
+def file_review(root: Path, node_id: str, model: str, reviews: Path, *, answer: dict[str, Any] | Rerun | ToolkitFault,
                 before: Snapshot, after: Snapshot, ref: str | None = None,
                 launch_mode: str | None = None, sign_key: Path | None = None,
                 model_check: tuple[str | None, Check] | None = None) -> Outcome:
@@ -276,6 +328,8 @@ def file_review(root: Path, node_id: str, model: str, reviews: Path, *, answer: 
         before.restore(reviews, model)
         return Outcome("review_failure", f"review failure: the reviewer run wrote {', '.join(wrote)}; a reviewer "
                                          "writes nothing, and specy-road files its record")
+    if isinstance(answer, ToolkitFault):   # no parse or refusal: review delegate does not repair or retry it
+        return Outcome("toolkit_fault", answer.reason)
     if isinstance(answer, Rerun):   # an unreadable run log is an I/O error, not the reviewer's answer: no parse reason
         unreadable = answer.reason.startswith(UNREADABLE_ANSWER.partition("{")[0])
         return Outcome("rerun", answer.reason, parse="" if unreadable else answer.reason)
@@ -467,18 +521,10 @@ def attempt_text(log: Path, attempt: dict[str, Any]) -> str:
     return run_text(log, attempt["log_start"], attempt["log_end"], attempt.get("log_sha256"))
 
 
-def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Path, ref: str | None = None,
-                 transcript: list[str] | None = None, sign_key: Path | None = None,
-                 output: Path | None = None, cwd: Path | None = None) -> Outcome:
-    """``prompt --channel cli --run``'s reviewer turn: run ``launch`` in ``cwd`` (the leaf's worktree; default
-    ``root``), compare the model its harness reports with the roster entry's (:mod:`specy_road.review_model_check`),
-    then :func:`file_review` it (signed with
-    ``sign_key``; ``output``: the :func:`answer_scratch` file the launch writes its answer to). The caller holds
-    :func:`review_run_lock` from before it writes any of the run's files, and closes the run record from the
-    returned :class:`Outcome`. The node id is the hand-off directory's name; ``transcript`` gets the output and,
-    last, the outcome line (but a rerun request after a failed harness), which the reviewer-failure event names."""
-    path, cwd = reviews / f"RUN-{model}.log", cwd or root
-    before = snapshot(cwd, reviews, model)
+def _filed_turn(launch: Any, adapter: Any, root: Path, model: str, reviews: Path, ref: str | None,
+                transcript: list[str] | None, sign_key: Path | None, output: Path | None, cwd: Path,
+                path: Path, before: Snapshot) -> tuple[int, Outcome, str]:
+    """One launch against ``before``, then :func:`file_review` of its answer."""
     span: list[Any] = [0, 0, None]
     rc = run_logged(launch, adapter, cwd, path, transcript, span)
     text = _run_span(before.owned, path, span)
@@ -486,9 +532,83 @@ def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Pat
     reported, state = check_run(text, entry, prof)
     if note := check_note(state, reported, model):
         print(note, file=sys.stderr)
-    outcome = file_review(root, reviews.name, model, reviews, answer=final_answer(adapter, text, output),
-                          before=before, after=snapshot(cwd, reviews, model, before), ref=ref,
-                          launch_mode=launch.launch_mode, sign_key=sign_key, model_check=(reported, state))
+    answer = final_answer(adapter, text, output)
+    outcome = file_review(
+        root, reviews.name, model, reviews, answer=answer, before=before,
+        after=snapshot(cwd, reviews, model, before), ref=ref,
+        launch_mode=launch.launch_mode, sign_key=sign_key, model_check=(reported, state))
+    return rc, outcome, text
+
+
+def _repairs_parse(rc: int, outcome: Outcome, text: str) -> bool:
+    """A clean parse failure gets ``review delegate``'s one repair turn.
+
+    Exit 0, no capacity error, and :func:`final_answer`'s own reason. A record refusal, a write, a
+    non-zero exit and a capacity error get none."""
+    return bool(outcome.parse) and rc == 0 and turn_capacity_error([], stream_lines(text)) is None
+
+
+def _prompt_spellings(path: Path) -> list[Path]:
+    """The path as the caller wrote it, and its resolved spelling when that string differs.
+
+    ``{prompt}`` quotes the path it was given. Cursor names ``path.resolve()``."""
+    resolved = path.resolve()
+    return [path] if str(resolved) == str(path) else [path, resolved]
+
+
+def _repair_launch(launch: Any, prompt_path: Path, reason: str) -> Any:
+    """``launch`` again. Its prompt is the file this launch was given, plus the parse section.
+
+    Stdin already holds that text. Otherwise argv names the file, as given or resolved, bare or
+    quoted, or the text is inlined (``<prompt>``). The original file stays. A ``-repair`` sibling
+    is what a file-based launch reads next. A launch that names neither is repeated."""
+    section = repair_prompt(reason, "parse")
+    if launch.stdin is not None:
+        return replace(launch, stdin=launch.stdin.rstrip("\n") + "\n\n" + section)
+    original = prompt_path.read_text(encoding="utf-8") if prompt_path.is_file() else ""
+    full = original.rstrip("\n") + "\n\n" + section
+    argv, named = list(launch.argv), False
+    for spelled in _prompt_spellings(prompt_path):
+        old = str(spelled)
+        if old not in "\n".join(argv):
+            continue
+        repair = spelled.with_name(f"{spelled.stem}-repair{spelled.suffix}")
+        replace_file(repair, full)
+        new = str(repair)
+        argv = [a.replace(shlex.quote(old), shlex.quote(new)).replace(old, new) for a in argv]
+        named = True
+    if not named and original and shlex.quote(original) in "\n".join(argv):
+        argv = [a.replace(shlex.quote(original), shlex.quote(full)) for a in argv]
+    return replace(launch, argv=argv)
+
+
+def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Path, ref: str | None = None,
+                 transcript: list[str] | None = None, sign_key: Path | None = None,
+                 output: Path | None = None, cwd: Path | None = None, *,
+                 prompt_path: Path) -> Outcome:
+    """``prompt --channel cli --run``'s reviewer turn: run ``launch`` in ``cwd`` (the leaf's worktree; default
+    ``root``), compare the model its harness reports with the roster entry's (:mod:`specy_road.review_model_check`),
+    then :func:`file_review` it (``sign_key`` signs it; ``output`` is the answer file).
+    A clean parse failure gets one repair launch (:func:`_repair_launch`) of ``prompt_path``,
+    the file this launch was given, and a second failure names both reasons. The caller holds
+    :func:`review_run_lock` from before it writes any of the run's files, and closes the run record from the
+    returned :class:`Outcome`. The node id is the hand-off directory's name; ``transcript`` gets the output and,
+    last, the outcome line (but a rerun request after a failed harness), which the reviewer-failure event names."""
+    path, cwd = reviews / f"RUN-{model}.log", cwd or root
+    before = snapshot(cwd, reviews, model)
+    rc, outcome, text = _filed_turn(
+        launch, adapter, root, model, reviews, ref, transcript, sign_key, output, cwd, path, before)
+    if _repairs_parse(rc, outcome, text):
+        if output is not None:   # a Codex -o from the first turn must not stand in for the repair
+            output.unlink(missing_ok=True)
+        repair = _repair_launch(launch, prompt_path, outcome.parse)
+        rc, second, _second_text = _filed_turn(
+            repair, adapter, root, model, reviews, ref, transcript, sign_key, output, cwd, path,
+            snapshot(cwd, reviews, model))
+        if second.state != "recorded" and second.reason:
+            joined = f"{outcome.reason}; after the repair turn, {second.reason}"
+            second = replace(second, reason=joined)
+        outcome = second
     print(f"{outcome.state}: {outcome.path or outcome.reason}", file=sys.stderr)
     # The outcome line goes last, for the run record's reviewer-failure event; but a rerun request after a harness
     # failure is that failure's consequence, and the event reads a capacity error from the last plain line only.

@@ -103,6 +103,49 @@ def test_gate_dependency_marks_leaf_gated():
     assert "M5.2" in all_wave_ids
 
 
+def test_under_lists_every_open_gate_in_the_subtree():
+    """``--under P`` lists each not-Complete gate in P, including one nothing depends on.
+
+    A gate outside P is listed only when a leaf inside P still waits on it. JSON, the
+    text and the totals all read that same list.
+    """
+    import json
+
+    keys = {
+        "G1": "a1000000-0000-4000-8000-000000000001",
+        "G2": "a2000000-0000-4000-8000-000000000002",
+        "G3": "a3000000-0000-4000-8000-000000000003",
+        "G4": "a4000000-0000-4000-8000-000000000004",
+        "G5": "a5000000-0000-4000-8000-000000000005",
+        "M5.1": "51000000-0000-4000-8000-000000000001",
+        "M5.2": "52000000-0000-4000-8000-000000000002",
+        "M5.3": "53000000-0000-4000-8000-000000000003",
+    }
+    nodes = [
+        {"id": "P", "node_key": "aa", "type": "phase", "title": "P",
+         "status": "Not Started", "dependencies": [], "parent_id": None, "codename": "p"},
+        _leaf("G1", keys["G1"], ntype="gate", parent="P"),
+        _leaf("G2", keys["G2"], ntype="gate", parent="P", status="Complete"),
+        _leaf("G3", keys["G3"], ntype="gate", parent="P"),
+        _leaf("G4", keys["G4"], ntype="gate"),
+        _leaf("G5", keys["G5"], ntype="gate"),
+        _leaf("M5.1", keys["M5.1"], parent="P", deps=[keys["G4"]]),
+        _leaf("M5.2", keys["M5.2"], parent="P"),
+        _leaf("M5.3", keys["M5.3"], parent="P", deps=[keys["G3"]]),
+    ]
+
+    plan = compute_session_plan(nodes, _empty_reg(), under="P")
+
+    assert plan.gates_open == ["G1", "G3", "G4"]
+    assert plan.totals["gates_open"] == 3
+    payload = json.loads(json.dumps(session_plan_to_dict(plan)))
+    assert payload["gates_open"] == plan.gates_open
+    assert payload["totals"]["gates_open"] == 3
+    text = render_session_plan_text(plan)
+    assert "gates_open=3" in text
+    assert "**Gates needing human action:** G1, G3, G4 " in text
+
+
 def test_claimed_leaf_is_active_not_ready_but_keeps_downstream_blocked():
     nodes = _chain_nodes()
     reg = {
@@ -256,3 +299,43 @@ def test_plan_json_fields_prints_only_those_keys(monkeypatch, capsys):
     assert gs.run_session(args) == 0
     payload = json.loads(capsys.readouterr().out.strip())
     assert set(payload) == {"ready"} and payload["ready"] == ["M10.3", "M10.4"]
+
+
+def test_apply_help_examples_pass_dry_run(tmp_path):
+    """The add-node and edit-node examples in ``apply --help`` rehearse under ``--dry-run``."""
+    from specy_road.bundled_scripts.roadmap_crud_argparse import (
+        APPLY_ADD_NODE_EXAMPLE,
+        APPLY_EDIT_NODE_EXAMPLE,
+    )
+    from tests.support.cli import run_cli
+    from tests.support.crud import crud_fixture_repo
+
+    crud_fixture_repo(tmp_path)
+    help_out = run_cli(["apply", "--help"], cwd=tmp_path)
+    assert help_out.returncode == 0, help_out.stderr
+    flat = " ".join(help_out.stdout.split())
+    assert "top-level list (or a changes: list)" in flat
+    assert (
+        "add-node's long option names (parent_id, sibling_order, and singular "
+        "touch_zone and dependency, repeatable) while edit-node set: takes node "
+        "field names (touch_zones)"
+    ) in flat
+    assert f"Add-node example: {APPLY_ADD_NODE_EXAMPLE}." in flat
+    assert f"Edit-node example: {APPLY_EDIT_NODE_EXAMPLE}." in flat
+    for args in (
+        ["add-node", "--repo-root", str(tmp_path), "--id", "M2", "--type", "phase",
+         "--title", "Export phase", "--parent-id", "null"],
+        ["add-node", "--repo-root", str(tmp_path), "--id", "M2.3", "--type", "task",
+         "--title", "Prior work", "--parent-id", "M2"],
+    ):
+        made = run_cli(args, cwd=tmp_path)
+        assert made.returncode == 0, made.stderr
+    for example in (APPLY_ADD_NODE_EXAMPLE, APPLY_EDIT_NODE_EXAMPLE):
+        changes = tmp_path / "changes.yaml"
+        changes.write_text(example + "\n", encoding="utf-8")
+        dry = run_cli(
+            ["apply", "--repo-root", str(tmp_path), str(changes), "--dry-run"],
+            cwd=tmp_path,
+        )
+        assert dry.returncode == 0, dry.stderr
+        assert "nothing was written" in dry.stdout

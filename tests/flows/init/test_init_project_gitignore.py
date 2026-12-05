@@ -54,12 +54,12 @@ def test_force_keeps_the_consumers_gitignore(tmp_path: Path) -> None:
     assert ".specyrd/cache/" in text
 
 
-def test_refusal_points_at_the_refresh_commands(tmp_path: Path, capsys) -> None:
+def test_refusal_points_at_upgrade(tmp_path: Path, capsys) -> None:
     assert run_init_project(tmp_path) == 0
 
     assert run_init_project(tmp_path) == 1
 
-    assert "refresh-stubs" in capsys.readouterr().err
+    assert "To upgrade this repo, run specy-road upgrade instead." in capsys.readouterr().err
 
 
 def test_a_new_project_keeps_summaries_local_without_a_notice(tmp_path: Path) -> None:

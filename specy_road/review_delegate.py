@@ -72,7 +72,7 @@ from specy_road.review_target import ReviewTarget, ReviewTargetError, resolve_ta
 from specy_road.review_usage import add_parser as add_usage_parser, archive_round
 from specy_road.reviewer_run_failure import capacity_error, valid_record  # noqa: F401 — re-exported
 from specy_road.reviewer_run_failure import gate_policy_summary as _gate_policy_summary
-from specy_road.reviewer_run_failure import (_read_json, close_run, run_path as _run_path, save_run,
+from specy_road.reviewer_run_failure import (OPEN_RUN, _read_json, close_run, run_path as _run_path, save_run,
                                              turn_capacity_error)
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
 from specy_road.orchestration.workers.worker_adapters import Unsupported
@@ -436,7 +436,7 @@ def run_lines(runs: list[dict[str, Any]]) -> list[str]:
     lines = []
     for r in runs:
         when = "" if r["current"] else " (not the commit under review)"
-        why = f": {r['reason']}" if r["state"] == "incomplete" and r.get("reason") else ""
+        why = f": {r['reason']}" if r["state"] in OPEN_RUN and r.get("reason") else ""
         later = f" — superseded: {r['superseded']} was filed later at this commit" if r.get("superseded") else ""
         lines.append(f"{r['file']}: {r['state']} run by {r['model']} at {str(r['commit'] or '?')[:12]}{when}"
                      f", session {r['session_id'] or '-'}{why}{later}")
@@ -444,11 +444,11 @@ def run_lines(runs: list[dict[str, Any]]) -> list[str]:
 
 
 def run_problems(node_id: str, runs: list[dict[str, Any]]) -> list[str]:
-    """An incomplete run at the commit under review is a problem: its reviewer has no verdict there, unless a
-    record filed later supersedes it."""
-    return [f"{r['file']}: {r['model']}'s delegated review of this commit is incomplete ({r.get('reason') or '?'}); "
-            f"`specy-road review delegate {node_id} --model {r['model']}` (add --resume to continue its session)"
-            for r in runs if r["current"] and r["state"] == "incomplete" and not r.get("superseded")]
+    """A current run that closed without a verdict is a problem, unless a record filed later supersedes it.
+    ``incomplete`` names the resume command; ``toolkit_fault`` names the refusal and does not."""
+    return [f"{r['file']}: {r['model']}'s delegated review of this commit "
+            + OPEN_RUN[r["state"]].format(reason=r.get("reason") or "?", node=node_id, model=r["model"])
+            for r in runs if r["current"] and r["state"] in OPEN_RUN and not r.get("superseded")]
 
 
 def cmd_review_delegate(ns: argparse.Namespace) -> int:

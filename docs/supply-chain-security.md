@@ -87,6 +87,8 @@ pip install pip-tools
 pip-compile requirements-ci.in -o requirements-ci.txt
 ```
 
+`build-system` requirements are outside the compiled lock and need no recompile.
+
 **One exception — targeted security pins.** When `pip-audit` or OSV-Scanner flags a
 transitive package, you may edit that single pin to the lowest fixed version
 instead of recompiling, provided the result still satisfies every declared

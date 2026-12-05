@@ -215,8 +215,8 @@ rows:
   checks: null
   cli: null
   expect:
-    executor: ["**Running tests:** when other workers share this machine, cap parallel test workers (for example `pytest -n 4`, not `-n auto`): each full parallel suite starts one worker per core. A project can name the command as `verify_cmd` in `roadmap/git-workflow.yaml`."]
-    reviewer: ["**Running tests:** when other workers share this machine, cap parallel test workers (for example `pytest -n 4`, not `-n auto`): each full parallel suite starts one worker per core. A project can name the command as `verify_cmd` in `roadmap/git-workflow.yaml`."]
+    executor: ["**Running tests:** when other workers share this machine, cap parallel test workers (for example `pytest -n 4`, not `-n auto`): each full parallel suite starts one worker per core. A project can name the command as a `checks:` entry with `when: prompt` in `roadmap/git-workflow.yaml`."]
+    reviewer: ["**Running tests:** when other workers share this machine, cap parallel test workers (for example `pytest -n 4`, not `-n auto`): each full parallel suite starts one worker per core. A project can name the command as a `checks:` entry with `when: prompt` in `roadmap/git-workflow.yaml`."]
 - id: prompt-blank
   stage: prompt
   legacy: |
@@ -225,8 +225,8 @@ rows:
     checks: []
   cli: null
   expect:
-    executor: ["**Running tests:** when other workers share this machine, cap parallel test workers (for example `pytest -n 4`, not `-n auto`): each full parallel suite starts one worker per core. A project can name the command as `verify_cmd` in `roadmap/git-workflow.yaml`."]
-    reviewer: ["**Running tests:** when other workers share this machine, cap parallel test workers (for example `pytest -n 4`, not `-n auto`): each full parallel suite starts one worker per core. A project can name the command as `verify_cmd` in `roadmap/git-workflow.yaml`."]
+    executor: ["**Running tests:** when other workers share this machine, cap parallel test workers (for example `pytest -n 4`, not `-n auto`): each full parallel suite starts one worker per core. A project can name the command as a `checks:` entry with `when: prompt` in `roadmap/git-workflow.yaml`."]
+    reviewer: ["**Running tests:** when other workers share this machine, cap parallel test workers (for example `pytest -n 4`, not `-n auto`): each full parallel suite starts one worker per core. A project can name the command as a `checks:` entry with `when: prompt` in `roadmap/git-workflow.yaml`."]
 - id: prompt-set
   stage: prompt
   legacy: |
@@ -236,8 +236,8 @@ rows:
       - {name: verify, run: 'python -m pytest -n 4 -p no:cacheprovider', when: prompt}
   cli: null
   expect:
-    executor: ["**Running tests:** run this leaf's tests with `python -m pytest -n 4 -p no:cacheprovider` followed by the test paths (`verify_cmd` in `roadmap/git-workflow.yaml`); other workers may share this machine, and the full suite runs at landing."]
-    reviewer: ["**Running tests:** run this leaf's tests with `python -m pytest -n 4 -p no:cacheprovider` followed by the test paths (`verify_cmd` in `roadmap/git-workflow.yaml`); other workers may share this machine, and the full suite runs at landing."]
+    executor: ["**Running tests:** run this leaf's tests with `python -m pytest -n 4 -p no:cacheprovider` followed by the test paths (the `checks:` entry with `when: prompt` in `roadmap/git-workflow.yaml`); other workers may share this machine, and the full suite runs at landing."]
+    reviewer: ["**Running tests:** run this leaf's tests with `python -m pytest -n 4 -p no:cacheprovider` followed by the test paths (the `checks:` entry with `when: prompt` in `roadmap/git-workflow.yaml`); other workers may share this machine, and the full suite runs at landing."]
 - id: evidence-absent
   stage: evidence
   legacy: null

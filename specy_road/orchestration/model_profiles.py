@@ -371,7 +371,7 @@ def _near_miss_fix(repo_root: Path, model_id: str, bundled: list[Profile]) -> st
     if near is None:
         return ""
     rel = f"{PROFILES_REL.as_posix()}/{near.path.relative_to(bundled_profiles_root() / PROFILES_REL).as_posix()}"
-    add = "" if (repo_root / rel).is_file() else ", then run `specy-road refresh-profiles` to add the file"
+    add = "" if (repo_root / rel).is_file() else ", then run `specy-road upgrade --only profiles` to add the file"
     return (f"; it differs from bundled api_id {near.api_id} only in punctuation or a vendor/effort "
             f"prefix or suffix: add `profile: {rel}` to that entry{add}")
 
