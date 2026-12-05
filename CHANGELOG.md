@@ -12,9 +12,63 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+## [v0.3.1-rc6] - 2026-12-05
+
+Sixth prerelease for v0.3.1. Routed to TestPyPI by release-publish.yml.
+Install with the sha256-checked wheel recipe in
+[`docs/install-and-usage.md`](docs/install-and-usage.md#install-a-release-candidate-testpypi)
+(never TestPyPI as an index).
+
+rc6 fixes the rc5 field reports (macOS copy, Codex review schema, merge-mode finish on another
+branch's claim, a reviewer's block followed by text) and ships the remaining hint, GUI and upgrade
+fixes. Security fixes for the issues below are not in this candidate. Existing adopters run
+`specy-road upgrade` and read *From rc5 to rc6* in
+[`docs/whats-new.md`](docs/whats-new.md#specy-road-031).
+
+### Deferred past 0.3.1rc6
+
+- **Not tested on a clean install in this candidate:** the worker and brainstorm scenarios of the sandbox
+  runbook (sections 5 and 6) were rehearsed on a development machine, not on a clean guest. Of the other
+  sections, only the steps that need no harness ran on a clean guest, and some of those only in part. Treat
+  `worker delegate` and brainstorm on a fresh install as untested in this candidate.
+- **Known issue:** operator decisions are read from the branch under review. A leaf branch can carry a change
+  to `roadmap/decisions.yaml` that clears a reviewer's block, also with `signed_reviews` on. Read every
+  `decisions.yaml` change in a leaf's diff before you finish it.
+- **Known issue:** three PM GUI settings test actions accept requests without the GUI's write header, so a web
+  page open in the same browser could make the GUI send a stored token to an address of the page's choosing.
+- **Known issue:** the Linux worker sandbox leaves the user session bus reachable, so a harness inside it can
+  ask the user service manager to start a command outside the sandbox. The sandbox guards against mistakes,
+  not against a hostile agent.
+- **Known issue:** where the platform has no directory descriptors (Windows), the symlink guard is a re-check
+  right before the replace.
+- **Known issue:** the composer-2.5 exclusion covers declared configuration, not a model hidden in a script,
+  wrapper or environment variable.
+- **Known issue:** `upgrade` still reads the caller's own git config files in the checkout.
+- Fourteen files are over the 750-line alert and at or under the 1,000-line cap: eight package modules (among
+  them `upgrade.py` at 999 lines), four test files and two docs (the release runbook at 1,000).
+- Quality measures (reports, not gates), against the recorded baselines: ruff PL +192, B +6, SIM +6, RET +1, N +5,
+  D102/D103 +249, C901 unchanged; lines over 100 characters +869. The canonical command count is 62 against the
+  recorded bound of 61: `registry-prune` is a canonical command again (see Fixed).
+
 ### Added
 
 - `"claude_md_block": "none"` in the git root's `.specyrd/manifest.json` keeps `upgrade` and `upgrade --only stubs` (and their `--dry-run`) from inserting or rewriting the managed block in a hand-maintained `CLAUDE.md`; absent or `"managed"` is unchanged, a JSON null is refused, and `none` does not remove a block already there.
+
+### Changed
+
+- **Promotion drops the root `.specyrd/manifest.json`.** `scripts/check_public_hygiene.py --drop-denied` now removes
+  the working line's own init manifest from the release tree, and the promotion check refuses it; manifests under
+  `specy_road/templates/` and `tests/parity/` still ship. The release runbook builds the release worktree beside the
+  checkout instead of the system temp folder, runs `pytest` before the fixture commands in a CI-matched environment,
+  diffs trees from the previous tag, sets the test apps' remote HEAD and brings the release's CHANGELOG, whats-new
+  page and version back to the working line.
+- `brainstorm start` without `--slug` exits non-zero and changes no file when the derived slug
+  already names a session, and prints the `--slug` command that reopens it. With `--slug`, start
+  reopens that session as before.
+- Diverge round prompts and shard prompts list `brainstorm start` among the commands the agent
+  must not run.
+- `docs/brainstorming.md`, `brainstorm -h` and the integration-branch warning from `start` describe
+  the session file as ignored by the scaffold's managed `.gitignore`.
 
 ### Fixed
 
@@ -42,7 +96,7 @@ body. Keep section bodies focused; link to PRs for detail.
 - `upgrade` writes each file into the checkout by atomic replace, so an interrupted run cannot leave one
   truncated.
 - `project.license` is the SPDX expression `MIT`, `project.license-files` lists `LICENSE`, and the build requires setuptools >= 77.0.0, the first release that accepts that form.
-- PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error.
+- PM GUI Status, with Until and Under both empty, asks for a scope and sends no request instead of showing the server's refusal as an error (it no longer uses the milestone session's parent; pass Under). The CLI keeps that fallback.
 - PM GUI Publish, after a successful publish, shows the commit's short sha, the branch and whether it was pushed.
 - **Security:** the tool-call guard judges the command in a `case` arm as it judges that command alone, so `case a in a) $X;; esac` and `case a in a) sudo -Q $X;; esac` are refused, and a word made only of `)` that closes open subshells is no longer read as a path or branch, so `( (git commit ))` is refused like `git commit`. Newly refused: a case-arm command refused on its own, a quoted first word ending in `)` before a refused command, and a commit inside subshells closed by words made only of `)` (`( (git commit ))`); `( (git checkout ))` and `( (git restore ))` are now allowed.
 - `specy-road registry-prune` is no longer deprecated: it prints no deprecation line and its help no longer
@@ -62,34 +116,9 @@ body. Keep section bodies focused; link to PRs for detail.
 - The warning when the running specy-road is older than the version a project records says the project was
   upgraded to that version and to upgrade this install, then names an older install earlier on `PATH` as the
   other cause.
-
-### Fixed
-
 - Codex reviewers receive a strict output schema with no `$ref` beside another keyword, and a harness `invalid_request_error` is recorded as a toolkit fault instead of an incomplete rerun. Handoff status names that fault: the run line gives the reason, the problem names the refusal and offers no rerun, and the gate note names the reviewer-failure event.
 - Shipped model-profile templates and public docs no longer cite private research paths, operator notes or a private sandbox service; a repo test keeps them out of `specy_road/templates/`.
-
-### Fixed
-
 - Loading the roadmap reads each committed model profile once per process, and only when the commit is a full sha, so a command no longer repeats those git reads for every held milestone.
-
-### Changed
-
-- **Promotion drops the root `.specyrd/manifest.json`.** `scripts/check_public_hygiene.py --drop-denied` now removes
-  the working line's own init manifest from the release tree, and the promotion check refuses it; manifests under
-  `specy_road/templates/` and `tests/parity/` still ship. The release runbook builds the release worktree beside the
-  checkout instead of the system temp folder, runs `pytest` before the fixture commands in a CI-matched environment,
-  diffs trees from the previous tag, sets the test apps' remote HEAD and brings the release's CHANGELOG, whats-new
-  page and version back to the working line.
-- `brainstorm start` without `--slug` exits non-zero and changes no file when the derived slug
-  already names a session, and prints the `--slug` command that reopens it. With `--slug`, start
-  reopens that session as before.
-- Diverge round prompts and shard prompts list `brainstorm start` among the commands the agent
-  must not run.
-- `docs/brainstorming.md`, `brainstorm -h` and the integration-branch warning from `start` describe
-  the session file as ignored by the scaffold's managed `.gitignore`.
-
-### Fixed
-
 - On macOS, `upgrade` and `init` no longer crash while copying a schema or shipped doc: `safe_write.copy` keeps the file's mode and times without passing a descriptor to `chflags`.
 
 ## [v0.3.1-rc5] - 2026-11-24

@@ -12,7 +12,7 @@ fixes and internal work, see the [CHANGELOG](../CHANGELOG.md).
 
 ## specy-road 0.3.1
 
-*Release candidate `v0.3.1-rc5`, 2026-11-24 (TestPyPI).*
+*Release candidate `v0.3.1-rc6`, 2026-12-05 (TestPyPI).*
 
 0.3.1 adds an orchestration harness to specy-road. With it you can put a
 crew of frontier coding models to work on your roadmap, such as Claude, Codex
@@ -22,10 +22,14 @@ keeps track of them while you work, and holds each leaf until the reviews you
 asked for approve it.
 
 The release candidates exist to find and fix problems while specy-road is used
-on real projects. rc3 through rc5 fixed what that testing turned up: a fresh
+on real projects. rc3 through rc6 fixed what that testing turned up: a fresh
 project now passes its own checks, landings recover from inherited conflicts,
 workers and reviewers launch with explicit permissions and authentication, and
-specy-road's writers refuse symlinks instead of following them. Work on the
+specy-road's writers refuse symlinks instead of following them. rc6 fixes
+what the rc5 field reports found: `upgrade` no longer crashes on macOS, Codex
+reviewers get a schema they accept, finish in merge mode refuses a leaf claimed
+on another branch, and a reviewer's block followed by text is kept, with one
+repair turn for a `--run` review. Work on the
 roadmap continued alongside the testing, and what landed is included in this
 build, such as the test evidence the review gate checks for itself, reviewers
 that run like workers in read-only mode, commands to restructure the outline
@@ -228,6 +232,20 @@ due.
   per-harness guard hooks. See
   [Upgrading from 0.2.x](install-and-usage.md#upgrading-from-02x).
 
+- **From rc5 to rc6:**
+  - **`finish-this-task` in merge mode refuses a leaf claimed on another
+    branch.** When the leaf was registered against a branch other than the
+    configured integration branch, finish exits before its bookkeeping
+    commit. To land it, re-run with
+    `SPECY_ROAD_INTEGRATION_BRANCH=<that branch>` or use
+    `--on-complete pr`.
+  - **A hand-maintained `CLAUDE.md`.** Set `"claude_md_block": "none"` in the
+    git root's `.specyrd/manifest.json`, and `upgrade` leaves its managed
+    block alone.
+  - **`registry-prune` is not deprecated after all.** `doctor --prune` leaves
+    a stale registry row whose leaf is not Complete and names
+    `registry-prune --remove` for it.
+
 - **From rc4 to rc5:**
   - **A `human:` acceptance criterion needs a person's decision.** A
     planning-sheet `A#:` line no longer counts: `finish-this-task` refuses the
@@ -396,10 +414,22 @@ due.
   result until the server restarts; stopping `specy-road gui` can leave its
   server process on the port.
 - The worker and brainstorm scenarios of the sandbox runbook (sections 5 and
-  6) were rehearsed on a development machine, not on a clean guest; treat
-  `worker delegate` and brainstorm on a fresh install as untested in this
-  candidate.
-- PM GUI: opening the Status window with no scope shows an error-shaped
-  message, and Publish closes its dialog without a confirmation.
+  6) were rehearsed on a development machine, not on a clean guest. Of the
+  other sections, only the steps that need no harness ran on a clean guest,
+  and some of those only in part. Treat `worker delegate` and brainstorm on a
+  fresh install as untested in this candidate.
+- **Operator decisions are read from the branch under review.** A leaf branch
+  can carry a change to `roadmap/decisions.yaml` that clears a reviewer's
+  block. This also holds with `signed_reviews` on. Until this is fixed, read
+  every `decisions.yaml` change in a leaf's diff before you finish it.
+- **PM GUI test routes.** Three settings test actions accept requests without
+  the GUI's write header. While the GUI runs, a web page open in the same
+  browser could make it send a stored token to an address of the page's
+  choosing. Run the GUI only while you are not browsing untrusted sites, or
+  keep tokens in environment variables rather than GUI settings.
+- **The Linux worker sandbox leaves the user session bus reachable.** A
+  harness inside it can ask the user service manager to start a command
+  outside the sandbox. Treat the sandbox as a guard against mistakes, not as
+  containment of a hostile agent.
 
-Full list of changes: [CHANGELOG](../CHANGELOG.md#v031-rc5---2026-11-24).
+Full list of changes: [CHANGELOG](../CHANGELOG.md#v031-rc6---2026-12-05).

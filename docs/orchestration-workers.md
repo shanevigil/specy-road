@@ -458,6 +458,9 @@ not wrapped. In a sandboxed turn (`bwrap`, or `auto` with bwrap present):
   config is read-only again: the worktree's `.git` file, `worktrees/<name>/commondir` and `gitdir`, and
   `worktrees/<name>/config.worktree`. When you have no `config.worktree`, the worker sees an empty, read-only one.
   A worktree without its `gitdir` file is refused.
+- **Not containment.** The user session bus stays reachable from inside the sandbox, so a harness can
+  ask your user service manager to start a command outside it. The sandbox guards against mistakes,
+  not against a hostile agent.
 - **Harness state: one rule.** No directory in your home is writable from the sandbox; only the named auth
   files are. Any writable directory is an open namespace: a transcript directory would take a
   `projects/<project>/memory/MEMORY.md` that Claude reads as instructions just as readily as a transcript. So
