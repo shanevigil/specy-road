@@ -128,7 +128,7 @@ def test_rebalance_refuses_when_milestone_active(tmp_path: Path) -> None:
     )
     assert "milestone subtree" in r.stderr or "milestone" in r.stderr
     assert "M0" in r.stderr
-    assert "reconcile-milestone-status" in r.stderr
+    assert "`specy-road milestone status --apply`" in r.stderr
     assert "Traceback" not in r.stderr
 
 

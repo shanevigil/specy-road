@@ -74,4 +74,4 @@ Orchestration guard hooks (optional, `specyrd init --install-orchestration-hooks
 - S2: Claude prompting best practices (over-engineering and self-check notes), Anthropic, accessed 2026-10-27, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices, primary (lean-code reports)
 - S3: Not All Agents Are Equal: Code Quality and Post-Merge Maintenance Across Five Autonomous Coding Agents in the Wild, Kraishan, arXiv 2609.17598, 2026-09-12, https://arxiv.org/html/2609.17598, independent (lean-code reports)
 - S4: All Smoke, No Alarm: Oracle Signals in Agent-Authored Test Code, Banik, Chowdhury and Shamim, arXiv 2606.18168, 2026-06, https://arxiv.org/html/2606.18168v1, independent (lean-code reports)
-- S5: Harness-facts report 2026-11-19, sr/docs/research/harness-facts-2026-11-19/report.md (CC-BILL, CC-MODEL-F52, CC-VER-PUB)
+- S5: Harness-facts report 2026-11-19, specy-road research report (not published) (CC-BILL, CC-MODEL-F52, CC-VER-PUB)

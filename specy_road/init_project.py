@@ -300,7 +300,7 @@ def run_init_project(
     if marker.is_file() and not force:
         msg = (
             f"error: {marker} already exists. To upgrade this repo, run "
-            "specy-road refresh-schemas, refresh-profiles and refresh-stubs instead. "
+            "specy-road upgrade instead. "
             "--force overwrites every scaffold file: roadmap/, planning/, "
             "constitution/, schemas/, model-profiles/ and the rest."
         )

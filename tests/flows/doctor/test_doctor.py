@@ -99,6 +99,16 @@ def test_doctor_is_wired_into_the_cli(doctor_repo, capfd) -> None:
     assert "local     feature/rm-done  — merged" in capfd.readouterr().out
 
 
+def test_registry_prune_the_command_doctor_names_is_not_deprecated(doctor_repo, capfd) -> None:
+    """The row doctor leaves (not Complete, branch gone) is the one registry-prune lists, and it
+    prints no deprecation line: it is a current command, not an alias of doctor."""
+    repo, _bare = doctor_repo
+    assert cli.run(["registry-prune", "--repo-root", str(repo)]) == 1   # 1: stale rows listed
+    err = capfd.readouterr().err
+    assert "ghost  node=M1.3" in err and "specy-road registry-prune --remove <CODENAME>" in err
+    assert "deprecated" not in err
+
+
 @pytest.mark.slow
 def test_fix_removes_what_it_listed_and_reports_each(doctor_repo, capsys) -> None:
     repo, bare = doctor_repo

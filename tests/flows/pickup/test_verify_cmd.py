@@ -46,6 +46,7 @@ def test_prompts_without_verify_cmd_say_to_cap_test_workers(tmp_path: Path) -> N
     for text in (executor, reviewer):
         assert CAP in text and "when other workers share this machine" in text
         assert "followed by the test paths" not in text
+        assert "a `checks:` entry with `when: prompt`" in text and "`verify_cmd`" not in text
 
 
 def test_prompts_with_verify_cmd_give_it_as_the_leaf_test_command(tmp_path: Path) -> None:
@@ -57,6 +58,8 @@ def test_prompts_with_verify_cmd_give_it_as_the_leaf_test_command(tmp_path: Path
     for text in (executor, reviewer):
         assert f"run this leaf's tests with `{CMD}` followed by the test paths" in text
         assert CAP not in text
+        # set through the legacy key, it still names the form to write
+        assert "(the `checks:` entry with `when: prompt` in" in text and "`verify_cmd`" not in text
     # the executor reads it in the brief; the reviewer, whose packet has no brief, in its preamble
     brief = executor.split("# Work-packet brief", 1)[1]
     assert f"`{CMD}`" in brief.split("## 8. Rollup semantics", 1)[0]

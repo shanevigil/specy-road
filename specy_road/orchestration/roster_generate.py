@@ -86,7 +86,7 @@ def format_entries(entries: list[dict[str, Any]], indent: str = "  ") -> str:
 
 def missing_profile_files(repo_root: Path, entries: list[dict[str, Any]]) -> list[str]:
     """Each entry's ``profile:`` the repo does not have yet, with the command that adds it."""
-    return [f"{e['profile']} is not in this repo; run `specy-road refresh-profiles --only {e['id']}`"
+    return [f"{e['profile']} is not in this repo; run `specy-road upgrade --only profiles --profile {e['id']}`"
             for e in entries if not (repo_root / e["profile"]).is_file()]
 
 

@@ -12,6 +12,7 @@ every work template prompts reference is present
 would write .gitignore (updated)
 would write AGENTS.md (updated)
 would write .specyrd/AGENTS.md (updated)
+would write .specyrd/manifest.json (updated)
 
 == schema refreshes
 would write schemas/decisions.schema.json
@@ -21,7 +22,7 @@ would write schemas/orchestration.schema.json
 would write schemas/roadmap.schema.json
 
 == profile refreshes
-no roster entry in roadmap/orchestration.yaml names a profile this specy-road ships; `specy-road refresh-profiles --profiles all` adds every one
+no roster entry in roadmap/orchestration.yaml names a profile this specy-road ships; `specy-road upgrade --only profiles --profiles all` adds every one
 
 == notices
 constraints/file-limits.yaml caps files at 400 lines with no warning; the template default is now 1000 lines with a warning at 750. upgrade leaves this file as it is; edit it to adopt the default.
@@ -34,6 +35,7 @@ OK: roadmap and registry validate.
 
 == generated files
 would write roadmap-context.md (specy-road digest)
+would write roadmap.md (specy-road export)
 
 == digest --check
 OK: roadmap-context.md matches the roadmap.

@@ -49,7 +49,7 @@ def test_models_roster_prints_entries_filled_from_the_shipped_profiles(tmp_path:
          "harness": "codex", "roles": ["reviewer"]},
     ]
     # the repo has only the Opus profile: the missing one is named with the command that adds it
-    assert "refresh-profiles --only gpt-6.1-sol" in cap.err and "claude-opus-5-5`" not in cap.err
+    assert "upgrade --only profiles --profile gpt-6.1-sol" in cap.err and "claude-opus-5-5`" not in cap.err
 
 
 def test_models_roster_refuses_an_unknown_profile_with_the_nearest_ids(tmp_path: Path, capsys) -> None:

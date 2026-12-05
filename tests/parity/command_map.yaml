@@ -46,9 +46,6 @@ rows:
   - old: specy-road branches prune
     new: specy-road doctor --prune --kind
     allowed: "M16.4.1: `branches prune` is a hidden deprecated alias of `doctor --prune --kind branches`; its help says so"
-  - old: specy-road registry-prune
-    new: specy-road doctor --prune --kind
-    allowed: "M16.4.1: `registry-prune` is a hidden deprecated alias of `doctor --prune --kind registry`; its help says so"
   - old: specy-road grind-session --delete-merged-branches
     new: specy-road doctor --prune --kind
     allowed: "M16.4.1: `grind-session --delete-merged-branches` is a hidden deprecated alias of `doctor --prune --kind branches`"
@@ -193,3 +190,15 @@ rows:
   - old: ""
     new: specy-road self-update
     allowed: "M16.6.1 (F5): the description and `--install-gui-stack` help name .[gui] instead of .[gui-next] (the golden's two passages are edited, since self-update is not in the golden inventory)"
+  - old: specy-road init project
+    new: specy-road init project
+    allowed: "M16.8.16: `--force` help says to use `specy-road upgrade` instead of refresh-schemas, refresh-profiles and refresh-stubs"
+  - old: specyrd init
+    new: specyrd init
+    allowed: "M16.8.16: `--force` help names `specy-road upgrade --only stubs` instead of refresh-stubs"
+  - old: specy-road do-next-available-task
+    new: specy-road do-next-available-task
+    allowed: "M16.8.16: `--milestone-subtree` help names `milestone start` instead of start-milestone-session"
+  - old: specy-road finish-this-task
+    new: specy-road finish-this-task
+    allowed: "M16.8.16: the description names `milestone start` and `milestone status` instead of start-milestone-session and reconcile-milestone-status"

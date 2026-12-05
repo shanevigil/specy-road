@@ -118,7 +118,7 @@ export function grindStatusUrl(scope: GrindScope): string {
   return s ? `/api/grind-status?${s}` : "/api/grind-status";
 }
 
-/** One GET of `/api/grind-status`; never throws. */
+/** One GET of `/api/grind-status`; never throws. A bare URL is still requested here, and a 400 is still `refused`. */
 export async function loadGrindStatus(fetchImpl: typeof fetch, scope: GrindScope): Promise<GrindStatusLoad> {
   try {
     const r = await fetchImpl(grindStatusUrl(scope));
@@ -132,6 +132,26 @@ export async function loadGrindStatus(fetchImpl: typeof fetch, scope: GrindScope
   } catch (e: unknown) {
     return { kind: "error", message: String(e) };
   }
+}
+
+/** Until and Under both blank after trim: the window asks for a scope and sends no request. */
+export function grindScopeIsBlank(scope: GrindScope): boolean {
+  return scope.until.trim() === "" && scope.under.trim() === "";
+}
+
+/** Neutral prompt for a blank scope. Not the server's 400 text. */
+export const GRIND_SCOPE_PROMPT = "Enter an Until or Under node id to see status.";
+
+/**
+ * The Status window's load. A blank scope sends nothing and returns null.
+ * Every other scope uses `loadGrindStatus`, whose 400 for a bare call is unchanged.
+ */
+export async function loadGrindStatusForWindow(
+  fetchImpl: typeof fetch,
+  scope: GrindScope,
+): Promise<GrindStatusLoad | null> {
+  if (grindScopeIsBlank(scope)) return null;
+  return loadGrindStatus(fetchImpl, scope);
 }
 
 /** The text shown for a load that is not a report. */

@@ -18,7 +18,7 @@ access:
   cli_verified_from: unverified
   subagents: 'unknown agy runs subagents (stream-json steps carry subagent_info); whether a print-mode run spawns them on its own is not documented [S1]'
   effort_controls: 'agy --effort low, medium, high, or a model slug that carries the level (gemini-4-argon-high); this profile pins the slug [S1, S3]'
-runtime_checks: 'not run: Antigravity CLI is not installed; the maintainer decided on 2026-11-02 to write this profile from vendor documentation only (see ## Runtime checks)'
+runtime_checks: 'not run: Antigravity CLI is not installed; this profile is written from vendor documentation only (see ## Runtime checks)'
 cost_usd_per_mtok: { input: unknown, output: unknown, cached_input: unknown }
 data_handling: 'Not researched for Antigravity CLI; see google-gemini/gemini-4-argon.md for the model itself.'
 role_fit:
@@ -56,7 +56,7 @@ role_fit:
 - Judge the run by the envelope's status (SUCCESS) and, for a reviewer, by the REVIEW-<model>.md it filed, never by the exit code [S1]
 - The api_id is this profile's roster id, not an agy model slug; the slug is the --model value in access.cli (agy models lists them) [S1]
 ## Runtime checks
-- agy --version is captured and recorded here | not run: Antigravity CLI is not installed (maintainer decision 2026-11-02); the research reports disagree (1.4.3 vs 1.4.10), and the vendor changelog read 2026-11-03 dates entries up to 1.4.9 (2026-10-28) while its version list also names 1.4.10 [S3]
+- agy --version is captured and recorded here | not run: Antigravity CLI is not installed; the research reports disagree (1.4.3 vs 1.4.10), and the vendor changelog read 2026-11-03 dates entries up to 1.4.9 (2026-10-28) while its version list also names 1.4.10 [S3]
 - agy --help of that version lists -p, --output-format, --print-timeout and --model | not run [S2]
 - --model gemini-4-argon-high is accepted (the slug is from the vendor page's agy models example) | not run [S1]
 - a soft-denied shell command and a benign tool error exit 0 with a non-SUCCESS or SUCCESS status, recorded as observed | not run
@@ -74,5 +74,5 @@ role_fit:
 - S3: Google Antigravity changelog, Google Antigravity Docs, read 2026-11-03, https://antigravity.google/docs/changelog/, primary
 - S4: Rules, Google Antigravity Docs, read 2026-11-03, https://antigravity.google/docs/rules/, primary
 - S5: agy --print / -p silently drops stdout when run with a non-TTY, google-antigravity/antigravity-cli issue 76 (closed 2026-07-12, fix in 1.1.1), read 2026-11-03, https://github.com/google-antigravity/antigravity-cli/issues/76, secondary
-- S6: Harness compatibility triage (research of 2026-10-28), specy-road, maintainers' triage notes (not published), secondary
+- S6: Harness compatibility triage (research of 2026-10-28), specy-road, triage notes (not published), secondary
 - S7: Gemini 4 Argon profile, specy-road, model-profiles/google-gemini/gemini-4-argon.md, secondary

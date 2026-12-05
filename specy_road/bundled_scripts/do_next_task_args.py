@@ -190,7 +190,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Limit pickup to leaves under the parent from work/.milestone-session.yaml "
-            "(run specy-road start-milestone-session first)."
+            "(run specy-road milestone start first)."
         ),
     )
     p.add_argument(

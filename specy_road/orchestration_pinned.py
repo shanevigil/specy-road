@@ -186,12 +186,30 @@ def _integration(repo_root: Path, full: str, ref: str) -> tuple[str | None, str]
     return named[0], named[1]
 
 
-def _blob(repo_root: Path, sha: str, rel: str) -> str | None:
+def _full_sha_text(sha: str) -> bool:
+    """Whether ``sha`` is a full commit id. A ref name is not: it moves, so a read under it is not cached."""
+    return len(sha) == 40 and all(c in "0123456789abcdef" for c in sha)
+
+
+def _read_blob(repo_root: Path, sha: str, rel: str) -> str | None:
     """The committed text, or ``None`` when absent; a symlink in the tree counts as absent."""
     mode = git_text(["ls-tree", sha, "--", rel], repo_root) or ""
     if not mode or mode.startswith("120000"):
         return None
     return git_stdout(["show", f"{sha}:./{rel}"], repo_root)   # ./ = project-root relative (nested layout)
+
+
+@cache
+def _cached_blob(root: str, sha: str, rel: str) -> str | None:
+    """``_read_blob`` for one process, keyed by resolved root, full commit sha and path."""
+    return _read_blob(Path(root), sha, rel)
+
+
+def _blob(repo_root: Path, sha: str, rel: str) -> str | None:
+    """The committed text. A full commit sha is read once per process; a ref name is read every time."""
+    if _full_sha_text(sha):
+        return _cached_blob(str(Path(repo_root).resolve()), sha, rel)
+    return _read_blob(repo_root, sha, rel)
 
 
 def _pinned_at(repo_root: Path, sha: str, rel: str, ref: str) -> Profile:
@@ -223,8 +241,15 @@ def _listed_profiles(repo_root: Path, sha: str) -> tuple[str, ...] | None:
 
 
 @cache
-def _committed_profile_paths(root: str, sha: str) -> tuple[str, ...]:
+def _cached_profile_paths(root: str, sha: str) -> tuple[str, ...]:
     return _listed_profiles(Path(root), sha) or ()
+
+
+def _committed_profile_paths(repo_root: Path, sha: str) -> tuple[str, ...]:
+    """Committed profile paths. A full sha is listed once per process; a ref name is listed every time."""
+    if _full_sha_text(sha):
+        return _cached_profile_paths(str(Path(repo_root).resolve()), sha)
+    return _listed_profiles(repo_root, sha) or ()
 
 
 def _pinned_for_id(repo_root: Path, sha: str, path: str, ref: str, model_id: Any) -> Profile | None:
@@ -274,29 +299,37 @@ def _integration_profile_for_entry(repo_root: Path, entry: dict[str, Any], rel: 
                 return Profile(repo_root / str(rel), {}, errors=[why])
         prof = _pinned_at(repo_root, sha, rel_posix, ref)
         return prof.for_id(entry.get("id")) or prof
-    paths = _committed_profile_paths(str(repo_root), sha)
+    paths = _committed_profile_paths(repo_root, sha)
     return match_entry(entry, paths, lambda path, key: _pinned_for_id(repo_root, sha, path, ref, key))
 
 
-def pinned_profile_for_entry(repo_root: Path, entry: dict[str, Any], *, worktree: bool = False) -> Profile | None:
+def pinned_profile_for_entry(repo_root: Path, entry: dict[str, Any], *, worktree: bool = False,
+                             resolved: tuple[str, str] | None = None) -> Profile | None:
     """The roster entry's profile as committed on the integration branch (working tree outside git, or
     with ``worktree=True``, the dry run :func:`pinned_config` describes).
 
     ``profile:`` names the path; without it a committed profile whose ``api_id``,
     file name or ``aliases`` include the entry's ``id``, else its ``harness_model``, is used in
     :func:`~specy_road.model_profiles.match_entry`'s order, as :func:`profile_for_entry` does.
+    ``resolved`` is ``(ref, sha)`` when this evaluation already resolved the integration branch,
+    so a roster is not resolved again per entry. ``sha`` is a full commit id, or the ref name when
+    that id cannot be resolved; only a full id is cached. The working-tree copy is still compared
+    on every call.
     """
     rel = entry.get("profile")
     if bad := _invalid_explicit_profile(repo_root, rel):
         return bad
     if worktree:
         return _worktree_profile_for_entry(repo_root, entry, rel)
-    ref, err = policy_source(repo_root)
-    if err:
-        return Profile(repo_root / str(entry.get("profile") or entry.get("id")), {}, errors=[err])
-    if ref is None:
-        return profile_for_entry(repo_root, entry)
-    sha = full_sha(repo_root, ref) or ref
+    if resolved is None:
+        ref, err = policy_source(repo_root)
+        if err:
+            return Profile(repo_root / str(entry.get("profile") or entry.get("id")), {}, errors=[err])
+        if ref is None:
+            return profile_for_entry(repo_root, entry)
+        sha = full_sha(repo_root, ref) or ref
+    else:
+        ref, sha = resolved
     return _integration_profile_for_entry(repo_root, entry, rel, ref, sha)
 
 

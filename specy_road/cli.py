@@ -123,9 +123,8 @@ REPLACED_COMMANDS = {
 
 # Commands kept as hidden aliases for one release (tests/parity/command_map.yaml rows): the form
 # that replaces each. ``_dispatch`` prints the deprecation line, so a command that runs one of them
-# as a step (doctor removing a registry row) does not.
+# as a step does not.
 DEPRECATED_COMMANDS = {
-    "registry-prune": "doctor --prune --kind registry",
     "start-milestone-session": "milestone start",
     "reconcile-milestone-status": "milestone status",
     "open-milestone-pr": "milestone pr",

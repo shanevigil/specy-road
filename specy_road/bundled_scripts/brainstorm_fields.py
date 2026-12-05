@@ -2,8 +2,8 @@
 
 Kept beside :mod:`brainstorm_session` so the session module stays readable.
 Every field here is optional and omitted from the YAML when empty: the
-session file is Git-tracked and edited by hand, and a 30-idea file with nine
-empty keys per idea is unreadable. ``evidence`` stays the plain URL list the
+session file is edited by hand, and a 30-idea file with nine empty keys
+per idea is unreadable. ``evidence`` stays the plain URL list the
 GUI and promote already use; the structured records live in ``sources``.
 """
 

@@ -215,19 +215,39 @@ def _classify(
         "index": index,
         "claimed": claimed,
         "scope": scope,
-        "gates_open": _open_gates_blocking(index, scope),
+        "gates_open": _open_gates_blocking(index, scope, under),
     }
 
 
-def _open_gates_blocking(index: RoadmapIndex, scope: set[str]) -> list[str]:
-    """Gate node ids (not Complete) that block at least one scoped leaf."""
-    needed = {
-        index.by_key[d]["id"]
+def _under_subtree_ids(index: RoadmapIndex, under: str | None) -> set[str]:
+    """Ids in ``under``'s subtree, or every id when the plan is not scoped."""
+    if under:
+        return subtree_node_ids(under, index.nodes)
+    return set(index.by_id)
+
+
+def _open_gates_blocking(
+    index: RoadmapIndex, scope: set[str], under: str | None
+) -> list[str]:
+    """Not-Complete gates in the ``--under`` subtree, plus an outside gate a scoped leaf waits on.
+
+    With no ``under`` the subtree is the whole graph, so a gate nothing depends on is listed.
+    A gate outside the subtree is listed only when it blocks a scoped leaf.
+    """
+    inside = _under_subtree_ids(index, under)
+    blocking = {
+        index.by_key[dep]["id"]
         for nid in scope
-        for d in index.unmet(index.by_id[nid])
-        if is_gate(index.by_key[d].get("type"))
+        for dep in index.unmet(index.by_id[nid])
+        if is_gate(index.by_key[dep].get("type"))
     }
-    return _sorted_ids(needed)
+    open_inside = {
+        node["id"]
+        for node in index.nodes
+        if node.get("id") in inside and is_gate(node.get("type"))
+        and index.status.get(node.get("node_key"), "") != "complete"
+    }
+    return _sorted_ids(open_inside | (blocking - inside))
 
 
 # ---------------------------------------------------------------------------

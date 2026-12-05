@@ -161,7 +161,7 @@ def test_validate_warns_on_block_from_other_version_with_matching_manifest(tmp_p
     assert f"AGENTS.md block written by specy-road 0.0.1, running {__version__}" in err
     assert "specy-road upgrade" in err
     assert "CLAUDE.md block" not in err
-    assert "this project records" not in err   # the older-than-recorded warning stays quiet
+    assert "this project was upgraded" not in err   # the older-than-recorded warning stays quiet
 
 
 def test_claude_md_block_from_other_version_warns(tmp_path: Path, capsys) -> None:
@@ -169,3 +169,16 @@ def test_claude_md_block_from_other_version_warns(tmp_path: Path, capsys) -> Non
     with pytest.raises(SystemExit):
         cli.main(["validate", "--repo-root", str(tmp_path)])
     assert f"CLAUDE.md block written by specy-road 0.0.1, running {__version__}" in capsys.readouterr().err
+
+
+def test_running_older_than_the_project_says_to_upgrade_first_then_names_path(tmp_path: Path, capsys) -> None:
+    """The project was upgraded past this install: upgrade the install, else an older one shadows it."""
+    from specy_road.version_skew import warn_if_running_version_older
+
+    (tmp_path / "AGENTS.md").write_text(_block("99.0.0"), encoding="utf-8")
+    warn_if_running_version_older(tmp_path)
+    err = capsys.readouterr().err
+    upgraded = err.index("this project was upgraded to 99.0.0 (AGENTS.md)")
+    install = err.index("upgrade this install (`pipx upgrade specy-road`")
+    path = err.index("an older install earlier on PATH is the cause")
+    assert upgraded < install < path
