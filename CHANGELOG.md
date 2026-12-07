@@ -12,6 +12,13 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+### Changed
+
+- `specy_road/bundled_scripts/upgrade.py` is split below the 750-line alert: the shipped docs and
+  work-template copy moves to `upgrade_templates.py`, and the `git-workflow.yaml` migrations, the
+  file-limits notice and the line-cap report to `upgrade_reports.py`; `specy-road upgrade` behaves
+  as before.
+
 ## [v0.3.1-rc6] - 2026-12-05
 
 Sixth prerelease for v0.3.1. Routed to TestPyPI by release-publish.yml.

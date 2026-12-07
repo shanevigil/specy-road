@@ -316,6 +316,18 @@ def test_the_committed_profile_is_used_when_the_tree_matches_or_lacks_it(tmp_pat
     assert err is None and "## Model notes" in text
 
 
+def test_a_profile_read_through_a_ref_name_is_read_again_after_the_ref_moves(tmp_path: Path) -> None:
+    """Only a full commit sha is cached: a read through the ref name sees the profile the ref now holds."""
+    repo = _repo(tmp_path)
+    entry = {"id": "opus", "profile": PROFILE_REL}
+    assert pinned_profile_for_entry(repo, entry, resolved=("dev", "dev")).data["model"] == "Claude Opus 5.5"
+    prof = repo / PROFILE_REL
+    prof.write_text(prof.read_text().replace("model: Claude Opus 5.5", "model: Claude Opus 5.5 moved", 1))
+    commit_profile(repo)
+    moved = pinned_profile_for_entry(repo, entry, resolved=("dev", "dev"))
+    assert moved.ok and moved.data["model"] == "Claude Opus 5.5 moved"
+
+
 
 @pytest.mark.parametrize("harness, profile, expect", [
     # Sandbox runbook §0 (2026-10-27): a profiled claude-code entry launched `claude -p '<prompt>'`.

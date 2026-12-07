@@ -23,10 +23,10 @@ from specy_road import __version__
 from specy_road.agent_guide_block import render_guide_lines
 from specy_road.agents_md_block import LOCAL_MD, RULES_MD, TEAM_MD, agents_md_block_state, render_rules
 from specy_road.bundled_scripts.digest_cli import cmd_digest
-from specy_road.bundled_scripts.export_roadmap_md import export_markdown
-from specy_road.bundled_scripts.export_roadmap_md import main as export_main
+from specy_road.bundled_scripts.export_roadmap_md import export_markdown, main as export_main
 from specy_road.roadmap_load import load_roadmap
-from specy_road.bundled_scripts.upgrade import copy_missing_docs, run_upgrade
+from specy_road.bundled_scripts.upgrade import run_upgrade
+from specy_road.bundled_scripts.upgrade_templates import copy_missing_docs
 from specy_road.digest import render_digest
 from specy_road.init_project import run_init_project
 from specy_road.managed_block import HTML_COMMENT, render_block
