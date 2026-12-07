@@ -89,3 +89,22 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
+  - codename: rc6-cleanup-upgrade-py-split-below-the-750-line-alert-a-ref
+    node_id: M16.8.26
+    branch: feature/rm-rc6-cleanup-upgrade-py-split-below-the-750-line-alert-a-ref
+    touch_zones:
+      - specy_road/bundled_scripts/upgrade.py
+      - specy_road/bundled_scripts/upgrade_*.py
+      - specy_road/bundled_scripts/refresh_profiles.py
+      - tests/flows/worker/test_model_profile_aliases.py
+      - tests/unit/test_upgrade_work_templates.py
+      - tests/flows/init/test_upgrade.py
+      - tests/flows/orchestrate/test_grind_settings_migration.py
+      - tests/support/dedupe/modules.json
+      - docs/pm-gui.md
+      - docs/brainstorming.md
+      - CHANGELOG.md
+      - tests/unit/test_refresh_profiles_roster.py
+    started: '2026-12-07'
+    owner: savigil
+    implementation_review: pending
