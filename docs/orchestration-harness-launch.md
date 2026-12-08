@@ -41,7 +41,7 @@ The default commands run `claude`, `codex` or `agent`. Before launching, specy-r
 
 1. The roster entry's `harness_bin`, when set: a path (`~` is expanded) or a name looked up on `PATH`.
 2. Otherwise `PATH`.
-3. Otherwise the directories the harness's installer uses: `~/.local/bin` (Cursor's agent CLI, Claude Code's native
+3. Otherwise the directories the harness's installer uses: `~/.local/bin` (the agent CLI (Grok Build; formerly the Cursor CLI), Claude Code's native
    installer, Codex), and `~/.claude/local` for Claude Code's older local install.
 
 ```yaml
@@ -58,7 +58,7 @@ launch, `worker message`'s resume, a reviewer's fresh or resumed turn, and the d
 without `{session}` falls back to all run the same binary.
 
 When nothing is found the launch is refused, naming the directories searched and `harness_bin`, instead of the harness
-failing with exit 127. The absolute path is what runs: Cursor's `agent create-chat` uses it too, a worker's
+failing with exit 127. The absolute path is what runs: the agent CLI's `agent create-chat` uses it too, a worker's
 `launched` event records it (`detail.argv0`), and a reviewer's `RUN-<model>.log` names it on its first line.
 
 A custom `channels.cli` runs as written: put the path in the command itself if the program is off `PATH`.

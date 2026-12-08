@@ -16,7 +16,7 @@ fixes and internal work, see the [CHANGELOG](../CHANGELOG.md).
 
 0.3.1 adds an orchestration harness to specy-road. With it you can put a
 crew of frontier coding models to work on your roadmap, such as Claude, Codex
-and Cursor, each running through its own CLI harness in its own worktree. You
+and Grok Build (formerly Cursor), each running through its own CLI harness in its own worktree. You
 choose which models implement and which review. specy-road launches them,
 keeps track of them while you work, and holds each leaf until the reviews you
 asked for approve it.
@@ -54,7 +54,7 @@ acceptance criterion is met.
   your tests on the merge commit before anything is pushed. [Read
   more](orchestration-review.md#test-integrity-in-the-review-packet)
 - **Hand a leaf to an agent.** `worker delegate` starts an executor on Claude
-  Code, Codex or Cursor in the leaf's own worktree, and `review delegate`
+  Code, Codex or Grok Build in the leaf's own worktree, and `review delegate`
   starts a reviewer the same way. `worker sync --wait` tells you when either
   one needs you. [Read more](orchestration-workers.md)
 - **Shared checkouts stay safe.** Guard hooks for each harness and a
@@ -110,7 +110,7 @@ Pick a leaf up into its own worktree, delegate it, keep working, and check in
 when you like. Failed and stalled workers resume, `worker recover` restarts a
 stalled one in its own session, follow-ups queue behind a running turn,
 `worker timeline` and `worker usage` show where the time and tokens went, and
-`chore` runs worker work that has no roadmap leaf. Cursor workers run
+`chore` runs worker work that has no roadmap leaf. Grok Build workers run
 sandboxed without `--force` unless the roster sets `cursor_force`; Claude Code
 workers and reviewers check authentication before launch, so a subscription
 login works; `finish-this-task` resolves roadmap conflicts a branch only
@@ -139,7 +139,7 @@ findings of a new input class to a follow-up leaf instead of another fix round.
 ### Shared checkouts and worktrees
 
 `session start` records who is working where; `session guard` plugs into
-Claude Code, Codex and Cursor hooks and refuses destructive git while another
+Claude Code, Codex and Grok Build hooks and refuses destructive git while another
 session is live. `env_setup` and `nested_repos` make a fresh leaf worktree
 usable. `finish-this-task` refuses a branch that changes a harness's settings
 or hooks, a policy file or a shell startup file unless a touch zone names that
@@ -344,10 +344,10 @@ due.
     with no resolvable model needs `harness_model` or `routing: dynamic`.
   - Converging review loops are no longer escalated to root-cause analysis;
     `policy.escalate_when_converging: true` restores that.
-  - Cursor workers no longer get `--force`. Where Cursor's sandbox cannot
+  - Grok Build workers no longer get `--force`. Where Grok Build's sandbox cannot
     start (Ubuntu 24.04's AppArmor default), fix the host or set
     `cursor_force: true` on the roster entry
-    ([Cursor permissions](orchestration-workers.md)).
+    ([Grok Build permissions](orchestration-workers.md)).
   - `validate` refuses a dependency cycle through inherited group
     dependencies; `remove-dependency` on a dependency the node does not list
     exits 1; explicit codenames over 64 characters are refused.

@@ -18,6 +18,9 @@ body. Keep section bodies focused; link to PRs for detail.
   work-template copy moves to `upgrade_templates.py`, and the `git-workflow.yaml` migrations, the
   file-limits notice and the line-cap report to `upgrade_reports.py`; `specy-road upgrade` behaves
   as before.
+- Docs, adoption prompts and shipped templates name the editor and its agent Grok Build (formerly
+  Cursor), after the vendor's rename; the `cursor` harness, roster and `--ai`/`--format` values,
+  `.cursor/` paths, `CURSOR_*` variables and the `agent` binary are unchanged.
 
 ## [v0.3.1-rc6] - 2026-12-05
 
