@@ -150,6 +150,7 @@ entries:
       - scripts/ruff_quality_baseline.json
       - tests/support/layout.csv
       - CHANGELOG.md
+      - AGENTS.md
     started: '2026-12-08'
     owner: savigil
     implementation_review: pending
