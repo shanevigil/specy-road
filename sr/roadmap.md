@@ -102,11 +102,12 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.24` | The reviewer answer parser keeps a block that has text after it, and a --run review gets one repair turn | task | Agentic-led | Complete |
 | `M16.8.25` | apply --help states the entry format, and the plan view lists a gate nothing depends on yet | task | Agentic-led | Complete |
 | `M16.8.26` | rc6 cleanup: upgrade.py split below the 750-line alert, a ref-named profile read is re-read after the ref moves, and stale alias and brainstorm wording fixed | task | Agentic-led | Complete |
-| `M16.8.27` | rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time | task | Agentic-led | Not Started |
+| `M16.8.27` | rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time | task | Agentic-led | Complete |
 | `M16.8.28` | Grok Build rename (docs and templates): adopter-facing prose names Grok Build (formerly Cursor); every cursor identifier, .cursor/ path and agent command is unchanged | task | Agentic-led | Complete |
 | `M16.8.29` | Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged | task | Agentic-led | Not Started |
 | `M16.8.30` | Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from | task | Agentic-led | Not Started |
 | `M16.8.31` | abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it | task | Agentic-led | Not Started |
+| `M16.8.32` | review accept-policy --all-open accepts every open claim it can read and names, without failing, those whose branch is only in another clone | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
@@ -306,7 +307,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M22.89` | safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there | task | Agentic-led | Complete |
 | `M22.90` | upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ | task | Agentic-led | Complete |
 | `M22.91` | Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones | task | Agentic-led | Complete |
-| `M22.92` | Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands | task | Agentic-led | Not Started |
+| `M22.92` | Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands | task | Agentic-led | Complete |
 | `M22.93` | Two-repo release flow: the runbook, branch policy and publish workflow describe a private dev repo and a public release repo | task | Agentic-led | Not Started |
 | `M22.94` | Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed | gate | Human-led | Not Started |
 | `M22.95` | Gate: first release published from the public repository | gate | Human-led | Not Started |

@@ -81,18 +81,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: rc6-trust-cleanup-repair-launch-checked-linear-kept-block
-    node_id: M16.8.27
-    branch: feature/rm-rc6-trust-cleanup-repair-launch-checked-linear-kept-block
-    touch_zones:
-      - specy_road/review_record_write.py
-      - specy_road/review_answer.py
-      - tests/flows/review/test_review_repair_launch.py
-      - tests/unit/test_review_answer.py
-      - CHANGELOG.md
-    started: '2026-12-07'
-    owner: savigil
-    implementation_review: pending
   - codename: grok-build-rename-printed-messages
     node_id: M16.8.29
     branch: feature/rm-grok-build-rename-printed-messages
@@ -115,16 +103,6 @@ entries:
     started: '2026-12-07'
     owner: savigil
     implementation_review: pending
-  - codename: public-export-build-check-and-print
-    node_id: M22.92
-    branch: feature/rm-public-export-build-check-and-print
-    touch_zones:
-      - sr/tools/public_export.py
-      - sr/tools/tests/test_public_export.py
-      - sr/docs/public-export.md
-    started: '2026-12-07'
-    owner: savigil
-    implementation_review: pending
   - codename: abort-worktree-claim-from-its-own-worktree
     node_id: M16.8.31
     branch: feature/rm-abort-worktree-claim-from-its-own-worktree
@@ -134,6 +112,43 @@ entries:
       - docs/git-workflow.md
       - CHANGELOG.md
       - tests/parity/command_map.yaml
+      - tests/flows/release/test_prerelease_s5.py
     started: '2026-12-07'
+    owner: savigil
+    implementation_review: pending
+  - codename: cursor-roster-id-outranks-profile-api-id
+    node_id: M16.8.30
+    branch: feature/rm-cursor-roster-id-outranks-profile-api-id
+    touch_zones:
+      - specy_road/orchestration_routing.py
+      - specy_road/orchestration_config.py
+      - specy_road/review_model_check.py
+      - tests/flows/worker/test_roster_harness_model.py
+      - tests/flows/worker/test_dynamic_routing_reviewers.py
+      - docs/orchestration-models.md
+      - CHANGELOG.md
+      - specy_road/review_delegate.py
+      - specy_road/review_record_write.py
+      - tests/flows/review/test_review_delegate.py
+      - tests/flows/worker/test_prompt_channel_cli_run.py
+    started: '2026-12-08'
+    owner: savigil
+    implementation_review: pending
+  - codename: two-repo-release-flow-runbook-policy-workflow
+    node_id: M22.93
+    branch: feature/rm-two-repo-release-flow-runbook-policy-workflow
+    touch_zones:
+      - docs/release-runbook.md
+      - docs/toolkit-development.md
+      - docs/install-and-usage.md
+      - docs/contributor-guide.md
+      - .github/workflows/release-publish.yml
+      - scripts/post_release_readme_cleanup.py
+      - tests/repo/test_post_release_readme_cleanup.py
+      - tests/repo/test_release_harness.py
+      - scripts/ruff_quality_baseline.json
+      - tests/support/layout.csv
+      - CHANGELOG.md
+    started: '2026-12-08'
     owner: savigil
     implementation_review: pending

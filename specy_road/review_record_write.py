@@ -76,6 +76,7 @@ from specy_road.review_write_check import (  # re-exported: the post-run write c
 from specy_road.orchestration.guard.orchestration_role_env import harness_env
 from specy_road.reviewer_run_failure import (
     close_run, harness_error_line, record_reviewer_failure_event, turn_capacity_error)
+from specy_road.orchestration.workers.worker_adapter_base import Unsupported, checked
 from specy_road.orchestration.workers.worker_process import end_group
 
 
@@ -590,7 +591,10 @@ def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Pat
     ``root``), compare the model its harness reports with the roster entry's (:mod:`specy_road.review_model_check`),
     then :func:`file_review` it (``sign_key`` signs it; ``output`` is the answer file).
     A clean parse failure gets one repair launch (:func:`_repair_launch`) of ``prompt_path``,
-    the file this launch was given, and a second failure names both reasons. The caller holds
+    the file this launch was given, and a second failure names both reasons. That launch goes
+    through :func:`~specy_road.orchestration.workers.worker_adapter_base.checked` before it runs;
+    an argument over the OS limit is a rerun request with exit 1 and no second launch.
+    The caller holds
     :func:`review_run_lock` from before it writes any of the run's files, and closes the run record from the
     returned :class:`Outcome`. The node id is the hand-off directory's name; ``transcript`` gets the output and,
     last, the outcome line (but a rerun request after a failed harness), which the reviewer-failure event names."""
@@ -601,14 +605,19 @@ def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Pat
     if _repairs_parse(rc, outcome, text):
         if output is not None:   # a Codex -o from the first turn must not stand in for the repair
             output.unlink(missing_ok=True)
-        repair = _repair_launch(launch, prompt_path, outcome.parse)
-        rc, second, _second_text = _filed_turn(
-            repair, adapter, root, model, reviews, ref, transcript, sign_key, output, cwd, path,
-            snapshot(cwd, reviews, model))
-        if second.state != "recorded" and second.reason:
-            joined = f"{outcome.reason}; after the repair turn, {second.reason}"
-            second = replace(second, reason=joined)
-        outcome = second
+        try:
+            repair = checked(_repair_launch(launch, prompt_path, outcome.parse))
+        except Unsupported as exc:   # same per-argument limit as the first launch; no second run
+            outcome = Outcome("rerun", f"rerun requested: {exc}")
+            rc = 1
+        else:
+            rc, second, _second_text = _filed_turn(
+                repair, adapter, root, model, reviews, ref, transcript, sign_key, output, cwd, path,
+                snapshot(cwd, reviews, model))
+            if second.state != "recorded" and second.reason:
+                joined = f"{outcome.reason}; after the repair turn, {second.reason}"
+                second = replace(second, reason=joined)
+            outcome = second
     print(f"{outcome.state}: {outcome.path or outcome.reason}", file=sys.stderr)
     # The outcome line goes last, for the run record's reviewer-failure event; but a rerun request after a harness
     # failure is that failure's consequence, and the event reads a capacity error from the last plain line only.
