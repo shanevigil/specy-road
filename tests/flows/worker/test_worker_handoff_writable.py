@@ -6,8 +6,8 @@ encodes that directory, with the git and sessions paths, as writable roots.
 
 from __future__ import annotations
 
-import json
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -124,9 +124,10 @@ def test_claude_passes_add_dir_only_in_a_linked_worktree(tmp_path: Path) -> None
 
 
 def _decoded(argv: list[str]) -> list[str]:
-    found = [a[len(_ROOTS):] for a in argv if a.startswith(_ROOTS)]
-    assert len(found) == 1 and "--add-dir" not in argv
-    return json.loads(found[0])
+    index, = (i for i, arg in enumerate(argv) if arg.startswith(_ROOTS))
+    assert index > 0 and argv[index - 1] == "-c"
+    assert "--add-dir" not in argv
+    return tomllib.loads(argv[index])["sandbox_workspace_write"]["writable_roots"]
 
 
 def _init_repo(path: Path) -> None:
