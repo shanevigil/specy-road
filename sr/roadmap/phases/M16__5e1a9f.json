@@ -260,7 +260,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.27_rc6-trust-cleanup-repair-launch-checked-linear-kept-block_05b0f486-05e4-46da-a85c-209b783d2846.md",
       "sibling_order": 23,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time",
       "touch_zones": [
         "specy_road/review_record_write.py",
@@ -335,6 +335,87 @@
         "tests/flows/orchestrate/test_orchestration_guard_hooks.py",
         "tests/unit/test_specyrd_skills.py",
         "tests/flows/init/test_skill_mirrors.py"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: for harness cursor with no harness_model and no channels.cli, when the pinned profile's front-matter api_id is a concrete id (not empty, not unknown) and Profile.api_id is that value (the roster id is not an alias; profile: is the field case), worker delegate and review delegate pass --model equal to the roster id. harness_model still wins when set. channels.cli still runs as written, and entry_launch_model still reads that command's literal --model. Other harnesses keep their existing resolution (harness_model, then api_id, then id, including no model for an empty or unknown api_id). A cursor entry with no profile, or whose profile api_id is empty or unknown, is unchanged: entry_launch_model is none, routing stays dynamic, and an unpinned approval does not count. orchestrate plan still prints the roster id; in the first sentence's case that id is the --model both delegates pass.",
+        "A2: when a review launched with the default command (no channels.cli) is filed with model_mismatch, the warning printed by check_note names the model passed to the harness, the model the harness reported, and which field won (harness_model, profile api_id or roster id). The two print sites (review_delegate.py _model_check and review_record_write.py, the prompt --channel cli --run path) pass the entry and profile into check_note. A channels.cli launch keeps today's warning. model_mismatch_problem's text is unchanged. A mismatched record still does not count.",
+        "A3: tests through in-process public calls with a fake harness, no network, one table: (cursor, profile: a file whose front-matter api_id is gemini-4-argon, aliases omit gemini-4-argon-high, roster id gemini-4-argon-high, no harness_model, no channels.cli) worker delegate and review delegate argv --model is gemini-4-argon-high; the same entry with harness_model set passes that value; a claude-code entry with that profile shape passes gemini-4-argon; cursor with no profile still does not count toward distinct families (the existing counts False row stays); cursor whose profile api_id is unknown passes no --model and does not count; a default-command review whose harness reports another model prints a warning containing the passed model, the reported model and the winning field name, on both print sites. No command_map.yaml row. In docs/orchestration-models.md the paragraph that says the alias, else the profile api_id, is passed is narrowed to harnesses other than cursor, and one following paragraph states the cursor order (harness_model, else channels.cli's literal --model, else the roster id when the profile api_id is concrete, else no model when that api_id is empty or unknown or there is no profile) and the reason (the roster id is the Cursor selector, including an effort suffix the api_id drops). One CHANGELOG [Unreleased] Fixed line; gates pass."
+      ],
+      "codename": "cursor-roster-id-outranks-profile-api-id",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.30",
+      "node_key": "2f4f89ac-3513-4235-b568-391c0dd01394",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.30_cursor-roster-id-outranks-profile-api-id_2f4f89ac-3513-4235-b568-391c0dd01394.md",
+      "sibling_order": 26,
+      "status": "Not Started",
+      "title": "Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from",
+      "touch_zones": [
+        "specy_road/orchestration_routing.py",
+        "specy_road/orchestration_config.py",
+        "specy_road/review_model_check.py",
+        "tests/flows/worker/test_roster_harness_model.py",
+        "tests/flows/worker/test_dynamic_routing_reviewers.py",
+        "docs/orchestration-models.md",
+        "CHANGELOG.md",
+        "specy_road/review_delegate.py",
+        "specy_road/review_record_write.py",
+        "tests/flows/review/test_review_delegate.py",
+        "tests/flows/worker/test_prompt_channel_cli_run.py"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: from a linked worktree on feature/rm-<codename>, while another worktree (the main checkout) has the integration branch <base> checked out, abort-task-pickup pushes one commit to <remote>/<base> and then removes this worktree. The commit is made in a detached temporary worktree of <remote>/<base> (reuse in_temp_worktree from specy_road/nested_repos.py; do not edit nested_repos.py) and pushed as HEAD:refs/heads/<base>, message 'chore(rm-<codename>): abort task pickup', tree = that remote tip with this claim's registry row removed plus the regenerated tracked files _remove_registry_row_and_push already stages. The local refs/heads/<base> is not moved. Before any commit or push it refuses and changes nothing when: this worktree has a tracked change (same message as today); this worktree has an untracked or ignored file other than work/brief-<NODE_ID>.md, work/prompt-<NODE_ID>.md or work/.on-complete-<NODE_ID>.yaml (naming each path; never worktree remove --force); or local refs/heads/<base> is not an ancestor of <remote>/<base>. A rejected push leaves the claim, branch and worktree intact. After the push it deletes those three files, runs git worktree remove on this worktree, then deletes or renames the feature branch; if removal fails after a successful push it reports the released claim and the manual cleanup left, not full success. It does not call remove_main_checkout_pickup_files on this path and adds, edits or deletes no file in the main checkout: git rev-parse HEAD, git write-tree and git status --porcelain there are unchanged. The refusal \"'<base>' is checked out in <holder>, and abort-task-pickup needs it here\" does not occur on this path. When no other worktree holds <base>, abort behaves as today, including from a linked worktree (test_abort_from_a_linked_worktree_cleans_the_main_checkout stays green); abort from the main worktree behaves as today; a --local claim keeps today's path and refusal.",
+        "A2: --park renames feature/rm-<codename> to parked/rm-<codename>, prints that name, and deletes neither the branch nor its commits; no --force needed. If parked/rm-<codename> exists, or --park is passed with --force, it refuses before any commit, push or worktree removal. Without --park or --force, a branch with commits not on <remote>/<base> is refused naming both --park and --force, and the branch and remote row stay. --park works the same from the main worktree. Before any commit or push, if list_records on the main worktree (the call plan_prune uses; no worker module is edited) returns a record in state running whose worktree is inside this leaf worktree, it refuses naming specy-road worker terminate <W> and leaves the remote row and worktree in place; starting and completed do not refuse. tests/parity/command_map.yaml gains exactly one row: old 'specy-road abort-task-pickup', new 'specy-road abort-task-pickup --park', allowed 'M16.8.31: abort-task-pickup gains --park (rename feature/rm-<codename> to parked/rm-<codename>); --help may say so. No other option is added or removed.' specy_road/cli_usage.py and the abort --help golden are not edited.",
+        "A3: one table in tests/flows/pickup/test_abort_task_pickup.py (stays under 750 lines; no second test file), public CLI, a local bare remote, no network, no _-prefixed import or patch. Rows: (1) abort from the linked worktree while the main checkout holds <base>: the remote registry has no row for the codename, main rev-parse HEAD, write-tree and status --porcelain unchanged, worktree path gone; (2) an extra untracked file in the leaf worktree: exit 1, stderr names it, remote row and worktree remain; (3) local <base> has a commit the remote lacks: exit 1, nothing pushed, main HEAD unchanged; (4) --park with one unmerged commit: feature/rm-<codename> gone, parked/rm-<codename> resolves to that commit SHA, stdout names it; (5) unmerged and neither flag: exit 1, stderr has --park and --force, branch and remote row unchanged; (6) --park with --force, and --park when parked/rm-<codename> exists: exit 1, nothing committed or pushed; (7) a running worker record for this worktree: exit 1, stderr has worker terminate and the id, nothing pushed; starting and completed do not refuse. In docs/git-workflow.md the abort-task-pickup sentence under 'Releasing a claim whose branch is gone' names --park, parked/rm-<codename>, and abort from the leaf worktree without switching the main checkout. One CHANGELOG [Unreleased] Fixed line. Gates pass."
+      ],
+      "codename": "abort-worktree-claim-from-its-own-worktree",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.31",
+      "node_key": "6bec8470-3653-4bc1-99c7-7fab5b436432",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.31_abort-worktree-claim-from-its-own-worktree_6bec8470-3653-4bc1-99c7-7fab5b436432.md",
+      "sibling_order": 27,
+      "status": "Not Started",
+      "title": "abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it",
+      "touch_zones": [
+        "specy_road/bundled_scripts/abort_task_pickup.py",
+        "tests/flows/pickup/test_abort_task_pickup.py",
+        "docs/git-workflow.md",
+        "CHANGELOG.md",
+        "tests/parity/command_map.yaml",
+        "tests/flows/release/test_prerelease_s5.py"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: with several open claims whose pinned policy differs, where one claim's registered branch is neither a local branch nor <remote>/<branch> in this clone, review accept-policy --all-open lists that claim as skipped with the reason and the clone-side command to run (review accept-policy <NODE_ID> in the clone holding the branch), still asks for one terminal confirmation, writes one acceptance file for each readable claim, and exits 0 when at least one was accepted and the rest were only skipped for this reason. Today's message 'registered branch ... is neither a local branch nor origin/...; nothing was written' no longer aborts the batch. Any other unreadable claim or policy error still refuses the whole run and writes nothing.",
+        "A2: the terminal requirement is unchanged (non-tty refuses, exit 1, nothing written); single-node accept-policy behaves as today, including its refusal for a branch it cannot find; no acceptance is written for a skipped claim.",
+        "A3: tests through the public CLI in tests/flows/review/test_review_policy_pin.py: two open claims with differing pins, one branch present and one only in another clone; --all-open accepts the first, names the second as skipped with the command, exits 0; with every claim missing it exits 1 and writes nothing. docs/orchestration-review.md says --all-open skips claims held in other clones and how to accept those; one CHANGELOG [Unreleased] Fixed line; gates pass."
+      ],
+      "codename": "accept-policy-all-open-skips-claims-in-other-clones",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.32",
+      "node_key": "90d9e656-4fb6-4d96-ad66-cfa74dd565c2",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.32_accept-policy-all-open-skips-claims-in-other-clones_90d9e656-4fb6-4d96-ad66-cfa74dd565c2.md",
+      "sibling_order": 28,
+      "status": "Not Started",
+      "title": "review accept-policy --all-open accepts every open claim it can read and names, without failing, those whose branch is only in another clone",
+      "touch_zones": [
+        "specy_road/bundled_scripts/review_cli.py",
+        "tests/flows/review/test_review_policy_pin.py",
+        "docs/orchestration-review.md",
+        "CHANGELOG.md"
       ],
       "type": "task"
     }

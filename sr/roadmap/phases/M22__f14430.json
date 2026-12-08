@@ -175,7 +175,7 @@
       "parent_id": "M22",
       "planning_dir": "planning/M22.92_public-export-build-check-and-print_fc305447-4cef-429b-ba19-90d3a40b555b.md",
       "sibling_order": 92,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands",
       "touch_zones": [
         "sr/tools/public_export.py",
@@ -219,7 +219,7 @@
     },
     {
       "acceptance": [
-        "Clears when the maintainer records in this sheet the cutover checklist steps 0-12 from the privatization plan: freeze with no workers live; public identity set; current repository renamed and every clone repointed with git remote set-url before the new public repository takes the name; new empty public repository created; optional issue transfer; old repository made private; dev publishing workflows and secrets disabled and the old token revoked; public root commit pushed and ruleset set; pypi and testpypi environments and secrets on the public repository; PyPI and TestPyPI trusted publishers confirmed; TestPyPI rc1-rc4 decision reconfirmed. No agent runs any step or set-gate-status on this gate."
+        "Clears when the maintainer records in this sheet the cutover checklist steps 0-12 from the privatization plan: freeze with no workers live; public identity set; current repository renamed to the development name and every clone repointed with git remote set-url before the public repository takes the name; the prepared empty repository (created 2026-12-07, maintainer) renamed to the public name and made public, still empty; optional issue transfer; old repository made private; dev publishing workflows and secrets disabled and the old token revoked; public root commit pushed and ruleset set; pypi and testpypi environments and secrets on the public repository; PyPI and TestPyPI trusted publishers confirmed; TestPyPI rc1-rc4 decision reconfirmed. No agent runs any step or set-gate-status on this gate."
       ],
       "codename": "repositories-cut-over",
       "dependencies": [

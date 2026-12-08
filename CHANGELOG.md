@@ -26,6 +26,13 @@ body. Keep section bodies focused; link to PRs for detail.
   Cursor), after the vendor's rename; the `cursor` harness, roster and `--ai`/`--format` values,
   `.cursor/` paths, `CURSOR_*` variables and the `agent` binary are unchanged.
 
+### Fixed
+
+- `prompt --channel cli --run` checks the parse-repair launch with the same per-argument
+  size limit as the first launch, and a repair command over that limit is a rerun (exit 1)
+  with no second launch. When text follows the last JSON object, the block kept is still
+  the last schema-valid block.
+
 ## [v0.3.1-rc6] - 2026-12-05
 
 Sixth prerelease for v0.3.1. Routed to TestPyPI by release-publish.yml.
