@@ -103,6 +103,8 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.25` | apply --help states the entry format, and the plan view lists a gate nothing depends on yet | task | Agentic-led | Complete |
 | `M16.8.26` | rc6 cleanup: upgrade.py split below the 750-line alert, a ref-named profile read is re-read after the ref moves, and stale alias and brainstorm wording fixed | task | Agentic-led | Complete |
 | `M16.8.27` | rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time | task | Agentic-led | Not Started |
+| `M16.8.28` | Grok Build rename (docs and templates): adopter-facing prose names Grok Build (formerly Cursor); every cursor identifier, .cursor/ path and agent command is unchanged | task | Agentic-led | Not Started |
+| `M16.8.29` | Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
@@ -271,8 +273,6 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M22.55` | Process content outside sr/ leaves the tracked tree: design notes, census and effort-study scripts and Cursor rules become untracked and ignored | task | Agentic-led | Complete |
 | `M22.56` | Neutral identities in tests: no real name or username | task | Agentic-led | Complete |
 | `M22.57` | Promotion is one squashed commit on main without WIP history, and the built sdist and wheel pass the hygiene gate before publish | task | Agentic-led | Complete |
-| `M22.58` | History-rewrite rehearsal on a mirror: filter-repo run, hygiene gate over every ref, an operator script and the old-to-new SHA map | task | Agentic-led | Not Started |
-| `M22.59` | Gate: history rewritten and published, Support filed, TestPyPI decided, every clone replaced | gate | Human-led | Not Started |
 | `M22.61` | A headless turn that calls a question tool is a post-run finding, and the executor prompt says no person is reachable | task | Agentic-led | Complete |
 | `M22.62` | review record refuses empty notes and a notes digest another model already filed at the same commit | task | Agentic-led | Complete |
 | `M22.63` | A completed worker releases its slot lease, and a turn started by a queued message gets the caller's PYTHONPATH | task | Agentic-led | Complete |
@@ -304,6 +304,10 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M22.89` | safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there | task | Agentic-led | Complete |
 | `M22.90` | upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ | task | Agentic-led | Complete |
 | `M22.91` | Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones | task | Agentic-led | Complete |
+| `M22.92` | Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands | task | Agentic-led | Not Started |
+| `M22.93` | Two-repo release flow: the runbook, branch policy and publish workflow describe a private dev repo and a public release repo | task | Agentic-led | Not Started |
+| `M22.94` | Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed | gate | Human-led | Not Started |
+| `M22.95` | Gate: first release published from the public repository | gate | Human-led | Not Started |
 | `M23` | Post-0.3.1 field feedback | phase | — | Not Started |
 | `M23.1` | Sibling heads come from the reviewed checkout and only the leaf's repositories can stale a review | task | — | Not Started |
 | `M23.2` | Gate: the release that shipped the M16 aliases is out and the maintainer closes the alias window | gate | Human-led | Not Started |
@@ -313,7 +317,6 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M23.6` | Roster entries split into core fields and a typed run: block, read in both forms | task | Agentic-led | Not Started |
 | `M23.7` | upgrade migrates rosters to core fields plus run: | task | Agentic-led | Not Started |
 | `M23.8` | The guard classifier becomes three rule tables with every verdict unchanged | task | Agentic-led | Not Started |
-| `M23.9` | The toolkit roadmap sr/ moves to a private, separately cloned repository mounted at sr/; roadmap, grind and worker commands keep working | task | Agentic-led | Not Started |
 | `M23.10` | Run the multi-operator brainstorm for 0.3.2 (two or more operators on several machines, plus a PM in the PM GUI) | task | Agentic-led | Not Started |
 | `M23.11` | The post-run zone check counts only the leaf's own commits, not integration commits a merge brings in | task | — | Not Started |
 | `M23.13` | A delta review packet carries the required test-removal check, so a delta approve is not refused | task | Agentic-led | Not Started |
