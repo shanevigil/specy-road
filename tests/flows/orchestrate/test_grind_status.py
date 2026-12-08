@@ -23,6 +23,7 @@ from specy_road.bundled_scripts import mark_implementation_reviewed, review_cli
 from specy_road.bundled_scripts.grind_session_args import parse_grind_session_args
 from specy_road.history_index import clear_memo
 from specy_road.planning_sheet_bootstrap import promote_placeholder
+from specy_road.orchestration.records.decisions import close_entry
 from specy_road.registration_pickup_commit import registration_commit_message
 from specy_road.review_files import render_front_matter, reviews_dir
 from specy_road.review_override import block_item, shortfall_text
@@ -608,3 +609,24 @@ def test_status_conflicts_are_argparse_errors(argv: list[str]) -> None:
     with pytest.raises(SystemExit) as e:
         parse_grind_session_args(argv)
     assert e.value.code == 2
+
+
+def test_owner_question_holds_with_approval_and_after_a_ledger_answer(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv(ROLE_ENV, raising=False)
+    lay = layout(tmp_path, monkeypatch)
+    with_questions(lay, question("D1"))
+    git(lay.leaf, "merge", "-q", "--no-edit", "dev")
+    head = git(lay.leaf, "rev-parse", "HEAD")
+    block(lay)
+    directory = reviews_dir(lay.leaf, "M1.1")
+    (directory / "REVIEW-opus.md").write_text(review_text(
+        head, model="opus", verdict="block", a1="fail", required_changes=["owner-decision A1: missing input"]))
+    (directory / "REVIEW-sol.md").write_text(review_text(head, model="sol"))
+    for closed in (False, True):
+        if closed:
+            close_entry(lay.run, "D1", "provide the input")
+        report = status(lay.run, capsys, "--until", "M1.1")
+        held = [r for r in report["decisions"]["held"] if r["kind"] == "criterion_dispute"]
+        assert [(r["node"], r["reason"]) for r in held] == [
+            ("M1.1", "opus requests an owner decision on A1: missing input")]
+        assert not evaluate_gate(lay.run, NODE, head).passed

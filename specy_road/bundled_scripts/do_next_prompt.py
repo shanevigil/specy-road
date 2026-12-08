@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from specy_road.orchestration.role_prompt_rca import pickup_check
 from specy_road.bundled_scripts.do_next_available import blocked_pick_notice
 from specy_road.brief_generation import index as make_index
 from specy_road.git_workflow_config import (
@@ -214,6 +215,8 @@ def _leaf_execution_contract_lines(
             f"You are planning and implementing roadmap leaf "
             f"**{node_id}** (`{codename}`)."
         ),
+        "",
+        pickup_check(node_id),
         "",
         "## Execution Target",
         "",

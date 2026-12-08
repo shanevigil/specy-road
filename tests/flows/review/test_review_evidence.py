@@ -294,3 +294,97 @@ def test_executor_blocked_outranks_a_reviewer_block_and_escalation(tmp_path: Pat
     ]
     assert st["escalation"] is not None
     assert [r["verdict"] for r in st["reviews"]] == ["block"]
+
+
+def test_owner_decision_filing_preserves_the_counted_record_on_refusal(tmp_path, capsys):
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    tip = git(repo, "rev-parse", "HEAD")
+    notes = tmp_path / "candidate.md"
+    argv = ("review", "record", "M1.1", "--model", "opus", "--file", str(notes), "--repo-root", str(repo))
+    reason = "the signed input is unavailable"
+    changes = [f"owner-decision A2: {reason}", "Correct the path"]
+    candidate = dict(acceptance={"A1": "pass", "A2": "fail"}, required_changes=changes)
+    notes.write_text(review_text(tip, model="opus", verdict="block", **candidate))
+    assert run(*argv, "--verdict", "block") == 0
+    filed = reviews_dir(repo, "M1.1") / "REVIEW-opus.md"
+    original = filed.read_bytes()
+    assert _status(repo, capsys)["criterion_disputes"] == [
+        {"reviewer": "opus", "acceptance": "A2", "reason": reason, "next_actor": "owner"}]
+    assert run("review", "status", "M1.1", "--repo-root", str(repo)) == 1
+    output = capsys.readouterr().out
+    assert "M1.1" in output and f"opus requests an owner decision on A2: {reason}" in output
+    for entry, outcome, verdict in [
+        ("owner-decision", "fail", "block"), ("owner-decision A3: reason", "fail", "block"),
+        ("owner-decision A2:  ", "fail", "block"), (changes[0], "pass", "block"),
+        (changes[0], "n/a", "block"), (changes[0], "pass", "approve"),
+    ]:
+        notes.write_text(review_text(tip, model="opus", verdict=verdict, required_changes=[entry],
+                                     acceptance={"A1": "pass", "A2": outcome}))
+        assert run(*argv, "--verdict", verdict) != 0
+        assert filed.read_bytes() == original
+    # The gate still reads hand-edited records and checks reviewer eligibility and the failed criterion.
+    filed.write_text(review_text(tip, model="opus", verdict="block", required_changes=changes))
+    assert _status(repo, capsys)["criterion_disputes"] == []
+    unrostered = filed.with_name("REVIEW-off-roster.md")
+    unrostered.write_text(review_text(tip, model="off-roster", verdict="block", **candidate))
+    assert _status(repo, capsys)["criterion_disputes"] == []
+    ordinary = ["Explain owner-decision in the guide", "Owner-decision A2: ordinary text"]
+    notes.write_text(review_text(tip, model="opus", verdict="block", required_changes=ordinary))
+    assert run(*argv, "--verdict", "block") == 0
+    assert _status(repo, capsys)["criterion_disputes"] == []
+
+
+def test_pickup_block_at_base_needs_no_implementation_commit(tmp_path, capsys):
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    git(repo, "reset", "--hard", "dev")
+    _ready(repo, BLOCKED_ON)
+    handoff = reviews_dir(repo, "M1.1") / "READY-exec.md"
+    handoff.write_text(handoff.read_text().replace("changed_paths: [src/a.py]", "changed_paths: []"))
+    for opts in ([], ["--json"]):
+        assert run("review", "status", "M1.1", "--repo-root", str(repo), *opts) == 1
+        out = capsys.readouterr().out
+        assert "executor_blocked" in out and "A2: baseline cap too low" in out
+
+
+def test_reserved_change_refused_on_milestone_with_failed_criterion(tmp_path, capsys):
+    from tests.support.milestone import chunk_path, make_milestone_repo
+
+    repo = make_milestone_repo(tmp_path, orchestration=ONE_AI)
+    chunk = chunk_path(repo)
+    graph = json.loads(chunk.read_text())
+    graph["nodes"][0]["acceptance"] = ["Integrated result"]
+    tip = commit_file(repo, str(chunk.relative_to(repo)), json.dumps(graph), "set milestone criterion")
+    record = tmp_path / "notes.md"
+    record.write_text(review_text(tip, node_id="M2", model="opus", verdict="block",
+                                  acceptance={"A1": "fail"}, required_changes=["owner-decision A1: missing input"]))
+    assert run("review", "record", "M2", "--model", "opus", "--file", str(record),
+               "--verdict", "block", "--repo-root", str(repo)) == 1
+    assert "for a failed acceptance item on a blocked leaf" in capsys.readouterr().err
+
+
+def test_settled_owner_dispute_no_longer_needs_a_decision(tmp_path, capsys):
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    tip = git(repo, "rev-parse", "HEAD")
+    text = review_text(tip, model="opus", verdict="block", a1="fail",
+                       required_changes=["owner-decision A1: input unavailable"])
+    assert _gate(repo, text).blocks
+    assert run("review", "operator-decision", "M1.1", "--decision", "approve", "--session", "chat",
+               "--quote", "accept this commit", "--repo-root", str(repo)) == 0
+    st = _status(repo, capsys)
+    assert st["policy_met"] and st["criterion_disputes"] == []
+
+
+def test_deferred_dispute_clears_after_spent_budget(tmp_path, capsys):
+    from tests.support.extracted.review_defer import BUDGET, forge_closed_deferral, item, two_fail_round
+    from tests.support.extracted.review_rca import ROSTER, block_round
+
+    repo = make_review_repo(tmp_path, orchestration=ROSTER + BUDGET)
+    block_round(repo, 1)
+    two_fail_round(repo, 2, correctness=False)
+    head = git(repo, "rev-parse", "HEAD")
+    review = reviews_dir(repo, "M1.1") / "REVIEW-opus.md"
+    review.write_text(review.read_text().replace("- fix\n", "- 'owner-decision A1: CRLF input unavailable'\n"))
+    before = _status(repo, capsys)
+    assert before["state"] == "fix_round_budget_spent" and before["criterion_disputes"]
+    forge_closed_deferral(repo, [item(head)])
+    assert _status(repo, capsys)["criterion_disputes"] == []
