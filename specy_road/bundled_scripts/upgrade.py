@@ -100,8 +100,8 @@ from specy_road.bundled_scripts.upgrade_plan import (
     Entry, Mirror, Plan, apply_plan, check_changes, conflicts, make_plan, snapshot_outside,
 )
 from specy_road.bundled_scripts.upgrade_reports import (
-    capped_lines, migrate_git_workflow, migrate_grind_text, report_file_limits_default,
-    report_line_caps, section,
+    _capped_lines, _migrate_git_workflow, _report_file_limits_default, _report_line_caps, _section,
+    migrate_grind_text,
 )
 from specy_road.bundled_scripts.upgrade_templates import (
     bundled_work_template_names, copy_missing_docs, copy_missing_work_templates,
@@ -233,11 +233,11 @@ def _refresh(
     declined_docs = _report_shipped_docs(project, verb, existence_project or project, shown, out)
     declined = _report_stubs_declined(project, checkout, preview=preview, prune=prune,
                                       declined_docs=declined_docs, out=out)
-    migrate_git_workflow(project, verb, shown, out, migrate_text,
+    _migrate_git_workflow(project, verb, shown, out, migrate_text,
                           "baseline_cmd, land_check_cmd and verify_cmd become checks: entries")
-    migrate_git_workflow(project, verb, shown, out, migrate_grind_text,
+    _migrate_git_workflow(project, verb, shown, out, migrate_grind_text,
                           "grind_session_* keys move under grind:")
-    report_file_limits_default(existence_project or project, shown, out)
+    _report_file_limits_default(existence_project or project, shown, out)
     notice = _tracked_work_notice(checkout, project, existence_project or project)
     if notice:
         out.add(NOTICES, notice)
@@ -269,7 +269,7 @@ def _check(
     validate has passed, before the digest is regenerated. ``shown`` is the project's path within
     the git root, which each generated file's line starts with.
     """
-    section("validate")
+    _section("validate")
     try:
         validate_at(project)
         valid = True
@@ -278,9 +278,9 @@ def _check(
     generated_refused = False
     if valid:
         before_digest()
-        section("generated files")
+        _section("generated files")
         generated_refused = regenerate(project, tracked_in, verb, caller_env, shown)
-    section("digest --check")
+    _section("digest --check")
     ns = argparse.Namespace(output=DEFAULT_OUTPUT, check=True, repo_root=project)
     # A digest the rule refuses is never read (regenerate printed its refusal): not current.
     current = not refused_link(project, project / DEFAULT_OUTPUT) and cmd_digest(ns) == 0
@@ -453,7 +453,7 @@ def _apply(project: Path, checkout: Path, *, prune: bool) -> bool:
     A directory the plan removes that still holds a file the mirror left out (an ignored one)
     is left and named.
     """
-    before = capped_lines(project, checkout)
+    before = _capped_lines(project, checkout)
     plan = _plan(project, checkout, preview=False, prune=prune, defer_ignore=True)
     stale = conflicts(plan)
     if stale:
@@ -465,7 +465,7 @@ def _apply(project: Path, checkout: Path, *, prune: bool) -> bool:
     with _checkout_ignore_note(checkout, ignore):
         apply_plan(ignore)
     copy_missing_work_templates(project)
-    report_line_caps(before, capped_lines(project, checkout))
+    _report_line_caps(before, _capped_lines(project, checkout))
     return any(e.action == "error" for e in plan.entries)
 
 
@@ -506,14 +506,14 @@ def _dry_run(project: Path, checkout: Path, *, prune: bool) -> int:
         staging = root / "staging"
         snapshot_outside(mirror.outside, staging)
         plan = _plan(project, checkout, preview=True, prune=prune, mirror=mirror)
-        section("applying the refreshes to a temporary copy, then validating it")
+        _section("applying the refreshes to a temporary copy, then validating it")
         copy = Mirror(checkout, root / "copy", project / "work").reuse(staging, mirror)
         _commit_copy(copy)
         copy_project = copy.to_sandbox(project.resolve())
-        before = capped_lines(copy_project, copy.repo)
+        before = _capped_lines(copy_project, copy.repo)
         apply_plan(plan, copy.to_sandbox)
         copy_missing_work_templates(copy_project, existence_root=project)
-        report_line_caps(before, capped_lines(copy_project, copy.repo))
+        _report_line_caps(before, _capped_lines(copy_project, copy.repo))
         failed, _digest_ok = _check(copy_project, project, "would write",
                                     any(e.action == "error" for e in plan.entries), caller_env,
                                     lambda: use_live_history(copy.repo, project, caller_env),
@@ -549,7 +549,7 @@ def _print_other_worktrees(checkout: Path) -> None:
     others = _other_worktrees(checkout)
     if not others:
         return
-    section("other worktrees")
+    _section("other worktrees")
     for path, branch in others:
         print(f"{path} ({branch}): not upgraded; it still has the old managed files while sharing"
               " this install."
@@ -583,7 +583,7 @@ def _upgrade(repo_root: Path | None, *, dry_run: bool, prune: bool) -> int:
         return 1
     failed, digest_ok = _check(project, project, "wrote", refused, scratch_git_env(),
                                shown=prefix_within(checkout, project))
-    section("next")
+    _section("next")
     steps = [failed, CHECKLIST[0], None if digest_ok else _DIGEST_STEP, *CHECKLIST[1:]]
     for step in filter(None, steps):
         print(f"- {step}")

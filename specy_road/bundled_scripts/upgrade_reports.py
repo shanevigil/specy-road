@@ -19,12 +19,12 @@ from specy_road.runtime_paths import project_template_root, source_scan_root
 from specy_road.upgrade_report import FILES, NOTICES, Report
 
 
-def section(title: str) -> None:
+def _section(title: str) -> None:
     """Print one section header of the upgrade's output."""
     print(f"\n== {title}", flush=True)   # the steps warn on stderr; keep a piped log in order
 
 
-def migrate_git_workflow(project: Path, verb: str, shown: str, out: Report,
+def _migrate_git_workflow(project: Path, verb: str, shown: str, out: Report,
                          migrate: Callable[[str], Migration | None], what: str) -> None:
     """Write one rewrite of ``roadmap/git-workflow.yaml`` and report ``what`` it did.
 
@@ -113,7 +113,7 @@ def _file_cap(cfg: dict) -> tuple[object, object]:
     return cfg.get("max_lines_per_file"), warn
 
 
-def report_file_limits_default(project: Path, shown: str, out: Report) -> None:
+def _report_file_limits_default(project: Path, shown: str, out: Report) -> None:
     """One notice when the project's file cap differs from the template's; never a rewrite."""
     cfg = _file_limits_config(project)
     default = _file_limits_config(project_template_root())
@@ -126,7 +126,7 @@ def report_file_limits_default(project: Path, shown: str, out: Report) -> None:
             " file as it is; edit it to adopt the default.")
 
 
-def capped_lines(project: Path, top: Path) -> dict[str, tuple[int, int]]:
+def _capped_lines(project: Path, top: Path) -> dict[str, tuple[int, int]]:
     """``{path from top: (lines, cap)}`` for every file the project's ``constraints/file-limits.yaml``
     caps; ``top`` is the git root, so the report names each path from there.
 
@@ -146,7 +146,7 @@ def capped_lines(project: Path, top: Path) -> dict[str, tuple[int, int]]:
     return out
 
 
-def report_line_caps(
+def _report_line_caps(
     before: dict[str, tuple[int, int]], after: dict[str, tuple[int, int]],
 ) -> None:
     """Name each file this run changed that is now over its cap; one already over is not blamed."""
@@ -162,6 +162,6 @@ def report_line_caps(
             lines.append(f"{rel}: this upgrade pushed it over its cap:"
                          f" {old} -> {new} lines (cap {cap})")
     if lines:
-        section("file-limits on the files it wrote")
+        _section("file-limits on the files it wrote")
         for line in lines:
             print(line)
