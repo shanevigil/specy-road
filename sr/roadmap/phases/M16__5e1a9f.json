@@ -418,6 +418,30 @@
         "CHANGELOG.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: when every first-parent commit in base..tip changed only the registry, reviewed_commit returns the first parent of the oldest of them (the commit the bookkeeping sits on), not the tip; with an empty span it still returns the tip",
+        "A2: a leaf whose code is only in unconfigured sibling repos, reviewed 2/2 at its registration commit, still meets the gate after mark-implementation-reviewed, and finish-this-task --allow-empty-implementation accepts it with the original records; one test through the CLI",
+        "A3: recorded sibling_heads are still compared exactly: if a sibling repo HEAD moves after the review, the approvals stop counting at the same root commit (existing tests pass unchanged)",
+        "A4: a leaf with at least one real root commit keeps today's target; the existing review_target and sibling tests pass unchanged",
+        "A5: one CHANGELOG line under the unreleased section names the fix"
+      ],
+      "codename": "sibling-only-leaf-keeps-approvals-past-mark",
+      "dependencies": [],
+      "id": "M16.8.33",
+      "node_key": "6ec3131b-e9bf-46a4-bb08-84d5353589e2",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.33_sibling-only-leaf-keeps-approvals-past-mark_6ec3131b-e9bf-46a4-bb08-84d5353589e2.md",
+      "sibling_order": 29,
+      "status": "Not Started",
+      "title": "A sibling-only leaf keeps its approvals past mark-implementation-reviewed",
+      "touch_zones": [
+        "specy_road/review_target.py",
+        "tests/flows/review/test_sibling_repo_approvals.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }
