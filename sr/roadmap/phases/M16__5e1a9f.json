@@ -389,6 +389,30 @@
         "tests/parity/command_map.yaml"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: with several open claims whose pinned policy differs, where one claim's registered branch is neither a local branch nor <remote>/<branch> in this clone, review accept-policy --all-open lists that claim as skipped with the reason and the clone-side command to run (review accept-policy <NODE_ID> in the clone holding the branch), still asks for one terminal confirmation, writes one acceptance file for each readable claim, and exits 0 when at least one was accepted and the rest were only skipped for this reason. Today's message 'registered branch ... is neither a local branch nor origin/...; nothing was written' no longer aborts the batch. Any other unreadable claim or policy error still refuses the whole run and writes nothing.",
+        "A2: the terminal requirement is unchanged (non-tty refuses, exit 1, nothing written); single-node accept-policy behaves as today, including its refusal for a branch it cannot find; no acceptance is written for a skipped claim.",
+        "A3: tests through the public CLI in tests/flows/review/test_review_policy_pin.py: two open claims with differing pins, one branch present and one only in another clone; --all-open accepts the first, names the second as skipped with the command, exits 0; with every claim missing it exits 1 and writes nothing. docs/orchestration-review.md says --all-open skips claims held in other clones and how to accept those; one CHANGELOG [Unreleased] Fixed line; gates pass."
+      ],
+      "codename": "accept-policy-all-open-skips-claims-in-other-clones",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.32",
+      "node_key": "90d9e656-4fb6-4d96-ad66-cfa74dd565c2",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.32_accept-policy-all-open-skips-claims-in-other-clones_90d9e656-4fb6-4d96-ad66-cfa74dd565c2.md",
+      "sibling_order": 28,
+      "status": "Not Started",
+      "title": "review accept-policy --all-open accepts every open claim it can read and names, without failing, those whose branch is only in another clone",
+      "touch_zones": [
+        "specy_road/bundled_scripts/review_cli.py",
+        "tests/flows/review/test_review_policy_pin.py",
+        "docs/orchestration-review.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }
