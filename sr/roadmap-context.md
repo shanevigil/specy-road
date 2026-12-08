@@ -102,7 +102,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.24` The reviewer answer parser keeps a block that has text after it, and a --run review gets one repair turn `the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it` — task — **Complete**
     - `M16.8.25` apply --help states the entry format, and the plan view lists a gate nothing depends on yet `apply-help-states-the-entry-format-and-the-plan-view-lists-a` — task — **Complete**
     - `M16.8.26` rc6 cleanup: upgrade.py split below the 750-line alert, a ref-named profile read is re-read after the ref moves, and stale alias and brainstorm wording fixed `rc6-cleanup-upgrade-py-split-below-the-750-line-alert-a-ref` — task — **Complete**
-    - `M16.8.27` rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time `rc6-trust-cleanup-repair-launch-checked-linear-kept-block` — task — **Not Started**
+    - `M16.8.27` rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time `rc6-trust-cleanup-repair-launch-checked-linear-kept-block` — task — **Complete**
     - `M16.8.28` Grok Build rename (docs and templates): adopter-facing prose names Grok Build (formerly Cursor); every cursor identifier, .cursor/ path and agent command is unchanged `grok-build-rename-docs-and-templates` — task — **Complete**
     - `M16.8.29` Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged `grok-build-rename-printed-messages` — task — **Not Started**
     - `M16.8.30` Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from `cursor-roster-id-outranks-profile-api-id` — task — **Not Started**
@@ -397,7 +397,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.27` on `feature/rm-rc6-trust-cleanup-repair-launch-checked-linear-kept-block` since 2026-12-07
 - `M16.8.29` on `feature/rm-grok-build-rename-printed-messages` since 2026-12-07
 - `M16.8.30` on `feature/rm-cursor-roster-id-outranks-profile-api-id` since 2026-12-08
 - `M16.8.31` on `feature/rm-abort-worktree-claim-from-its-own-worktree` since 2026-12-07
@@ -416,7 +415,7 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `CHANGELOG.md` **flagged** | 33 | 0 | 2.39 | 61% | 8 | 1 |
+| `CHANGELOG.md` **flagged** | 33 | 0 | 2.30 | 58% | 8 | 1 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 8 | 0 | 4.38 | 88% | 311 | 1 |
@@ -426,9 +425,9 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `scripts` **flagged** | 6 | 0 | 4.67 | 100% | 324 | 1 |
-| `specy_road` **flagged** | 31 | 0 | 2.48 | 58% | 13 | 1 |
+| `specy_road` **flagged** | 31 | 0 | 2.39 | 55% | 13 | 1 |
 | `suggested_prompts` **flagged** | 2 | 0 | 3.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 41 | 0 | 2.76 | 59% | 354 | 2 |
+| `tests` **flagged** | 41 | 0 | 2.68 | 56% | 354 | 2 |
 | `tools` **flagged** | 2 | 0 | 5.00 | 100% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
