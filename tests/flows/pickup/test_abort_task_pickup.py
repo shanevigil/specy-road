@@ -437,6 +437,13 @@ def _prepare_case(case: str, git_top, project, work) -> str:
         (git_top / "extra.txt").write_text("local\n", encoding="utf-8")
         _git(git_top, "add", "extra.txt")
         _git(git_top, "commit", "-qm", "local only")
+    elif case == "stale-base":
+        (git_top / "later.txt").write_text("later\n", encoding="utf-8")
+        _git(git_top, "add", "later.txt")
+        _git(git_top, "commit", "-qm", "remote moved")
+        _git(git_top, "push", "-q", "origin", "dev")
+        _git(work, "merge", "-q", "--ff-only", "dev")
+        _git(git_top, "reset", "--hard", "HEAD~1")
     elif case == "untracked":
         (work / "scratch.txt").write_text("x\n", encoding="utf-8")
     elif case == "ignored":
@@ -451,7 +458,9 @@ def _prepare_case(case: str, git_top, project, work) -> str:
 
 
 _AHEAD = {"park", "park-main", "unmerged"}
-_RELEASED = {"release", "park", "park-main", "worker-starting", "worker-completed"}
+_RELEASED = {
+    "release", "stale-base", "park", "park-main", "worker-starting", "worker-completed",
+}
 
 
 def _expect_released(case, code, out, git_top, work, bare, feature, snap) -> None:
@@ -470,6 +479,8 @@ def _expect_released(case, code, out, git_top, work, bare, feature, snap) -> Non
         assert _verify(git_top, "parked/rm-thing") == feature
         assert _verify(git_top, "feature/rm-thing") is None
         assert "parked/rm-thing" in out.out
+        return
+    assert _verify(git_top, "feature/rm-thing") is None
 
 
 def _expect_refused(case, code, out, git_top, work, bare, feature, dev, worker_id) -> None:
@@ -491,8 +502,24 @@ def _expect_refused(case, code, out, git_top, work, bare, feature, dev, worker_i
         assert work.exists()
 
 
+def _tip_on_remote_not_local(git_top, snap) -> None:
+    """The feature tip is on ``origin/dev`` and not on the stale local ``dev``."""
+    tip = _verify(git_top, "feature/rm-thing")
+    local = snap[0].strip()
+    assert tip is not None and tip != local
+    on_remote = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", tip, "origin/dev"],
+        cwd=git_top, capture_output=True,
+    )
+    on_local = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", tip, local],
+        cwd=git_top, capture_output=True,
+    )
+    assert on_remote.returncode == 0 and on_local.returncode != 0
+
+
 @pytest.mark.parametrize("case", [
-    "release", "untracked", "ignored", "local-base", "park", "park-main",
+    "release", "stale-base", "untracked", "ignored", "local-base", "park", "park-main",
     "unmerged", "park-force", "park-exists", "worker-running",
     "worker-starting", "worker-completed",
 ])
@@ -504,6 +531,8 @@ def test_abort_while_the_main_checkout_holds_base(tmp_path, capsys, case: str) -
     )
     worker_id = _prepare_case(case, git_top, project, work)
     snap = _snap(git_top)
+    if case == "stale-base":
+        _tip_on_remote_not_local(git_top, snap)
     dev = _git_out(bare, "rev-parse", "dev").strip()
     args = ["--park", "--force"] if case == "park-force" else []
     if case in {"park", "park-main", "park-exists"}:

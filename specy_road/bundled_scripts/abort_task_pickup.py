@@ -130,9 +130,31 @@ def sync_integration_branch_ff(root: Path, remote: str, base: str) -> None:
         raise SystemExit(1) from None
 
 
-def delete_feature_branch(root: Path, branch: str, *, force: bool) -> None:
-    """Delete the feature branch, forced when abort is forced."""
-    if force:
+def _remote_has_tip_or_forced(
+    root: Path, branch: str, merged_into: str | None, *, force: bool,
+) -> bool:
+    """Whether ``branch`` is deleted even when ``git branch -d`` would refuse.
+
+    ``git branch -d`` treats a branch as merged only when its tip is in HEAD or
+    its upstream. One rule: also delete it when ``force`` is set, or when
+    ``merged_into`` (``<remote>/<base>``) already contains the tip. After a
+    linked-worktree abort, HEAD is still the local integration branch and can
+    be behind that ref. Any other case falls through to ``git branch -d``.
+    """
+    if force or not merged_into:
+        return force
+    found = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", branch, merged_into],
+        cwd=root, capture_output=True, check=False,
+    )
+    return found.returncode == 0
+
+
+def delete_feature_branch(
+    root: Path, branch: str, *, force: bool, merged_into: str | None = None,
+) -> None:
+    """Delete the feature branch, including when only ``merged_into`` has its tip."""
+    if _remote_has_tip_or_forced(root, branch, merged_into, force=force):
         git_run(root, "branch", "-D", branch)
         return
     r = subprocess.run(
@@ -443,10 +465,16 @@ def _is_local_claim(root: Path, remote: str, base: str, codename: str) -> bool:
     )
 
 
-def _retire_feature_branch(root: Path, branch: str, *, force: bool, park: bool) -> None:
-    """Delete ``branch``, or rename it to ``parked/rm-<codename>`` and print that name."""
+def _retire_feature_branch(
+    root: Path, branch: str, *, force: bool, park: bool, merged_into: str,
+) -> None:
+    """Delete ``branch``, or rename it to ``parked/rm-<codename>`` and print that name.
+
+    ``merged_into`` is ``<remote>/<base>``. A tip already on that ref is deleted
+    even when the local integration branch is behind it.
+    """
     if not park:
-        delete_feature_branch(root, branch, force=force)
+        delete_feature_branch(root, branch, force=force, merged_into=merged_into)
         return
     parked = _parked_name(branch)
     try:
@@ -583,7 +611,9 @@ def _abort_from_leaf_worktree(root, remote, base, branch, codename, node_id, arg
             file=sys.stderr,
         )
         raise SystemExit(1)
-    _retire_feature_branch(main, branch, force=args.force, park=args.park)
+    _retire_feature_branch(
+        main, branch, force=args.force, park=args.park, merged_into=f"{remote}/{base}",
+    )
     print("\n[ok] pickup aborted")
 
 
@@ -600,7 +630,10 @@ def _abort_on_this_checkout(root, remote, base, branch, codename, node_id, args)
         )
         sync_integration_branch_ff(root, remote, base)
         _remove_registry_row_and_push(root, remote, base, codename)
-    _retire_feature_branch(root, branch, force=args.force or local_claim, park=args.park)
+    _retire_feature_branch(
+        root, branch, force=args.force or local_claim, park=args.park,
+        merged_into=f"{remote}/{base}",
+    )
     remove_pickup_work_files(root, node_id, force=args.force)
     print(f"\n[ok] pickup aborted; on branch {current_branch(root)}")
 
