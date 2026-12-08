@@ -340,9 +340,9 @@
     },
     {
       "acceptance": [
-        "A1: for a roster entry with harness: cursor and no harness_model and no channels.cli, the model passed to the Cursor CLI is the roster id, not the matched profile's api_id (field case: id gemini-4-argon-high with a family profile whose api_id is gemini-4-argon launched --model gemini-4-argon and Cursor ran its default variant). harness_model still wins when set; channels.cli still decides when set; other harnesses keep harness_model, then api_id, then id. orchestrate plan, review delegate and worker delegate report the same launched model.",
-        "A2: when a review run is filed with model_mismatch, the printed warning names the requested model, the model the harness reported, and which roster or profile field the request came from (harness_model, profile api_id or roster id). The gate rule is unchanged: a mismatched record still does not count.",
-        "A3: docs/orchestration-models.md states the cursor order and the reason in one paragraph; one CHANGELOG [Unreleased] Fixed line; tests through the public CLI: a cursor entry with a suffixed id and a family profile launches the id; the same entry with harness_model launches harness_model; a claude-code entry still launches the profile api_id; the mismatch warning text carries the three parts. Gates pass."
+        "A1: for harness cursor with no harness_model and no channels.cli, when the pinned profile's front-matter api_id is a concrete id (not empty, not unknown) and Profile.api_id is that value (the roster id is not an alias; profile: is the field case), worker delegate and review delegate pass --model equal to the roster id. harness_model still wins when set. channels.cli still runs as written, and entry_launch_model still reads that command's literal --model. Other harnesses keep their existing resolution (harness_model, then api_id, then id, including no model for an empty or unknown api_id). A cursor entry with no profile, or whose profile api_id is empty or unknown, is unchanged: entry_launch_model is none, routing stays dynamic, and an unpinned approval does not count. orchestrate plan still prints the roster id; in the first sentence's case that id is the --model both delegates pass.",
+        "A2: when a review launched with the default command (no channels.cli) is filed with model_mismatch, the warning printed by check_note names the model passed to the harness, the model the harness reported, and which field won (harness_model, profile api_id or roster id). The two print sites (review_delegate.py _model_check and review_record_write.py, the prompt --channel cli --run path) pass the entry and profile into check_note. A channels.cli launch keeps today's warning. model_mismatch_problem's text is unchanged. A mismatched record still does not count.",
+        "A3: tests through in-process public calls with a fake harness, no network, one table: (cursor, profile: a file whose front-matter api_id is gemini-4-argon, aliases omit gemini-4-argon-high, roster id gemini-4-argon-high, no harness_model, no channels.cli) worker delegate and review delegate argv --model is gemini-4-argon-high; the same entry with harness_model set passes that value; a claude-code entry with that profile shape passes gemini-4-argon; cursor with no profile still does not count toward distinct families (the existing counts False row stays); cursor whose profile api_id is unknown passes no --model and does not count; a default-command review whose harness reports another model prints a warning containing the passed model, the reported model and the winning field name, on both print sites. No command_map.yaml row. In docs/orchestration-models.md the paragraph that says the alias, else the profile api_id, is passed is narrowed to harnesses other than cursor, and one following paragraph states the cursor order (harness_model, else channels.cli's literal --model, else the roster id when the profile api_id is concrete, else no model when that api_id is empty or unknown or there is no profile) and the reason (the roster id is the Cursor selector, including an effort suffix the api_id drops). One CHANGELOG [Unreleased] Fixed line; gates pass."
       ],
       "codename": "cursor-roster-id-outranks-profile-api-id",
       "dependencies": [],
@@ -361,7 +361,11 @@
         "tests/flows/worker/test_roster_harness_model.py",
         "tests/flows/worker/test_dynamic_routing_reviewers.py",
         "docs/orchestration-models.md",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "specy_road/review_delegate.py",
+        "specy_road/review_record_write.py",
+        "tests/flows/review/test_review_delegate.py",
+        "tests/flows/worker/test_prompt_channel_cli_run.py"
       ],
       "type": "task"
     },
