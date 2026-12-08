@@ -159,6 +159,104 @@
         "CHANGELOG.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: sr/tools/public_export.py --source <commit> --public <local public clone> --tag vX.Y.Z[-rcN] builds the tree from the source commit's git objects (never the working tree) in a temporary detached worktree, runs scripts/check_public_hygiene.py --drop-denied there, then removes .github/dependabot.yml. It refuses (exit 1, naming the reason) when the allow file's public: entry reads PUBLIC_IDENTITY_UNSET, when the local list (common-dir file or PUBLIC_HYGIENE_LOCAL) is empty, when pyproject.toml project.version does not match the tag (reuse scripts/check_release_version.py), or when the public clone is dirty or its origin/main differs from the recorded tip.",
+        "A2: the leak check refuses the export, naming each path, when check_public_hygiene.py --promotion --tree <dir> reports any hit, an excluded path is present, a file contains the dev clone's origin owner/name, or ROADMAP.md or CHANGELOG.md is missing or ROADMAP.md contains a roadmap node id. It then runs the gate suite on the exported tree in a fresh venv (validate, export --check and digest --check on the dogfood fixture, file-limits, pytest -n 4); a failure stops the export.",
+        "A3: in the public clone it creates one commit: tree = the exported tree, only parent = the recorded origin/main, author and committer = the public: identity, message 'release: <tag>' with no trailers, on branch chore/release-<tag-slug>. It prints, and never runs, the push, the gh pr create --base main --title 'release: <tag>' command and the dev annotated-tag command carrying the tree SHA; when the public repo has no main it prints the empty-root-commit commands and stops. Two runs with the same inputs print the same tree SHA. No git push or gh call is on any code path.",
+        "A4: sr/docs/public-export.md says exactly what is copied (every tracked path of the dev release commit the hygiene gate allows, byte for byte, including CHANGELOG.md in full and the hand-written ROADMAP.md), what is excluded and why, and how to run it, with placeholders for both remotes and no repository names. sr/tools/tests/test_public_export.py (run explicitly; outside testpaths) refuses each fixture tree naming the path: one with sr/x, one with the dev name in a doc, one with a local-list name, one with .github/dependabot.yml, one with a node id in ROADMAP.md; the unset-identity and empty-list cases refuse; a clean tree yields one commit with the expected parent, author and tree."
+      ],
+      "codename": "public-export-build-check-and-print",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M22.92",
+      "node_key": "fc305447-4cef-429b-ba19-90d3a40b555b",
+      "parent_id": "M22",
+      "planning_dir": "planning/M22.92_public-export-build-check-and-print_fc305447-4cef-429b-ba19-90d3a40b555b.md",
+      "sibling_order": 92,
+      "status": "Not Started",
+      "title": "Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands",
+      "touch_zones": [
+        "sr/tools/public_export.py",
+        "sr/tools/tests/test_public_export.py",
+        "sr/docs/public-export.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: docs/release-runbook.md sections 2, A and B: the candidate is built in the dev repository as today (2.3-2.7); the release commit is authored with the public identity; a new step runs the export (named in words as the private development repository's export instructions, no repository name); PR, tag gate, RELEASE_TAG_TOKEN, pypi approval, publish and smoke install happen on the public repository; after publish, dev main fast-forwards to the candidate, the dev annotated tag is pushed and the A.4 back-port runs unchanged. The user-owned steps (2.2, 2.12, 2.12a, 2.18) are unchanged.",
+        "A2: docs/toolkit-development.md branch policy says dev, the WIP lines and sr/ live in the private development repository and the public repository carries main and chore/release-* only; docs/install-and-usage.md install-from-source drops git switch dev; docs/contributor-guide.md says PUBLIC_HYGIENE_LOCAL is set on both repositories. Outside pull requests on the public repository are ported to dev by hand (maintainer 2026-12-07), stated once in docs/contributor-guide.md.",
+        "A3: release-publish.yml loses the followup-readme-cleanup job; scripts/post_release_readme_cleanup.py and tests/repo/test_post_release_readme_cleanup.py are removed (the commit names them), with runbook section 7, footgun 6 and their entries in scripts/ruff_quality_baseline.json and tests/support/layout.csv; the trusted-publisher comment says the publisher is bound to the public repository and the dev repository has publishing disabled; tests/repo/test_release_harness.py rows are updated to match. One CHANGELOG [Unreleased] line. Gates pass."
+      ],
+      "codename": "two-repo-release-flow-runbook-policy-workflow",
+      "dependencies": [
+        "fc305447-4cef-429b-ba19-90d3a40b555b"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M22.93",
+      "node_key": "2a5ccfa0-5f92-4162-9366-978f4814fec9",
+      "parent_id": "M22",
+      "planning_dir": "planning/M22.93_two-repo-release-flow-runbook-policy-workflow_2a5ccfa0-5f92-4162-9366-978f4814fec9.md",
+      "sibling_order": 93,
+      "status": "Not Started",
+      "title": "Two-repo release flow: the runbook, branch policy and publish workflow describe a private dev repo and a public release repo",
+      "touch_zones": [
+        "docs/release-runbook.md",
+        "docs/toolkit-development.md",
+        "docs/install-and-usage.md",
+        "docs/contributor-guide.md",
+        ".github/workflows/release-publish.yml",
+        "scripts/post_release_readme_cleanup.py",
+        "tests/repo/test_post_release_readme_cleanup.py",
+        "tests/repo/test_release_harness.py",
+        "scripts/ruff_quality_baseline.json",
+        "tests/support/layout.csv",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "Clears when the maintainer records in this sheet the cutover checklist steps 0-12 from the privatization plan: freeze with no workers live; public identity set; current repository renamed and every clone repointed with git remote set-url before the new public repository takes the name; new empty public repository created; optional issue transfer; old repository made private; dev publishing workflows and secrets disabled and the old token revoked; public root commit pushed and ruleset set; pypi and testpypi environments and secrets on the public repository; PyPI and TestPyPI trusted publishers confirmed; TestPyPI rc1-rc4 decision reconfirmed. No agent runs any step or set-gate-status on this gate."
+      ],
+      "codename": "repositories-cut-over",
+      "dependencies": [
+        "fc305447-4cef-429b-ba19-90d3a40b555b",
+        "2a5ccfa0-5f92-4162-9366-978f4814fec9"
+      ],
+      "execution_milestone": "Human-led",
+      "id": "M22.94",
+      "node_key": "3d592f65-d9ab-4c6b-a2f2-299dd5cfd921",
+      "parent_id": "M22",
+      "planning_dir": "planning/M22.94_repositories-cut-over_3d592f65-d9ab-4c6b-a2f2-299dd5cfd921.md",
+      "sibling_order": 94,
+      "status": "Not Started",
+      "title": "Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed",
+      "touch_zones": [],
+      "type": "gate"
+    },
+    {
+      "acceptance": [
+        "Clears when recorded: an RC (number chosen by the maintainer) exported with M22.92, landed on the public repository and tagged by its tag gate; published to TestPyPI by the public release-publish.yml through the confirmed publisher, with a GitHub Release on the public repository; the smoke install's __version__ and wheel sha256 match; the public commit's tree SHA equals the export's; a fresh clone of the public repository has only main (plus release branches) and passes check_public_hygiene.py --promotion over its whole history."
+      ],
+      "codename": "first-release-from-public-repository",
+      "dependencies": [
+        "fc305447-4cef-429b-ba19-90d3a40b555b",
+        "2a5ccfa0-5f92-4162-9366-978f4814fec9",
+        "3d592f65-d9ab-4c6b-a2f2-299dd5cfd921"
+      ],
+      "execution_milestone": "Human-led",
+      "id": "M22.95",
+      "node_key": "134463c7-88db-4be3-9627-d6b91212d913",
+      "parent_id": "M22",
+      "planning_dir": "planning/M22.95_first-release-from-public-repository_134463c7-88db-4be3-9627-d6b91212d913.md",
+      "sibling_order": 95,
+      "status": "Not Started",
+      "title": "Gate: first release published from the public repository",
+      "touch_zones": [],
+      "type": "gate"
     }
   ]
 }

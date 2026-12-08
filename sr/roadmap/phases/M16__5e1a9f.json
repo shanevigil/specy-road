@@ -57,7 +57,8 @@
         "Governance copies: each of constitution/purpose.md, constitution/principles.md, constraints/README.md and constraints/file-limits.yaml that this leaf changes gets the same change in its sr/ copy in the same commit (sr/constraints/README.md keeps its relative links one level deeper), because the WIP gate reads sr/constraints/file-limits.yaml and agents working in sr/ load the sr/ copies",
         "docs/orchestration-review.md describes the review tiers, the fix-check, operator decisions and accept-with-limits, as far as each ships in 0.3.1; it describes nothing that does not ship; it also says that a root-cause analysis precedes every escalation and that the escalate_* keys are current, not deprecated",
         "docs/release-runbook.md states that section 3, with the section 3.3 three-app harness kept in full, runs in agentic sandbox guests before Section A on a wheel built from the branch head, never an editable install, with no harness credential copied to a guest, and that after the RC is published the maintainer tries it in their dependent projects (matrix row 2.18a, section A.3 step 6), using the wording in the M16.8.8 sheet or the maintainer's edit of it; it names no adopter project",
-        "The shipped agent rules (specy_road/templates/specyrd/agents-rules.md and the grind-session command stub) name specy-road ready <NODE_ID> --model <id> as the way an executor writes its READY hand-off, say what to pass when the executor's model has no roster entry, and say that READY is written in the main checkout when the leaf runs in a worktree (field feedback, 2026-11-30)."
+        "The shipped agent rules (specy_road/templates/specyrd/agents-rules.md and the grind-session command stub) name specy-road ready <NODE_ID> --model <id> as the way an executor writes its READY hand-off, say what to pass when the executor's model has no roster entry, and say that READY is written in the main checkout when the leaf runs in a worktree (field feedback, 2026-11-30).",
+        "A root ROADMAP.md gives a one-page overview of coming themes, with no node ids, dates or names; the maintainer approves its wording (as in runbook 2.5a); README links it. The sr/ lines in AGENTS.md and CLAUDE.md read correctly in both the private development repository and the public one (maintainers with the private roadmap checkout read sr/AGENTS.md). (Added 2026-12-07 with the privatization plan, M22.92-M22.95.)"
       ],
       "codename": "release-docs-0-3-1",
       "dependencies": [
@@ -91,7 +92,10 @@
         "adf9f443-86eb-4023-ba4b-4171214bf7a7",
         "51e7c424-313e-4088-a8dd-b2e69d0de98a",
         "36b4b7de-a7a1-4c1d-b78b-3df8bfc984a0",
-        "67545cb6-162a-455b-aab5-7aba331ea076"
+        "67545cb6-162a-455b-aab5-7aba331ea076",
+        "2a5ccfa0-5f92-4162-9366-978f4814fec9",
+        "1d992e43-5ace-444e-9689-67b5b5ec0af4",
+        "31c1cecb-bb99-4285-988c-1071eae093f8"
       ],
       "id": "M16.8.8",
       "node_key": "15c488ad-2531-4d82-a3a9-363e626a3872",
@@ -117,7 +121,8 @@
         "tests/test_suggested_prompts_commands.py",
         "tests/repo/test_suggested_prompts_commands.py",
         "specy_road/templates/specyrd/agents-rules.md",
-        "specy_road/templates/specyrd/commands/specyrd-grind-session.md"
+        "specy_road/templates/specyrd/commands/specyrd-grind-session.md",
+        "ROADMAP.md"
       ],
       "type": "task"
     },
@@ -262,6 +267,71 @@
         "specy_road/review_answer.py",
         "tests/flows/review/test_review_repair_launch.py",
         "tests/unit/test_review_answer.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: in the touch-zone files the product is named Grok Build, with '(formerly Cursor)' at the first mention in each file, and the CLI is 'the agent CLI (Grok Build; formerly the Cursor CLI)'. No line changes in CHANGELOG released sections, past-release entries of docs/whats-new.md, docs/context-regressions.yaml, or any dated source: or [S...] citation.",
+        "A2: unchanged: the roster value harness: cursor, cursor_force, --ai cursor, --format cursor, harness-facts id cursor, the cursor-composer and harness-captures/cursor directories, .cursor/ paths, .cursor*ignore, the agent and cursor-agent binaries, CURSOR_* variables, cursor- model ids and CursorBench. The init, upgrade and parity tests (tests/cli/test_specyrd_init.py, tests/flows/init/test_upgrade*.py, tests/parity/) pass unchanged and tests/parity/fixtures/rc3_consumer/ does not change.",
+        "A3: in harness-facts.yaml only the cursor record's name: changes, to 'Grok Build agent CLI (formerly Cursor)'; model-profiles/README.md is re-rendered with upgrade --only profiles --render and --check is clean; if a golden changes by more than that one name line, stop and ask.",
+        "A4: the Cursor CLI paragraph in docs/orchestration-workers.md states, with dates and sources: the 2026-11-30 rename; the vendor statement that agent keeps working (no end date given); that agent 2026.12.04 has the same flags; that grok is a separate CLI specy-road does not drive; that harness: cursor stays the roster value. Living links that now redirect to docs.grok.com are updated (dated citations stay); the doc-link test passes.",
+        "A5: one Changed line in CHANGELOG [Unreleased]; the implementation summary has one line per suggested_prompts/*.md changed; validate, export --check, digest --check, file-limits and pytest -n 4 pass. Out of scope: identifiers, package messages (M16.8.29), a grok adapter."
+      ],
+      "codename": "grok-build-rename-docs-and-templates",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.28",
+      "node_key": "1d992e43-5ace-444e-9689-67b5b5ec0af4",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.28_grok-build-rename-docs-and-templates_1d992e43-5ace-444e-9689-67b5b5ec0af4.md",
+      "sibling_order": 24,
+      "status": "Not Started",
+      "title": "Grok Build rename (docs and templates): adopter-facing prose names Grok Build (formerly Cursor); every cursor identifier, .cursor/ path and agent command is unchanged",
+      "touch_zones": [
+        "README.md",
+        "agents/README.md",
+        "docs/",
+        "suggested_prompts/",
+        "CHANGELOG.md",
+        "specy_road/templates/project/model-profiles/harness-facts.yaml",
+        "specy_road/templates/project/model-profiles/README.md",
+        "specy_road/templates/project/docs/model-profiles-research-notes.md",
+        "specy_road/templates/adoption/README.md",
+        "specy_road/templates/specyrd/hooks/README.md",
+        "specy_road/templates/specyrd/dot-specyrd/README.md",
+        "specy_road/templates/specyrd/commands/specyrd-grind-session.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: the user-facing printed messages that name the product (the --force warning in worker_adapters.py, the context note in agents_md_block.py, the guard and hook snippet notes in tool_call_guard_adapters.py, worker_cli.py and orchestration_guard_cli.py, refresh_stubs.py and specyrd_init.py) say Grok Build; the --force warning still names cursor_force, --force/-f/--yolo and harness: cursor.",
+        "A2: worker events and records still print harness as cursor and both schema enums are unchanged; docstrings and comments that record dated vendor checks stay.",
+        "A3: only the expected strings that pin these messages are updated, each named in the implementation summary (tests/flows/worker/test_context_meter_rules_memory_nested.py, tests/parity/workers/golden/hook_cursor.txt, and any golden help file whose diff is only a message); no assertion is weakened. One CHANGELOG [Unreleased] line. If an edit under guard/ needs more than message text, drop that message from this leaf rather than widen it."
+      ],
+      "codename": "grok-build-rename-printed-messages",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.29",
+      "node_key": "31c1cecb-bb99-4285-988c-1071eae093f8",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.29_grok-build-rename-printed-messages_31c1cecb-bb99-4285-988c-1071eae093f8.md",
+      "sibling_order": 25,
+      "status": "Not Started",
+      "title": "Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged",
+      "touch_zones": [
+        "specy_road/orchestration/workers/worker_adapters.py",
+        "specy_road/agents_md_block.py",
+        "specy_road/bundled_scripts/worker_cli.py",
+        "specy_road/bundled_scripts/orchestration_guard_cli.py",
+        "specy_road/orchestration/guard/tool_call_guard_adapters.py",
+        "specy_road/bundled_scripts/refresh_stubs.py",
+        "specy_road/specyrd_init.py",
+        "tests/flows/worker/test_context_meter_rules_memory_nested.py",
+        "tests/parity/workers/golden/hook_cursor.txt",
+        "tests/parity/golden/",
         "CHANGELOG.md"
       ],
       "type": "task"
