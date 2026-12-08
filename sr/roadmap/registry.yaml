@@ -115,16 +115,6 @@ entries:
     started: '2026-12-07'
     owner: savigil
     implementation_review: pending
-  - codename: public-export-build-check-and-print
-    node_id: M22.92
-    branch: feature/rm-public-export-build-check-and-print
-    touch_zones:
-      - sr/tools/public_export.py
-      - sr/tools/tests/test_public_export.py
-      - sr/docs/public-export.md
-    started: '2026-12-07'
-    owner: savigil
-    implementation_review: pending
   - codename: abort-worktree-claim-from-its-own-worktree
     node_id: M16.8.31
     branch: feature/rm-abort-worktree-claim-from-its-own-worktree

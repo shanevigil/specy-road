@@ -307,7 +307,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M22.89` | safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there | task | Agentic-led | Complete |
 | `M22.90` | upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ | task | Agentic-led | Complete |
 | `M22.91` | Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones | task | Agentic-led | Complete |
-| `M22.92` | Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands | task | Agentic-led | Not Started |
+| `M22.92` | Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands | task | Agentic-led | Complete |
 | `M22.93` | Two-repo release flow: the runbook, branch policy and publish workflow describe a private dev repo and a public release repo | task | Agentic-led | Not Started |
 | `M22.94` | Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed | gate | Human-led | Not Started |
 | `M22.95` | Gate: first release published from the public repository | gate | Human-led | Not Started |

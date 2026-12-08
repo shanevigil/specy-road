@@ -175,7 +175,7 @@
       "parent_id": "M22",
       "planning_dir": "planning/M22.92_public-export-build-check-and-print_fc305447-4cef-429b-ba19-90d3a40b555b.md",
       "sibling_order": 92,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands",
       "touch_zones": [
         "sr/tools/public_export.py",
