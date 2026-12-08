@@ -301,8 +301,12 @@ def test_registration_commit_trailer(tmp_path: Path, case, message, problem) -> 
         assert problem in gate.policy_pin
 
 
-def _add_claimed_leaf(repo: Path, node_id: str, codename: str, node_key: str) -> None:
-    """On ``dev``: add ``node_id``, pin the policy, then one commit on ``feature/rm-<codename>``."""
+def _add_claimed_leaf(repo: Path, node_id: str, codename: str, node_key: str, *,
+                      message: str | None = None) -> None:
+    """On ``dev``: add ``node_id``, pin the policy, then one commit on ``feature/rm-<codename>``.
+
+    ``message`` replaces the pinned registration commit (an absent or malformed trailer).
+    """
     git(repo, "checkout", "-q", "dev")
     chunk = repo / "roadmap" / "phases" / "M1.json"
     doc = json.loads(chunk.read_text())
@@ -317,7 +321,8 @@ def _add_claimed_leaf(repo: Path, node_id: str, codename: str, node_key: str) ->
     reg_path.write_text(yaml.safe_dump(reg), encoding="utf-8")
     git(repo, "add", "-A", "--", "roadmap/phases/M1.json", "roadmap/registry.yaml")
     git(repo, "commit", "-qm", f"chore: add {node_id}")
-    message = pinned_message(repo, registration_commit_message(codename, include_ci_skip=True))
+    if message is None:
+        message = pinned_message(repo, registration_commit_message(codename, include_ci_skip=True))
     git(repo, "commit", "-q", "--allow-empty", "-m", message)
     git(repo, "checkout", "-q", "-b", f"feature/rm-{codename}")
     _write(repo / "src" / f"{codename}.py", "x\n")
@@ -345,10 +350,80 @@ def _leaves_at_three_policies(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     return repo, pins
 
 
-def _run_review(monkeypatch, argv: list[str], *, tty: bool, typed: str = "") -> int:
+def _run_review(monkeypatch, argv: list[str], *, tty: bool, typed: str = "",
+                prompts: list[str] | None = None) -> int:
     monkeypatch.setattr("sys.stdin.isatty", lambda: tty)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": typed)
+
+    def _typed(prompt: str = "") -> str:
+        if prompts is not None:
+            prompts.append(prompt)
+        return typed
+
+    monkeypatch.setattr("builtins.input", _typed)
     return exit_fn(review_cli.main, argv)
+
+
+_OTHER = "22222222-2222-5222-8222-222222222222"
+_UNPINNED = "55555555-5555-5555-8555-555555555555"
+_ABSENT = "66666666-6666-5666-8666-666666666666"
+_BADPIN = "77777777-7777-5777-8777-777777777777"
+
+
+def _drop_registered_branch(repo: Path, branch: str, *, remote_only: bool = False) -> None:
+    """Drop the local ref and, unless ``remote_only``, the origin remote-tracking ref too."""
+    if git(repo, "rev-parse", "--abbrev-ref", "HEAD") == branch:
+        git(repo, "checkout", "-q", "dev")
+    sha = git(repo, "rev-parse", branch)
+    tracking = f"refs/remotes/origin/{branch}"
+    git(repo, "update-ref", tracking, sha)
+    git(repo, "branch", "-D", branch)
+    if not remote_only:
+        git(repo, "update-ref", "-d", tracking)
+
+
+def _append_registry(repo: Path, entry: dict) -> None:
+    path = repo / "roadmap" / "registry.yaml"
+    reg = yaml.safe_load(path.read_text())
+    reg["entries"].append(entry)
+    path.write_text(yaml.safe_dump(reg), encoding="utf-8")
+
+
+def _mixed_claims(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    """One missing branch, differing pins, one remote-only differing pin, a match and no pin."""
+    repo, pins = _leaves_at_three_policies(tmp_path)
+    bare = registration_commit_message("unpinned", include_ci_skip=True)
+    _add_claimed_leaf(repo, "M1.5", "unpinned", _UNPINNED, message=bare)
+    _add_claimed_leaf(repo, "M1.6", "absent", _ABSENT)
+    _drop_registered_branch(repo, "feature/rm-other", remote_only=True)
+    _drop_registered_branch(repo, "feature/rm-absent")
+    return repo, pins
+
+
+def _nothing_to_write(tmp_path: Path, case: str) -> tuple[Path, tuple[str, ...]]:
+    """``(repo, skipped ids)`` for a batch that should write no acceptance file."""
+    repo = _repo(tmp_path)
+    if case == "all unavailable":
+        _add_claimed_leaf(repo, "M1.2", "other", _OTHER)
+        _drop_registered_branch(repo, "feature/rm-thing")
+        _drop_registered_branch(repo, "feature/rm-other")
+        return repo, ("M1.1", "M1.2")
+    if case == "unavailable plus matching":
+        _on_dev(repo, ORCH, CR1_ROSTER)
+        _add_claimed_leaf(repo, "M1.2", "other", _OTHER)
+        _drop_registered_branch(repo, "feature/rm-thing")
+        return repo, ("M1.1",)
+    bare = registration_commit_message("other", include_ci_skip=True)
+    _add_claimed_leaf(repo, "M1.2", "other", _OTHER, message=bare)
+    return repo, ()
+
+
+def _readable_then_hidden(tmp_path: Path) -> Path:
+    """M1.1 differs, then M1.2's branch is removed, so a later bad entry is last."""
+    repo = _repo(tmp_path)
+    _on_dev(repo, ORCH, CR1_ROSTER)
+    _add_claimed_leaf(repo, "M1.2", "other", _OTHER)
+    _drop_registered_branch(repo, "feature/rm-other")
+    return repo
 
 
 def test_accept_policy_all_open_groups_each_change_once(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -383,6 +458,130 @@ def test_accept_policy_all_open_groups_each_change_once(tmp_path: Path, monkeypa
     assert not (reviews_dir(repo, "M1.3") / ACCEPTANCE_NAME).exists()
     nodes = {n["id"]: n for n in load_roadmap(repo)["nodes"]}
     assert pin_problem(repo, nodes["M1.1"], "feature/rm-thing") is None
+
+
+def _acceptance(repo: Path, node_id: str) -> dict:
+    return yaml.safe_load((reviews_dir(repo, node_id) / ACCEPTANCE_NAME).read_text())
+
+
+def test_all_open_names_a_missing_branch_and_accepts_readable_changes(
+    tmp_path: Path, monkeypatch, capsys,
+) -> None:
+    """A mixed batch skips a branch with neither ref and writes only the confirmed ids."""
+    repo, pins = _mixed_claims(tmp_path)
+    refs = git(repo, "show-ref")
+    assert "refs/heads/feature/rm-absent" not in refs
+    assert "refs/remotes/origin/feature/rm-absent" not in refs
+    assert "refs/heads/feature/rm-other" not in refs
+    assert "refs/remotes/origin/feature/rm-other" in refs
+    token = "M1.1 M1.2 M1.4"
+    prompts: list[str] = []
+    before: list[str] = []
+    argv = ["review", "accept-policy", "--all-open", "--repo-root", str(repo)]
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+
+    def _typed(prompt: str = "") -> str:
+        before.append(capsys.readouterr().out)
+        prompts.append(prompt)
+        return token
+
+    monkeypatch.setattr("builtins.input", _typed)
+    assert exit_fn(review_cli.main, argv) == 0
+    out = before[0]
+    assert "skipped M1.6:" in out
+    absent = "registered branch 'feature/rm-absent' is neither a local branch nor "
+    assert absent in out and "origin/feature/rm-absent." in out
+    retry = "`specy-road review accept-policy M1.6` in a clone that has the branch"
+    assert f"run `git fetch`, or {retry}" in out
+    for line in out.splitlines():
+        if "M1.6" in line:
+            assert "pinned" not in line
+    assert prompts == [f"Type {token} to accept this policy for {token}: "]
+    current = policy_digest(repo, "dev")[0]
+    for nid in ("M1.1", "M1.2", "M1.4"):
+        data = _acceptance(repo, nid)
+        assert data["node_id"] == nid
+        assert data["pinned_sha256"] == pins[nid]
+        assert data["accepted_sha256"] == current
+    for nid in ("M1.3", "M1.5", "M1.6"):
+        assert not (reviews_dir(repo, nid) / ACCEPTANCE_NAME).exists()
+    assert "M1.3" not in out and "M1.5" not in out
+
+
+@pytest.mark.parametrize(
+    "case", ["all unavailable", "unavailable plus matching", "matching or absent"],
+)
+def test_all_open_with_nothing_to_write(tmp_path: Path, monkeypatch, capsys, case: str) -> None:
+    """No prompt and no file: skips exit 1, and a fully readable unchanged batch exits 0."""
+    repo, skipped = _nothing_to_write(tmp_path, case)
+    prompts: list[str] = []
+    argv = ["review", "accept-policy", "--all-open", "--repo-root", str(repo)]
+    code = _run_review(monkeypatch, argv, tty=True, prompts=prompts)
+    out, err = capsys.readouterr()
+    assert prompts == [] and err == ""
+    for nid in ("M1.1", "M1.2"):
+        assert not (reviews_dir(repo, nid) / ACCEPTANCE_NAME).exists()
+    if skipped:
+        assert code == 1 and "nothing to accept" not in out
+        for nid in skipped:
+            assert f"skipped {nid}:" in out
+    else:
+        assert code == 0 and "nothing to accept" in out and "skipped " not in out
+
+
+@pytest.mark.parametrize("case", ["unknown node", "malformed pin"])
+def test_all_open_other_scan_errors_write_nothing(
+    tmp_path: Path, monkeypatch, capsys, case: str,
+) -> None:
+    """A later unknown node or bad trailer still refuses the batch before any prompt."""
+    repo = _readable_then_hidden(tmp_path)
+    if case == "unknown node":
+        _append_registry(repo, {
+            "codename": "missing", "node_id": "M9.9", "branch": "feature/rm-missing",
+            "touch_zones": ["src"], "implementation_review": "pending",
+        })
+        needle, ids = "unknown node id: M9.9", ("M1.1", "M1.2", "M9.9")
+    else:
+        bad = registration_commit_message("badpin", include_ci_skip=True)
+        _add_claimed_leaf(
+            repo, "M1.7", "badpin", _BADPIN,
+            message=f"{bad}\n\nReview-policy: sha256:zz at nowhere",
+        )
+        needle, ids = "does not parse", ("M1.1", "M1.2", "M1.7")
+    prompts: list[str] = []
+    argv = ["review", "accept-policy", "--all-open", "--repo-root", str(repo)]
+    assert _run_review(monkeypatch, argv, tty=True, typed="M1.1", prompts=prompts) == 1
+    err = capsys.readouterr().err
+    assert needle in err and "nothing was written" in err
+    assert prompts == []
+    for nid in ids:
+        assert not (reviews_dir(repo, nid) / ACCEPTANCE_NAME).exists()
+
+
+def test_confirmation_and_single_node_still_write_nothing(
+    tmp_path: Path, monkeypatch, capsys,
+) -> None:
+    """A wrong token, a non-terminal, and one unavailable id each exit 1 with no file."""
+    repo, _pins = _mixed_claims(tmp_path)
+    argv = ["review", "accept-policy", "--all-open", "--repo-root", str(repo)]
+    prompts: list[str] = []
+    wrong = "M1.1 M1.2 M1.4 M1.6"
+    assert _run_review(monkeypatch, argv, tty=True, typed=wrong, prompts=prompts) == 1
+    caught = capsys.readouterr()
+    prompt = "Type M1.1 M1.2 M1.4 to accept this policy for M1.1 M1.2 M1.4: "
+    assert prompts == [prompt]
+    assert "not accepted; nothing was written" in caught.err
+    assert _run_review(monkeypatch, argv, tty=False) == 1
+    terminal = "a human accepts a review policy change in a terminal; nothing was written"
+    assert terminal in capsys.readouterr().err
+    one = ["review", "accept-policy", "M1.6", "--repo-root", str(repo)]
+    assert _run_review(monkeypatch, one, tty=True, typed="M1.6") == 1
+    err = capsys.readouterr().err
+    missing = "registered branch 'feature/rm-absent' is neither a local branch nor "
+    assert missing in err and "origin/feature/rm-absent" in err
+    assert "run git fetch, or pass --ref" in err and "nothing was written" in err
+    for nid in ("M1.1", "M1.2", "M1.3", "M1.4", "M1.5", "M1.6"):
+        assert not (reviews_dir(repo, nid) / ACCEPTANCE_NAME).exists()
 
 
 def test_review_delegate_on_a_pinned_claim_is_unaffected(tmp_path: Path) -> None:
