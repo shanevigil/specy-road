@@ -93,24 +93,6 @@ entries:
     started: '2026-12-07'
     owner: savigil
     implementation_review: pending
-  - codename: grok-build-rename-docs-and-templates
-    node_id: M16.8.28
-    branch: feature/rm-grok-build-rename-docs-and-templates
-    touch_zones:
-      - README.md
-      - agents/README.md
-      - docs/
-      - suggested_prompts/
-      - CHANGELOG.md
-      - specy_road/templates/project/model-profiles/harness-facts.yaml
-      - specy_road/templates/project/model-profiles/README.md
-      - specy_road/templates/adoption/README.md
-      - specy_road/templates/specyrd/hooks/README.md
-      - specy_road/templates/specyrd/commands/specyrd-grind-session.md
-    started: '2026-12-07'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-08T05:25:36+00:00'
   - codename: grok-build-rename-printed-messages
     node_id: M16.8.29
     branch: feature/rm-grok-build-rename-printed-messages

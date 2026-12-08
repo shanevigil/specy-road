@@ -287,7 +287,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.28_grok-build-rename-docs-and-templates_1d992e43-5ace-444e-9689-67b5b5ec0af4.md",
       "sibling_order": 24,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Grok Build rename (docs and templates): adopter-facing prose names Grok Build (formerly Cursor); every cursor identifier, .cursor/ path and agent command is unchanged",
       "touch_zones": [
         "README.md",
