@@ -656,6 +656,23 @@ last RC and this final.
 
 What's new: set the status line to `*Released YYYY-MM-DD.*`, fold
 in post-RC changes, and point the CHANGELOG link at the final's heading.
+On the README, under the tagline, add or repoint the What's new line from A.2:
+`**What's new:** [specy-road 0.2.0](docs/whats-new.md#specy-road-020) — <summary>.`
+
+Before the commit, in this worktree, run A.2's version check and local gate suite. Use the CI-matching environment under A.2's Local pre-flight (`python3.12 -m venv "$RELEASE-venv"` and the installs that follow), with this `$RELEASE`. The check and the suite, with `v0.2.0` in place of `v0.2.0-rc1`:
+
+```bash
+python scripts/check_release_version.py v0.2.0
+pytest -q
+specy-road validate --repo-root tests/fixtures/specy_road_dogfood
+specy-road export   --check --repo-root tests/fixtures/specy_road_dogfood
+specy-road file-limits
+( cd gui/pm-gantt && npm ci && npm run lint && npm test && npm run build )
+pip-audit --ignore-vuln CVE-2026-3219   # validate.yml's ignore list
+( cd gui/pm-gantt && npm audit --omit=dev )
+```
+
+All of those green, then commit.
 
 ```bash
 git add -A
