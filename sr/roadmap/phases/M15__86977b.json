@@ -2,8 +2,10 @@
   "nodes": [
     {
       "acceptance": [
-        "orchestrate plan and grind-session --plan warn once per leaf when an acceptance line names a repository path (or a path's parent directory) that no touch zone covers, listing those paths; paths that do not exist and are not under any zone are listed as 'new file outside zones'; a test with one covered and one uncovered path pins the warning; what counts as a path is one stated, best-effort rule (planner 2026-11-05, clarified): a backtick-quoted span containing '/' or ending in a known file suffix is always a path candidate; a bare token (surrounding punctuation stripped) is a candidate only when it contains '/' and its first segment is a tracked top-level directory, or it ends in a known suffix (.py .md .json .yaml .yml .toml .ts .tsx .sh .txt .cfg .ini); a bare word with neither (e.g. docs, tests) is prose, not a path; a candidate that is a tracked file or directory (with or without a trailing '/') is existing, otherwise it is new and is listed by name as 'new file outside zones: <path>'; all other prose (and/or, read/write, M12/M13, URLs) is ignored, and the warning says it is a best-effort hint whose misses are accepted",
-        "The brief lists at most 20 importers per zone marked '(outside zones)' and then a count of the rest; a test with a zone of 200 importers pins the bound. Out of scope: changing zones automatically"
+        "A1: Warn once per affected leaf. On an otherwise runnable leaf, `orchestrate plan` and `grind-session --plan` each emit one nonblocking, best-effort warning when acceptance explicitly directs a write to a literal file outside every touch zone. In text and JSON, the warning identifies the leaf and lists each distinct `(A#, path)` in acceptance order. An uncovered tracked file is named directly. An uncovered future file is named as `new file outside zones: <path>`. A leaf with only covered writes or read references emits no coverage warning.",
+        "A2: Bind the write to its target. Recognize an affirmative imperative clause beginning with `add`, `create`, `edit`, `update`, `change`, `write to`, or `append to`, case-insensitively, followed directly by a literal repository-relative file path, bare or backticked. Include additional literal paths joined by `and` in the same object list. A tracked file or a filename with a known suffix qualifies. For example, “Read `inputs/a.md` and update `reports/result.md`” checks only `reports/result.md`. “Read `inputs/a.md` and update the summary” checks neither. Ignore negated instructions, bare identifiers, URLs, placeholders, traversal, absolute paths, glob targets, and directory targets. Reject an excluded target as a whole, including any filename embedded in it.",
+        "A3: Match writable zones for existing and future files. An exact-file zone, a containing directory zone with or without a trailing slash, or a matching glob covers the write. A sibling such as `reports-old/a.md` remains uncovered by `reports/`. In a nested project, a repository-relative zone covers its project-relative target and a project-relative zone covers its repository-relative target. Exercise both directions and at least one covered file that does not yet exist.",
+        "A4: Bound the brief per zone. The brief displays at most 20 importer entries for a touch zone, marks displayed out-of-zone importers `(outside zones)`, and gives the omitted count. With 200 distinct outside importers it displays 20 and counts 180. This holds both for one zoned file and when a directory zone matches multiple files."
       ],
       "codename": "zones-missing-what-acceptance-needs-flagged",
       "dependencies": [],
@@ -14,7 +16,7 @@
       "planning_dir": "planning/M18.13_zones-missing-what-acceptance-needs-flagged_b743c74e-2ca9-4d5d-a7c4-02790089a684.md",
       "sibling_order": 12,
       "status": "Not Started",
-      "title": "Touch zones that miss what acceptance needs are flagged at plan time, and the brief's zone section stays short",
+      "title": "Plans flag acceptance writes outside touch zones, and the brief caps importer listings",
       "touch_zones": [
         "specy_road/zone_coverage.py",
         "specy_road/orchestrate_plan.py",
