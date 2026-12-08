@@ -162,7 +162,7 @@ def test_an_old_copied_schema_refuses_both_kinds_naming_refresh_schemas(tmp_path
     offer = leaf_offer(c)
     before = lay.snapshot()
     for r in (answer(c, "D1", "A", "ship A"), approve(c, offer)):
-        assert r.status_code == 400 and "specy-road refresh-schemas" in r.json()["detail"], r.text
+        assert r.status_code == 400 and "specy-road upgrade --only schemas" in r.json()["detail"], r.text
     assert lay.snapshot() == before and c.get("/api/health").status_code == 200
 
 

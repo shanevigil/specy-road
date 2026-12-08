@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from tests.support import REPO
 import json
-import os
 import re
 import subprocess
 from pathlib import Path
@@ -18,7 +16,6 @@ from specy_road.orchestration.grind import grind_session_implement as gsi
 from specy_road.claude_config import claude_projects_dir
 from specy_road.orchestration.workers.worker_adapters import ClaudeCode
 
-ROOT = REPO
 SID = "7f1c0000-0000-4000-8000-000000000001"
 
 
@@ -47,7 +44,7 @@ def test_the_variable_selects_the_account(tmp_path, monkeypatch) -> None:
 
 @pytest.mark.parametrize("value", ["~/account", "~nobody-xyz/account"])
 def test_the_variable_is_taken_literally(monkeypatch, value) -> None:
-    """No tilde expansion, as in the wrappers' ``${CLAUDE_CONFIG_DIR:-$HOME/.claude}``; an unknown user never raises."""
+    """No tilde expansion, as in a shell's ``${CLAUDE_CONFIG_DIR:-$HOME/.claude}``; an unknown user never raises."""
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", value)
     assert claude_projects_dir() == Path(value) / "projects"
 
@@ -95,25 +92,3 @@ def test_a_transcript_limit_is_read_from_the_selected_account(tmp_path, monkeypa
     (project / f"{SID}.jsonl").write_text(json.dumps(entry) + "\n", encoding="utf-8")
     assert ClaudeCode.transcript_limit(SID).type == "usage_limited"
 
-
-@pytest.mark.parametrize("wrapper", ["claude-worker.sh", "fable-worker.sh"])
-@pytest.mark.parametrize("exists,flag", [(True, "--resume"), (False, "--session-id")])
-def test_the_wrappers_look_in_the_selected_account(tmp_path, wrapper, exists, flag) -> None:
-    script = ROOT / "sr" / "tools" / wrapper
-    if not script.is_file():
-        pytest.skip("sr/ is not on this line")
-    home, account = tmp_path / "home", tmp_path / "account"
-    fake = home / ".local" / "bin" / "claude"
-    fake.parent.mkdir(parents=True)
-    fake.write_text('#!/bin/sh\necho "$@"\n', encoding="utf-8")
-    fake.chmod(0o755)
-    project = (account if exists else home / ".claude") / "projects" / "-repo"
-    project.mkdir(parents=True)
-    (project / f"{SID}.jsonl").write_text("{}", encoding="utf-8")
-    prompt = tmp_path / "prompt"
-    prompt.write_text("go", encoding="utf-8")
-    env = {**os.environ, "HOME": str(home), "CLAUDE_CONFIG_DIR": str(account),
-           "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}"}
-    out = subprocess.run(["sh", str(script), SID, str(prompt)], cwd=ROOT, env=env,
-                         capture_output=True, text=True, check=True).stdout
-    assert f"{flag} {SID}" in out

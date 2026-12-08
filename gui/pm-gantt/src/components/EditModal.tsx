@@ -1323,7 +1323,7 @@ export function EditModal({
           <div className="planning-missing-banner">
             <p>
               No feature sheet yet for this node. Run{" "}
-              <code>specy-road scaffold-planning &lt;NODE_ID&gt;</code> to create{" "}
+              <code>specy-road planning scaffold &lt;NODE_ID&gt;</code> to create{" "}
               <code>planning/&lt;id&gt;_&lt;slug&gt;_&lt;node_key&gt;.md</code> and
               set <code>planning_dir</code>.
             </p>

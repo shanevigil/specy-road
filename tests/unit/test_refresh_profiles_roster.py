@@ -38,7 +38,7 @@ def test_roster_default_writes_only_the_named_profiles_and_the_readme(tmp_path: 
 def test_no_roster_writes_the_readme_and_names_profiles_all(tmp_path: Path, capsys) -> None:
     assert rp.refresh_profiles(tmp_path) == ([README], [])
     assert run_main(rp, "--repo-root", str(tmp_path)) == 0
-    assert "`specy-road refresh-profiles --profiles all` adds every one" in capsys.readouterr().out
+    assert "`specy-road upgrade --only profiles --profiles all` adds every one" in capsys.readouterr().out
     assert [p.name for p in (tmp_path / "model-profiles").rglob("*.md")] == ["README.md"]
 
 

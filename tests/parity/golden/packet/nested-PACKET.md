@@ -17,7 +17,7 @@ _Rendered from the roadmap at the working tree._
 
 _This is a deterministic compilation of every artifact the implementer needs. Read top to bottom._
 
-_Size: 2850 bytes. Largest sections: `## 7. Touch zones — implementing agent instruction` 836 B; `## 6. Dependency context (intent of upstream work)` 573 B; `## 1. Execution target` 367 B._
+_Size: 2875 bytes. Largest sections: `## 7. Touch zones — implementing agent instruction` 861 B; `## 6. Dependency context (intent of upstream work)` 573 B; `## 1. Execution target` 367 B._
 
 ## 1. Execution target
 
@@ -81,7 +81,7 @@ Modules that import each zoned Python file at `HEAD`: likely call sites to read 
 
 _none found (Python imports only)_
 
-**Running tests:** when other workers share this machine, cap parallel test workers (for example `pytest -n 4`, not `-n auto`): each full parallel suite starts one worker per core. A project can name the command as `verify_cmd` in `roadmap/git-workflow.yaml`.
+**Running tests:** when other workers share this machine, cap parallel test workers (for example `pytest -n 4`, not `-n auto`): each full parallel suite starts one worker per core. A project can name the command as a `checks:` entry with `when: prompt` in `roadmap/git-workflow.yaml`.
 
 ## 8. Rollup semantics (reference)
 

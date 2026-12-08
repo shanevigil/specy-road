@@ -78,7 +78,7 @@ def needs_approach_line(root: Path, nodes: list[dict], leaf_ids: list[str]) -> s
     if not ids:
         return None
     return (f"needs Approach (pickup skips them until ## Approach is written): {', '.join(ids)}; "
-            f"`specy-road author-approach {' '.join(ids)}` prints the prompt to write each")
+            f"`specy-road planning approach {' '.join(ids)}` prints the prompt to write each")
 
 
 def scaffold_planning_or_exit(root: Path, node: dict, *, allow: bool) -> None:

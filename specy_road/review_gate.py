@@ -653,10 +653,13 @@ class Identity:
         self.names: dict[str, set[str]] = {}
         self.problems: list[str] = []
         self.family: dict[str, object] = {}
+        # One resolution for the whole roster: the ref and the tip are still read on this evaluation.
+        ref, err = policy_source(repo_root)
+        resolved = (ref, full_sha(repo_root, ref) or ref) if ref and not err else None
         for entry in config.get("roster") or []:
             rid = str(entry.get("id"))
             self.family[rid] = entry.get("family")
-            prof = pinned_profile_for_entry(repo_root, entry)
+            prof = pinned_profile_for_entry(repo_root, entry, resolved=resolved)
             if prof is not None and not prof.ok:
                 self.problems.append(f"roster entry {rid!r}: its profile's names cannot be known "
                                      f"({'; '.join(prof.errors)}); READY authorship cannot be "

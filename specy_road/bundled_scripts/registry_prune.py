@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Report registry claims with no branch in this clone, and remove named ones.
 
-Deprecated alias (``specy-road`` prints the line naming ``doctor --prune --kind
-registry``): the planner lists the same rows and removes a Complete leaf's row
-itself; it calls this module's ``--remove`` to do it, without the deprecation line.
+``doctor --prune --kind registry`` lists the same rows and removes a Complete
+leaf's row itself, calling this module's ``--remove``; a row whose leaf is not
+Complete it leaves, naming ``registry-prune --remove``, which is the only
+command that removes one.
 
 ``abort-task-pickup`` is the right tool while you still hold the branch: it
 knows the node, deletes the branch and cleans ``work/``. It cannot help once
@@ -126,8 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="specy-road registry-prune",
         description=(
-            "Deprecated: use specy-road doctor --prune --kind registry (this "
-            "alias is removed in the release after 0.3.1). Report registry "
+            "Report registry "
             "claims whose feature/rm-* branch is missing from this clone, and "
             "remove ones you name. Removal commits on the integration branch "
             "and pushes it."

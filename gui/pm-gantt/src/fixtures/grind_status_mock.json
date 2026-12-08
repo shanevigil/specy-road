@@ -95,7 +95,7 @@
     {
       "id": "M1.7",
       "title": "Leaf M1.7",
-      "reason": "planning/M1.7.md still has brainstorm promote's placeholder under ## Approach; `specy-road author-approach M1.7` prints the prompt to write it"
+      "reason": "planning/M1.7.md still has brainstorm promote's placeholder under ## Approach; `specy-road planning approach M1.7` prints the prompt to write it"
     }
   ],
   "estimate": {

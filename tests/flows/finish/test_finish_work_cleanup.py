@@ -50,6 +50,9 @@ def test_cleanup_work_artifacts_removes_untracked_files(tmp_path, capsys) -> Non
     # never committed, so the reviewed summary survives beside the reviews
     kept = root / "work" / "reviews" / "M1.1" / "implementation-summary-M1.1.md"
     assert kept.read_text(encoding="utf-8") == "x"
+    # implementation_summary: local leaves it uncommitted on purpose: no "commit it" advice
+    note = capsys.readouterr().out.split("kept a copy at", 1)[1].splitlines()[0]
+    assert note.strip().endswith("beside the reviews that judged it") and "commit" not in note
     kept.unlink()
     # a summary reached through a symlink -- the file, or work/ itself -- is never copied
     outside.mkdir()

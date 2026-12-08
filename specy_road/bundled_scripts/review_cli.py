@@ -842,7 +842,7 @@ def cmd_operator_decision(ns: argparse.Namespace) -> int:
     try:
         entry, settles = append_decision(root, ns, gate, blocks, who, cited)
     except ValueError as e:   # a copied schema from before decided_by
-        return _fail(f"{e}; nothing was written. Run `specy-road refresh-schemas` and try again")
+        return _fail(f"{e}; nothing was written. Run `specy-road upgrade --only schemas` and try again")
     marker = write_operator_marker(root, entry, sha, ns.session)
     print(f"[ok] decision {entry['id']} closed (decided_by: {entry['decided_by']}) for {ns.node_id} at {sha[:12]}: "
           f"{'; '.join(settles) or 'nothing to settle'}; wrote {marker}")

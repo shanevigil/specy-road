@@ -4,13 +4,30 @@ import { ModalFrame } from "./ModalFrame";
 
 const DEFAULT_MESSAGE = "roadmap: update plan";
 
+/** Fields `POST /api/publish` already returns on success. */
+export type PublishedCommit = {
+  commit_sha?: string | null;
+  branch?: string | null;
+  pushed?: boolean;
+};
+
+/** Short sha, branch and whether it was pushed, from that response. */
+// eslint-disable-next-line react-refresh/only-export-components -- confirmation text shared with tests
+export function publishedCommitText(result: PublishedCommit): string {
+  const sha = result.commit_sha?.trim() || "—";
+  const branch = result.branch?.trim() || "—";
+  if (result.pushed === true) return `Committed ${sha} on ${branch} and pushed.`;
+  if (result.pushed === false) return `Committed ${sha} on ${branch}; not pushed.`;
+  return `Committed ${sha} on ${branch}; push was not in the response.`;
+}
+
 type Props = {
   open: boolean;
   onClose: () => void;
   /** Latest status; refreshed when opening and after publish. */
   status: PublishStatusPayload | null;
   onRefreshStatus: () => Promise<void>;
-  onPublish: (message: string) => Promise<void>;
+  onPublish: (message: string) => Promise<PublishedCommit>;
   headerMinTop: number;
   /** Stack above task dialogs (default 200). */
   zIndex?: number;
@@ -28,17 +45,19 @@ export function PublishRoadmapModal({
   const [message, setMessage] = useState(DEFAULT_MESSAGE);
   const [publishing, setPublishing] = useState(false);
   const [localErr, setLocalErr] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<PublishedCommit | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setLocalErr(null);
+    setConfirmation(null);
     setMessage(DEFAULT_MESSAGE);
     void onRefreshStatus();
   }, [open, onRefreshStatus]);
 
   if (!open) return null;
 
-  const canPublish = Boolean(status?.can_publish) && !publishing;
+  const canPublish = Boolean(status?.can_publish) && !publishing && !confirmation;
   const blocked = Boolean(status?.blocked);
   const detail = status?.detail ?? null;
 
@@ -49,10 +68,10 @@ export function PublishRoadmapModal({
       return;
     }
     setLocalErr(null);
+    setConfirmation(null);
     setPublishing(true);
     try {
-      await onPublish(m);
-      onClose();
+      setConfirmation(await onPublish(m));
     } catch (e: unknown) {
       setLocalErr(String(e));
     } finally {
@@ -77,7 +96,7 @@ export function PublishRoadmapModal({
             disabled={publishing}
             onClick={onClose}
           >
-            Cancel
+            {confirmation ? "Close" : "Cancel"}
           </button>
           <button
             type="button"
@@ -155,6 +174,12 @@ export function PublishRoadmapModal({
         spellCheck
         maxLength={500}
       />
+
+      {confirmation ? (
+        <p className="outline-meta" role="status">
+          {publishedCommitText(confirmation)}
+        </p>
+      ) : null}
 
       {localErr ? (
         <p className="modal-review-error" role="alert">

@@ -167,7 +167,7 @@ dispatched until `M10.5` completes.
 ## Status: `--status`
 
 ```bash
-specy-road grind-session --status --until M16.8.4        # a goal and everything it needs
+specy-road grind-session --status --until M7.6           # a goal and everything it needs
 specy-road grind-session --status --under M7 --json      # a subtree, one JSON object
 specy-road grind-session --status --watch                # again every interval, until Ctrl+C
 ```

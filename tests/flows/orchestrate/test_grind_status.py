@@ -140,7 +140,7 @@ def test_the_milestone_session_parent_is_the_default_scope(tmp_path: Path, capsy
 
 
 @pytest.mark.parametrize("argv, words", [
-    ((), ("--until", "--under", "start-milestone-session")),
+    ((), ("--until", "--under", "`specy-road milestone start <PARENT_NODE_ID>`")),
     (("--until", "M99"), ("no node M99",)),
 ])
 def test_no_scope_or_an_unknown_node_exits_2(tmp_path: Path, capsys, argv, words) -> None:
