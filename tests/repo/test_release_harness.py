@@ -215,6 +215,11 @@ def test_two_repo_release_flow_has_no_readme_followup() -> None:
     assert "After the release: README cleanup" not in runbook
     assert "⑥" not in runbook
     assert "footgun 6" not in runbook.lower()
+    assert "land the commits" not in runbook
+    assert "fast-forward only after" not in runbook
+    ancestry = "Commits added on the WIP line do not change the published source commit's ancestry"
+    assert runbook.count(ancestry) == 1
+    assert "git merge --no-ff tree/v0.2.0-rc1" in runbook
     for number in ("2.2", "2.12", "2.12a", "2.18"):
         matches = [line for line in runbook.splitlines() if line.startswith(f"| {number} |")]
         assert len(matches) == 1

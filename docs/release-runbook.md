@@ -584,12 +584,19 @@ git push
 
 Resolve any conflict by hand, keeping the line's own `[Unreleased]` entries.
 
-After publish, `git merge --ff-only` of that source commit into private `dev` runs only when `dev` is an ancestor of it. Otherwise stop. Do not merge. Recovery: land the commits that `git log tree/v0.2.0-rc1..dev` lists onto the WIP line, then fast-forward only after `dev` is an ancestor of `tree/v0.2.0-rc1`. Never push a `v*` tag to the private remote.
+After publish, `git merge --ff-only` of that source commit into private `dev` runs only when `dev` is an ancestor of it. Otherwise stop. Do not rebase, amend, or move `tree/v0.2.0-rc1`. That tag is the published source commit. Commits added on the WIP line do not change the published source commit's ancestry, so do not retry the fast-forward. Never push a `v*` tag to the private remote.
 
 ```bash
 git checkout dev
 git pull --ff-only
 git merge-base --is-ancestor HEAD tree/v0.2.0-rc1 && git merge --ff-only tree/v0.2.0-rc1 && git push origin dev
+```
+
+When that check fails, stop. Leave `tree/v0.2.0-rc1` where it is. From that `dev` checkout, merge the published commit into `dev` so `dev` keeps the commits `git log tree/v0.2.0-rc1..dev` lists. The merge commit is new; the tagged commit is not rewritten.
+
+```bash
+git merge --no-ff tree/v0.2.0-rc1 -m "chore: merge published source commit tree/v0.2.0-rc1 into dev without moving it"
+git push origin dev
 ```
 
 ## B. Final release to PyPI
