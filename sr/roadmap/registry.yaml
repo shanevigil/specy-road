@@ -112,6 +112,7 @@ entries:
       - docs/git-workflow.md
       - CHANGELOG.md
       - tests/parity/command_map.yaml
+      - tests/flows/release/test_prerelease_s5.py
     started: '2026-12-07'
     owner: savigil
     implementation_review: pending
