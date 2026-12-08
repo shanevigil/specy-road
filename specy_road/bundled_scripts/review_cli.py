@@ -68,7 +68,6 @@ from specy_road.review_gate import GateResult, Identity, evaluate_gate, item_lab
 from specy_road import review_caller, review_lock, safe_write
 from specy_road.review_lock import ReviewRunBusy, filing_busy
 from specy_road.review_rejected import run_review_record
-from specy_road.review_record_rules import dispute_line, live_disputes
 from specy_road.review_delegate import add_parser as add_delegate_parser, run_lines, run_problems, run_states, gate_policy_summary
 from specy_road.review_pre_existing import cmd_check_pre_existing
 from specy_road.review_rca import LoopState, loop_state
@@ -290,7 +289,6 @@ class ReviewState:
     executor_blocked: list[str]
     state: str
     hints: list[str]
-    criterion_disputes: list[dict[str, str]]   # owner questions at this commit (live_disputes)
 
 
 def review_state(root: Path, node_id: str, ref: str | None = None) -> ReviewState:
@@ -319,8 +317,7 @@ def review_state(root: Path, node_id: str, ref: str | None = None) -> ReviewStat
     state = ("executor_blocked" if blocked_lines else "fix_round_budget_spent" if spent
              else "escalated" if escalated else _state(root, t, gate, ready_commit))
     state, hints = milestone_status(t, state)
-    return ReviewState(t, gate, files, ready, loop, escalated, budget, blocked_lines, state, hints,
-                       live_disputes(gate, aids))
+    return ReviewState(t, gate, files, ready, loop, escalated, budget, blocked_lines, state, hints)
 
 
 def node_status(root: Path, node_id: str, ref: str | None = None) -> dict[str, Any]:
@@ -338,7 +335,6 @@ def node_status(root: Path, node_id: str, ref: str | None = None) -> dict[str, A
         "ref": t.ref,
         "commit": gate.commit,
         "executor_blocked": blocked_lines,
-        "criterion_disputes": rs.criterion_disputes,
         "ready": [
             {"file": r.path.name, "commit": r.data.get("commit"), "errors": r.errors}
             for r in files
@@ -398,7 +394,6 @@ def _render(st: dict[str, Any]) -> list[str]:
                      f"{b['max_fix_rounds']}; {b['next_why']}; next: `{b['next']}`")
     for line in st.get("executor_blocked") or []:
         lines.append(f"  {line}")
-    lines += [f"  {dispute_line(st['node_id'], d)}" for d in st.get("criterion_disputes") or []]
     lines += [f"  - {p}" for p in st["problems"]]
     return lines
 

@@ -72,7 +72,7 @@ from specy_road.review_files import reviews_dir, reviews_root
 from specy_road.review_target import ReviewTargetError, resolve_target
 from specy_road.reviewer_auth import claude_worker_refusal
 from specy_road.orchestration.role_prompt_rework import (
-    CLASS_AUDIT_LINES, _review_lines, blocking_reviews, owner_question_check,
+    CLASS_AUDIT_LINES, _review_lines, blocking_reviews,
 )
 from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import REPO_ROOT_ENV, project_prefix
@@ -853,7 +853,6 @@ def fix_round_text(repo_root: Path, rec: WorkerRecord, text: str | None) -> str:
     if not blocks:
         raise WorkerError(f"no blocking review on {rec.node_id}: nothing for a fix round; send a "
                           "plain message")
-    owner_question_check(repo_root, rec.node_id, "worker message --fix-round")
     tip = head_sha(Path(rec.worktree))
     lines = ["## Fix round", "",
              "Reviewers blocked this leaf. Make the changes below as new commits, update the "

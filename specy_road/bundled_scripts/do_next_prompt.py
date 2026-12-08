@@ -13,7 +13,6 @@ from specy_road.git_workflow_config import (
 from specy_road.git_subprocess import head_sha
 from specy_road.impact import impact_for_zones, section_lines
 from specy_road.workflow_prefs import implementation_summary_rule, summary_handling
-from specy_road.review_record_rules import impossible_criterion_line
 from specy_road.planning_artifacts import (
     ancestor_planning_paths,
     normalize_planning_dir,
@@ -265,9 +264,6 @@ def finish_instruction_lines(
     ]
     oc_lines = _on_complete_hint_lines(on_complete)
     if require_implementation_review_before_finish(repo_root):
-        # the review gate reads a blocked READY: an impossible criterion goes back before any work
-        ready = f"work/reviews/{node_id}/READY-<your roster id>.md"
-        base[0] += " " + impossible_criterion_line(ready, "work/handoff-ready.template.md")
         return base + oc_lines + [
             (
                 f"4. When implementation is complete, write "

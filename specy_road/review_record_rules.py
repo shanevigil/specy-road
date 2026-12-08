@@ -7,12 +7,6 @@ tests, reading loose acceptance text in the leaf's favour, and naming real defec
 ``specy-road review record``, which also refuses an approve with a findings entry, or notes that name a
 defect or describe a concrete failure, with neither a ``required_changes`` entry nor a :data:`NOT_A_DEFECT` line,
 and an approve with no ``acceptance`` entry for an unplanned test removal (:mod:`specy_road.integrity_removals`).
-
-A leaf block may also say that a failed criterion is the owner's to settle, not the executor's
-to implement: a ``required_changes`` entry ``owner-decision A2: <reason>``
-(:data:`OWNER_DECISION`). :func:`owner_decisions` is the one parser of that entry, used by the
-filing check (:func:`owner_decision_problem`) and by :func:`live_disputes`, which ``review
-status``, ``grind-session --status`` and the two rework commands read.
 """
 
 from __future__ import annotations
@@ -295,110 +289,6 @@ def approve_defect_problem(data: dict[str, Any], body: str) -> str | None:
             + "\n".join(f"  {where}: {text.strip()}" for where, text in named))
 
 
-# The reserved leading token of a required_changes entry, case-sensitive: "Owner-decision ..." is
-# ordinary text.
-OWNER_DECISION = "owner-decision"
-OWNER_DECISION_FORM = f"{OWNER_DECISION} A<n>: <reason>"
-_RESERVED = re.compile(rf"{OWNER_DECISION}(?![\w-])")
-_OWNER_ENTRY = re.compile(rf"{OWNER_DECISION} (A[1-9]\d*):[ \t]*(.*)")
-OWNER_DECISION_LINES = [
-    "When a failed acceptance item cannot be met as written by any change in the touch zones "
-    "(it contradicts another item, needs an input or tool the leaf does not have, or asks for "
-    "something outside the leaf), it is the owner's question, not the executor's: block, mark it "
-    f"`fail`, and add the `required_changes` entry `{OWNER_DECISION_FORM}` naming the gap, beside "
-    "any ordinary changes. specy-road then stops the next fix round and asks the owner. A "
-    "criterion you merely dislike, or suspect a planner wrote loosely, is not one.",
-    "",
-]
-
-
-def impossible_criterion_line(ready: str, template: str) -> str:
-    """The executor's pickup check (delegated and interactive): an acceptance item no in-zone
-    change can meet is handed back with a hand-written blocked READY at ``ready`` from
-    ``template``, at the base commit if need be."""
-    return ("Before you start, check each acceptance item `A#` against your touch zones, the "
-            "inputs available to you and your tools. If one cannot be met by any change you may "
-            "make (it needs a path outside the zones, an input or tool you do not have, or "
-            "contradicts another item), do not build around it: hand-write "
-            f"`{ready}` from the installed template `{template}` with "
-            "`blocked_on: [{acceptance: A2, reason: \"<what is missing>\"}]` for each such item, "
-            "`commit` set to your branch tip (the base commit itself, with `changed_paths: []`, "
-            "when you have committed nothing), and stop. `specy-road ready` is not needed for "
-            "this; `review status` then reports the leaf `executor_blocked` with the item and "
-            "your reason.")
-
-
-def owner_decisions(changes: Any) -> tuple[list[tuple[str, str]], list[str]]:
-    """``([(A#, reason)], [why])``: each well-formed :data:`OWNER_DECISION` entry of ``changes``
-    (a record's ``required_changes``), and why each other entry opening with the reserved token
-    is malformed. Entries not opening with it are ordinary changes and appear in neither list."""
-    found, bad = [], []
-    for text in (str(c) for c in changes or []):
-        if not _RESERVED.match(text):
-            continue
-        m = _OWNER_ENTRY.fullmatch(text)
-        if m is None:
-            bad.append(f"{text!r} is not `{OWNER_DECISION_FORM}`")
-        elif not m[2].strip():
-            bad.append(f"{text!r} gives no reason")
-        else:
-            found.append((m[1], m[2].strip()))
-    return found, bad
-
-
-def ordinary_changes(changes: Any) -> list[str]:
-    """The entries of ``changes`` an executor may act on: every one not opening with the
-    reserved token."""
-    return [str(c) for c in changes or [] if not _RESERVED.match(str(c))]
-
-
-def owner_decision_problem(data: dict[str, Any], aids: list[str], milestone: bool) -> str | None:
-    """Why a record's :data:`OWNER_DECISION` entries may not be filed, or ``None``: a milestone
-    review takes none, and each must be well-formed and name an A# of the brief that the record
-    marks ``fail``. (An approve with any ``required_changes`` is already refused by the record's
-    own validation.)"""
-    found, bad = owner_decisions(data.get("required_changes"))
-    if not found and not bad:
-        return None
-    if milestone:
-        return (f"required_changes: an `{OWNER_DECISION}` entry belongs to a leaf's review, "
-                "not a milestone's")
-    results = data.get("acceptance") or {}
-    why = bad + [f"{a} is not in the brief" if a not in aids
-                 else f"{a} is marked {results.get(a)!r}, not 'fail'"
-                 for a, _reason in found if a not in aids or results.get(a) != "fail"]
-    if not why:
-        return None
-    return (f"required_changes: {'; '.join(why)}. A `{OWNER_DECISION_FORM}` entry names an "
-            "acceptance item of the brief that this record fails, and why only the owner can "
-            "settle it")
-
-
-def live_disputes(gate: Any, aids: list[str]) -> list[dict[str, str]]:
-    """The owner questions still open at the commit under review: each well-formed
-    :data:`OWNER_DECISION` entry of a counted block (``gate.blocks`` of
-    :class:`~specy_road.review_gate.GateResult`, so stale, non-counting, deferred and
-    operator-settled records add none) whose A# is in ``aids`` (the target's brief) and failed in
-    that same record. ``gate`` is duck-typed so this module never imports the gate."""
-    out = []
-    for b in gate.blocks:
-        results = b.review.data.get("acceptance") or {}
-        out += [{"reviewer": b.model, "acceptance": a, "reason": reason, "next_actor": "owner"}
-                for a, reason in owner_decisions(b.review.data.get("required_changes"))[0]
-                if a in aids and results.get(a) == "fail"]
-    return out
-
-
-def dispute_line(node_id: str, d: dict[str, str]) -> str:
-    """One live dispute as ``review status``, ``grind-session --status`` and the rework refusals
-    print it."""
-    return (f"criterion dispute: {node_id} {d['acceptance']}, filed by {d['reviewer']}: "
-            f"{d['reason']}; next actor: {d['next_actor']} — ask the owner through the decision "
-            f"ledger (`specy-road decisions add {node_id} --kind decision --summary "
-            f"\"{d['acceptance']}: ...\"`); no fix round is sent until a corrected criterion and a "
-            "fresh review replace this block")
-
-
 def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[dict | None, str | None]:
     if ns.model == HUMAN or milestone_open_problem(t):   # a milestone with an open leaf takes no record yet
         return None, milestone_open_problem(t) or ("a human review is filed only by the interactive approve in "
@@ -412,9 +302,7 @@ def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[d
     if not same_commit(root, rec.data["commit"], t.commit):
         return None, (f"the record reviews {rec.data['commit']}, but the commit under review is "
                       f"{t.commit} ({t.ref}). Re-review the current commit.")
-    why = (owner_decision_problem(rec.data, acceptance_ids(t.node), t.milestone)
-           or approve_defect_problem(rec.data, rec.body)
-           or unplanned_removal_problem(root, t, rec.data))
+    why = approve_defect_problem(rec.data, rec.body) or unplanned_removal_problem(root, t, rec.data)
     if why:
         return None, f"{ns.file}: {why}"
     return {"data": rec.data, "body": rec.body}, None

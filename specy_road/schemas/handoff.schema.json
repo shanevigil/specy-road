@@ -36,7 +36,7 @@
     "sibling_heads": { "$ref": "#/$defs/siblingHeads", "description": "HEAD of each sibling repository (a git repository under the project root that the root repository does not track and nested_repos does not configure) at `specy-road ready`, by project-relative path." },
     "blocked_on": {
       "type": "array",
-      "description": "Acceptance criteria the executor could not meet without weakening tests or raising a baseline or cap, or found at pickup that no change inside its touch zones, with the inputs and tools it has, can meet. Such a READY may be written by hand from work/handoff-ready.template.md, even at the base commit (commit equal to base, changed_paths empty); review status then reports executor_blocked with each item and reason.",
+      "description": "Acceptance criteria the executor could not meet without weakening tests or raising a baseline or cap.",
       "items": {
         "type": "object",
         "required": ["acceptance", "reason"],

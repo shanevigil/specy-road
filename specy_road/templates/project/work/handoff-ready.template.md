@@ -12,10 +12,7 @@ changed_paths: [src/example.py]
 verify:
   - {cmd: "the verifier or test command you ran", exit: 0, tail: "last lines of its output"}
 # When a criterion can be met only by deleting, skipping or weakening a test, or
-# by raising a baseline or cap, stop and list it here instead of making that change.
-# Also when you find at pickup that no change inside your touch zones, with the
-# inputs and tools you have, can meet it: write this file by hand then, even with
-# nothing committed (commit and base both the base SHA, changed_paths: []).
+# by raising a baseline or cap, stop and list it here instead of making that change:
 # blocked_on:
 #   - {acceptance: A1, reason: "why the criterion is blocked"}
 ---
