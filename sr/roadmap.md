@@ -108,6 +108,11 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.30` | Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from | task | Agentic-led | Not Started |
 | `M16.8.31` | abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it | task | Agentic-led | Not Started |
 | `M16.8.32` | review accept-policy --all-open accepts every open claim it can read and names, without failing, those whose branch is only in another clone | task | Agentic-led | Not Started |
+| `M16.8.33` | A sibling-only leaf keeps its approvals past mark-implementation-reviewed | task | Agentic-led | Not Started |
+| `M16.8.34` | Planning guidance: a criterion states the output, never a proof-of-process record | task | Agentic-led | Not Started |
+| `M16.8.35` | validate warns on acceptance criteria a leaf cannot satisfy | task | Agentic-led | Not Started |
+| `M16.8.36` | A reviewer can mark a criterion unsatisfiable and route it to the operator in round one | task | Agentic-led | Not Started |
+| `M16.8.37` | Each acceptance criterion can name its source | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
