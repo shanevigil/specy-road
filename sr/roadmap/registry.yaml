@@ -77,7 +77,8 @@ entries:
       - sr/docs/research/
     started: '2026-11-20'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-08T04:52:47+00:00'
   - codename: an-operator-decision-carries-across-the-registry-stamp-mark
     node_id: M16.8.18
     branch: feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark
