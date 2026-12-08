@@ -128,12 +128,14 @@ def listing(repo: Path, rev: str) -> dict[str, tuple[str, str]]:
 
 REFUSALS = [
     "origin-pair",
+    "hostless-origin",
     "local-token",
     "roadmap-node",
     "missing-roadmap",
     "missing-changelog",
     "public-unset",
     "public-star",
+    "public-trailing-space",
     "empty-name",
     "empty-local",
     "version-mismatch",
@@ -151,6 +153,8 @@ def _prepare(tmp: Path, case: str) -> tuple[Path, Path, str, str]:
     if case == "origin-pair":
         kwargs["origin"] = "https://git.example.invalid/example/private-dev.git"
         kwargs["extra"] = {"docs/place.md": f"See {PAIR} for the private remote.\n"}
+    elif case == "hostless-origin":
+        kwargs["origin"] = "https:///team/private.git"
     elif case == "local-token":
         kwargs["local"] = None
         kwargs["extra"] = {"docs/shipped.md": f"notes mention {TOKEN}\n"}
@@ -164,6 +168,8 @@ def _prepare(tmp: Path, case: str) -> tuple[Path, Path, str, str]:
         kwargs["public"] = "PUBLIC_IDENTITY_UNSET"
     elif case == "public-star":
         kwargs["public"] = "*@example.com"
+    elif case == "public-trailing-space":
+        kwargs["public"] = f"{EMAIL} "
     elif case == "empty-name":
         name = ""
     elif case == "empty-local":
@@ -190,6 +196,8 @@ def _prepare(tmp: Path, case: str) -> tuple[Path, Path, str, str]:
         "missing-changelog": "CHANGELOG.md is absent",
         "public-unset": "PUBLIC_IDENTITY_UNSET",
         "public-star": "contains '*'",
+        "public-trailing-space": "contains whitespace",
+        "hostless-origin": "unparseable origin",
         "empty-name": "--public-name is empty",
         "empty-local": "local list has no values",
         "version-mismatch": "does NOT match",

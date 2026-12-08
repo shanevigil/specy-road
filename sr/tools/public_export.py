@@ -98,15 +98,20 @@ def _require_version(work: Path, tag: str) -> None:
 
 
 def _public_email(work: Path) -> str:
+    """The ``public:`` value, including any trailing whitespace on its line.
+
+    Blank lines and comments are skipped. The value is the remainder of that line
+    after ``public: ``; the line is not stripped first, so a trailing space is
+    whitespace and refuses. Leading indent is not part of the value.
+    """
     allow = work / "scripts" / "public_hygiene_allow.txt"
     if not allow.is_file():
         raise ExportError("scripts/public_hygiene_allow.txt is absent")
     value = None
     for line in allow.read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
+        if not line.lstrip() or line.lstrip().startswith("#"):
             continue
-        kind, sep, rest = stripped.partition(": ")
+        kind, sep, rest = line.lstrip().partition(": ")
         if sep and kind == "public":
             value = rest
     if value == _UNSET:
@@ -209,11 +214,17 @@ def _denied_still_present(work: Path) -> list[str]:
 
 
 def _owner_name(url: str) -> str | None:
-    """Last two path segments of an HTTPS or SSH origin URL, with a trailing ``.git`` removed."""
+    """Last two path segments of an HTTPS or SSH origin, with a trailing ``.git`` removed.
+
+    A ``scheme://`` origin is parseable only when it has a host. A hostless URL
+    (``https:///owner/name.git``) is unparseable, so the run refuses before the
+    text scan and before any commit. An SCP URL ``git@host:owner/name`` is a
+    separate form and still needs a host token before the colon.
+    """
     raw = url.strip()
     if "://" in raw:
         parsed = urllib.parse.urlparse(raw)
-        if parsed.scheme not in {"https", "http", "ssh"} or not parsed.path:
+        if parsed.scheme not in {"https", "http", "ssh"} or not parsed.hostname or not parsed.path:
             return None
         path = parsed.path
     else:
