@@ -81,18 +81,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: rc6-trust-cleanup-repair-launch-checked-linear-kept-block
-    node_id: M16.8.27
-    branch: feature/rm-rc6-trust-cleanup-repair-launch-checked-linear-kept-block
-    touch_zones:
-      - specy_road/review_record_write.py
-      - specy_road/review_answer.py
-      - tests/flows/review/test_review_repair_launch.py
-      - tests/unit/test_review_answer.py
-      - CHANGELOG.md
-    started: '2026-12-07'
-    owner: savigil
-    implementation_review: pending
   - codename: grok-build-rename-printed-messages
     node_id: M16.8.29
     branch: feature/rm-grok-build-rename-printed-messages
