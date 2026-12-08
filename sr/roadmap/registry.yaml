@@ -70,14 +70,6 @@ entries:
     started: '2026-11-05'
     owner: savigil
     implementation_review: pending
-  - codename: audit-every-path-that-writes-and-reads-back-text-or-rewrites-a
-    node_id: M22.82
-    branch: feature/rm-audit-every-path-that-writes-and-reads-back-text-or-rewrites-a
-    touch_zones:
-      - sr/docs/research/
-    started: '2026-11-20'
-    owner: savigil
-    implementation_review: pending
   - codename: an-operator-decision-carries-across-the-registry-stamp-mark
     node_id: M16.8.18
     branch: feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark
@@ -115,6 +107,38 @@ entries:
       - specy_road/templates/adoption/README.md
       - specy_road/templates/specyrd/hooks/README.md
       - specy_road/templates/specyrd/commands/specyrd-grind-session.md
+    started: '2026-12-07'
+    owner: savigil
+    implementation_review: pending
+  - codename: grok-build-rename-printed-messages
+    node_id: M16.8.29
+    branch: feature/rm-grok-build-rename-printed-messages
+    touch_zones:
+      - specy_road/orchestration/workers/worker_adapters.py
+      - specy_road/agents_md_block.py
+      - specy_road/bundled_scripts/worker_cli.py
+      - specy_road/bundled_scripts/orchestration_guard_cli.py
+      - specy_road/orchestration/guard/tool_call_guard_adapters.py
+      - specy_road/bundled_scripts/refresh_stubs.py
+      - specy_road/specyrd_init.py
+      - tests/flows/worker/test_context_meter_rules_memory_nested.py
+      - tests/parity/workers/golden/hook_cursor.txt
+      - CHANGELOG.md
+      - tests/flows/worker/test_worker_resume_permissions.py
+      - tests/cli/test_session_guard.py
+      - tests/flows/orchestrate/test_orchestration_guard_hooks.py
+      - tests/unit/test_specyrd_skills.py
+      - tests/flows/init/test_skill_mirrors.py
+    started: '2026-12-07'
+    owner: savigil
+    implementation_review: pending
+  - codename: public-export-build-check-and-print
+    node_id: M22.92
+    branch: feature/rm-public-export-build-check-and-print
+    touch_zones:
+      - sr/tools/public_export.py
+      - sr/tools/tests/test_public_export.py
+      - sr/docs/public-export.md
     started: '2026-12-07'
     owner: savigil
     implementation_review: pending

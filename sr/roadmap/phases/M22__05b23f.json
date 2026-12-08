@@ -411,7 +411,7 @@
       "parent_id": "M22",
       "planning_dir": "planning/M22.82_audit-every-path-that-writes-and-reads-back-text-or-rewrites-a_15d16b14-845d-4b26-851c-6936755eb35b.md",
       "sibling_order": 82,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Audit: every path that writes and reads back text, or rewrites a user's file, listed with its line-ending and line-break handling",
       "touch_zones": [
         "sr/docs/research/"

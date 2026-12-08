@@ -224,7 +224,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.79` The tool-call guard reads each wrapper's own options, so a flag such as sudo -n does not hide the command `the-tool-call-guard-reads-each-wrapper-s-own-options-so-a-flag` — task — **Complete**
   - `M22.80` Codex runs with multi_agent on: the harness facts and shipped profiles stop telling adopters to disable it `codex-runs-with-multi-agent-on-the-harness-facts-and-shipped` — task — **Complete**
   - `M22.81` Text round-trips exactly where specy-road writes and reads back or rewrites a user's file: front matter, registry and managed blocks `text-round-trips-exactly-where-specy-road-writes-and-reads-back` — task — **Complete**
-  - `M22.82` Audit: every path that writes and reads back text, or rewrites a user's file, listed with its line-ending and line-break handling `audit-every-path-that-writes-and-reads-back-text-or-rewrites-a` — task — **Not Started**
+  - `M22.82` Audit: every path that writes and reads back text, or rewrites a user's file, listed with its line-ending and line-break handling `audit-every-path-that-writes-and-reads-back-text-or-rewrites-a` — task — **Complete**
   - `M22.83` Codex runs with goals on: the harness facts and shipped profiles stop telling adopters to disable it `codex-runs-with-goals-on-the-harness-facts-and-shipped-profiles` — task — **Complete**
   - `M22.84` Bundled harness facts and profiles take in the dated harness-facts report `bundled-harness-facts-and-profiles-take-in-the-dated-harness` — task — **Complete**
   - `M22.85` The round-trip and rewrite paths the audit lists keep line endings and line-break characters exactly `the-round-trip-and-rewrite-paths-the-audit-lists-keep-line` — task — **Not Started**
@@ -339,6 +339,7 @@ Work behind these is deliberately held back until they clear.
 
 Someone deliberately dropped these. Check why before re-adding one.
 
+- 2026-12-07 `M16.8.9` stopped depending on `e93b05f8-6a2c-4d17-b4e9-8f0d2a61c7b3` (no longer live)
 - 2026-11-20 `M16.7.8` stopped depending on `M16.7.7 Tests: five named properties replace the single-input tests they cover`
 - 2026-11-19 `M22.73` stopped depending on `M22.72 Gate: current harness facts delivered as a dated research report`
 - 2026-11-18 `M16.7.7` stopped depending on `086cd41a-9d4b-4377-8ebd-ee563a0d20df` (no longer live)
@@ -363,8 +364,7 @@ Someone deliberately dropped these. Check why before re-adding one.
 - 2026-11-09 `M16.6.1` stopped depending on `7b52d543-e78c-4e74-bcd1-24d5a8b3034b` (no longer live)
 - 2026-11-09 `M16.6.3` stopped depending on `7b52d543-e78c-4e74-bcd1-24d5a8b3034b` (no longer live)
 - 2026-11-09 `M16.5.12` stopped depending on `M16.1.6 Review-policy evidence: how often each optional review policy changed a gate outcome`
-- 2026-11-09 `M16.5.1` stopped depending on `M23.4 checks: entries scoped to touch zones block a merge when they fail (held M15.23's purpose)`
-- _…and 85 earlier — `specy-road history --json`_
+- _…and 86 earlier — `specy-road history --json`_
 
 ## Archived (not in the live roadmap)
 
@@ -396,12 +396,13 @@ Do not pick these up.
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.27` on `feature/rm-rc6-trust-cleanup-repair-launch-checked-linear-kept-block` since 2026-12-07
 - `M16.8.28` on `feature/rm-grok-build-rename-docs-and-templates` since 2026-12-07
+- `M16.8.29` on `feature/rm-grok-build-rename-printed-messages` since 2026-12-07
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
 - `M19.6` on `feature/rm-the-orchestrator-cleans-up-landed-leaves-and-stale-worktrees-automatically-saving-hand-off-files-first` since 2026-11-05
 - `M19.7` on `feature/rm-notices-for-how-the-agent-files-fit-together-missing-claude-md-import-two-load-orders-floor-read-twice` since 2026-11-05
-- `M22.82` on `feature/rm-audit-every-path-that-writes-and-reads-back-text-or-rewrites-a` since 2026-11-20
+- `M22.92` on `feature/rm-public-export-build-check-and-print` since 2026-12-07
 
 ## Quality by area
 
@@ -411,22 +412,17 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `CHANGELOG.md` **flagged** | 33 | 0 | 2.52 | 61% | 8 | 1 |
-| `README.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 10 | 0 | 4.60 | 90% | 313 | 1 |
-| `docs` **flagged** | 18 | 0 | 3.17 | 67% | 291 | 1 |
+| `CHANGELOG.md` **flagged** | 32 | 0 | 2.41 | 59% | 8 | 1 |
+| `constraints` **flagged** | 9 | 0 | 4.44 | 89% | 313 | 1 |
+| `docs` **flagged** | 18 | 0 | 3.28 | 67% | 291 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
-| `planning` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `pyproject.toml` **flagged** | 4 | 0 | 4.75 | 100% | 6 | 0 |
+| `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
-| `roadmap` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `roadmap-context.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `roadmap.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `scripts` **flagged** | 8 | 0 | 4.88 | 100% | 326 | 1 |
-| `specy_road` **flagged** | 31 | 0 | 2.61 | 58% | 13 | 1 |
-| `suggested_prompts` **flagged** | 2 | 0 | 5.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 44 | 0 | 2.89 | 61% | 357 | 2 |
+| `scripts` **flagged** | 7 | 0 | 4.71 | 100% | 326 | 1 |
+| `specy_road` **flagged** | 30 | 0 | 2.50 | 57% | 13 | 1 |
+| `suggested_prompts` **flagged** | 1 | 0 | 5.00 | 100% | 2 | 0 |
+| `tests` **flagged** | 43 | 0 | 2.81 | 60% | 357 | 2 |
 | `tools` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
