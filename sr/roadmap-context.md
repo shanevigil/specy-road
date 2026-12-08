@@ -404,6 +404,7 @@ Do not pick these up.
 - `M16.8.30` on `feature/rm-cursor-roster-id-outranks-profile-api-id` since 2026-12-08
 - `M16.8.31` on `feature/rm-abort-worktree-claim-from-its-own-worktree` since 2026-12-07
 - `M16.8.32` on `feature/rm-accept-policy-all-open-skips-claims-in-other-clones` since 2026-12-08
+- `M16.8.34` on `feature/rm-criteria-follow-requested-outcomes` since 2026-12-08
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
