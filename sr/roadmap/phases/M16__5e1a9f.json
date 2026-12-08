@@ -224,7 +224,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.26_rc6-cleanup-upgrade-py-split-below-the-750-line-alert-a-ref_1df53795-1991-45ed-82ad-adc28ab3a865.md",
       "sibling_order": 22,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "rc6 cleanup: upgrade.py split below the 750-line alert, a ref-named profile read is re-read after the ref moves, and stale alias and brainstorm wording fixed",
       "touch_zones": [
         "specy_road/bundled_scripts/upgrade.py",
