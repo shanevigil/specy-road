@@ -622,7 +622,18 @@ your final's planned semver (e.g. final `v0.2.0` follows `v0.2.0-rc1`,
 
 ### B.2 Author the release commit
 
-Identical to A.2 with the version stripped of the `rcN` suffix:
+In the private development repository, from a fresh shell, record this checkout and the selected WIP snapshot once. Create one final-release worktree, then edit and commit in it. The new commit's parent is that snapshot. Its tree still contains `sr/`. Do not strip denied paths and do not open the release PR here.
+
+```bash
+git fetch origin
+PRIVATE="$(git rev-parse --show-toplevel)"   # this private development repository; B.4 returns here
+WIP=$(git rev-parse origin/WIP/improvements-x-y-z)   # the selected snapshot
+RELEASE="$(git rev-parse --path-format=absolute --git-common-dir)/../../specy-road-release-v0-2-0"
+git worktree add --detach "$RELEASE" "$WIP"
+cd "$RELEASE"
+```
+
+Bump `pyproject.toml`:
 
 ```toml
 [project]
@@ -643,17 +654,18 @@ last RC and this final.
 - ...
 ```
 
-What's new (A.2): set the status line to `*Released YYYY-MM-DD.*`, fold
+What's new: set the status line to `*Released YYYY-MM-DD.*`, fold
 in post-RC changes, and point the CHANGELOG link at the final's heading.
 
-Same private worktree as A.2, at the selected WIP snapshot, commit message `release: v0.2.0`. The tree still contains `sr/`. Do not strip denied paths and do not open the PR here.
-
 ```bash
-RELEASE="$(git rev-parse --path-format=absolute --git-common-dir)/../../specy-road-release-v0-2-0"
-git worktree add --detach "$RELEASE" "$WIP"
+git add -A
+git commit -m "release: v0.2.0"
+test "$(git rev-parse HEAD^)" = "$WIP"
+git rev-parse --verify HEAD:sr
+SOURCE=$(git rev-parse HEAD)
 ```
 
-The next step runs the export in the private development repository's export instructions, with `--source` that commit, and pushes the printed `tree/v0.2.0` tag to the private remote, never a `v*` tag. On the public repository, push the printed branch and open the PR titled `release: v0.2.0`.
+The next step runs the export in the private development repository's export instructions, with `--source` `$SOURCE`, and pushes the printed `tree/v0.2.0` tag to the private remote, never a `v*` tag. On the public repository, push the printed branch and open the PR titled `release: v0.2.0`.
 
 ### B.3 Merge, manual tag re-push, verify
 
