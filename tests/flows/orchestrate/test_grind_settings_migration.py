@@ -14,7 +14,8 @@ import pytest
 import yaml
 
 from specy_road.bundled_scripts import validate_roadmap
-from specy_road.bundled_scripts.upgrade import migrate_grind_text, run_upgrade
+from specy_road.bundled_scripts.upgrade import run_upgrade
+from specy_road.bundled_scripts.upgrade_reports import migrate_grind_text
 from specy_road.git_workflow_config import validate_git_workflow_dict
 from specy_road.grind_status import watch_seconds
 from specy_road.orchestration.grind.grind_session import resolve_implement_limits

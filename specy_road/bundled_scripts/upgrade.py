@@ -70,22 +70,19 @@ import argparse
 import contextlib
 import json
 import os
-import re
 import shlex
 import sys
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-import yaml
-
 from specy_road import __version__, git_subprocess
 from specy_road.agent_guide_block import AGENT_GUIDE
 from specy_road.agent_ignores import CURSOR_INDEXING_IGNORE
 from specy_road.agents_md_block import AGENTS_FILES, load_order_paths, print_migration, render_rules
 from specy_road.bundled_scripts.digest_cli import cmd_digest
-from specy_road.checks_config import Migration, _dump, _loads_to, _without_keys, migrate_text
-from specy_road.git_workflow_config import GIT_WORKFLOW_REL, GRIND_OLD_PREFIX, old_grind_keys
+from specy_road.checks_config import migrate_text
+from specy_road.git_workflow_config import GIT_WORKFLOW_REL
 from specy_road.bundled_scripts import refresh_profiles as refresh_profiles_cli
 from specy_road.bundled_scripts import refresh_schemas as refresh_schemas_cli
 from specy_road.bundled_scripts import refresh_stubs as refresh_stubs_cli
@@ -97,24 +94,29 @@ from specy_road.bundled_scripts.refresh_schemas import (
 )
 from specy_road.bundled_scripts.refresh_stubs import _prefix, _resolve_root, refresh_stubs, report
 from specy_road.bundled_scripts.upgrade_generated import (
-    GitFailed, checked, git_root_relative, regenerate, scratch_environ, use_live_history,
+    GitFailed, checked, regenerate, scratch_environ, use_live_history,
 )
 from specy_road.bundled_scripts.upgrade_plan import (
     Entry, Mirror, Plan, apply_plan, check_changes, conflicts, make_plan, snapshot_outside,
 )
+from specy_road.bundled_scripts.upgrade_reports import (
+    _capped_lines, _migrate_git_workflow, _report_file_limits_default, _report_line_caps, _section,
+    migrate_grind_text,
+)
+from specy_road.bundled_scripts.upgrade_templates import (
+    bundled_work_template_names, copy_missing_docs, copy_missing_work_templates,
+    work_template_ship_plan, work_template_skip_message,
+)
 from specy_road.validate_roadmap_runner import validate_at
 from specy_road.digest import DEFAULT_OUTPUT
 from specy_road.generated_files import GENERATED_COMMITTED
-from specy_road.file_limits_engine import (
-    build_overlay_match_sets, collect_tracked_files, line_count, resolve_limits,
-)
 from specy_road.git_subprocess import git_bytes, git_root, git_text
 from specy_road.ignore_report import (
     GITIGNORE, attempt, observe, observed, print_matches, scratch_git_env,
 )
 from specy_road import safe_write
 from specy_road.managed_block import (
-    MARKER_END, MARKER_START, refused_link, resolves_outside, rule_refusal,
+    MARKER_END, MARKER_START, refused_link, rule_refusal,
 )
 from specy_road.safe_write import SafeWriteError
 from specy_road.orchestration import PROFILES_REL
@@ -122,9 +124,6 @@ from specy_road.runtime_paths import (
     add_repo_root_arg,
     prefix_within,
     project_root,
-    project_template_root,
-    source_scan_root,
-    specy_road_package_dir,
 )
 from specy_road.specyrd_init import COMMAND_FILES
 from specy_road.specyrd_skills import LINK_DEST, MIRROR_DIRS, link_rel, skill_rel, stem
@@ -138,191 +137,10 @@ CHECKLIST = (
 )
 
 
-def _section(title: str) -> None:
-    print(f"\n== {title}", flush=True)   # the steps warn on stderr; keep a piped log in order
-
-
-def copy_missing_docs(
-    project: Path, *, dry_run: bool = False, declined: list[str] | None = None, shown: str = "",
-) -> list[str]:
-    """Copy the ``docs/`` files this version's load order names and the project lacks.
-
-    The load order sends every agent to them, and only ``init project`` copied
-    them, so a repo scaffolded before a doc shipped has a load order pointing at
-    nothing. An existing file (or link) is the project's and stays as it is.
-    A doc the safe-write rule refuses (a link on its path) is appended to ``declined`` and its
-    ``skipped`` line names it, and the paths in its reason, from the git root (``shown`` is the
-    project's path within it).
-    """
-    src_root = project_template_root()
-    copied: list[str] = []
-    for rel in load_order_paths(render_rules().splitlines()):
-        src, dst = src_root / rel, project / rel
-        if not rel.startswith("docs/") or not src.is_file() or dst.exists() or dst.is_symlink():
-            continue
-        if why := refused_link(project, dst):
-            print(f"skipped {shown}{rel} ({git_root_relative(why, project, shown)})")
-            if declined is not None:
-                declined.append(rel)
-            continue
-        if not dry_run:
-            safe_write.copy(project, src, dst)
-        copied.append(rel)
-    return copied
-
-
 # Outcome words with which the refreshes report a path they leave as it is (managed_block,
 # specyrd_skills). A ``refused: <why>`` of the safe-write rule (a stub, skill file, skill link or
 # ignore file) is an ``error`` instead (rule_refusal): it is printed as ``error:`` and the upgrade
 # exits 1.
-# --- Missing work/*.template.md files that prompts and command stubs reference --
-
-
-_WORK = Path("work")
-_TEMPLATE_SUFFIX = ".template.md"
-_REF_IN_SOURCE = re.compile(r"work/([A-Za-z0-9][A-Za-z0-9.-]*\.template\.md)")
-_README_SECTION = re.compile(
-    r"## Updating after `pip install -U specy-road`\s*\n\n(.*?)(?:\n## |\Z)",
-    re.DOTALL,
-)
-
-# Kept in sync with this module's docstring and ``.specyrd/README.md``.
-UPGRADE_STEP_LABELS: tuple[str, ...] = (
-    "--only schemas",
-    "--only profiles",
-    "shipped docs and templates",
-    "--only stubs",
-    "validate",
-    "digest --check",
-)
-
-
-def bundled_work_template_names() -> frozenset[str]:
-    """Basenames of every ``*.template.md`` under ``templates/project/work/``."""
-    root = project_template_root() / _WORK
-    if not root.is_dir():
-        return frozenset()
-    return frozenset(p.name for p in root.glob(f"*{_TEMPLATE_SUFFIX}"))
-
-
-def _prompt_builder_sources() -> list[Path]:
-    bundled = specy_road_package_dir() / "bundled_scripts"
-    paths = [bundled / "do_next_prompt.py"]
-    paths.extend(sorted(bundled.glob("role_prompt*.py")))
-    paths.extend(
-        sorted((specy_road_package_dir() / "templates" / "specyrd" / "commands").glob("*.md"))
-    )
-    return paths
-
-
-def referenced_work_template_names() -> frozenset[str]:
-    """Names of ``work/*.template.md`` cited in prompt builders and specyrd command stubs."""
-    found: set[str] = set()
-    for path in _prompt_builder_sources():
-        if not path.is_file():
-            continue
-        text = path.read_text(encoding="utf-8")
-        for match in _REF_IN_SOURCE.finditer(text):
-            found.add(match.group(1))
-    return frozenset(found)
-
-
-def upgrade_help_step_labels(doc: str | None) -> tuple[str, ...]:
-    """Step labels in order, as ``upgrade --help`` lists them."""
-    if not doc:
-        return ()
-    labels: list[str] = []
-    for line in doc.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped[0] not in "123456789":
-            continue
-        if ". ``" in stripped:
-            head, _, rest = stripped.partition(". ``")
-            if not head.isdigit():
-                continue
-            name, _, tail = rest.partition("``")
-            labels.append(name.strip())
-            if ", then ``" in tail:
-                _, _, second = tail.partition(", then ``")
-                second_name, _, _ = second.partition("``")
-                labels.append(second_name.strip())
-        elif stripped[0].isdigit() and ". " in stripped:
-            head, _, rest = stripped.partition(". ")
-            if not head.isdigit():
-                continue
-            title, _, _ = rest.partition(" —")
-            labels.append(title.strip().rstrip(","))
-    return tuple(labels)
-
-
-def readme_upgrade_step_labels(readme_text: str) -> tuple[str, ...]:
-    """Parse the upgrade step labels from the ``Updating after pip install`` paragraph."""
-    section = _README_SECTION.search(readme_text)
-    if not section:
-        return ()
-    body = section.group(1)
-    positions = [body.find(label) for label in UPGRADE_STEP_LABELS]
-    if any(p < 0 for p in positions) or positions != sorted(positions):
-        return ()
-    return UPGRADE_STEP_LABELS
-
-
-def work_template_ship_plan(project_root: Path) -> tuple[list[str], list[str]]:
-    """Project-relative template paths to copy vs refused (symlink outside the repo).
-
-    Refusal is decided before any write or ``would write`` / ``wrote`` claim.
-    """
-    ship = bundled_work_template_names() & referenced_work_template_names()
-    to_copy: list[str] = []
-    refused: list[str] = []
-    for name in sorted(ship):
-        rel = f"{_WORK.as_posix()}/{name}"
-        path = project_root / rel
-        if path.exists() or path.is_symlink():
-            continue
-        src = project_template_root() / _WORK / name
-        if not src.is_file():
-            continue
-        if resolves_outside(project_root, path):
-            refused.append(rel)
-        else:
-            to_copy.append(rel)
-    return to_copy, refused
-
-
-def work_template_skip_message(rel: str) -> str:
-    """Same wording ``copy_missing_docs`` uses for an out-of-repo symlink."""
-    return f"skipped {rel} (a symlink leads outside the repository)"
-
-
-def copy_missing_work_templates(
-    project: Path,
-    *,
-    dry_run: bool = False,
-    existence_root: Path | None = None,
-) -> list[str]:
-    """Copy bundled work templates the prompts reference when the project lacks them.
-
-    Never overwrites an existing file or symlink. Returns project-relative paths
-    such as ``work/review-record.template.md``.
-
-    ``existence_root`` is where to test for an existing file; copies land under
-    ``project`` (defaults to the same root).
-    """
-    exists_at = existence_root or project
-    to_copy, _refused = work_template_ship_plan(exists_at)
-    copied: list[str] = []
-    for rel in to_copy:
-        src = project_template_root() / rel
-        dst = project / rel
-        if resolves_outside(project, dst):
-            continue
-        if not dry_run:
-            safe_write.copy(project, src, dst)
-        copied.append(rel)
-    return copied
-
-
 _DECLINED = {"refused": "refuse", "skipped": "skip", "failed": "fail"}
 
 
@@ -476,108 +294,6 @@ _DIGEST_STEP = ("Run specy-road digest (and specy-road export if roadmap.md is t
                 " them. Not specy-road sync: it also fast-forwards the integration branch.")
 
 
-def _migrate_git_workflow(project: Path, verb: str, shown: str, out: Report,
-                          migrate: Callable[[str], Migration | None], what: str) -> None:
-    """Write one rewrite of ``roadmap/git-workflow.yaml`` and report ``what`` it did.
-
-    ``migrate`` is :func:`specy_road.checks_config.migrate_text` (``baseline_cmd``,
-    ``land_check_cmd`` and ``verify_cmd`` become ``checks:`` entries) or
-    :func:`migrate_grind_text`. Every other key,
-    ``require_implementation_review_before_finish`` among them, keeps its value; the report says
-    when the file's comments and layout could not be kept.
-    """
-    path = project / GIT_WORKFLOW_REL
-    if not path.is_file() or (done := migrate(path.read_text(encoding="utf-8"))) is None:
-        return
-    safe_write.write(project, GIT_WORKFLOW_REL, done.text)
-    layout = "" if done.layout_kept else "; written again in block style, without its comments"
-    out.add(FILES, f"{verb} {shown}{GIT_WORKFLOW_REL.as_posix()} ({what}{layout})")
-
-
-def migrate_grind_text(text: str) -> Migration | None:
-    """``upgrade``'s rewrite of ``git-workflow.yaml``: each old top-level ``grind_session_<name>``
-    key becomes ``<name>`` under ``grind:``.
-
-    An existing ``grind:`` block is kept and the moved keys are added to it; a key it already sets
-    wins and the old one is only removed, since it was ignored. ``None`` when there is nothing to
-    rewrite, so a second run changes nothing, or when the text is not YAML or ``grind:`` is not a
-    mapping (validate reports both). The layout rule is
-    :func:`specy_road.checks_config.migrate_text`'s: the line edit is kept when its text loads to
-    exactly the expected mapping, else the mapping is written again in block style.
-    """
-    try:
-        data = yaml.safe_load(text)
-    except yaml.YAMLError:
-        return None
-    old = old_grind_keys(data) if isinstance(data, dict) else []
-    if not old or not isinstance(data.get("grind", {}), dict):
-        return None
-    grind = data.get("grind") or {}
-    moved = {k.removeprefix(GRIND_OLD_PREFIX): data[k] for k in old
-             if k.removeprefix(GRIND_OLD_PREFIX) not in grind}
-    expected = {k: v for k, v in data.items() if k not in old}
-    expected["grind"] = {**grind, **moved}
-    out = _with_grind_keys(_without_keys(text, old), moved) if moved else _without_keys(text, old)
-    if _loads_to(out, expected):
-        return Migration(out, layout_kept=True)
-    return Migration(_dump(expected), layout_kept=False)
-
-
-def _with_grind_keys(text: str, moved: dict) -> str:
-    """``text`` with ``moved`` added at the end of its block ``grind:`` mapping, or appended as a
-    new ``grind:`` block when it has none on a line of its own."""
-    lines = text.splitlines(keepends=True)
-    start = next((i for i, line in enumerate(lines)
-                  if re.fullmatch(r"grind\s*:\s*(#.*)?", line.rstrip("\r\n"))), None)
-    if start is None:
-        return text.rstrip("\n") + "\n" + _dump({"grind": moved})
-    end = start + 1
-    while end < len(lines) and not re.match(r"\S", lines[end]):   # the block's indented lines
-        end += 1
-    while end > start + 1 and not lines[end - 1].strip():   # blank lines after it stay after it
-        end -= 1
-    children = [line for line in lines[start + 1:end] if line.strip()
-                and not line.lstrip().startswith("#")]
-    indent = re.match(r"\s*", children[0]).group() if children else "  "
-    head = "".join(lines[:end])
-    head += "" if head.endswith("\n") else "\n"
-    added = "".join(indent + line for line in _dump(moved).splitlines(keepends=True))
-    return head + added + "".join(lines[end:])
-
-
-FILE_LIMITS = "constraints/file-limits.yaml"
-
-
-def _file_limits_config(root: Path) -> dict | None:
-    """``root``'s ``constraints/file-limits.yaml`` as a mapping; None when absent or unreadable."""
-    cfg_path = root / FILE_LIMITS
-    try:
-        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) if cfg_path.is_file() else None
-    except (OSError, yaml.YAMLError):
-        cfg = None
-    return cfg if isinstance(cfg, dict) else None
-
-
-def _file_cap(cfg: dict) -> tuple[object, object]:
-    """``(max_lines_per_file, hard_alerts.max_lines_per_file)``, the values the template sets."""
-    alerts = cfg.get("hard_alerts")
-    warn = alerts.get("max_lines_per_file") if isinstance(alerts, dict) else None
-    return cfg.get("max_lines_per_file"), warn
-
-
-def _report_file_limits_default(project: Path, shown: str, out: Report) -> None:
-    """One notice when the project's file cap differs from the template's; never a rewrite."""
-    cfg = _file_limits_config(project)
-    default = _file_limits_config(project_template_root())
-    if cfg is None or _file_cap(cfg) == _file_cap(default):
-        return
-    (cap, warn), (new_cap, new_warn) = _file_cap(cfg), _file_cap(default)
-    warning = "no warning" if warn is None else f"a warning at {warn}"
-    out.add(NOTICES, f"{shown}{FILE_LIMITS} caps files at {cap} lines with {warning}; the template"
-            f" default is now {new_cap} lines with a warning at {new_warn}. upgrade leaves this"
-            " file as it is; edit it to adopt the default.")
-
-
 def _tracked_work_notice(checkout: Path, project: Path, real: Path) -> str | None:
     """One notice for tracked files under ``work/`` besides the scaffold (top-level README.md, .gitkeep and the bundled template names)."""
     work = f"{_prefix(checkout, project)}work"
@@ -602,47 +318,6 @@ def _tracked_work_notice(checkout: Path, project: Path, real: Path) -> str | Non
         return None
     noun = "file" if n == 1 else "files"
     return f"{work}/: {n} tracked {noun}; new files there will not show in git status"
-
-
-def _capped_lines(project: Path, top: Path) -> dict[str, tuple[int, int]]:
-    """``{path from top: (lines, cap)}`` for every file the project's ``constraints/file-limits.yaml``
-    caps; ``top`` is the git root, so the report names each path from there.
-
-    Read the way ``specy-road file-limits`` reads it: globs anchored at the
-    source scan root, overlays applied, git-ignored files skipped.
-    """
-    cfg = _file_limits_config(project)
-    if cfg is None:
-        return {}
-    root = source_scan_root(project)
-    overlays = build_overlay_match_sets(root, cfg)
-    out: dict[str, tuple[int, int]] = {}
-    for path in collect_tracked_files(root, cfg):
-        rel = path.relative_to(root).as_posix()
-        out[path.relative_to(top).as_posix()] = (
-            line_count(path), resolve_limits(rel, cfg, overlays).max_lines_per_file)
-    return out
-
-
-def _report_line_caps(
-    before: dict[str, tuple[int, int]], after: dict[str, tuple[int, int]],
-) -> None:
-    """Name each file this run changed that is now over its cap; one already over is not blamed."""
-    lines: list[str] = []
-    for rel, (new, cap) in sorted(after.items()):
-        old = before[rel][0] if rel in before else 0
-        if new <= cap or (rel in before and old == new):
-            continue
-        if old > cap:
-            lines.append(f"{rel}: already over its cap before this upgrade"
-                         f" ({old} -> {new} lines, cap {cap})")
-        else:
-            lines.append(f"{rel}: this upgrade pushed it over its cap:"
-                         f" {old} -> {new} lines (cap {cap})")
-    if lines:
-        _section("file-limits on the files it wrote")
-        for line in lines:
-            print(line)
 
 
 def _present(checkout: Path, rels: set[str]) -> set[str]:

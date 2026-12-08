@@ -64,11 +64,8 @@ version-1 files still read). It holds the topic, the anchor node, the agreed
 frame, the allocation grid, the current round, the lens profile, and every
 idea with its provenance, sources, cluster, critics and triage decision.
 
-The scaffold's managed `.gitignore` ignores it. The ideas that were rejected —
-and why — are as much a record of the reasoning as the ones that became
-roadmap nodes, and a session six months later should be able to see that
-something was already considered. Fields that are empty are left out of the
-file so it stays readable.
+The scaffold's managed `.gitignore` ignores it. Fields that are empty are left
+out of the file so it stays readable.
 
 The prompt files next to it are one per pass — `work/brainstorm-<slug>-r1-prompt.md`,
 `…-r2-prompt.md` and so on per diverge round, `…-r1-sN-prompt.md` per panel
