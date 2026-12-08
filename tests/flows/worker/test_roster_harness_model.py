@@ -17,8 +17,9 @@ from specy_road.orchestration.workers import worker_runner as wr
 from specy_road.orchestration.workers import worker_state as ws
 from specy_road.bundled_scripts.validate_roadmap import validate_orchestration_contract
 from specy_road.orchestration_config import harness_model, harness_model_warnings, parse_orchestration_text
-from specy_road.review_delegate import delegate as review_delegate
+from specy_road.review_delegate import DelegateError, delegate as review_delegate
 from specy_road.review_files import reviews_dir
+from tests.helpers import REPO
 from tests.support.harness import make_worker_repo
 
 DOTTED = {"id": "claude-opus-5.5", "family": "anthropic", "harness": "claude-code"}
@@ -150,3 +151,77 @@ def test_harness_override_cannot_move_a_rostered_model(tmp_path: Path) -> None:
     repo, _ = make_worker_repo(tmp_path)
     with pytest.raises(ws.WorkerError, match="rostered on harness"):
         ops.delegate(repo, "M1.1", "opus", harness="cursor")
+
+
+# A cursor entry's roster id is the Cursor selector (an effort suffix the profile's api_id drops),
+# so it outranks a concrete api_id on cursor only. The profile omits the suffixed id from its
+# aliases, so Profile.api_id stays the front matter's api_id and only the new order passes it.
+ARGON_REL = "model-profiles/google-gemini/gemini-4-argon.md"
+ARGON = REPO / "specy_road" / "templates" / "project" / ARGON_REL
+ARGON_TABLE = [  # (harness, extra roster fields, profile api_id, --model passed: None is none)
+    ("cursor", "", "gemini-4-argon", "gemini-4-argon-high"),
+    ("cursor", ", harness_model: gemini-4-argon-low", "gemini-4-argon", "gemini-4-argon-low"),
+    ("claude-code", "", "gemini-4-argon", "gemini-4-argon"),
+    ("cursor", "", "unknown", None),
+]
+FAKE_HARNESS = FAKE_CLAUDE.replace('"model": "fake"', '"model": "gemini-4-argon-other"')
+
+
+def _argon_repo(tmp_path: Path, harness: str, fields: str, api_id: str) -> Path:
+    roster = ("version: 1\nroster:\n"
+              "  - {id: human, family: human, roles: [coordinator, reviewer]}\n"
+              f"  - {{id: gemini-4-argon-high, family: google, harness: {harness}, "
+              f"profile: {ARGON_REL}{fields}, roles: [executor, reviewer]}}\n")
+    repo = make_review_repo(tmp_path, orchestration=roster)
+    text = ARGON.read_text().replace("  - gemini-4-argon-high\n", "")
+    assert "gemini-4-argon-high" not in text   # not an alias: Profile.api_id is the front matter's
+    (repo / ARGON_REL).parent.mkdir(parents=True)
+    (repo / ARGON_REL).write_text(text.replace("api_id: gemini-4-argon\n", f"api_id: {api_id}\n"))
+    (repo / ".gitignore").write_text("work/\n")
+    git(repo, "add", ".gitignore", ARGON_REL)
+    git(repo, "commit", "-qm", "profile")
+    git(repo, "update-ref", "refs/heads/dev", "HEAD")   # profiles are read from the integration ref
+    return repo
+
+
+@pytest.mark.parametrize(("harness", "fields", "api_id", "want"), ARGON_TABLE)
+def test_worker_delegate_passes_the_cursor_roster_id_before_a_concrete_api_id(
+        tmp_path: Path, monkeypatch, harness: str, fields: str, api_id: str,
+        want: str | None) -> None:
+    repo = _argon_repo(tmp_path, harness, fields, api_id)
+    launches: list[wa.Launch] = []
+    monkeypatch.setattr(ops, "spawn", lambda root, rec, launch, **kw: launches.append(launch))
+    ops.delegate(repo, "M1.1", "gemini-4-argon-high", offline=True)
+    argv = launches[0].argv
+    assert (argv[argv.index("--model") + 1] if "--model" in argv else None) == want
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("harness", "fields", "api_id", "want"), ARGON_TABLE)
+def test_review_delegate_passes_the_cursor_roster_id_and_a_mismatch_names_its_source(
+        tmp_path: Path, monkeypatch, capsys, harness: str, fields: str, api_id: str,
+        want: str | None) -> None:
+    """The fake harness reports another model: the warning names the model passed, the one
+    reported and the field the passed model came from."""
+    repo = _argon_repo(tmp_path, harness, fields, api_id)
+    reviews_dir(repo, "M1.1").mkdir(parents=True, exist_ok=True)
+    (reviews_dir(repo, "M1.1") / "PACKET.md").write_text(
+        "# Review packet\n\n**Commit under review:** HEAD\n")
+    bin_dir, calls = tmp_path / "bin", tmp_path / "calls.jsonl"
+    bin_dir.mkdir()
+    for name in ("claude", "agent"):
+        (bin_dir / name).write_text(FAKE_HARNESS.format(python=sys.executable, calls=str(calls)))
+        (bin_dir / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    if want is None:   # no model to pass: refused before any launch, as `prompt --channel cli` is
+        with pytest.raises(DelegateError, match="resolves to no API model id"):
+            review_delegate(repo, "M1.1", "gemini-4-argon-high", retries=0, backoff=0)
+        assert not calls.exists()
+        return
+    review_delegate(repo, "M1.1", "gemini-4-argon-high", retries=0, backoff=0)
+    argv = json.loads(calls.read_text().splitlines()[0])
+    assert argv[argv.index("--model") + 1] == want
+    field = "harness_model" if fields else "roster id" if harness == "cursor" else "profile api_id"
+    err = capsys.readouterr().err
+    assert f"passed to the harness: {want!r}, from the {field}" in err
+    assert "'gemini-4-argon-other'" in err

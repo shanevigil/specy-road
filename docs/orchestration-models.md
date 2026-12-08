@@ -143,7 +143,8 @@ both, which `worker sync` shows on the next turn. The check applies to a custom
 The roster `id` stays the label review records and the gate count. When the
 `id` is one of the profile's aliases (found that way or named by `profile:`),
 the alias is what `worker delegate` passes the harness as the model, since it is
-the id the harness lists; otherwise the profile's `api_id` is, as before.
+the id the harness lists; otherwise, on every harness but `cursor`, the profile's
+`api_id` is, as before.
 An entry's `harness_model` overrides both: it is the id the harness CLI expects
 when the roster `id` is not one (`claude --model` takes `claude-opus-5-5`, not
 a label like `opus-main`), and the default commands pass it as `--model` / `-m` on
@@ -153,6 +154,18 @@ has a dot and no `harness_model`. When a worker exits non-zero before its
 first stream event, its `error` event quotes the harness's last error line from
 `work/.workers/<id>.log` (an HTTP 404 for an unknown model, say), not only the
 log's name.
+
+A `cursor` entry resolves in its own order: its `harness_model`; else the
+literal `--model` of its `channels.cli` (that command runs as written); else the
+roster `id` when the profile's `api_id` is concrete; else no model, when that
+`api_id` is empty or `unknown` (the harness runs its default) or there is no
+profile (the entry routes as `dynamic`, see `routing` below, and an unpinned
+approval does not count). The roster `id` outranks a concrete `api_id` because
+it is the selector Cursor's CLI takes, including an effort suffix such as
+`gemini-4-argon-high` that the vendor's `api_id` drops. When a reviewer launched
+with the default command reports another model, the `model_mismatch` warning
+names the model passed, the model reported and the field that won
+(`harness_model`, profile `api_id` or roster `id`).
 
 ```yaml
   - id: opus-main

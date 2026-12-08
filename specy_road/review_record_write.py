@@ -530,7 +530,7 @@ def _filed_turn(launch: Any, adapter: Any, root: Path, model: str, reviews: Path
     text = _run_span(before.owned, path, span)
     entry, prof = rostered(root, model)
     reported, state = check_run(text, entry, prof)
-    if note := check_note(state, reported, model):
+    if note := check_note(state, reported, model, entry, prof):
         print(note, file=sys.stderr)
     answer = final_answer(adapter, text, output)
     outcome = file_review(

@@ -300,13 +300,26 @@ def roster_entry(config: dict[str, Any], model_id: str) -> dict[str, Any] | None
 
 
 def harness_model(entry: dict[str, Any], profile_api_id: str | None = None) -> str | None:
-    """The model id a harness is told for roster ``entry``: its ``harness_model``, else the profile's ``api_id``,
-    else the roster ``id``. ``None`` (a profile whose ``api_id`` is ``unknown``) means the harness's default."""
+    """The model id a harness is told for roster ``entry``: :func:`harness_model_source`'s model."""
+    return harness_model_source(entry, profile_api_id)[0]
+
+
+def harness_model_source(
+    entry: dict[str, Any], profile_api_id: str | None = None
+) -> tuple[str | None, str]:
+    """``(model, field)``: the model id a harness is told for roster ``entry`` and the field it
+    came from. The entry's ``harness_model``, else the profile's ``api_id``, else the roster
+    ``id``; for a ``cursor`` entry the roster ``id`` outranks a concrete profile ``api_id``, since
+    the id is the Cursor selector (with any effort suffix the api_id drops). ``None`` (a profile
+    whose ``api_id`` is empty or ``unknown``) means the harness's default."""
     if entry.get("harness_model"):
-        return str(entry["harness_model"])
+        return str(entry["harness_model"]), "harness_model"
     if profile_api_id is not None:
-        return None if profile_api_id.strip().lower() in ("", "unknown") else profile_api_id
-    return str(entry["id"])
+        if profile_api_id.strip().lower() in ("", "unknown"):
+            return None, "profile api_id"
+        if entry.get("harness") != "cursor":
+            return profile_api_id, "profile api_id"
+    return str(entry["id"]), "roster id"
 
 
 def harness_model_warnings(config: dict[str, Any]) -> list[str]:

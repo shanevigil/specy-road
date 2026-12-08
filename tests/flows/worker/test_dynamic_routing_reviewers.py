@@ -17,7 +17,7 @@ from tests.support.harness import FAKE, make_worker_repo, wait_for_worker, worke
 from specy_road.orchestration.workers import worker_runner as wr
 from specy_road.orchestration.workers import worker_state as ws
 from specy_road.orchestration_pinned import pinned_config
-from specy_road.orchestration_routing import entry_routing, routing_problem
+from specy_road.orchestration_routing import entry_launch_model, entry_routing, routing_problem
 from specy_road.bundled_scripts.review_cli import reviewer_eligibility
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate
@@ -98,7 +98,14 @@ def test_usage_keeps_requested_and_observed_model_and_sync_flags_a_mismatch(tmp_
     assert (mismatch in capsys.readouterr().out) is (told == "claude-sonnet-5-5")
 
 
-def test_claude_code_unknown_profile_api_id_routes_dynamic_and_names_harness_model(tmp_path: Path) -> None:
+@pytest.mark.parametrize("harness, api_id, launched", [
+    ("claude-code", "unknown", None),
+    ("cursor", "unknown", None),             # the roster id never replaces an unknown api_id
+    ("cursor", "claude-opus-5-5", "opus"),   # concrete api_id: the roster id is the selector
+    ("claude-code", "claude-opus-5-5", "claude-opus-5-5"),
+])
+def test_unknown_profile_api_id_routes_dynamic_and_names_harness_model(
+        tmp_path: Path, harness: str, api_id: str, launched: str | None) -> None:
     """M15.31 A4: any harness whose resolved model is none is dynamic; the gate names harness_model before pinned."""
     from tests.support.profiles import commit_profile, make_profile_repo, OPUS
 
@@ -106,17 +113,21 @@ def test_claude_code_unknown_profile_api_id_routes_dynamic_and_names_harness_mod
     roster = repo / "roadmap" / "orchestration.yaml"
     roster.write_text(roster.read_text().replace(
         "    roles: [coordinator, executor, reviewer]",
-        "    roles: [coordinator, executor, reviewer]\n    harness: claude-code"))
+        f"    roles: [coordinator, executor, reviewer]\n    harness: {harness}"))
     prof = repo / "model-profiles" / "anthropic-claude" / OPUS.name
-    prof.write_text(prof.read_text().replace("api_id: claude-opus-5-5", "api_id: unknown"))
+    prof.write_text(prof.read_text().replace("api_id: claude-opus-5-5", f"api_id: {api_id}"))
     commit_profile(repo)
     config, err = pinned_config(repo)
     assert err is None
     entry = next(e for e in config["roster"] if e.get("id") == "opus")
-    assert entry_routing(repo, entry) == "dynamic"
+    assert entry_launch_model(repo, entry) == launched
+    assert entry_routing(repo, entry) == ("dynamic" if launched is None else "fixed")
     config["policy"] = {"reviewers_distinct_families": True}
     why = routing_problem(repo, config, {"model": "opus", "verdict": "approve"})
-    assert why and "harness_model" in why and "pinned: true" in why
+    if launched is None:
+        assert why and "harness_model" in why and "pinned: true" in why
+    else:
+        assert why is None
 
 
 @pytest.mark.parametrize("prologue, told, requested", [

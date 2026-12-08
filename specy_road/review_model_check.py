@@ -23,7 +23,7 @@ from specy_road.orchestration.model_names import (
     normalise,  # noqa: F401 — normalise re-exported
     same_model,
 )
-from specy_road.orchestration_config import harness_model
+from specy_road.orchestration_config import harness_model, harness_model_source
 from specy_road.review_answer import stream_lines
 from specy_road.orchestration.workers.worker_adapter_codex import thread_model
 from specy_road.orchestration.workers.worker_adapter_parsers import init_model
@@ -112,10 +112,12 @@ def rostered(root: Path, model: str) -> tuple[dict[str, Any], Any]:
 
 def resolve_effective_model(entry: dict[str, Any], profile: Any = None) -> str | None:
     """The one model a roster ``entry`` stands for, or ``None`` when it has none. It applies
-    :func:`~specy_road.orchestration_config.harness_model`: the entry's ``harness_model``, else the profile's
-    ``api_id``, else the roster ``id``. The result is rejected when empty or the ``unknown`` sentinel, whichever step
-    produced it (an explicit ``harness_model: unknown``, a profile ``api_id`` of ``unknown``, or an ``id`` of
-    ``unknown`` with no profile). ``prompt`` shows and launches with this model, and :func:`check` compares against it."""
+    :func:`~specy_road.orchestration_config.harness_model`: the entry's ``harness_model``, else the
+    profile's ``api_id``, else the roster ``id`` (for ``cursor``, the roster ``id`` before a
+    concrete ``api_id``). The result is rejected when empty or the ``unknown`` sentinel, whichever
+    step produced it (an explicit ``harness_model: unknown``, a profile ``api_id`` of ``unknown``,
+    or an ``id`` of ``unknown`` with no profile). ``prompt`` shows and launches with this model,
+    and :func:`check` compares against it."""
     model = harness_model(entry, profile.api_id if profile is not None else None)
     return None if (model or "").strip().lower() in ("", "unknown") else str(model)
 
@@ -135,11 +137,22 @@ def check(reported: str | None, entry: dict[str, Any], profile: Any = None) -> C
     return "match" if same_model(reported, effective, None, own) else "mismatch"
 
 
-def check_note(state: Check, reported: str | None, model: str) -> str:
-    """The stderr line for ``state``; ``""`` on a match."""
+def check_note(state: Check, reported: str | None, model: str,
+               entry: dict[str, Any] | None = None, profile: Any = None) -> str:
+    """The stderr line for ``state``; ``""`` on a match. Given the roster ``entry`` (and its pinned
+    ``profile``) of a default-command launch, a mismatch also names the model passed to the
+    harness and the field it came from
+    (:func:`~specy_road.orchestration_config.harness_model_source`); a ``channels.cli`` launch
+    keeps the short line."""
     if state == "mismatch":
-        return (f"warning: {MISMATCH_REASON}: the roster names {model!r}, the harness reported {reported!r}; the "
-                "record is filed with model_mismatch and does not count toward the gate")
+        sent = ""
+        if entry is not None and not (entry.get("channels") or {}).get("cli"):
+            api_id = profile.api_id if profile is not None else None
+            passed, field = harness_model_source(entry, api_id)
+            sent = f" (passed to the harness: {passed!r}, from the {field})"
+        return (f"warning: {MISMATCH_REASON}: the roster names {model!r}{sent}, the harness "
+                f"reported {reported!r}; the record is filed with model_mismatch and does not "
+                "count toward the gate")
     if state == "unreported":
         return f"warning: the harness reported no model; specy-road cannot confirm it ran {model!r}"
     return ""
