@@ -103,6 +103,8 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.25` apply --help states the entry format, and the plan view lists a gate nothing depends on yet `apply-help-states-the-entry-format-and-the-plan-view-lists-a` — task — **Complete**
     - `M16.8.26` rc6 cleanup: upgrade.py split below the 750-line alert, a ref-named profile read is re-read after the ref moves, and stale alias and brainstorm wording fixed `rc6-cleanup-upgrade-py-split-below-the-750-line-alert-a-ref` — task — **Complete**
     - `M16.8.27` rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time `rc6-trust-cleanup-repair-launch-checked-linear-kept-block` — task — **Not Started**
+    - `M16.8.28` Grok Build rename (docs and templates): adopter-facing prose names Grok Build (formerly Cursor); every cursor identifier, .cursor/ path and agent command is unchanged `grok-build-rename-docs-and-templates` — task — **Not Started**
+    - `M16.8.29` Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged `grok-build-rename-printed-messages` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -201,8 +203,6 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.55` Process content outside sr/ leaves the tracked tree: design notes, census and effort-study scripts and Cursor rules become untracked and ignored `process-content-untracked` — task — **Complete**
   - `M22.56` Neutral identities in tests: no real name or username `neutral-test-identities` — task — **Complete**
   - `M22.57` Promotion is one squashed commit on main without WIP history, and the built sdist and wheel pass the hygiene gate before publish `promotion-without-wip-history` — task — **Complete**
-  - `M22.58` History-rewrite rehearsal on a mirror: filter-repo run, hygiene gate over every ref, an operator script and the old-to-new SHA map `history-rewrite-rehearsal` — task — **Not Started**
-  - `M22.59` Gate: history rewritten and published, Support filed, TestPyPI decided, every clone replaced `history-rewritten-and-published` — gate — **Not Started**
   - `M22.61` A headless turn that calls a question tool is a post-run finding, and the executor prompt says no person is reachable `headless-question-tool-flagged` — task — **Complete**
   - `M22.62` review record refuses empty notes and a notes digest another model already filed at the same commit `shared-notes-digest-refused` — task — **Complete**
   - `M22.63` A completed worker releases its slot lease, and a turn started by a queued message gets the caller's PYTHONPATH `completed-worker-frees-lease` — task — **Complete**
@@ -234,6 +234,10 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.89` safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there `safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so` — task — **Complete**
   - `M22.90` upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ `upgrade-says-when-files-under-work-are-tracked-now-that-the` — task — **Complete**
   - `M22.91` Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones `loading-the-roadmap-reads-each-committed-model-profile-once-per` — task — **Complete**
+  - `M22.92` Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands `public-export-build-check-and-print` — task — **Not Started**
+  - `M22.93` Two-repo release flow: the runbook, branch policy and publish workflow describe a private dev repo and a public release repo `two-repo-release-flow-runbook-policy-workflow` — task — **Not Started**
+  - `M22.94` Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed `repositories-cut-over` — gate — **Not Started**
+  - `M22.95` Gate: first release published from the public repository `first-release-from-public-repository` — gate — **Not Started**
 - `M17` 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 `pm-gui-orchestration-view` — phase — **In Progress**
   - `M17.1` Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 `pm-gui-orchestration-plan` — gate — **Complete**
   - `M17.2` PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock `gui-orch-view-model` — task — **Complete**
@@ -313,7 +317,6 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M23.6` Roster entries split into core fields and a typed run: block, read in both forms `roster-core-and-run-block` — task — **Not Started**
   - `M23.7` upgrade migrates rosters to core fields plus run: `roster-upgrade-to-run-block` — task — **Not Started**
   - `M23.8` The guard classifier becomes three rule tables with every verdict unchanged `the-guard-classifier-becomes-three-rule-tables-with-every-verdict-unchanged` — task — **Not Started**
-  - `M23.9` The toolkit roadmap sr/ moves to a private, separately cloned repository mounted at sr/; roadmap, grind and worker commands keep working `sr-private-mount` — task — **Not Started**
   - `M23.10` Run the multi-operator brainstorm for 0.3.2 (two or more operators on several machines, plus a PM in the PM GUI) `multi-operator-brainstorm` — task — **Not Started**
   - `M23.11` The post-run zone check counts only the leaf's own commits, not integration commits a merge brings in `the-post-run-zone-check-counts-only-the-leaf-s-own-commits-not` — task — **Not Started**
   - `M23.13` A delta review packet carries the required test-removal check, so a delta approve is not refused `a-delta-review-packet-carries-the-required-test-removal-check-so` — task — **Not Started**
@@ -328,7 +331,8 @@ Work behind these is deliberately held back until they clear.
 - `M16.8.6 Gate: the maintainer has tried the release candidate in their dependent projects` — **Not Started**
 - `M16.8.9 Gate: ready to tag 0.3.1` — **Not Started**
 - `M16.8.10 Gate: 0.3.1 tagged` — **Not Started**
-- `M22.59 Gate: history rewritten and published, Support filed, TestPyPI decided, every clone replaced` — **Not Started**
+- `M22.94 Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed` — **Not Started**
+- `M22.95 Gate: first release published from the public repository` — **Not Started**
 - `M23.2 Gate: the release that shipped the M16 aliases is out and the maintainer closes the alias window` — **Not Started**
 
 ## Dependencies that were removed
@@ -352,7 +356,7 @@ Someone deliberately dropped these. Check why before re-adding one.
 - 2026-11-09 `M16.7.3` stopped depending on `M16.7.2 Tests: apply the dedupe worklist for review gate`
 - 2026-11-09 `M16.7.4` stopped depending on `M16.7.3 Tests: apply the dedupe worklist for worker`
 - 2026-11-09 `M22.64` stopped depending on `M16.2.3 Git queries and registry I/O go through one helper each`
-- 2026-11-09 `M22.58` stopped depending on `M23.9 The toolkit roadmap sr/ moves to a private, separately cloned repository mounted at sr/; roadmap, grind and worker commands keep working`
+- 2026-11-09 `M22.58` stopped depending on `1d6c8e4b-7a95-4e20-9c3f-d58b2e0a9f16` (no longer live)
 - 2026-11-09 `M22.55` stopped depending on `M22.54 Public-hygiene gate: personal data, machine setup and process content refused in tracked files and commit messages`
 - 2026-11-09 `M18.1` stopped depending on `7b52d543-e78c-4e74-bcd1-24d5a8b3034b` (no longer live)
 - 2026-11-09 `M16.5.7` stopped depending on `M23.7 upgrade migrates rosters to core fields plus run:`
@@ -390,6 +394,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
+- `M16.8.27` on `feature/rm-rc6-trust-cleanup-repair-launch-checked-linear-kept-block` since 2026-12-07
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
