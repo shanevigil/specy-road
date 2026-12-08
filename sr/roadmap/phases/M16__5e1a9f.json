@@ -317,7 +317,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.29_grok-build-rename-printed-messages_31c1cecb-bb99-4285-988c-1071eae093f8.md",
       "sibling_order": 25,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_adapters.py",

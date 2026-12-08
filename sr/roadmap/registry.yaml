@@ -81,29 +81,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: grok-build-rename-printed-messages
-    node_id: M16.8.29
-    branch: feature/rm-grok-build-rename-printed-messages
-    touch_zones:
-      - specy_road/orchestration/workers/worker_adapters.py
-      - specy_road/agents_md_block.py
-      - specy_road/bundled_scripts/worker_cli.py
-      - specy_road/bundled_scripts/orchestration_guard_cli.py
-      - specy_road/orchestration/guard/tool_call_guard_adapters.py
-      - specy_road/bundled_scripts/refresh_stubs.py
-      - specy_road/specyrd_init.py
-      - tests/flows/worker/test_context_meter_rules_memory_nested.py
-      - tests/parity/workers/golden/hook_cursor.txt
-      - CHANGELOG.md
-      - tests/flows/worker/test_worker_resume_permissions.py
-      - tests/cli/test_session_guard.py
-      - tests/flows/orchestrate/test_orchestration_guard_hooks.py
-      - tests/unit/test_specyrd_skills.py
-      - tests/flows/init/test_skill_mirrors.py
-    started: '2026-12-07'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-08T20:38:39+00:00'
   - codename: abort-worktree-claim-from-its-own-worktree
     node_id: M16.8.31
     branch: feature/rm-abort-worktree-claim-from-its-own-worktree
