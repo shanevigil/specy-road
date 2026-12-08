@@ -19,6 +19,13 @@ body. Keep section bodies focused; link to PRs for detail.
   file-limits notice and the line-cap report to `upgrade_reports.py`; `specy-road upgrade` behaves
   as before.
 
+### Fixed
+
+- `prompt --channel cli --run` checks the parse-repair launch with the same per-argument
+  size limit as the first launch, and a repair command over that limit is a rerun (exit 1)
+  with no second launch. When text follows the last JSON object, the block kept is still
+  the last schema-valid block.
+
 ## [v0.3.1-rc6] - 2026-12-05
 
 Sixth prerelease for v0.3.1. Routed to TestPyPI by release-publish.yml.
