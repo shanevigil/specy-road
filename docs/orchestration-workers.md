@@ -116,7 +116,7 @@ roster:
     # `--resume <id>` on resume. A command that names {session} or
     # {session_flag} serves launch AND `message` / `resume` (the same line, run
     # again with the recorded id). `cli_resume` (it must name {session} or {session_flag}) is what
-    # `message` / `resume` run instead, for Codex and Cursor, whose resume is its own command; a launch
+    # `message` / `resume` run instead, for Codex and Grok Build, whose resume is its own command; a launch
     # command with neither and no cli_resume makes `delegate` warn, and its resumes run the default
     # command with the default's permissions. `delegate` also notes a command printing text, not stream-json.
     # {reviews_dir} is the main checkout's work/reviews/<ID>, for your harness's
@@ -129,7 +129,7 @@ roster:
     # Codex (the launch's own policy, repeated: `exec resume` carries only the conversation):
     #   cli: "codex exec --json -c sandbox_mode=workspace-write -c sandbox_workspace_write.network_access=true -c approval_policy=never - < {prompt}"
     #   cli_resume: "codex exec resume --json -c sandbox_mode=workspace-write -c sandbox_workspace_write.network_access=true -c approval_policy=never {session} - < {prompt}"
-    # Cursor (the default's permissions, sandbox on and no --force, as your own command; "<prompt>" puts the text
+    # Grok Build (the default's permissions, sandbox on and no --force, as your own command; "<prompt>" puts the text
     # on the command line, so a prompt over 128 KiB is refused before launch: docs/orchestration-harness-launch.md):
     #   cli: "agent -p --output-format stream-json --trust --sandbox enabled --add-dir {reviews_dir} \"<prompt>\""
     #   cli_resume: "agent -p --resume {session} --output-format stream-json --trust --sandbox enabled --add-dir {reviews_dir} \"<prompt>\""
@@ -162,7 +162,7 @@ profile's `aliases` so the prompt still carries the model notes
 ([orchestration-models.md](orchestration-models.md#model-profiles-models-and-prompt)).
 
 ```yaml
-  - id: gpt-5.6-sol-high            # Cursor's id for GPT-5.6 Sol at high effort
+  - id: gpt-5.6-sol-high            # Grok Build's id for GPT-5.6 Sol at high effort
     family: openai
     roles: [reviewer]
     harness: cursor
