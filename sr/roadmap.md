@@ -104,7 +104,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.26` | rc6 cleanup: upgrade.py split below the 750-line alert, a ref-named profile read is re-read after the ref moves, and stale alias and brainstorm wording fixed | task | Agentic-led | Complete |
 | `M16.8.27` | rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time | task | Agentic-led | Complete |
 | `M16.8.28` | Grok Build rename (docs and templates): adopter-facing prose names Grok Build (formerly Cursor); every cursor identifier, .cursor/ path and agent command is unchanged | task | Agentic-led | Complete |
-| `M16.8.29` | Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged | task | Agentic-led | Not Started |
+| `M16.8.29` | Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged | task | Agentic-led | Complete |
 | `M16.8.30` | Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from | task | Agentic-led | Not Started |
 | `M16.8.31` | abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it | task | Agentic-led | Not Started |
 | `M16.8.32` | review accept-policy --all-open names claims with unavailable branch refs and accepts readable policy changes after confirmation | task | Agentic-led | Not Started |

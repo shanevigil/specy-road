@@ -136,7 +136,8 @@ def test_codex_non_denials_stay_silent() -> None:
 def test_cursor_non_denial_is_an_explicit_allow_pending_ide_confirmation() -> None:
     """Cursor fails open on empty output, so the answer stays `allow`; runbook §3 confirms its effect in a real IDE."""
     assert json.loads(ADAPTERS["cursor"].on_allow(None)[0]) == {"permission": "allow"}
-    assert "unverified" in ADAPTERS["cursor"].notes or "runbook" in ADAPTERS["cursor"].notes
+    notes = ADAPTERS["cursor"].notes
+    assert "Grok Build's CLI" in notes and "unverified" in notes and ".cursor/hooks.json" in notes
 
 
 # --- B17: broad commit / add pathspecs ----------------------------------------
