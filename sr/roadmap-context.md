@@ -234,7 +234,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.89` safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there `safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so` — task — **Complete**
   - `M22.90` upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ `upgrade-says-when-files-under-work-are-tracked-now-that-the` — task — **Complete**
   - `M22.91` Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones `loading-the-roadmap-reads-each-committed-model-profile-once-per` — task — **Complete**
-  - `M22.92` Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands `public-export-build-check-and-print` — task — **Not Started**
+  - `M22.92` Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands `public-export-build-check-and-print` — task — **Complete**
   - `M22.93` Two-repo release flow: the runbook, branch policy and publish workflow describe a private dev repo and a public release repo `two-repo-release-flow-runbook-policy-workflow` — task — **Not Started**
   - `M22.94` Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed `repositories-cut-over` — gate — **Not Started**
   - `M22.95` Gate: first release published from the public repository `first-release-from-public-repository` — gate — **Not Started**
@@ -401,7 +401,6 @@ Do not pick these up.
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
 - `M19.6` on `feature/rm-the-orchestrator-cleans-up-landed-leaves-and-stale-worktrees-automatically-saving-hand-off-files-first` since 2026-11-05
 - `M19.7` on `feature/rm-notices-for-how-the-agent-files-fit-together-missing-claude-md-import-two-load-orders-floor-read-twice` since 2026-11-05
-- `M22.92` on `feature/rm-public-export-build-check-and-print` since 2026-12-07
 
 ## Quality by area
 
@@ -411,19 +410,17 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `CHANGELOG.md` **flagged** | 33 | 0 | 2.39 | 61% | 8 | 1 |
-| `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
+| `CHANGELOG.md` **flagged** | 32 | 0 | 2.41 | 59% | 8 | 1 |
 | `constraints` **flagged** | 9 | 0 | 4.44 | 89% | 313 | 1 |
-| `docs` **flagged** | 19 | 0 | 3.21 | 68% | 291 | 1 |
+| `docs` **flagged** | 18 | 0 | 3.28 | 67% | 291 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `scripts` **flagged** | 7 | 0 | 4.71 | 100% | 326 | 1 |
-| `specy_road` **flagged** | 31 | 0 | 2.48 | 58% | 13 | 1 |
-| `suggested_prompts` **flagged** | 2 | 0 | 3.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 42 | 0 | 2.81 | 60% | 356 | 2 |
+| `specy_road` **flagged** | 30 | 0 | 2.50 | 57% | 13 | 1 |
+| `suggested_prompts` **flagged** | 1 | 0 | 5.00 | 100% | 2 | 0 |
+| `tests` **flagged** | 43 | 0 | 2.81 | 60% | 357 | 2 |
 | `tools` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
