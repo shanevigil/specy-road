@@ -70,14 +70,6 @@ entries:
     started: '2026-11-05'
     owner: savigil
     implementation_review: pending
-  - codename: audit-every-path-that-writes-and-reads-back-text-or-rewrites-a
-    node_id: M22.82
-    branch: feature/rm-audit-every-path-that-writes-and-reads-back-text-or-rewrites-a
-    touch_zones:
-      - sr/docs/research/
-    started: '2026-11-20'
-    owner: savigil
-    implementation_review: pending
   - codename: an-operator-decision-carries-across-the-registry-stamp-mark
     node_id: M16.8.18
     branch: feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark
