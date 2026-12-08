@@ -176,3 +176,13 @@ entries:
     started: '2026-12-08'
     owner: savigil
     implementation_review: pending
+  - codename: codex-linked-worktree-handoff
+    node_id: M16.8.38
+    branch: feature/rm-codex-linked-worktree-handoff
+    touch_zones:
+      - specy_road/orchestration/workers/worker_adapter_codex.py
+      - tests/flows/worker/test_worker_handoff_writable.py
+      - docs/orchestration-workers.md
+    started: '2026-12-08'
+    owner: savigil
+    implementation_review: pending
