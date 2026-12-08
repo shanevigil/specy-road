@@ -155,7 +155,7 @@ pip install -e ".[dev,gui]"
 You get two CLI commands:
 
 - **`specy-road`** — validate, brief, export, init project, do-next loop, GUI.
-- **`specyrd`** — optional agent skills for Cursor, Claude Code and Codex ([Skills](#skills-specyrd-init)).
+- **`specyrd`** — optional agent skills for Grok Build (formerly Cursor), Claude Code and Codex ([Skills](#skills-specyrd-init)).
 
 Verify the CLI from a source checkout. The `--repo-root` path below is this repository's dogfood test fixture; consumer projects validate their own initialized repo root instead.
 
@@ -202,7 +202,7 @@ Paths sit under the project root (`sr/.specyrd/…` in the nested layout). Codex
 
 ### Skills: `specyrd init`
 
-The **`specyrd`** CLI (installed with this package) lays down **thin** markdown skills that tell the agent to run **`specy-road`** from the repo root — they are not a second source of truth. Each command is **one file**, `.agents/skills/<name>/SKILL.md`: Cursor and Codex read that directory natively, and the `claude-code` pack adds a symlink per skill under `.claude/skills/` so Claude Code reads the same file. `--ai generic` writes flat `.md` files into a directory you choose.
+The **`specyrd`** CLI (installed with this package) lays down **thin** markdown skills that tell the agent to run **`specy-road`** from the repo root — they are not a second source of truth. Each command is **one file**, `.agents/skills/<name>/SKILL.md`: Grok Build and Codex read that directory natively, and the `claude-code` pack adds a symlink per skill under `.claude/skills/` so Claude Code reads the same file. `--ai generic` writes flat `.md` files into a directory you choose.
 
 - **CLI-first:** Canonical invocations remain `specy-road validate`, `specy-road brief`, `specy-road export` and `specy-road file-limits`.
 - **No Spec Kit collision:** `specyrd` is not the Spec Kit `specify` CLI. **specy-road** uses flat **`planning/*.md`** feature sheets per node — not that tool.
@@ -226,7 +226,7 @@ Three files belong to **you**, and `specyrd init` only maintains one delimited b
 
 See `.specyrd/README.md` after init for a short pointer (and `manifest.json` for which packs were applied).
 
-**Skills, one source for every harness.** Cursor and Codex both read
+**Skills, one source for every harness.** Grok Build and Codex both read
 `.agents/skills/<name>/SKILL.md` natively and follow symlinked skill folders;
 Claude Code reads `.claude/skills/<name>/SKILL.md` and loads a skill directory
 that is a symlink. That is the layout `specyrd init` writes (verified against
@@ -309,7 +309,7 @@ copy of one profile).
 
 **`upgrade --only stubs` — the skills from `specyrd init`, and the managed blocks.**
 One skill per command under `.agents/skills/<name>/SKILL.md`, read natively by
-Cursor and Codex and through a symlink per skill under `.claude/skills/` by
+Grok Build and Codex and through a symlink per skill under `.claude/skills/` by
 Claude Code (or a flat directory for `--ai generic`), plus `.specyrd/README.md`.
 It rewrites exactly the paths `.specyrd/manifest.json` records as managed,
 installs stubs that shipped since you initialized, re-applies the managed
@@ -321,7 +321,7 @@ When the `.gitignore` block changes, a real run lists the files git stopped show
 
 Stubs this version no longer installs for your recorded `--role` are **listed, not deleted**, unless you pass `--prune`. They are paths the
 manifest recorded as the kit's, so `--prune` deletes exactly the list shown (and a directory it leaves empty).
-Skills ship once, in `.agents/skills/` plus the `.claude/skills/` links; `specyrd init` writes nothing under `.cursor/` or `.codex/`. A `specyrd-*` copy of an installed skill under `.cursor/skills/`, `.codex/skills/` or `.cursor/commands/` makes Cursor or Codex, which already read `.agents/skills/`, load that skill twice: `validate` warns while one exists, and `--prune` also deletes each copy that is a link to the skill or a verbatim specyrd stub (one recorded for a `generic` pack is that pack's, not a copy). A copy you edited is named in the warning for you to delete.
+Skills ship once, in `.agents/skills/` plus the `.claude/skills/` links; `specyrd init` writes nothing under `.cursor/` or `.codex/`. A `specyrd-*` copy of an installed skill under `.cursor/skills/`, `.codex/skills/` or `.cursor/commands/` makes Grok Build or Codex, which already read `.agents/skills/`, load that skill twice: `validate` warns while one exists, and `--prune` also deletes each copy that is a link to the skill or a verbatim specyrd stub (one recorded for a `generic` pack is that pack's, not a copy). A copy you edited is named in the warning for you to delete.
 
 Once the upgrade is committed, `specy-road validate --strict` (exit 1 on any warning) can gate CI next to `export --check` and `digest --check`.
 
@@ -331,7 +331,7 @@ Once the upgrade is committed, `specy-road validate --strict` (exit 1 on any war
 
 - **Commands became skills.** 0.2.x installed `.cursor/commands/specyrd-*.md`
   and `.claude/commands/specyrd-*.md`; 0.3 installs one skill per command under
-  `.agents/skills/`, which Cursor, Codex and Claude Code all read. Until the old
+  `.agents/skills/`, which Grok Build, Codex and Claude Code all read. Until the old
   files are gone each `/specyrd-…` command appears twice: `upgrade --prune`
   (or `upgrade --only stubs --prune`) removes them; `--dry-run` counts them first.
 - **`AGENTS.md` has a managed block.** `upgrade` inserts it, with or
@@ -393,7 +393,7 @@ specy-road sync
 
 Run all of these with `--repo-root /path/to/consumer/repo` if your shell is not already inside the consumer repo (for example when you're working in the toolkit clone and pointing at `playground/`).
 
-`validate` ends with one `context:` line per harness: the lines and bytes of each instruction file it injects into every session started in the project root, and of the specy-road section inside it. Claude Code's line includes each file a counted file pulls in with an `@path` import (outside code spans and fenced blocks, relative to the importing file, up to four hops), such as the `.specyrd/AGENTS.md` the `CLAUDE.md` stub imports; an import outside the git root, and `.specyrd/AGENTS.local.md` (personal, gitignored) whether imported or not, are machine-local notes, never counted. Codex reads, in each directory from the git root down, the first non-empty of `AGENTS.override.md` then `AGENTS.md` (none of the `.specyrd/` files), and truncates them at its 32 KiB `project_doc_max_bytes` budget; Claude Code reads `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` from the working directory up to the filesystem root (or `AGENTS.md` and `.claude/AGENTS.md` when none of those is present), plus every `.md` under `.claude/rules/` (recursively) from the git root down whose frontmatter does not set `paths` (a path-scoped rule loads only when Claude works on a matching file, so it is not counted), and documents a target of under 200 lines per file. Claude Code skips an instruction file over 4 MiB and loads none of it, so such a file is never counted: inside the git root it is a warning, outside it a note. Cursor reads `AGENTS.md` and `CLAUDE.md` from the git root down plus the rules under `.cursor/rules/` whose frontmatter sets `alwaysApply: true` (a rule scoped by glob or description loads only when it matches, so it is not counted); a nested `AGENTS.md` elsewhere below the git root applies only when the agent edits a file below it, so those get a note, found with `git ls-files` (ignored directories are not searched), and are not counted; Copilot reads `AGENTS.md` and `.claude/CLAUDE.md` in the git root and the working directory plus `.github/copilot-instructions.md` and the path-specific `.github/instructions/**/*.instructions.md`. Neither documents a size limit, so their lines report a total and never warn. Only files inside the git root count toward those limits, so exceeding one there is a warning and `validate --strict` fails on it. Files outside the git root — ancestor instructions, `~/.claude/CLAUDE.md`, and `AGENTS.override.md` or `AGENTS.md` in the Codex home (`$CODEX_HOME`, else `~/.codex`) — are notes labelled user-level / machine-local and are never a warning. So is Claude Code's auto memory, `~/.claude/projects/<repo>/memory/MEMORY.md` (`<repo>` is the main checkout's path with each non-alphanumeric character replaced by `-`, so every worktree shares it): the note gives the file's size and the part Claude Code loads, its first 200 lines or 25 KB, whichever comes first. A global `AGENTS.override.md` in the Codex home gets a note of its own: every Codex session on the machine reads it in place of the `AGENTS.md` beside it.
+`validate` ends with one `context:` line per harness: the lines and bytes of each instruction file it injects into every session started in the project root, and of the specy-road section inside it. Claude Code's line includes each file a counted file pulls in with an `@path` import (outside code spans and fenced blocks, relative to the importing file, up to four hops), such as the `.specyrd/AGENTS.md` the `CLAUDE.md` stub imports; an import outside the git root, and `.specyrd/AGENTS.local.md` (personal, gitignored) whether imported or not, are machine-local notes, never counted. Codex reads, in each directory from the git root down, the first non-empty of `AGENTS.override.md` then `AGENTS.md` (none of the `.specyrd/` files), and truncates them at its 32 KiB `project_doc_max_bytes` budget; Claude Code reads `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` from the working directory up to the filesystem root (or `AGENTS.md` and `.claude/AGENTS.md` when none of those is present), plus every `.md` under `.claude/rules/` (recursively) from the git root down whose frontmatter does not set `paths` (a path-scoped rule loads only when Claude works on a matching file, so it is not counted), and documents a target of under 200 lines per file. Claude Code skips an instruction file over 4 MiB and loads none of it, so such a file is never counted: inside the git root it is a warning, outside it a note. Grok Build reads `AGENTS.md` and `CLAUDE.md` from the git root down plus the rules under `.cursor/rules/` whose frontmatter sets `alwaysApply: true` (a rule scoped by glob or description loads only when it matches, so it is not counted); a nested `AGENTS.md` elsewhere below the git root applies only when the agent edits a file below it, so those get a note, found with `git ls-files` (ignored directories are not searched), and are not counted; Copilot reads `AGENTS.md` and `.claude/CLAUDE.md` in the git root and the working directory plus `.github/copilot-instructions.md` and the path-specific `.github/instructions/**/*.instructions.md`. Neither documents a size limit, so their lines report a total and never warn. Only files inside the git root count toward those limits, so exceeding one there is a warning and `validate --strict` fails on it. Files outside the git root — ancestor instructions, `~/.claude/CLAUDE.md`, and `AGENTS.override.md` or `AGENTS.md` in the Codex home (`$CODEX_HOME`, else `~/.codex`) — are notes labelled user-level / machine-local and are never a warning. So is Claude Code's auto memory, `~/.claude/projects/<repo>/memory/MEMORY.md` (`<repo>` is the main checkout's path with each non-alphanumeric character replaced by `-`, so every worktree shares it): the note gives the file's size and the part Claude Code loads, its first 200 lines or 25 KB, whichever comes first. A global `AGENTS.override.md` in the Codex home gets a note of its own: every Codex session on the machine reads it in place of the `AGENTS.md` beside it.
 
 Shape the roadmap before authoring it: `specy-road brainstorm start --topic "…" --under <ID>`, hand the prompt to your agent, `next-round`, `recommend`, `evidence` + `verify`, then `accept` / `reject --reason` / `park` and `promote` ([brainstorming.md](brainstorming.md)).
 

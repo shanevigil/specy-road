@@ -22,7 +22,7 @@
 **Related:** [`orchestration-models.md`](orchestration-models.md), [`orchestration-workers.md`](orchestration-workers.md), [`orchestration-review.md`](orchestration-review.md), [`grind-session.md`](grind-session.md).
 
 specy-road separates three roles around a roadmap leaf and prescribes how work passes
-between them — not **which** agent, IDE or vendor fills a role; a human, Claude Code, Cursor, Codex or a local model all fit. Other tools also drive those CLIs as workers; what is specy-road's is the governance around them, set out in [Where specy-road sits](philosophy-and-scope.md#where-specy-road-sits).
+between them — not **which** agent, IDE or vendor fills a role; a human, Claude Code, Grok Build (formerly Cursor), Codex or a local model all fit. Other tools also drive those CLIs as workers; what is specy-road's is the governance around them, set out in [Where specy-road sits](philosophy-and-scope.md#where-specy-road-sits).
 
 - **Coordinator** — picks the leaf, creates the branch or worktree, assembles the review packet, closes the review gate, finishes the leaf, and changes roadmap status.
 - **Executor** — reads the brief, changes only the leaf's touch zones, runs the verifiers, commits, writes a hand-off file, and **stops**.
@@ -497,17 +497,17 @@ sandbox run (2026-10-28) saw the guard block under
 `--dangerously-bypass-approvals-and-sandbox` too. The IDE extension is
 unverified.
 
-**Cursor** (verified against the hooks docs, 2026-10): a
+**Grok Build** (verified against the hooks docs, 2026-10): a
 `beforeShellExecution` hook in `.cursor/hooks.json`. The command arrives as
 top-level `command` on stdin; the answer is JSON on stdout,
 `{"permission": "allow" | "deny", "agent_message": "…"}`. Empty output on exit
 0 counts as a hook *failure*, which fails open unless `failClosed: true`, so
 the guard answers every event explicitly and the printed snippet sets
-`failClosed: true`. Observed on Cursor CLI 2026.10.22 (sandbox run,
+`failClosed: true`. Observed on the agent CLI 2026.10.22 (sandbox run,
 2026-10-28): the hook fires under `agent -p`, with and without `--force`, and
 `deny` holds; the model saw the short `user_message`, not `agent_message`.
-Cursor also runs `.claude/settings.json` hooks, naming its shell tool `Shell`;
-the `claude-code` format judges those too, so either snippet guards Cursor.
+Grok Build also runs `.claude/settings.json` hooks, naming its shell tool `Shell`;
+the `claude-code` format judges those too, so either snippet guards Grok Build.
 
 Get each snippet with `specy-road session guard --format cursor --print-config`
 (or `codex`). The repo's own test suite runs every adapter as a subprocess

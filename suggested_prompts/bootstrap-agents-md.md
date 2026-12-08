@@ -2,7 +2,7 @@
 
 Copy everything below the line into your agentic coding tool. Replace `[REPO_ROOT]` with your git root if you use absolute paths.
 
-**See also:** For governance-only adoption (vision, constitution, constraints, shared), use [`bootstrap-governance.md`](bootstrap-governance.md). This prompt focuses on **agent entrypoints** (`AGENTS.md`, `CLAUDE.md`, Cursor rules) and consumer/toolkit boundaries.
+**See also:** For governance-only adoption (vision, constitution, constraints, shared), use [`bootstrap-governance.md`](bootstrap-governance.md). This prompt focuses on **agent entrypoints** (`AGENTS.md`, `CLAUDE.md`, Grok Build (formerly Cursor) rules) and consumer/toolkit boundaries.
 
 ---
 
@@ -22,7 +22,7 @@ Framing matters: later phases merge into `CLAUDE.md` / `.cursor` for **this repo
 1. **Consumer AGENTS template:** Same content as `specy-road init project` → the project-root `AGENTS.md` (a short managed stub) and `.specyrd/AGENTS.md` (the full rules: load order, `specy-road brief` example, task loop, review, lean changes).
 2. **Agent rules and managed blocks** for consumer repos (Phase 3): the package ships `specy_road/templates/specyrd/agents-rules.md` (written to `.specyrd/AGENTS.md`, which specy-road owns and `specy-road upgrade` rewrites whole), `agents-md-block.md` (the short stub in the project-root `AGENTS.md`: a pointer to `.specyrd/AGENTS.md` plus seven core rules, repeated so an agent that reads only `AGENTS.md` still has them; `"agents_block": "minimal"` in the git root's `.specyrd/manifest.json` makes it a one-line pointer), `claude-md-block.md` (the optional `CLAUDE.md` stub whose imports carry the project prefix the template emits: `@.specyrd/AGENTS.md` and `@.specyrd/AGENTS.team.md` when the project root is the git root, `@sr/.specyrd/AGENTS.md` and `@sr/.specyrd/AGENTS.team.md` when that prefix is `sr/`; created only by `specyrd init --ai claude-code`, which also writes the two files it imports; `specy-road upgrade` (or `upgrade --only stubs`) refreshes or inserts it in any existing `CLAUDE.md`, whichever stub packs are installed) and `agents-team.md` (the header of `.specyrd/AGENTS.team.md`, created once and never rewritten). The stubs are **merged** between markers, never a wholesale replacement of this repo’s own `AGENTS.md` or `CLAUDE.md`. All paths are under the project root (`sr/.specyrd/…` in the nested layout).
 3. **Branching and registry:** `docs/git-workflow.md` (register on the integration branch, then `feature/rm-<codename>`, touch zones). `docs/git-workflow.md`, `docs/dev-workflow.md`, `docs/orchestration.md`, `docs/contributor-guide.md` and `docs/orchestration-workers.md` are not written by `specy-road init project` (that ships only `docs/supply-chain-security.md` and `docs/model-profiles-research-notes.md`). Read them in the toolkit repository, https://github.com/shanevigil/specy-road/tree/main/docs . `specy-road upgrade` copies a `docs/` file only when `.specyrd/AGENTS.md`'s load order names it and the repo lacks it.
-4. **Consumer boundary (copy-paste snippets):** Align with shipped stubs under `specy_road/templates/adoption/` in the package (`specy-road-consumer-claude-snippet.md`, `004-specy-road-consumer.mdc`) when merging the **specy-road (consumer)** section and optional Cursor rule—edit the consumer repo’s own files; do not treat those paths as the app’s source tree.
+4. **Consumer boundary (copy-paste snippets):** Align with shipped stubs under `specy_road/templates/adoption/` in the package (`specy-road-consumer-claude-snippet.md`, `004-specy-road-consumer.mdc`) when merging the **specy-road (consumer)** section and optional Grok Build rule—edit the consumer repo’s own files; do not treat those paths as the app’s source tree.
 
 ## Phase 1 — Discovery
 
@@ -50,7 +50,7 @@ Use the real repo's node IDs in any example you add.
 - **Preserve** project-specific instructions that do not contradict the rules.
 - **Add** only what is specific to this project: the team's stack, build and test commands, which `on_complete` mode (`pr` or `merge`) this repo uses, and whether the layout is embedded or nested. Specy-road instructions (roadmap, registry, review, git workflow) go in `.specyrd/AGENTS.team.md`, which `init project` creates and `upgrade` never rewrites; anything else outside the managed block in `AGENTS.md`; personal notes in `.specyrd/AGENTS.local.md` (gitignored).
 
-### specy-road consumer invariants (merge into the project-root `AGENTS.md` and/or optional Cursor rule)
+### specy-road consumer invariants (merge into the project-root `AGENTS.md` and/or optional Grok Build rule)
 
 Copy or adapt the following into the project-root **`AGENTS.md`** (and optionally into `.cursor/rules/`—see Phase 4b):
 
@@ -85,9 +85,9 @@ If `CLAUDE.md` exists, **merge** specy-road guidance:
 
 Do **not** delete existing sections (team stack, build commands, etc.) unless the user asked for a full replacement.
 
-## Phase 4b — Optional: Cursor rule for consumer boundary
+## Phase 4b — Optional: Grok Build rule for consumer boundary
 
-If the project uses Cursor, optionally add one **always-on** rule file, for example **`.cursor/rules/004-specy-road-consumer.mdc`**, so the boundary stays visible outside `AGENTS.md`. Copy or adapt from **`specy_road/templates/adoption/004-specy-road-consumer.mdc`** (install path under `site-packages/specy_road/templates/adoption/`). Content should reinforce: **`specy-road/` read-only** for toolkit fixes; **assessment/handoff** for suspected upstream bugs; optional **`.cursorignore`** on `specy-road/` when a local clone exists (see Phase 5).
+If the project uses Grok Build, optionally add one **always-on** rule file, for example **`.cursor/rules/004-specy-road-consumer.mdc`**, so the boundary stays visible outside `AGENTS.md`. Copy or adapt from **`specy_road/templates/adoption/004-specy-road-consumer.mdc`** (install path under `site-packages/specy_road/templates/adoption/`). Content should reinforce: **`specy-road/` read-only** for toolkit fixes; **assessment/handoff** for suspected upstream bugs; optional **`.cursorignore`** on `specy-road/` when a local clone exists (see Phase 5).
 
 ## Phase 5 — Optional: `specyrd` slash-command stubs and indexing
 

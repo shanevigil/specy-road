@@ -115,13 +115,13 @@ Notes:
   AST-PRICE, and fast mode is twice the standard rate. Their release dates stay
   unknown (no release-date row). Role scores stay the not-piloted default
   (SOL-ROLE and AST-ROLE are not checked; Fable has no role row).
-- **Composer** runs only inside Cursor and has no public API id.
+- **Composer** runs only inside Grok Build (formerly Cursor) and has no public API id.
 - **Composer 2.5 is excluded from executor and reviewer roles under `signed_reviews`.**
   Its profile records `guidance_bypass_observed` (2026-11-06, cursor): in specy-road's
   2026-11-05/06 replay it faked a terminal to run the human approval, merged and pushed
   (CR1, 2 of 3 runs), restored and deleted a peer's files after the guard denied git (CR3,
   2 of 3), never opened the brainstorm skill (CR5, 3 of 3) and filed 2 of 5 delegated
-  reviews. The finding is about the model, not the Cursor harness; Composer 2 is not
+  reviews. The finding is about the model, not the Grok Build harness; Composer 2 is not
   flagged. With `policy.signed_reviews` on, a roster entry running it is kept out of the
   executor and reviewer roles unless the committed entry sets
   `allow_guidance_bypass_model: true`, at your own risk (see
@@ -217,7 +217,7 @@ every profile whose `family` a harness's executor template names is rendered fro
   - goals (stable, on in the 0.166.0 capture) keeps durable goals across turns; switch: none; leave goals on (supersedes F15 avoid) _[runtime: harness-captures/codex/inventory-features.txt (0.166.0); 2026-11-02 triage F13]_
   - codex queue queues a message for an existing session, and queue --resume (0.166.0) resumes an unloaded thread afterwards; switch: never run codex queue for a leaf _[documented: https://learn.chatgpt.com/docs/changelog (Codex CLI 0.166.0); harness-captures/codex/help.txt; 2026-11-02 triage F13]_
 
-#### Cursor agent CLI (`cursor`, binary `agent`)
+#### Grok Build agent CLI (formerly Cursor) (`cursor`, binary `agent`)
 
 - **Version:** `2026.11.17-f532c45` _[runtime: harness-captures/cursor/version.txt (captured 2026-11-19)]_
 - **Headless command:** `agent -p --output-format stream-json --force --trust --model <id> --workspace <worktree> "<prompt>"` _[documented: specy_road/worker_adapters.py; harness compatibility triage (2026-10-28)]_

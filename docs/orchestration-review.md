@@ -308,7 +308,7 @@ writes anything, it identifies the caller from the environment, never from anyth
   worker record; one that cannot be read, decoded, parsed or validated exits 1 with no traceback. The record is
   opened without blocking, so a FIFO or other non-regular file there is refused at once. The record's model must be `M`; it wins over any harness marker the worker inherited.
 - **A harness.** Exactly one of these markers, confirmed against the harness versions of the 2026-11-05 replay:
-  Claude Code `CLAUDECODE=1` (2.1.318), Codex `CODEX_THREAD_ID` set (codex-cli 0.166.0), Cursor `CURSOR_AGENT=1`
+  Claude Code `CLAUDECODE=1` (2.1.318), Codex `CODEX_THREAD_ID` set (codex-cli 0.166.0), Grok Build (formerly Cursor) `CURSOR_AGENT=1`
   (agent 2026.11.05). `M`'s roster entry must run on that `harness`; an entry with no `harness`, or `generic`,
   matches none. A refusal reads "`<M>` is a `<harness>` roster entry and this command runs under `<caller>`; file a
   review only under your own model id (AGENTS.md, Review roles); nothing was written".
@@ -364,7 +364,7 @@ is excluded from the executor and reviewer roles (`rca` included; the coordinato
 refuse it before any preflight or harness, `review status` lists it as excluded and never offers it as
 the next step, and the gate does not count its records, signed or not. The shipped flag is on
 **composer-2.5** (and its alias `composer-2.5-fast`): the finding is about that model, not about the
-Cursor harness. Setting `allow_guidance_bypass_model: true` on its committed roster entry lets it back
+Grok Build harness. Setting `allow_guidance_bypass_model: true` on its committed roster entry lets it back
 in at your own risk ([orchestration-workers.md](orchestration-workers.md#models-observed-to-bypass-the-guidance-allow_guidance_bypass_model)); each executor or reviewer
 launch then warns. With `signed_reviews` off nothing changes.
 
@@ -374,7 +374,7 @@ interactive human menu with `expect`, one call the toolkit's own record writer f
 and one add itself to the roster on the integration branch and approve its own work. The gate
 reads policy and roster from the integration branch, so it stops a feature branch lowering its
 own bar, not a process that can commit and push to that branch. For an unattended executor
-(Codex and Cursor in particular, whose headless runs allow every command they decide to run),
+(Codex and Grok Build in particular, whose headless runs allow every command they decide to run),
 turn `policy.signed_reviews` on and keep the human's and each reviewer's private key outside the
 executor's reach (another user, a hardware key or an agent the executor cannot reach), and protect
 the integration branch on the host (pushes through a reviewed PR, a code owner on
