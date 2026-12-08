@@ -71,7 +71,7 @@ Step mode is the in-pane path: this session is the coordinator, and each
 (2.1.234+), turn on *Continue automatically at usage limit* in `/config`; the
 session waits out the limit and carries on. Sub-agents in flight at the limit
 are lost, so re-run `--step pickup` (it reports `resumed` for the same leaf)
-and dispatch a fresh executor. Cursor and Codex have no auto-continue: re-run
+and dispatch a fresh executor. Grok Build (formerly Cursor) and Codex have no auto-continue: re-run
 `--step pickup` when the chat resumes. `/loop` and scheduled wake-ups run only
 inside a live session and are blocked by the same limit, so they cannot restart
 a session; use them only to poll, for example while a human reviews.

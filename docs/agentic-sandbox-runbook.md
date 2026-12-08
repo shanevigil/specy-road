@@ -38,7 +38,7 @@
   into a fresh virtual environment (`pip install -e .`), so `specy-road`
   is the candidate.
 - Harness CLIs, signed in on the maintainer's own plans: `claude` (Claude
-  Code ≥ 2.1.302), `codex` (≥ 0.164), `agent` (Cursor CLI, 2026.10+). Note
+  Code ≥ 2.1.302), `codex` (≥ 0.164), `agent` (the agent CLI of Grok Build (formerly Cursor), 2026.10+). Note
   the versions in the evidence file; the adapters were verified against the
   2026-10-27 docs and flags drift.
 - OpenSSH ≥ 8.1 (`ssh-keygen -Y`; the docs state 8.1 as the floor, and the
@@ -70,7 +70,7 @@ In the Notes app:
    `.agents/skills/<name>/SKILL.md` per command; `.claude/skills/<name>` is a
    symlink to it; `AGENTS.md` is unchanged (its block comes from step 1).
 3. In each harness, invoke `specyrd-orchestrate`, `specyrd-brainstorm` and
-   `specyrd-do-next-task` by name (Claude `/name`, Codex `$name`, Cursor
+   `specyrd-do-next-task` by name (Claude `/name`, Codex `$name`, Grok Build
    `/name` or `@name`). Pass: the skill text is loaded (the agent quotes a
    line from it), not a lookalike community skill.
 4. Edit a stub, run `specy-road upgrade --only stubs`: only managed files change;
@@ -147,19 +147,19 @@ rules change model behaviour, not a FAIL.
    different `--agent` ids; the second prints the overlap warning;
    `session check` refuses a commit whose staged paths overlap the other.
 2. Wire `session guard --format <harness> --print-config` into Claude Code
-   (`PreToolUse`), Codex and Cursor (`beforeShellExecution`). With another
+   (`PreToolUse`), Codex and Grok Build (`beforeShellExecution`). With another
    session live, ask the agent to run `git reset --hard`: Claude Code blocks
-   (exit 2) and shows the reason; Cursor shows the deny with the reason;
+   (exit 2) and shows the reason; Grok Build shows the deny with the reason;
    Codex denies. `git status` is allowed. End the other session: the same
    command is allowed (no `--always`).
 3. Non-denials must not widen the harness's own permissions. Alone in the
    tree, ask Claude Code to run `git reset --hard` with the hook installed:
    the hook prints `additionalContext` only (no `permissionDecision`), and
-   Claude Code still asks as it would without the hook. Same in Cursor: the
+   Claude Code still asks as it would without the hook. Same in Grok Build: the
    hook answers `permission: allow` (its schema is allow|deny|ask, and empty
    output fails open); confirm in a real IDE that this does **not** skip
-   Cursor's normal approval prompt for a command it would otherwise ask
-   about. If it does, the Cursor adapter must answer `ask` instead — record
+   Grok Build's normal approval prompt for a command it would otherwise ask
+   about. If it does, the Grok Build adapter must answer `ask` instead — record
    the result here before release (review round 6, B14 and question 4).
 
 ## 4. Models, prompts, plan

@@ -20,7 +20,7 @@ Each default reviewer command passes the harness's structured-output flag where 
 |---|---|---|
 | Claude Code | bare or explicit (below); both use `--allowedTools Read,Glob,Grep,Bash`, `--disallowedTools` (below), `--json-schema '<schema>'` (the schema inline, less its top-level `$schema`: Claude Code 2.1.318 rejects the draft 2020-12 reference) and `--add-dir` | the `result` event's `structured_output`, else its text |
 | Codex | `codex exec --json -c sandbox_mode=read-only -c approval_policy=never` with memories off (`-c features.memories=false -c memories.use_memories=false -c memories.generate_memories=false`) and `CODEX_HOME` set to the model's isolated home (the session's home on resume), then `--output-schema <file> -o <answer file> -` (the answer file is in a private temporary directory, outside the checkout and the hand-off directory) | at `turn.completed`, the `-o` file; a resume (which documents neither flag) the turn's last `agent_message` |
-| Cursor | `agent -p --output-format stream-json --mode ask --trust` (no `--force`) | the last `result` event's text |
+| Grok Build (formerly Cursor) | `agent -p --output-format stream-json --mode ask --trust` (no `--force`) | the last `result` event's text |
 | Antigravity (`agy`, a `generic` entry) | its roster `channels.cli` (never the profile's `access.cli`), with `--json-schema <schema file>`, `--output-format json`, `--sandbox` and `--print-timeout 30m` added after `agy` where absent; `--dangerously-skip-permissions` is refused | the envelope's `structured_output` |
 | anything else (`channels.cli`, `generic`, or a plain-text wrapper on any harness) | as written | the whole output, as one final message (a JSON envelope's `structured_output`) |
 
@@ -34,13 +34,13 @@ terminal message:
 |---|---|---|---|
 | Claude Code | the whole process output, from its first event | — | the `result` event: its `structured_output`, else its `result` text; `null` when `is_error` |
 | Codex | from the last `turn.started` (none: the first event) | `turn.completed` | the last completed `agent_message`; the `-o` file instead when Codex wrote one |
-| Cursor | the whole process output, from its first event | — | the `result` event's text; `null` when `is_error` |
+| Grok Build | the whole process output, from its first event | — | the `result` event's text; `null` when `is_error` |
 | Antigravity `agy` and any other `generic` / `channels.cli` command | the whole output | — | the whole output: one JSON object, or an `--output-format json` envelope whose `structured_output` is the answer |
 
 An output with none of a harness's event types is read by the `generic` row.
 Only the final turn's **last** terminal message counts, and it must be **one
 complete JSON object** that passes the schema: the harness's structured output,
-or for a text message (Cursor's or Claude Code's `result` text, Codex's
+or for a text message (Grok Build's or Claude Code's `result` text, Codex's
 `agent_message` or `-o` file) its last top-level JSON object. For a text
 message, text before the final object is ignored and only whitespace may follow
 it. When other text follows, every top-level object that passes the verdict
@@ -210,7 +210,7 @@ way to move the home.
 A reviewer cannot forge a record because specy-road files it from the run's
 final JSON; it cannot write the repository or `work/reviews/<ID>/` because
 each default reviewer launch is read-only: Codex `sandbox_mode=read-only`;
-Cursor `--mode ask` without `--force`; Claude Code, bare and explicit alike, with `--allowedTools
+Grok Build `--mode ask` without `--force`; Claude Code, bare and explicit alike, with `--allowedTools
 Read,Glob,Grep,Bash` and `--disallowedTools Write Edit NotebookEdit
 "Bash(git commit *)" "Bash(git push *)" "Bash(gh *)"`. Tests pin each argv.
 Prevention is the boundary.

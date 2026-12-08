@@ -18,8 +18,8 @@ file stems, or front-matter `api_id` values (always including those two files).
 Roster `family` values (`anthropic`, `openai`, …) are not accepted. A roster
 entry points at its profile with `profile:`, and names
 the `harness` (`claude-code`, `codex`, `cursor`, `generic`) that
-`specy-road worker delegate` launches it on — a Claude model under Cursor's
-agent is a `cursor` worker ([orchestration-workers.md](orchestration-workers.md)). A repo scaffolded
+`specy-road worker delegate` launches it on — a Claude model under the agent of Grok Build (formerly Cursor)
+is a `cursor` worker ([orchestration-workers.md](orchestration-workers.md)). A repo scaffolded
 by an older version gets them with `specy-road upgrade` (or `specy-road upgrade --only profiles`), which by
 default adds the missing profiles a roster entry in `roadmap/orchestration.yaml`
 names (`--profiles all` adds every missing shipped profile) and never
@@ -30,7 +30,7 @@ from model-run research no human has verified, so read the README's provenance
 section before copying a CLI line into production.
 
 A roster entry without `profile:` uses the profile whose `api_id` or file name
-is its `id`. A harness that names a model by its effort too (Cursor's
+is its `id`. A harness that names a model by its effort too (Grok Build's
 `gpt-5.6-sol-high`, `claude-opus-5-5-high`; `agent --list-models` lists them)
 matches neither, so list those ids in the profile's front matter, and every one
 of them resolves to that profile, its notes included in `prompt`:
@@ -55,8 +55,8 @@ guidance_bypass_observed:
 Any other shape (null, a list, a missing or extra key, an impossible date, another harness, blank or
 non-string evidence) makes the profile invalid. `models show` prints the date, harness and evidence
 (`--json`: under `front_matter`). The shipped **composer-2.5** profile carries it (its alias
-`composer-2.5-fast` too), from the 2026-11-05/06 replay through Cursor; the finding is about that model,
-not the Cursor harness, and `composer-2` is not flagged. While `policy.signed_reviews` is on, an entry
+`composer-2.5-fast` too), from the 2026-11-05/06 replay through Grok Build; the finding is about that model,
+not the Grok Build harness, and `composer-2` is not flagged. While `policy.signed_reviews` is on, an entry
 that launches a flagged model is excluded from the executor and reviewer roles unless it opts in:
 [orchestration-workers.md](orchestration-workers.md#models-observed-to-bypass-the-guidance-allow_guidance_bypass_model).
 
@@ -114,7 +114,7 @@ mapping as `role=key (level)`. The level reaches the harness as its own flag:
 |---|---|
 | `claude-code` | `--effort <level>` |
 | `codex` | `-c model_reasoning_effort=<level>` |
-| `cursor`, `generic` | none (Cursor's model ids carry the effort, e.g. `claude-opus-5-5-high`) |
+| `cursor`, `generic` | none (Grok Build's model ids carry the effort, e.g. `claude-opus-5-5-high`) |
 
 - **Workers.** A worker is an executor: `worker delegate`, `message` and
   `resume` add the executor's flag to the default Claude Code and Codex
@@ -123,7 +123,7 @@ mapping as `role=key (level)`. The level reaches the harness as its own flag:
 - **Custom commands.** A roster `channels.cli` (or a profile `access.cli`) may
   name `{effort}` as a whole argument; `worker delegate` and
   `prompt --channel cli` replace it with the flag for the role's level (empty
-  when the profile sets none, or on Cursor). When the profile sets a level for
+  when the profile sets none, or on Grok Build). When the profile sets a level for
   the role but the command names no `{effort}`, they print one note that the
   command takes no effort and run it as written.
 
@@ -199,7 +199,7 @@ log's name.
   executes. Accepted headless forms (2026-10): `claude -p --model <id> < {prompt}`
   or `claude -p "<prompt>" --model <id>`, `codex exec -m <id> - < {prompt}`
   (`-` reads the prompt from stdin), and `agent -p --model <id> < {prompt}` or
-  `agent -p "<prompt>" --model <id>` for Cursor's CLI (`cursor-agent` remains
+  `agent -p "<prompt>" --model <id>` for the agent CLI (`cursor-agent` remains
   an alias; piping a prompt file to it is undocumented). The profile itself is
   read from the integration branch, like the roster: a working-tree copy that
   differs from the committed one is refused until it is committed there.
@@ -208,7 +208,7 @@ log's name.
   exits 1 with the reason — use `{prompt}` for long prompts.
 
 Each shipped profile includes **`## Orchestration: harness features to avoid`**: the harness
-capability specy-road turns off for executors (memory, background tasks, Codex `--disable …`, Cursor
+capability specy-road turns off for executors (memory, background tasks, Codex `--disable …`, Grok Build
 `/goal` and persist) and the switch the worker launch or `access.cli` applies. Optional
 **orchestration guard** hooks (`specyrd init --install-orchestration-hooks`, or
 `specy-road orchestration guard --format … --print-config`) deny role-inappropriate git and cloud
@@ -220,7 +220,7 @@ installed command can read the role; pair them with the shared-checkout guard fr
 ## Harnesses that route models
 
 The review gate takes a reviewer's family from its roster entry, not from what ran. Some harnesses choose
-the model themselves: Cursor's Auto (the default on a fresh Cursor CLI install), a cascade that tries a
+the model themselves: Grok Build's Auto (the default on a fresh install of the agent CLI), a cascade that tries a
 cheap model before a strong one, or a draft-critique-revision workflow that runs its own critic underneath.
 Such a harness can put the executor's family on the reviewer side without anyone seeing it. Two roster
 fields say so:
@@ -228,7 +228,7 @@ fields say so:
 | Key | Meaning |
 |---|---|
 | `routing` | `fixed` (the default): the harness runs the model it is told. `dynamic`: it may choose among models itself. Any entry whose resolved launch model is none (no `harness_model`, a profile `api_id` of `unknown`, or no profile on a harness that needs an id) is `dynamic` whatever this says, as is a `cursor` entry told `auto`. A `cursor` entry told no model through `channels.cli` (no `--model` in one simple command) follows the same rule. A `channels.cli`'s `--model` is read only when it is one simple command (redirections such as `2>&1` allowed) and its value is literal (model-id characters, bare or quoted); in a list or pipeline (`;`, `&&`, `\|`, a newline, a subshell or `$(…)`) the flag may belong to another program, and a value the shell expands (`"${MODEL:-auto}"`, `$MODEL`, a glob, `~`) or an empty one is not the text written, so the model counts as unknown. |
-| `pinned` | `true` once the maintainer has checked that the harness honours the requested model (for Cursor: a model id that is not `auto`, with Auto turned off). Default `false`. |
+| `pinned` | `true` once the maintainer has checked that the harness honours the requested model (for Grok Build: a model id that is not `auto`, with Auto turned off). Default `false`. |
 
 Under `policy.reviewers_distinct_families`, an approval from a `dynamic` entry that is not `pinned` does not
 count; a block from it still does, and with distinct families off its approval counts as any other.
@@ -240,8 +240,8 @@ reviewer counts.
 Each worker turn's `usage` event records `requested_model` (the `--model` the launch passed, a roster
 `channels.cli`'s own when that is one simple command with a literal value; `null` when it passed none, its
 command is a list or pipeline, or the shell expands the value) and `observed_model` (the model the harness's `system/init` line named; Claude Code and
-Cursor print one, Codex does not), beside `harness_version`. When both are known
-and differ (ignoring case, and treating `-`, `_` and spaces alike, so Cursor's `Composer 2.5` matches `composer-2.5`), the event's summary ends `model mismatch: told <requested>, harness reported
+Grok Build print one, Codex does not), beside `harness_version`. When both are known
+and differ (ignoring case, and treating `-`, `_` and spaces alike, so Grok Build's `Composer 2.5` matches `composer-2.5`), the event's summary ends `model mismatch: told <requested>, harness reported
 <observed>`, which `worker sync` prints. An alias the harness resolves to another id reads as a mismatch
 too.
 

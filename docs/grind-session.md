@@ -35,7 +35,7 @@ independent work safely and skip waves whose dependencies are not met yet.
 | Plan sub-agent batches / see what is ready vs blocked | `grind-session --plan [--json]` |
 | How far a goal is, when it may finish, what waits on a person | `grind-session --status --until NODE [--json]` |
 | One agent grinds many leaves autonomously | `grind-session --implement-mode hook --implement-cmd …` |
-| An IDE agent session (Claude Code, Cursor) drives the loop itself | `grind-session --step pickup`, implement, `grind-session --step finish` |
+| An IDE agent session (Claude Code, Grok Build (formerly Cursor)) drives the loop itself | `grind-session --step pickup`, implement, `grind-session --step finish` |
 | A human drives the loop, implementing between cycles | `grind-session` (manual mode, default) |
 | One integration PR for a whole milestone subtree | `milestone start` + `--milestone-subtree` (see dev-workflow.md) |
 
@@ -135,7 +135,7 @@ Recommended orchestration prompt:
 > Never start a node listed under `blocked`/`gated`; gates require a human.
 
 To run a leaf on a *different* harness than the one you are in (a Codex
-worker from a Cursor chat, say) and read its events back next turn, use
+worker from a Grok Build chat, say) and read its events back next turn, use
 `specy-road worker delegate` after pickup — see
 [orchestration-workers.md](orchestration-workers.md).
 
@@ -365,7 +365,7 @@ makes the reviews stale, so `--pre-finish-cmd` here should only check. To wait f
 **Usage limits** are the agent harness's to handle. Claude Code 2.1.234+ waits
 out a limit in an interactive session and carries on when *Continue
 automatically at usage limit* is on. Sub-agents in flight are lost, so re-run
-`--step pickup` (it reports `resumed`) and start a fresh executor. Cursor and
+`--step pickup` (it reports `resumed`) and start a fresh executor. Grok Build and
 Codex have no auto-continue; re-run pickup when the chat resumes. In-session
 schedulers such as `/loop` stop with the session and are blocked by the same
 limit, so they can poll but cannot restart one. The installed
@@ -396,7 +396,7 @@ specy-road grind-session --until M7.6 --on-complete merge --json \
   --implement-cmd 'claude -p --permission-mode acceptEdits "$(cat "$SPECY_ROAD_PROMPT")"'
 ```
 
-Detection is by the command itself — the first word must be `claude`. Cursor and
+Detection is by the command itself — the first word must be `claude`. Grok Build and
 every other agent keep today's behaviour exactly: one run, and a non-zero exit
 stops the session.
 
