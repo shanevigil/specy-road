@@ -21,7 +21,7 @@ from specy_road.feature_rm_registry import resolve_feature_rm_registry_context
 from specy_road.finish_land_integration import integration_worktree
 from specy_road.finish_work_artifacts import remove_main_checkout_pickup_files
 from specy_road.generated_files import GENERATED_COMMITTED
-from specy_road.git_subprocess import git_capture, git_root, git_run
+from specy_road.git_subprocess import git_capture, git_root, git_run, git_text
 from specy_road.on_complete_session import (
     on_complete_session_path,
     remove_on_complete_session,
@@ -277,8 +277,9 @@ def _exit_if_unpushed_commits_without_force(
         if ahead > 20:
             print("    ...", file=sys.stderr)
     print(
-        f"  Re-run with --park to rename it to {_parked_name(branch)}, "
-        "or with --force to delete it.",
+        "  Re-run `specy-road abort-task-pickup --park` to rename it to "
+        f"{_parked_name(branch)},"
+        " or `specy-road abort-task-pickup --force` to delete it.",
         file=sys.stderr,
     )
     raise SystemExit(1)
@@ -430,12 +431,25 @@ def _main_project(root: Path) -> Path:
     return reviews_root(root).parent.parent
 
 
+def _linked_worktree(root: Path) -> bool:
+    """True when this checkout is a linked worktree, not the main worktree.
+
+    The common git dir is named ``.git`` and the git dir is a different path.
+    Inlined so this entry point imports ``list_records`` from
+    ``specy_road.orchestration``, not a module inside that package.
+    """
+    common = git_text(["rev-parse", "--path-format=absolute", "--git-common-dir"], root)
+    gitdir = git_text(["rev-parse", "--path-format=absolute", "--git-dir"], root)
+    return bool(
+        common and gitdir and Path(common).name == ".git" and Path(gitdir) != Path(common)
+    )
+
+
 def _refuse_running_worker(root: Path) -> None:
     """A running worker whose worktree is inside this linked leaf stops abort before any commit."""
-    from specy_road.orchestration.workers.worker_adapter_base import linked_worktree
-    from specy_road.orchestration.workers.worker_state import list_records
+    from specy_road.orchestration import list_records
 
-    if not linked_worktree(root):
+    if not _linked_worktree(root):
         return
     leaf = (git_root(root) or root).resolve()
     for rec in list_records(_main_project(root)):
@@ -453,9 +467,7 @@ def _refuse_running_worker(root: Path) -> None:
 
 def _holds_base_elsewhere(root: Path, base: str) -> bool:
     """True when this linked worktree's ``base`` is checked out in another worktree."""
-    from specy_road.orchestration.workers.worker_adapter_base import linked_worktree
-
-    return linked_worktree(root) and integration_worktree(root, base) is not None
+    return _linked_worktree(root) and integration_worktree(root, base) is not None
 
 
 def _is_local_claim(root: Path, remote: str, base: str, codename: str) -> bool:

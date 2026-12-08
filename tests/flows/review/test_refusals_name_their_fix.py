@@ -183,18 +183,22 @@ def test_milestone_approval_lists_the_dirty_paths(tmp_path: Path, capsys, n: int
 # --- A3: abort-task-pickup's worktree hint ---------------------------------------------------
 
 def test_abort_hint_removes_the_worktree_pickup_left(tmp_path: Path, monkeypatch) -> None:
-    repo, leaf, _bare = delegate_layout(tmp_path, monkeypatch)
+    """An allowed brief does not restore the old holder refusal.
+
+    Commits not on the remote are refused first. The next commands are abort
+    with ``--park`` or ``--force``. The brief and the worktree stay.
+    """
+    repo, leaf, bare = delegate_layout(tmp_path, monkeypatch)
     (leaf / "work").mkdir(exist_ok=True)
-    (leaf / "work" / "brief-M1.1.md").write_text("# brief\n")   # what pickup leaves, untracked
+    (leaf / "work" / "brief-M1.1.md").write_text("# brief\n")
+    before = git(bare, "rev-parse", "dev")
     r = _cli(leaf, "abort-task-pickup", "--repo-root", str(leaf))
     assert r.returncode == 1
-    assert "work/brief-M1.1.md" in r.stderr
-    status, = re.findall(r"`(git -C [^`]+ status --short)`", r.stderr)
-    assert "?? work/" in subprocess.run(status, shell=True, cwd=repo, capture_output=True, text=True,
-                                        check=True).stdout
-    remove, = re.findall(r"`(git worktree remove [^`]+)`", r.stderr)
-    plain = subprocess.run(f"git worktree remove {leaf}", shell=True, cwd=repo, capture_output=True)
-    assert plain.returncode != 0   # why the hint needs --force
-    subprocess.run(remove, shell=True, cwd=repo, check=True)
-    assert not leaf.exists()
-    assert str(leaf) not in git(repo, "worktree", "list")
+    assert "`specy-road abort-task-pickup --park`" in r.stderr
+    assert "`specy-road abort-task-pickup --force`" in r.stderr
+    assert "is checked out in" not in r.stderr
+    assert (leaf / "work" / "brief-M1.1.md").is_file()
+    assert leaf.exists()
+    assert git(repo, "branch", "--show-current") == "dev"
+    assert git(leaf, "branch", "--show-current") == "feature/rm-thing"
+    assert git(bare, "rev-parse", "dev") == before
