@@ -273,10 +273,10 @@
     },
     {
       "acceptance": [
-        "A1: in the touch-zone files the product is named Grok Build, with '(formerly Cursor)' at the first mention in each file, and the CLI is 'the agent CLI (Grok Build; formerly the Cursor CLI)'. No line changes in CHANGELOG released sections, past-release entries of docs/whats-new.md, docs/context-regressions.yaml, or any dated source: or [S...] citation.",
-        "A2: unchanged: the roster value harness: cursor, cursor_force, --ai cursor, --format cursor, harness-facts id cursor, the cursor-composer and harness-captures/cursor directories, .cursor/ paths, .cursor*ignore, the agent and cursor-agent binaries, CURSOR_* variables, cursor- model ids and CursorBench. The init, upgrade and parity tests (tests/cli/test_specyrd_init.py, tests/flows/init/test_upgrade*.py, tests/parity/) pass unchanged and tests/parity/fixtures/rc3_consumer/ does not change.",
-        "A3: in harness-facts.yaml only the cursor record's name: changes, to 'Grok Build agent CLI (formerly Cursor)'; model-profiles/README.md is re-rendered with upgrade --only profiles --render and --check is clean; if a golden changes by more than that one name line, stop and ask.",
-        "A4: the Cursor CLI paragraph in docs/orchestration-workers.md states, with dates and sources: the 2026-11-30 rename; the vendor statement that agent keeps working (no end date given); that agent 2026.12.04 has the same flags; that grok is a separate CLI specy-road does not drive; that harness: cursor stays the roster value. Living links that now redirect to docs.grok.com are updated (dated citations stay); the doc-link test passes.",
+        "A1: in README.md, agents/README.md, docs/**/*.md, suggested_prompts/, specy_road/templates/adoption/README.md, specy_road/templates/specyrd/hooks/README.md, specy_road/templates/specyrd/commands/specyrd-grind-session.md and the hand-written part of model-profiles/README.md, a prose product name Cursor (the editor or its agent) becomes Grok Build: the first such mention in a file is 'Grok Build (formerly Cursor)', later ones 'Grok Build'; the first mention of its agent CLI may be 'the agent CLI (Grok Build; formerly the Cursor CLI)', later ones 'the agent CLI' or 'Grok Build'. Unchanged: code spans and tokens (harness: cursor, --ai cursor, --format cursor, cursor_force, .cursor/ paths, .cursor*ignore, CURSOR_*, cursor- model ids, the binaries agent, cursor and cursor-agent, the roster family cursor), CursorBench, the model-family name Cursor Composer, the Runs-column value Cursor, any sentence already naming Cursor and Grok Build as two products, CHANGELOG sections other than [Unreleased], docs/context-regressions.yaml, and any dated source: line or [S...] citation. 'Composer runs only inside Cursor' becomes 'Composer runs only inside Grok Build'. docs/whats-new.md has one section (specy-road 0.3.1); edit it. Profile sheets and model-profiles-research-notes.md are not edited.",
+        "A2: unchanged: the roster value harness: cursor, cursor_force, --ai cursor, --format cursor, harness-facts id cursor, the cursor-composer and harness-captures/cursor directories, .cursor/ paths, .cursor*ignore, the agent and cursor-agent binaries, CURSOR_* variables, cursor- model ids and CursorBench. The init, upgrade and parity tests (tests/cli/test_specyrd_init.py, tests/flows/init/test_upgrade*.py, tests/parity/) pass unchanged, and no file under tests/parity/ changes (including tests/parity/fixtures/rc3_consumer/ and tests/parity/golden/upgrade/rc3-dry-run.txt); if one would have to, stop and ask.",
+        "A3: in harness-facts.yaml only the cursor record's name: changes, to 'Grok Build agent CLI (formerly Cursor)'; the rendered block in model-profiles/README.md is re-rendered with upgrade --only profiles --render and changes only in that heading; --check is clean. If the rendered block changes by more than the heading, stop and ask.",
+        "A4: in docs/orchestration-workers.md the paragraph starting '**Cursor's CLI.**' gets a heading naming Grok Build, its first product mention follows A1, and it keeps the binary names agent, cursor and cursor-agent, including the sentence that the cursor command launches the editor. Add only these vendor statements: the product was renamed Grok Build; grok is a separate CLI that specy-road does not drive; harness: cursor stays the roster value. Replace https://cursor.com/docs/agent/terminal with https://docs.grok.com/build/agents-window/agent/tools/terminal; dated citations stay; tests/repo/test_doc_links.py passes; the implementation summary records old and new URL. No claim about a rename date, agent-version flag parity or an end date unless the maintainer adds a source URL for it before execution; no test fetches docs.grok.com.",
         "A5: one Changed line in CHANGELOG [Unreleased]; the implementation summary has one line per suggested_prompts/*.md changed; validate, export --check, digest --check, file-limits and pytest -n 4 pass. Out of scope: identifiers, package messages (M16.8.29), a grok adapter."
       ],
       "codename": "grok-build-rename-docs-and-templates",
@@ -297,19 +297,17 @@
         "CHANGELOG.md",
         "specy_road/templates/project/model-profiles/harness-facts.yaml",
         "specy_road/templates/project/model-profiles/README.md",
-        "specy_road/templates/project/docs/model-profiles-research-notes.md",
         "specy_road/templates/adoption/README.md",
         "specy_road/templates/specyrd/hooks/README.md",
-        "specy_road/templates/specyrd/dot-specyrd/README.md",
         "specy_road/templates/specyrd/commands/specyrd-grind-session.md"
       ],
       "type": "task"
     },
     {
       "acceptance": [
-        "A1: the user-facing printed messages that name the product (the --force warning in worker_adapters.py, the context note in agents_md_block.py, the guard and hook snippet notes in tool_call_guard_adapters.py, worker_cli.py and orchestration_guard_cli.py, refresh_stubs.py and specyrd_init.py) say Grok Build; the --force warning still names cursor_force, --force/-f/--yolo and harness: cursor.",
-        "A2: worker events and records still print harness as cursor and both schema enums are unchanged; docstrings and comments that record dated vendor checks stay.",
-        "A3: only the expected strings that pin these messages are updated, each named in the implementation summary (tests/flows/worker/test_context_meter_rules_memory_nested.py, tests/parity/workers/golden/hook_cursor.txt, and any golden help file whose diff is only a message); no assertion is weakened. One CHANGELOG [Unreleased] line. If an edit under guard/ needs more than message text, drop that message from this leaf rather than widen it."
+        "A1: only these product words change, each from Cursor to Grok Build; every path, flag and harness token in the same string stays. (1) worker_adapters.py --force warning: 'without Cursor's sandbox' becomes 'without Grok Build's sandbox'; the prefix stays '! cursor --force:', the parenthetical keeps cursor_force: true and channels.cli / cli_resume passes --force/-f/--yolo, and the warning does not gain harness: cursor. (2) agents_md_block.py note 'context: note — Cursor also applies' becomes 'context: note — Grok Build also applies'; the line 'context: Cursor reads' and the meter key Cursor stay. (3) session-guard cursor note 'Cursor's CLI (agent)' becomes 'Grok Build's CLI (agent)'. (4) worker-hook note 'Cursor's conversation_id' becomes 'Grok Build's conversation_id'. (5) orchestration-guard note 'Cursor also merges' becomes 'Grok Build also merges'. (6) 'read by Cursor, Codex, and Claude Code' becomes 'read by Grok Build, Codex, and Claude Code'. (7) 'which Cursor and Codex already read' becomes 'which Grok Build and Codex already read'.",
+        "A2: docstrings and comments are unchanged, dated or not; schema files (enums and description strings) are unchanged; worker events and records still print the harness as cursor; no assertion is weakened; the guard's decisions are unchanged (message text only).",
+        "A3: expected text is updated in these files and nowhere else, each gaining an assertion through the public CLI or existing public call (no _-prefixed import or patch) that requires the new product word and one token that must stay: tests/flows/worker/test_worker_resume_permissions.py (a cursor_force: true warning contains Grok Build's sandbox and cursor_force: true and starts with '! cursor --force:'); tests/cli/test_session_guard.py (ADAPTERS['cursor'].notes contains Grok Build's CLI, unverified and .cursor/hooks.json); tests/flows/orchestrate/test_orchestration_guard_hooks.py (orchestration guard --format cursor --print-config stderr contains Grok Build also merges, .cursor/hooks.json and --format cursor); tests/unit/test_specyrd_skills.py (the orphan report contains 'Grok Build, Codex, and Claude Code'); tests/flows/init/test_skill_mirrors.py (the skills warning contains 'Grok Build and Codex already read' and starts with 'skills: warning —'); plus the existing pins in tests/flows/worker/test_context_meter_rules_memory_nested.py and tests/parity/workers/golden/hook_cursor.txt. test_context_meter_harnesses.py and test_agents_md_block.py are not edited. No tests/parity/command_map.yaml row and no tests/parity/golden/ change. One CHANGELOG [Unreleased] line. If an edit under guard/ needs more than the note string, drop that note and record it in the implementation summary; do not widen the zones. The summary names each A1 string changed."
       ],
       "codename": "grok-build-rename-printed-messages",
       "dependencies": [],
@@ -331,8 +329,12 @@
         "specy_road/specyrd_init.py",
         "tests/flows/worker/test_context_meter_rules_memory_nested.py",
         "tests/parity/workers/golden/hook_cursor.txt",
-        "tests/parity/golden/",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "tests/flows/worker/test_worker_resume_permissions.py",
+        "tests/cli/test_session_guard.py",
+        "tests/flows/orchestrate/test_orchestration_guard_hooks.py",
+        "tests/unit/test_specyrd_skills.py",
+        "tests/flows/init/test_skill_mirrors.py"
       ],
       "type": "task"
     }
