@@ -100,11 +100,9 @@ entries:
       - tests/unit/test_upgrade_work_templates.py
       - tests/flows/init/test_upgrade.py
       - tests/flows/orchestrate/test_grind_settings_migration.py
-      - tests/support/dedupe/modules.json
       - docs/pm-gui.md
       - docs/brainstorming.md
       - CHANGELOG.md
-      - tests/unit/test_refresh_profiles_roster.py
     started: '2026-12-07'
     owner: savigil
     implementation_review: pending

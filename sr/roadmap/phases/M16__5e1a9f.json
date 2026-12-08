@@ -211,10 +211,10 @@
     },
     {
       "acceptance": [
-        "A1 (W6): specy_road/bundled_scripts/upgrade.py drops below 750 lines with no behaviour change: the docs and work-template copy code and the migrations, file-limits and line-cap reports move into new specy_road/bundled_scripts/upgrade_*.py modules, each under 750 lines; Mirror, make_plan, validate_at, tempfile, _plan, _apply and _dry_run stay in upgrade.py because tests patch them there; existing upgrade tests pass with only import lines changed (no re-exports added to upgrade.py); specy-road file-limits no longer lists upgrade.py over the alert.",
-        "A2 (W9): one new test through the public pinned_profile_for_entry shows a profile read through a ref name, not a full sha, is read again after the ref moves: a call, a commit changing the profile on that ref, a second call returning the new content (tests/flows/worker/test_model_profile_aliases.py; no _-prefixed name imported or patched).",
-        "A3 (W3, W7, W8, wording only): docs/pm-gui.md drops the stale deprecated-alias parenthetical; the symlink refusal in refresh_profiles.py names upgrade --only profiles instead of refresh-profiles (any test asserting that text is updated in place); docs/brainstorming.md drops the six-months-later reasoning for the session file the scaffold now ignores.",
-        "A4: CHANGELOG.md [Unreleased] has one line for the upgrade.py split; no file outside the touch zones changes. Out of scope: the review answer and repair-turn fixes (T1-T4, a separate trust-boundary leaf), W1 and W5 (maintainer decisions already recorded)."
+        "A1 (W6): specy_road/bundled_scripts/upgrade.py drops below 750 lines: the docs and work-template copy code and the migrations, file-limits and line-cap reports move into new specy_road/bundled_scripts/upgrade_*.py modules (new modules only; no lines are added to upgrade_plan.py or upgrade_generated.py). CLI behaviour and output stay unchanged; imports of the moved helpers change to their new modules and are not kept on upgrade.py (no re-exports). These names stay in upgrade.py, looked up as globals there, because tests outside the zones patch them on that module: validate_at (called by _check), Mirror and tempfile (called by _dry_run), make_plan (called by _plan), apply_plan (called by _apply and _dry_run); _check, _plan, _apply and _dry_run stay with them, and those outside test files are not edited. specy-road file-limits prints no 750-line alert for upgrade.py or any new upgrade_*.py module, and none newly for upgrade_plan.py or upgrade_generated.py.",
+        "A2 (W9): one new test in tests/flows/worker/test_model_profile_aliases.py calls pinned_profile_for_entry twice with resolved=(ref, ref), ref the fixture integration branch name (dev), not a 40-hex sha; no _-prefixed name is imported or patched and the test does not call cache_clear. A profile is committed on that ref with the working tree matching it, and the first call's public data holds a marker (a front-matter field or notes line); the test then commits a changed marker on the same ref, updates that ref, and leaves the working tree matching the new commit or deletes the working-tree file; the second call's data holds the new marker and not the old one. A call that omits resolved= (which reads a full sha) is not this test.",
+        "A3 (W3, W7, W8, wording only): docs/pm-gui.md drops the stale parenthetical that says the message still names its deprecated alias refresh-schemas; the symlink refusal in refresh_profiles.py names upgrade --only profiles instead of refresh-profiles; docs/brainstorming.md drops the six-months-later reasoning for the session file the scaffold now ignores.",
+        "A4: CHANGELOG.md [Unreleased] has one line for the upgrade.py split; no file outside the touch zones changes; if the move adds a clone pair (scripts/check_clones.py), stop rather than edit the baseline. Out of scope: the review answer and repair-turn fixes (T1-T4, a separate trust-boundary leaf), W1 and W5 (maintainer decisions already recorded)."
       ],
       "codename": "rc6-cleanup-upgrade-py-split-below-the-750-line-alert-a-ref",
       "dependencies": [],
@@ -234,11 +234,9 @@
         "tests/unit/test_upgrade_work_templates.py",
         "tests/flows/init/test_upgrade.py",
         "tests/flows/orchestrate/test_grind_settings_migration.py",
-        "tests/support/dedupe/modules.json",
         "docs/pm-gui.md",
         "docs/brainstorming.md",
-        "CHANGELOG.md",
-        "tests/unit/test_refresh_profiles_roster.py"
+        "CHANGELOG.md"
       ],
       "type": "task"
     }
