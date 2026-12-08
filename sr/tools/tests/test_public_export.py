@@ -61,6 +61,7 @@ def build_source(tmp: Path, *, public: str = EMAIL, version: str = "0.2.0rc1",
                  changelog: str = "# Changelog\n\nNotes.\n",
                  skip: frozenset[str] = frozenset(),
                  origin: str = ORIGIN, extra: dict[str, str] | None = None,
+                 links: dict[str, str] | None = None,
                  local: str | None = f"phrase: {ABSENT}\n", dirty: bool = False) -> Path:
     source = tmp / "source"
     git_init(source)
@@ -82,6 +83,10 @@ def build_source(tmp: Path, *, public: str = EMAIL, version: str = "0.2.0rc1",
     write(source, "bin/tool", "#!/bin/sh\necho ok\n")
     for rel, text in (extra or {}).items():
         write(source, rel, text)
+    for rel, target in (links or {}).items():
+        link = source / rel
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(target)
     git(source, "add", "-A")
     git(source, "update-index", "--chmod=+x", "--", "bin/tool")
     git(source, "commit", "-q", "-m", "release candidate")
@@ -128,6 +133,8 @@ def listing(repo: Path, rev: str) -> dict[str, tuple[str, str]]:
 
 REFUSALS = [
     "origin-pair",
+    "symlink-origin",
+    "symlink-token",
     "hostless-origin",
     "local-token",
     "roadmap-node",
@@ -153,6 +160,12 @@ def _prepare(tmp: Path, case: str) -> tuple[Path, Path, str, str]:
     if case == "origin-pair":
         kwargs["origin"] = "https://git.example.invalid/example/private-dev.git"
         kwargs["extra"] = {"docs/place.md": f"See {PAIR} for the private remote.\n"}
+    elif case == "symlink-origin":
+        kwargs["origin"] = "https://git.example.invalid/example/private-dev.git"
+        kwargs["links"] = {"docs/alias": PAIR}
+    elif case == "symlink-token":
+        kwargs["local"] = f"phrase: {TOKEN}\n"
+        kwargs["links"] = {"docs/alias": TOKEN}
     elif case == "hostless-origin":
         kwargs["origin"] = "https:///team/private.git"
     elif case == "local-token":
@@ -190,6 +203,8 @@ def _prepare(tmp: Path, case: str) -> tuple[Path, Path, str, str]:
         git(public, "branch", BRANCH)
     needles = {
         "origin-pair": "docs/place.md",
+        "symlink-origin": "docs/alias",
+        "symlink-token": "docs/alias",
         "local-token": "docs/shipped.md",
         "roadmap-node": "M1.2",
         "missing-roadmap": "ROADMAP.md is absent",

@@ -262,6 +262,42 @@ def _paths_containing(work: Path, needle: str) -> list[str]:
     return hits
 
 
+def _symlink_blob_hits(work: Path, pair: str) -> list[str]:
+    """Refuse when a tracked symlink blob carries the origin pair or a hygiene hit.
+
+    The blob is the stored target text, not the file the link points at. A
+    non-UTF-8 blob is skipped, as a binary file is. Encoded variants of the
+    pair are outside this check. The scan runs before the public tree is imported.
+    """
+    pattern = re.compile(re.escape(pair), re.IGNORECASE)
+    texts: list[tuple[str, str]] = []
+    for mode, sha, name in _index_entries(work):
+        if mode != "120000":
+            continue
+        try:
+            text = _git(work, "cat-file", "blob", sha).decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        texts.append((name, text))
+    if not texts:
+        return []
+    hits = [f"{name}: contains {pair}" for name, text in texts if pattern.search(text)]
+    scan = _common_dir(work) / "public-export-symlink-scan"
+    shutil.rmtree(scan, ignore_errors=True)
+    try:
+        for name, text in texts:
+            dest = scan / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(text, encoding="utf-8")
+        result = _run_py(work, "scripts/check_public_hygiene.py", "--promotion", "--tree", str(scan))
+    finally:
+        shutil.rmtree(scan, ignore_errors=True)
+    if result.returncode != 0:
+        detail = (result.stdout + result.stderr).strip()
+        hits.append(detail or "symlink blob failed the promotion scan")
+    return hits
+
+
 def _require_release_docs(work: Path) -> None:
     missing = [name for name in ("ROADMAP.md", "CHANGELOG.md") if not (work / name).is_file()]
     if missing:
@@ -363,9 +399,10 @@ def _export(repo: Path, work: Path, args: argparse.Namespace, source_sha: str) -
     if left:
         raise ExportError("\n".join(left))
     pair = _require_origin_pair(work)
-    hits = _paths_containing(work, pair)
+    hits = [f"{path}: contains {pair}" for path in _paths_containing(work, pair)]
+    hits += _symlink_blob_hits(work, pair)
     if hits:
-        raise ExportError("\n".join(f"{path}: contains {pair}" for path in hits))
+        raise ExportError("\n".join(hits))
     _require_release_docs(work)
     _publish(args.public.resolve(), work, parent, args.tag, source_sha, args.public_name, email)
 
