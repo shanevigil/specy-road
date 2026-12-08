@@ -364,6 +364,30 @@
         "CHANGELOG.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: run from a leaf's linked worktree created by do-next-available-task --worktree, while the integration branch is checked out in the main checkout, abort-task-pickup releases the claim: the deregistration is committed on the integration branch and pushed the same way pickup registered it (without checking out a branch in, or changing the working tree or HEAD of, the main checkout), the claim's worktree is removed, and the main checkout's HEAD, index and working tree are byte-identical before and after. Today's refusal ('<base> is checked out in <holder>, and abort-task-pickup needs it here') no longer occurs on this path; running it from the main checkout behaves as today.",
+        "A2: --park keeps the feature branch's commits by renaming it out of the feature/rm-* namespace to a printed name (no --force needed, nothing deleted); without --park or --force, a branch with unmerged commits is still refused naming both options. A dirty linked worktree or a live worker on the leaf is refused as today, naming the step to take first.",
+        "A3: tests through the public CLI in tests/flows/pickup/test_abort_task_pickup.py: abort from a --worktree claim with the integration branch held by the main checkout (claim released on the remote registry, main checkout unchanged, worktree gone); --park on a branch with one unmerged commit (branch renamed, commit reachable); the unmerged-without-flags refusal names --park and --force. docs/git-workflow.md abort paragraph names --park and the worktree path; one CHANGELOG [Unreleased] Fixed line; gates pass."
+      ],
+      "codename": "abort-worktree-claim-from-its-own-worktree",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.31",
+      "node_key": "6bec8470-3653-4bc1-99c7-7fab5b436432",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.31_abort-worktree-claim-from-its-own-worktree_6bec8470-3653-4bc1-99c7-7fab5b436432.md",
+      "sibling_order": 27,
+      "status": "Not Started",
+      "title": "abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it",
+      "touch_zones": [
+        "specy_road/bundled_scripts/abort_task_pickup.py",
+        "tests/flows/pickup/test_abort_task_pickup.py",
+        "docs/git-workflow.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }
