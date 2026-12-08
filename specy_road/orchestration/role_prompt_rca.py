@@ -9,6 +9,7 @@ from specy_road.agent_ignores import RUNTIME_WORK_DIRS
 from specy_road.git_workflow_config import WORKER_LOGS_REL
 from specy_road.orchestration.model_profiles import Profile
 from specy_road.review_files import PACKET_NAME
+from specy_road.review_record_rules import OWNER_DECISION_LINES, impossible_criterion_line
 from specy_road.workflow_prefs import SUMMARY_LOCAL, implementation_summary_rule, summary_handling
 
 _CITE = re.compile(r"\s*\[S\d+(?:,\s*S\d+)*\]")
@@ -150,6 +151,7 @@ def executor_preamble(node_id: str, model: str, zones: list[str], family_lock: s
     rule = implementation_summary_rule(reviews.parents[2], node_id)
     lock = ([f"You may spawn sub-agents only of family `{family_lock}`; fanning out to another vendor "
              "defeats the reason you were chosen.", ""] if family_lock else [])
+    ready = f"{reviews or f'{prefix}work/reviews/{node_id}'}/READY-{model}.md"
     return lock + [
         "## Your role: executor",
         "",
@@ -159,7 +161,8 @@ def executor_preamble(node_id: str, model: str, zones: list[str], family_lock: s
         "open questions go in the implementation summary under a heading marking them unanswered, and the summary "
         "never says a person was asked.",
         "",
-        "1. Read the brief and every file it names before editing.",
+        "1. Read the brief and every file it names before editing. "
+        + impossible_criterion_line(ready, f"{prefix}work/handoff-ready.template.md"),
         "2. Change only files inside the touch zones; preserve behaviour unless an acceptance item changes it.",
         "3. Run the verifier and tests the brief names in the foreground, with a long timeout if your harness has one, "
         "and do not end your turn while a command you started is still running: a headless turn ends when you reply, "
@@ -218,8 +221,8 @@ def reviewer_preamble(node_id: str, model: str, ref: str | None = None, *, resum
         "",
         "Judge each acceptance item `A#` in the brief as pass, fail, or n/a. An item whose text starts with "
         "`human:` needs a person, not a reviewer: mark it `n/a`, write `human` as its reason in your notes, "
-        "and never fail or block on it; finish-this-task holds the leaf until that decision is recorded on the "
-        "planning sheet. Record findings under "
+        "and never fail or block on it; finish-this-task holds the leaf until a person closes that "
+        "item's `kind: human-action` entry in `roadmap/decisions.yaml`. Record findings under "
         "correctness, regression, boundary (paths outside the touch zones), and test integrity "
         "(weakened or deleted tests). When the packet has a `## Required check: unplanned test removal` "
         "section, your `acceptance` needs an entry for each line it lists, keyed by that line exactly "
@@ -229,6 +232,7 @@ def reviewer_preamble(node_id: str, model: str, ref: str | None = None, *, resum
         "Sections the packet marks as executor-asserted are claims; weigh them against the diff and "
         "your own re-run, not on their own.",
         "",
+        *OWNER_DECISION_LINES,
         *_EXCESS_CHECKLIST,
         "Write your verdict with the front matter in `work/review-record.template.md`, set `commit` to the "
         "packet's **Commit under review**, and file it:",
@@ -286,6 +290,14 @@ def coordinator_preamble(node_id: str) -> list[str]:
         "",
         "Never review a fix you wrote, never use this session as a reviewer, and stop on any touch-zone breach "
         "a reviewer reports. In a checkout shared with executors, do not switch branches; use worktrees.",
+        "",
+        "When `review status` reports a `criterion dispute` (a reviewer's `owner-decision A#` "
+        "entry), send no fix round: `worker message --fix-round` and `worker delegate --rework` "
+        "refuse. Put the reviewer's A# and reason to the owner as one self-contained question with "
+        "`specy-road decisions add <NODE_ID> --kind decision`. An answer closes the question but "
+        "approves nothing: once the owner authorizes a corrected criterion, follow "
+        "docs/orchestration-review.md (correct the graph, reconcile the sheet, bring it into the "
+        "leaf, rebuild the packet, and review afresh).",
         "",
         DATA_LINE,
         "",

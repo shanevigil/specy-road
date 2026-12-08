@@ -33,6 +33,7 @@ from specy_road.node_kinds import is_gate
 from specy_road.registry_remote_overlay_merge import read_registry_at_ref
 from specy_road.review_override import PM_GUI, integration, marker_path, over_block_offer
 from specy_road.review_policy_pin import policy_source
+from specy_road.review_record_rules import dispute_line
 from specy_road.review_target import ReviewTargetError
 from specy_road.roadmap_index import RoadmapIndex
 from specy_road.roadmap_layout import natural_id_sort_key
@@ -165,6 +166,12 @@ def _review_reasons(nid: str, rs) -> list[dict[str, Any]]:
                     "next": [b["next"]] if b.get("next") else []})
     elif rs.state == "executor_blocked":
         out.append({"kind": "executor_blocked", "reason": "executor blocked", "next": list(rs.executor_blocked)})
+    # whatever the state, an owner question holds the leaf: no fix round can answer it
+    out += [{"kind": "criterion_dispute", "reason": dispute_line(nid, d),
+             "acceptance": d["acceptance"], "reviewer": d["reviewer"],
+             "next": [f"specy-road decisions add {nid} --kind decision "
+                      f"--summary \"{d['acceptance']}: ...\""]}
+            for d in rs.criterion_disputes]
     if rs.gate.policy_pin:
         out.append({"kind": "policy_pin", "reason": rs.gate.policy_pin,
                     "next": [f"specy-road review accept-policy {nid}"]})

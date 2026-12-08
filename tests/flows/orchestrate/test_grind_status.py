@@ -218,10 +218,11 @@ def test_each_leaf_is_in_exactly_one_bucket(tmp_path: Path, capsys) -> None:
 # --- held: review and workers ------------------------------------------------
 
 
-def block_round(repo: Path, n: int) -> None:
+def block_round(repo: Path, n: int, **record) -> None:
     commit_file(repo, f"src/r{n}.py", f"r = {n}\n", f"fix {n}")
     notes = repo.parent / "notes.md"
-    notes.write_text(review_text(git(repo, "rev-parse", "HEAD"), model="opus", verdict="block", a1="fail"))
+    notes.write_text(review_text(git(repo, "rev-parse", "HEAD"), model="opus", verdict="block",
+                                 a1="fail", **record))
     with pytest.raises(SystemExit) as e:
         review_cli.main(["review", "record", "M1.1", "--model", "opus", "--verdict", "block", "--file", str(notes),
                          "--repo-root", str(repo)])
@@ -253,6 +254,13 @@ def executor_blocked(tmp_path: Path) -> Path:
     return repo
 
 
+def criterion_dispute(tmp_path: Path) -> Path:
+    repo = make_review_repo(tmp_path, orchestration=ROSTER)
+    block_round(repo, 1, acceptance={"A1": "pass", "A2": "fail"},
+                required_changes=["owner-decision A2: needs a GPU"])
+    return repo
+
+
 def policy_changed(tmp_path: Path) -> Path:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
     git(repo, "checkout", "-q", "dev")
@@ -273,6 +281,7 @@ def policy_changed(tmp_path: Path) -> Path:
     (budget_spent, "fix_round_budget_spent", None),   # the budget's own `next`
     (executor_blocked, "executor_blocked", "A1: cannot without weakening a test"),
     (policy_changed, "policy_pin", "specy-road review accept-policy M1.1"),
+    (criterion_dispute, "criterion_dispute", "specy-road decisions add M1.1 --kind decision"),
 ])
 def test_a_claimed_leaf_held_by_its_review_names_the_records_next_step(
         tmp_path: Path, capsys, build, kind: str, next_has: str | None) -> None:

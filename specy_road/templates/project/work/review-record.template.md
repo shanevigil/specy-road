@@ -4,6 +4,12 @@
 #   specy-road review record <NODE_ID> --model <roster id> --verdict approve|block --file <this file>
 # One `acceptance` entry per A# in the packet's brief. Approve may not list a
 # failing item or required_changes; use block. Quote SHAs.
+# A failed item that no change in the leaf's touch zones can meet as written (it
+# contradicts another item, or needs an input, tool or path the leaf lacks) is
+# the owner's question: block, mark it fail, and add the required_changes entry
+#   "owner-decision A2: <what is missing>"
+# beside any ordinary changes. specy-road then stops the next fix round and asks
+# the owner. A leaf's review only; not for a milestone.
 # With policy.signed_reviews, add --sign-key <path to your private key>; the
 # roster entry for your --model must carry the matching public_key.
 node_id: M1.1

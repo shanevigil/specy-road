@@ -11,7 +11,10 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
+from tests.support.decisions import add_args, run_decisions
+from tests.support.milestone import make_milestone_repo
 from tests.support.review import commit_file, make_review_repo, review_text, git
 
 from specy_road.bundled_scripts import review_cli
@@ -294,3 +297,164 @@ def test_executor_blocked_outranks_a_reviewer_block_and_escalation(tmp_path: Pat
     ]
     assert st["escalation"] is not None
     assert [r["verdict"] for r in st["reviews"]] == ["block"]
+
+
+# --- M16.8.36: a criterion only the owner can settle ----------------------------
+
+TWO_AI = ONE_AI + "  - {id: sol, family: openai, roles: [reviewer]}\n"
+REASON = "needs a GPU the leaf does not have"
+OWNER = f"owner-decision A2: {REASON}"
+DISPUTE = {"reviewer": "opus", "acceptance": "A2", "reason": REASON, "next_actor": "owner"}
+DISPUTE_LINE = f"criterion dispute: M1.1 A2, filed by opus: {REASON}; next actor: owner"
+
+
+def _file(repo: Path, capsys, *, model: str = "opus", verdict: str = "block",
+          changes: tuple = (OWNER,), a2: str = "fail") -> tuple[int, str]:
+    """``review record`` of a record whose ``required_changes`` are ``changes``;
+    ``(exit, stderr)``."""
+    notes = repo.parent / f"notes-{model}.md"
+    notes.write_text(review_text(git(repo, "rev-parse", "HEAD"), model=model, verdict=verdict,
+                                 acceptance={"A1": "pass", "A2": a2},
+                                 required_changes=list(changes)))
+    capsys.readouterr()
+    code = run("review", "record", "M1.1", "--model", model, "--verdict", verdict,
+               "--file", str(notes), "--repo-root", str(repo))
+    return code, capsys.readouterr().err
+
+
+@pytest.mark.parametrize("changes", [
+    (OWNER,),
+    (OWNER, "Cover the empty roster"),
+    ("Owner-decision A9: not the reserved token, so ordinary text",),
+])
+def test_review_record_files_an_owner_decision_beside_ordinary_changes(
+        tmp_path: Path, capsys, changes) -> None:
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    code, err = _file(repo, capsys, changes=changes)
+    assert code == 0, err
+    st = _status(repo, capsys)
+    assert st["criterion_disputes"] == ([DISPUTE] if changes[0] == OWNER else [])
+
+
+NOT_THE_FORM = "is not `owner-decision A<n>: <reason>`"
+
+
+@pytest.mark.parametrize(("changes", "a2", "verdict", "why"), [
+    (("owner-decision: needs a GPU",), "fail", "block", NOT_THE_FORM),
+    (("owner-decision A2 needs a GPU",), "fail", "block", NOT_THE_FORM),
+    (("owner-decision A9: needs a GPU",), "fail", "block", "A9 is not in the brief"),
+    (("owner-decision A2:   ",), "fail", "block", "gives no reason"),
+    ((OWNER,), "pass", "block", "A2 is marked 'pass', not 'fail'"),
+    ((OWNER,), "n/a", "block", "A2 is marked 'n/a', not 'fail'"),
+    ((OWNER,), "pass", "approve", "approve with required_changes listed; use block"),
+])
+def test_review_record_refuses_a_bad_owner_decision_and_keeps_the_record(
+        tmp_path: Path, capsys, changes, a2, verdict, why) -> None:
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    assert _file(repo, capsys, changes=("Cover the empty roster",))[0] == 0
+    before = (reviews_dir(repo, "M1.1") / "REVIEW-opus.md").read_bytes()
+    code, err = _file(repo, capsys, changes=changes, a2=a2, verdict=verdict)
+    assert code == 1 and why in err
+    assert (reviews_dir(repo, "M1.1") / "REVIEW-opus.md").read_bytes() == before
+
+
+def test_review_record_refuses_an_owner_decision_on_a_milestone(tmp_path: Path, capsys) -> None:
+    repo = make_milestone_repo(tmp_path, orchestration=TWO_AI)
+    data = {"node_id": "M2", "model": "sol", "date": "2026-11-02", "verdict": "block",
+            "commit": git(repo, "rev-parse", "dev"), "acceptance": {},
+            "findings": {"correctness": [], "regression": [], "boundary": [],
+                         "test_integrity": []},
+            "commands_rerun": [], "required_changes": ["owner-decision A1: no such input"],
+            "fresh_session": True, "authored_fix": False, "is_coordinator": False}
+    notes = tmp_path / "notes.md"
+    notes.write_text("---\n" + yaml.safe_dump(data, sort_keys=False) + "---\nnotes\n")
+    assert run("review", "record", "M2", "--model", "sol", "--verdict", "block",
+               "--file", str(notes), "--repo-root", str(repo)) == 1
+    err = capsys.readouterr().err
+    assert "an `owner-decision` entry belongs to a leaf's review, not a milestone's" in err
+    assert not (reviews_dir(repo, "M2") / "REVIEW-sol.md").exists()
+
+
+def _close_ordinary_question(repo: Path) -> None:
+    assert run_decisions(add_args(repo, "--id", "D1")) == 0
+    close = ["decisions", "close", "D1", "--answer", "json", "--repo-root", str(repo)]
+    assert run_decisions(close) == 0
+
+
+@pytest.mark.parametrize("case", ["no budget", "beside an approval", "after a closed question"])
+def test_status_names_the_live_dispute_and_the_gate_stays_held(
+        tmp_path: Path, capsys, case) -> None:
+    repo = make_review_repo(tmp_path, orchestration=TWO_AI)
+    assert _file(repo, capsys)[0] == 0
+    if case == "beside an approval":
+        assert _file(repo, capsys, model="sol", verdict="approve", changes=(), a2="pass")[0] == 0
+    if case == "after a closed question":
+        _close_ordinary_question(repo)
+    st = _status(repo, capsys)
+    assert st["state"] == "blocked" and not st["policy_met"] and "fix_round_budget" not in st
+    assert st["criterion_disputes"] == [DISPUTE]
+    assert run("review", "status", "M1.1", "--repo-root", str(repo)) == 1
+    assert DISPUTE_LINE in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("policy", "state"), [
+    ("policy: {max_fix_rounds: 1}\n", "fix_round_budget_spent"),
+    ("policy: {escalate_review_rounds: 1}\n", "escalated"),
+    ("", "executor_blocked"),
+])
+def test_a_dispute_keeps_the_state_precedence(tmp_path: Path, capsys, policy, state) -> None:
+    repo = make_review_repo(tmp_path, orchestration=TWO_AI + policy)
+    assert _file(repo, capsys)[0] == 0
+    if state == "executor_blocked":
+        _ready_blocked(repo)
+    st = _status(repo, capsys)
+    assert st["state"] == state and st["criterion_disputes"] == [DISPUTE]
+
+
+def _hand_written(repo: Path, model: str, a2: str) -> None:
+    text = review_text(git(repo, "rev-parse", "HEAD"), model=model, verdict="block",
+                       acceptance={"A1": "pass", "A2": a2}, required_changes=[OWNER])
+    (reviews_dir(repo, "M1.1") / f"REVIEW-{model}.md").write_text(text)
+
+
+@pytest.mark.parametrize("case", ["stale", "not counting", "settled", "passing A#"])
+def test_records_that_are_not_live_supply_no_dispute(
+        tmp_path: Path, capsys, monkeypatch, case) -> None:
+    monkeypatch.delenv("SPECY_ROAD_ORCHESTRATION_ROLE", raising=False)   # the manual coordinator
+    repo = make_review_repo(tmp_path, orchestration=TWO_AI)
+    assert _file(repo, capsys)[0] == 0
+    if case == "stale":
+        commit_file(repo, "src/b.py", "b = 1\n", "a later commit")
+    if case == "not counting":   # grok is not on the roster
+        (reviews_dir(repo, "M1.1") / "REVIEW-opus.md").unlink()
+        _hand_written(repo, "grok", "fail")
+    if case == "settled":
+        assert run("review", "operator-decision", "M1.1", "--decision", "approve",
+                   "--quote", "approved", "--session", "s-1", "--repo-root", str(repo)) == 0
+    if case == "passing A#":
+        _hand_written(repo, "opus", "pass")
+    st = _status(repo, capsys)
+    assert st["criterion_disputes"] == []
+    assert run("review", "status", "M1.1", "--repo-root", str(repo)) in (0, 1)
+    assert "criterion dispute" not in capsys.readouterr().out
+
+
+def test_a_hand_written_blocked_ready_at_the_base_commit_reports_executor_blocked(
+        tmp_path: Path, capsys) -> None:
+    """The pickup check's hand-off: nothing committed on the branch, and the READY written by
+    hand from the template."""
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    git(repo, "reset", "-q", "--hard", "dev")
+    base = git(repo, "rev-parse", "dev")
+    d = reviews_dir(repo, "M1.1")
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "READY-exec.md").write_text(
+        f"---\nnode_id: M1.1\nagent: exec\nbranch: feature/rm-thing\ncommit: '{base}'\n"
+        f"base: '{base}'\nchanged_paths: []\n"
+        f"blocked_on:\n  - {{acceptance: A2, reason: {REASON}}}\n---\n")
+    st = _status(repo, capsys)
+    assert st["state"] == "executor_blocked"
+    assert st["executor_blocked"] == [f"A2: {REASON}"]
+    assert run("review", "status", "M1.1", "--repo-root", str(repo)) == 1
+    out = capsys.readouterr().out
+    assert "M1.1: executor_blocked" in out and f"A2: {REASON}" in out
