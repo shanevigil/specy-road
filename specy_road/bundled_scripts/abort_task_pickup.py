@@ -511,13 +511,19 @@ def _allowed_leaf_files(root: Path, node_id: str) -> set[str]:
 
 
 def _extra_untracked_or_ignored(root: Path, node_id: str) -> list[str]:
-    """Untracked or ignored paths other than the three pickup files this command may delete."""
+    """Untracked or ignored paths other than the three pickup files this command may delete.
+
+    ``-z`` reports each path unquoted, NUL-terminated. The line form quotes a path that holds a
+    space, so ``"my project/work/brief-<id>.md"`` would miss the allowlist and block an allowed file.
+    """
     allowed = _allowed_leaf_files(root, node_id)
-    out = git_capture(root, "status", "--porcelain", "--ignored", "--untracked-files=all")
+    out = git_capture(
+        root, "status", "--porcelain", "-z", "--ignored", "--untracked-files=all",
+    )
     extra = []
-    for line in out.splitlines():
-        if line.startswith("?? ") or line.startswith("!! "):
-            path = line[3:]
+    for rec in out.split("\0"):
+        if rec.startswith("?? ") or rec.startswith("!! "):
+            path = rec[3:]
             if path not in allowed:
                 extra.append(path)
     return extra

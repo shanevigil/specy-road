@@ -546,3 +546,48 @@ def test_abort_while_the_main_checkout_holds_base(tmp_path, case: str) -> None:
     else:
         _expect_refused(case, code, out, git_top, work, bare, feature, dev, worker_id)
         assert _snap(git_top) == snap
+
+
+def test_allowed_brief_under_a_project_path_with_spaces(tmp_path) -> None:
+    """An allowed brief stays allowed when the project path contains a space.
+
+    Line porcelain quotes that path, so it would miss the unquoted allowlist. Abort runs
+    through the public CLI and still releases the claim.
+    """
+    git_top, _project = _claim_leaf(tmp_path, "nested")
+    _git(git_top, "checkout", "-q", "dev")
+    _git(git_top, "mv", "sr", "my project")
+    manifest = git_top / ".specyrd" / "manifest.json"
+    recorded = manifest.read_text(encoding="utf-8")
+    manifest.write_text(
+        recorded.replace('"project_root": "sr"', '"project_root": "my project"'),
+        encoding="utf-8",
+    )
+    _git(git_top, "add", ".specyrd/manifest.json")
+    _git(git_top, "commit", "-qm", "move the project under a path with a space")
+    _git(git_top, "branch", "-f", "feature/rm-thing", "dev")
+    _git(git_top, "config", "core.quotePath", "true")
+    bare = tmp_path / "remote.git"
+    _git(tmp_path, "clone", "-q", "--bare", str(git_top), str(bare))
+    _git(bare, "symbolic-ref", "HEAD", "refs/heads/dev")
+    _git(git_top, "remote", "add", "origin", str(bare))
+    _git(git_top, "fetch", "-q", "origin")
+    leaf = tmp_path / "leaf"
+    _git(git_top, "worktree", "add", "-q", str(leaf), "feature/rm-thing")
+    project = leaf / "my project"
+    brief = project / "work" / "brief-M1.1.md"
+    brief.parent.mkdir(parents=True, exist_ok=True)
+    brief.write_text("# brief\n", encoding="utf-8")
+    quoted = _git_out(project, "status", "--porcelain", "--untracked-files=all")
+    assert '"my project/work/brief-M1.1.md"' in quoted
+    snap = _snap(git_top)
+    dev = _git_out(bare, "rev-parse", "dev").strip()
+    out = _run_abort(project)
+    assert out.returncode == 0, out.err
+    assert "untracked or ignored files block" not in out.err
+    assert not leaf.exists()
+    assert _snap(git_top) == snap
+    text = _git_out(bare, "show", "dev:my project/roadmap/registry.yaml")
+    entries = (yaml.safe_load(text) or {}).get("entries") or []
+    assert not any(isinstance(e, dict) and e.get("codename") == "thing" for e in entries)
+    assert _git_out(bare, "rev-parse", "dev").strip() != dev
