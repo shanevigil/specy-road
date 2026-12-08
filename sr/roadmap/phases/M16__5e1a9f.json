@@ -391,7 +391,8 @@
         "docs/git-workflow.md",
         "CHANGELOG.md",
         "tests/parity/command_map.yaml",
-        "tests/flows/release/test_prerelease_s5.py"
+        "tests/flows/release/test_prerelease_s5.py",
+        "tests/flows/review/test_refusals_name_their_fix.py"
       ],
       "type": "task"
     },
