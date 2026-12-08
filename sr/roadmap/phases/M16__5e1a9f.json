@@ -398,9 +398,11 @@
     },
     {
       "acceptance": [
-        "A1: with several open claims whose pinned policy differs, where one claim's registered branch is neither a local branch nor <remote>/<branch> in this clone, review accept-policy --all-open lists that claim as skipped with the reason and the clone-side command to run (review accept-policy <NODE_ID> in the clone holding the branch), still asks for one terminal confirmation, writes one acceptance file for each readable claim, and exits 0 when at least one was accepted and the rest were only skipped for this reason. Today's message 'registered branch ... is neither a local branch nor origin/...; nothing was written' no longer aborts the batch. Any other unreadable claim or policy error still refuses the whole run and writes nothing.",
-        "A2: the terminal requirement is unchanged (non-tty refuses, exit 1, nothing written); single-node accept-policy behaves as today, including its refusal for a branch it cannot find; no acceptance is written for a skipped claim.",
-        "A3: tests through the public CLI in tests/flows/review/test_review_policy_pin.py: two open claims with differing pins, one branch present and one only in another clone; --all-open accepts the first, names the second as skipped with the command, exits 0; with every claim missing it exits 1 and writes nothing. docs/orchestration-review.md says --all-open skips claims held in other clones and how to accept those; one CHANGELOG [Unreleased] Fixed line; gates pass."
+        "A1: Use the public `review accept-policy` CLI in a disposable local repository. To make a registered branch unavailable, keep its registry entry and remove both its local ref and its configured remote-tracking ref. Start each case with no acceptance files. A mixed batch accepts exactly the confirmed changes. Include a claim with both refs absent, readable claims with differing pins, and readable claims with matching or absent pins. Leave one differing claim available only through its configured remote-tracking ref. Before prompting, the batch names the skipped ID, the missing local and remote-tracking refs, and two recovery options: `git fetch` or `specy-road review accept-policy <ID>` in a clone that has the branch. It gives no pin verdict for that ID. The single terminal prompt requests exactly the readable differing IDs, sorted and space-separated. Enter that string and check exit 0. Under `work/reviews/<ID>/`, exactly those IDs have a `POLICY-ACCEPTED.yaml`. Inspect each file’s `node_id`, `pinned_sha256`, and `accepted_sha256` against that claim and the current integration policy.",
+        "A2: A batch with nothing to write gives an unambiguous result. Check three cases: all registered branches unavailable, one unavailable plus a readable matching pin, and only readable matching or absent pins. All three return without prompting or writing. The first two name every skipped ID and exit 1. The third prints “nothing to accept” and exits 0.",
+        "A3: Other scan errors still refuse the entire batch. Place a readable differing claim and an unavailable branch before a later bad entry. Exercise two variants: an unknown node ID and a readable claim with a malformed pin trailer. In each case check that the CLI reports the specific target or policy error and “nothing was written,” exits 1 before prompting, and creates no acceptance files, including for the earlier readable change.",
+        "A4: Confirmation and single-node refusals still protect the files. Run the mixed batch with a token that also includes the skipped ID, then with non-TTY stdin. Run single-node `accept-policy <ID>` for the unavailable branch without `--ref`. Check exit 1 and no files in each case, with the corresponding confirmation, terminal, or branch-resolution diagnostic.",
+        "A5: The operator can interpret partial success from the documentation. Read the batch descriptions in the CLI module, installed policy reference, and both `--all-open` passages in `docs/orchestration-review.md`. They describe which claims enter confirmation and which are named as skipped. The guide gives the retry command and distinguishes a confirmed partial batch from a batch with skips and nothing to accept. One `[Unreleased]` Fixed entry describes the reported batch-abort fix."
       ],
       "codename": "accept-policy-all-open-skips-claims-in-other-clones",
       "dependencies": [],
@@ -411,9 +413,10 @@
       "planning_dir": "planning/M16.8.32_accept-policy-all-open-skips-claims-in-other-clones_90d9e656-4fb6-4d96-ad66-cfa74dd565c2.md",
       "sibling_order": 28,
       "status": "Not Started",
-      "title": "review accept-policy --all-open accepts every open claim it can read and names, without failing, those whose branch is only in another clone",
+      "title": "review accept-policy --all-open names claims with unavailable branch refs and accepts readable policy changes after confirmation",
       "touch_zones": [
         "specy_road/bundled_scripts/review_cli.py",
+        "specy_road/review_policy_pin.py",
         "tests/flows/review/test_review_policy_pin.py",
         "docs/orchestration-review.md",
         "CHANGELOG.md"
