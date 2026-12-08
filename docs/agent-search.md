@@ -47,7 +47,7 @@ That duplication is why the search index skips briefs and pr-bodies outright —
 see [What is indexed](#what-is-indexed-and-what-is-not) — regardless of what any
 ignore file says.
 
-That is what confuses an agentic IDE. Cursor indexes it and returns the same
+That is what confuses an agentic IDE. Grok Build (formerly Cursor) indexes it and returns the same
 passage from a dozen near-identical files. Claude Code builds no index but greps
 into the same thicket. Meanwhile **archived** work — the material most likely to
 be settled — has left the live graph and `roadmap.md` entirely, so it is either
@@ -193,7 +193,7 @@ block earns its keep later, once `roadmap/archive/` starts filling up. Either
 way `roadmap-context.md` costs about 6 KB, so the block is close to free even
 when it removes little.
 
-The choice of file matters. `.cursorindexingignore` excludes files from Cursor's
+The choice of file matters. `.cursorindexingignore` excludes files from Grok Build's
 index and search while leaving them **readable when explicitly referenced**.
 `.cursorignore` would block reading too — which would break every path
 `specy-road search` returns, making the search tool useless. So the policy is

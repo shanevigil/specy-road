@@ -22,6 +22,9 @@ body. Keep section bodies focused; link to PRs for detail.
   (the `--force` warning, the context note, the session-guard, worker-hook and orchestration-guard
   notes, and the skills messages); the commands, flags, paths and harness values they show are
   unchanged.
+- Docs, adoption prompts and shipped templates name the editor and its agent Grok Build (formerly
+  Cursor), after the vendor's rename; the `cursor` harness, roster and `--ai`/`--format` values,
+  `.cursor/` paths, `CURSOR_*` variables and the `agent` binary are unchanged.
 
 ## [v0.3.1-rc6] - 2026-12-05
 

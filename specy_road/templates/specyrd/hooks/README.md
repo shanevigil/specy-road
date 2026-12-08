@@ -6,7 +6,7 @@ Checked-in snippets `specyrd init --install-orchestration-hooks` merges into you
 |---|---|
 | Claude Code | `.claude/settings.json` |
 | Codex | `.codex/hooks.json` |
-| Cursor | `.cursor/hooks.json` |
+| Grok Build (formerly Cursor) | `.cursor/hooks.json` |
 
 **Denials** (selected by `$SPECY_ROAD_ORCHESTRATION_ROLE`)
 

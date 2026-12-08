@@ -367,7 +367,7 @@ they pass with no allow entry.
 ## Agent skills (`specyrd`)
 
 `specyrd init` installs one thin skill per command under
-`.agents/skills/<name>/SKILL.md` (Cursor and Codex read that directory;
+`.agents/skills/<name>/SKILL.md` (Grok Build (formerly Cursor) and Codex read that directory;
 `--ai claude-code` adds `.claude/skills/` links), each running `specy-road`.
 
 ```bash

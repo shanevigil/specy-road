@@ -93,23 +93,6 @@ entries:
     started: '2026-12-07'
     owner: savigil
     implementation_review: pending
-  - codename: grok-build-rename-docs-and-templates
-    node_id: M16.8.28
-    branch: feature/rm-grok-build-rename-docs-and-templates
-    touch_zones:
-      - README.md
-      - agents/README.md
-      - docs/
-      - suggested_prompts/
-      - CHANGELOG.md
-      - specy_road/templates/project/model-profiles/harness-facts.yaml
-      - specy_road/templates/project/model-profiles/README.md
-      - specy_road/templates/adoption/README.md
-      - specy_road/templates/specyrd/hooks/README.md
-      - specy_road/templates/specyrd/commands/specyrd-grind-session.md
-    started: '2026-12-07'
-    owner: savigil
-    implementation_review: pending
   - codename: grok-build-rename-printed-messages
     node_id: M16.8.29
     branch: feature/rm-grok-build-rename-printed-messages
@@ -129,6 +112,16 @@ entries:
       - tests/flows/orchestrate/test_orchestration_guard_hooks.py
       - tests/unit/test_specyrd_skills.py
       - tests/flows/init/test_skill_mirrors.py
+    started: '2026-12-07'
+    owner: savigil
+    implementation_review: pending
+  - codename: public-export-build-check-and-print
+    node_id: M22.92
+    branch: feature/rm-public-export-build-check-and-print
+    touch_zones:
+      - sr/tools/public_export.py
+      - sr/tools/tests/test_public_export.py
+      - sr/docs/public-export.md
     started: '2026-12-07'
     owner: savigil
     implementation_review: pending
