@@ -108,6 +108,11 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.30` Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from `cursor-roster-id-outranks-profile-api-id` — task — **Not Started**
     - `M16.8.31` abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it `abort-worktree-claim-from-its-own-worktree` — task — **Not Started**
     - `M16.8.32` review accept-policy --all-open accepts every open claim it can read and names, without failing, those whose branch is only in another clone `accept-policy-all-open-skips-claims-in-other-clones` — task — **Not Started**
+    - `M16.8.33` A sibling-only leaf keeps its approvals past mark-implementation-reviewed `sibling-only-leaf-keeps-approvals-past-mark` — task — **Not Started**
+    - `M16.8.34` Planning guidance: a criterion states the output, never a proof-of-process record `planner-criteria-state-the-output` — task — **Not Started**
+    - `M16.8.35` validate warns on acceptance criteria a leaf cannot satisfy `validate-flags-unsatisfiable-criteria` — task — **Not Started**
+    - `M16.8.36` A reviewer can mark a criterion unsatisfiable and route it to the operator in round one `reviewer-criterion-is-the-problem` — task — **Not Started**
+    - `M16.8.37` Each acceptance criterion can name its source `acceptance-criterion-source` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
