@@ -107,7 +107,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.29` Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged `grok-build-rename-printed-messages` — task — **Not Started**
     - `M16.8.30` Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from `cursor-roster-id-outranks-profile-api-id` — task — **Not Started**
     - `M16.8.31` abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it `abort-worktree-claim-from-its-own-worktree` — task — **Not Started**
-    - `M16.8.32` review accept-policy --all-open accepts every open claim it can read and names, without failing, those whose branch is only in another clone `accept-policy-all-open-skips-claims-in-other-clones` — task — **Not Started**
+    - `M16.8.32` review accept-policy --all-open names claims with unavailable branch refs and accepts readable policy changes after confirmation `accept-policy-all-open-skips-claims-in-other-clones` — task — **Not Started**
     - `M16.8.33` A sibling-only leaf keeps its approvals past mark-implementation-reviewed `sibling-only-leaf-keeps-approvals-past-mark` — task — **Not Started**
     - `M16.8.34` Planning guidance: a criterion states the output, never a proof-of-process record `planner-criteria-state-the-output` — task — **Not Started**
     - `M16.8.35` validate warns on acceptance criteria a leaf cannot satisfy `validate-flags-unsatisfiable-criteria` — task — **Not Started**
@@ -405,6 +405,7 @@ Do not pick these up.
 - `M16.8.29` on `feature/rm-grok-build-rename-printed-messages` since 2026-12-07
 - `M16.8.30` on `feature/rm-cursor-roster-id-outranks-profile-api-id` since 2026-12-08
 - `M16.8.31` on `feature/rm-abort-worktree-claim-from-its-own-worktree` since 2026-12-07
+- `M16.8.32` on `feature/rm-accept-policy-all-open-skips-claims-in-other-clones` since 2026-12-08
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
