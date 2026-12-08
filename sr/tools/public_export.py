@@ -318,7 +318,14 @@ def _mktree(public: Path, entries: list[tuple[str, str, str]]) -> str:
 
 def _publish(public: Path, work: Path, parent: str | None, tag: str, source_sha: str,
              name: str, email: str) -> None:
+    """Commit on ``origin/main``, or print ``git commit-tree`` when that ref is absent.
+
+    The tree object is copied into the public clone first, so the printed
+    ``git commit-tree <tree>`` resolves there. That path still creates no commit
+    or branch.
+    """
     tree = _git_text(work, "write-tree")
+    _import_tree(work, public, tree)
     if parent is None:
         print("no-main")
         print(tree)
@@ -330,7 +337,6 @@ def _publish(public: Path, work: Path, parent: str | None, tag: str, source_sha:
         cwd=public, capture_output=True)
     if exists.returncode == 0:
         raise ExportError(f"{branch} already exists")
-    _import_tree(work, public, tree)
     env = os.environ.copy()
     env["GIT_AUTHOR_NAME"] = name
     env["GIT_AUTHOR_EMAIL"] = email

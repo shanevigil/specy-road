@@ -280,6 +280,11 @@ def test_public_export_no_main_prints_commit_tree(tmp_path: Path) -> None:
     assert git(public, "rev-parse", "HEAD") == head
     listed = subprocess.run(["git", "branch", "--list", BRANCH], cwd=public, capture_output=True, text=True)
     assert listed.stdout.strip() == ""
+    kind = subprocess.run(["git", "cat-file", "-t", lines[1]], cwd=public, capture_output=True, text=True)
+    assert kind.returncode == 0 and kind.stdout.strip() == "tree"
+    made = subprocess.run(["git", "commit-tree", lines[1]], cwd=public, input=b"release\n", capture_output=True)
+    assert made.returncode == 0, made.stderr
+    assert refs(public) == before
 
 
 def test_public_export_same_tree_for_two_clones(tmp_path: Path) -> None:
