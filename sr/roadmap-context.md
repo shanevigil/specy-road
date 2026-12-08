@@ -420,7 +420,7 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `CHANGELOG.md` **flagged** | 33 | 0 | 2.39 | 61% | 8 | 1 |
+| `CHANGELOG.md` **flagged** | 33 | 0 | 2.30 | 58% | 8 | 1 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 8 | 0 | 4.38 | 88% | 311 | 1 |
@@ -430,9 +430,9 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `scripts` **flagged** | 6 | 0 | 4.67 | 100% | 324 | 1 |
-| `specy_road` **flagged** | 31 | 0 | 2.48 | 58% | 13 | 1 |
+| `specy_road` **flagged** | 31 | 0 | 2.39 | 55% | 13 | 1 |
 | `suggested_prompts` **flagged** | 2 | 0 | 3.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 41 | 0 | 2.76 | 59% | 354 | 2 |
+| `tests` **flagged** | 41 | 0 | 2.68 | 56% | 354 | 2 |
 | `tools` **flagged** | 2 | 0 | 5.00 | 100% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.

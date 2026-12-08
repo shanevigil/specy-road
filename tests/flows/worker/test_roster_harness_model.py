@@ -184,6 +184,7 @@ def _argon_repo(tmp_path: Path, harness: str, fields: str, api_id: str) -> Path:
     return repo
 
 
+@pytest.mark.repo   # reads the shipped gemini-4-argon profile from this checkout
 @pytest.mark.parametrize(("harness", "fields", "api_id", "want"), ARGON_TABLE)
 def test_worker_delegate_passes_the_cursor_roster_id_before_a_concrete_api_id(
         tmp_path: Path, monkeypatch, harness: str, fields: str, api_id: str,
@@ -196,6 +197,7 @@ def test_worker_delegate_passes_the_cursor_roster_id_before_a_concrete_api_id(
     assert (argv[argv.index("--model") + 1] if "--model" in argv else None) == want
 
 
+@pytest.mark.repo
 @pytest.mark.slow
 @pytest.mark.parametrize(("harness", "fields", "api_id", "want"), ARGON_TABLE)
 def test_review_delegate_passes_the_cursor_roster_id_and_a_mismatch_names_its_source(
