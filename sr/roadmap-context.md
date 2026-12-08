@@ -224,7 +224,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.79` The tool-call guard reads each wrapper's own options, so a flag such as sudo -n does not hide the command `the-tool-call-guard-reads-each-wrapper-s-own-options-so-a-flag` — task — **Complete**
   - `M22.80` Codex runs with multi_agent on: the harness facts and shipped profiles stop telling adopters to disable it `codex-runs-with-multi-agent-on-the-harness-facts-and-shipped` — task — **Complete**
   - `M22.81` Text round-trips exactly where specy-road writes and reads back or rewrites a user's file: front matter, registry and managed blocks `text-round-trips-exactly-where-specy-road-writes-and-reads-back` — task — **Complete**
-  - `M22.82` Audit: every path that writes and reads back text, or rewrites a user's file, listed with its line-ending and line-break handling `audit-every-path-that-writes-and-reads-back-text-or-rewrites-a` — task — **Not Started**
+  - `M22.82` Audit: every path that writes and reads back text, or rewrites a user's file, listed with its line-ending and line-break handling `audit-every-path-that-writes-and-reads-back-text-or-rewrites-a` — task — **Complete**
   - `M22.83` Codex runs with goals on: the harness facts and shipped profiles stop telling adopters to disable it `codex-runs-with-goals-on-the-harness-facts-and-shipped-profiles` — task — **Complete**
   - `M22.84` Bundled harness facts and profiles take in the dated harness-facts report `bundled-harness-facts-and-profiles-take-in-the-dated-harness` — task — **Complete**
   - `M22.85` The round-trip and rewrite paths the audit lists keep line endings and line-break characters exactly `the-round-trip-and-rewrite-paths-the-audit-lists-keep-line` — task — **Not Started**
@@ -395,7 +395,6 @@ Do not pick these up.
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
 - `M19.6` on `feature/rm-the-orchestrator-cleans-up-landed-leaves-and-stale-worktrees-automatically-saving-hand-off-files-first` since 2026-11-05
 - `M19.7` on `feature/rm-notices-for-how-the-agent-files-fit-together-missing-claude-md-import-two-load-orders-floor-read-twice` since 2026-11-05
-- `M22.82` on `feature/rm-audit-every-path-that-writes-and-reads-back-text-or-rewrites-a` since 2026-11-20
 
 ## Quality by area
 
@@ -403,25 +402,22 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
-| `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `CHANGELOG.md` **flagged** | 33 | 0 | 2.52 | 61% | 8 | 1 |
-| `README.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 10 | 0 | 4.60 | 90% | 313 | 1 |
-| `docs` **flagged** | 18 | 0 | 3.17 | 67% | 291 | 1 |
-| `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
+| `CHANGELOG.md` **flagged** | 24 | 0 | 2.67 | 67% | 19 | 1 |
+| `README.md` **flagged** | 2 | 0 | 4.00 | 100% | 0 | 0 |
+| `constraints` **flagged** | 21 | 0 | 2.95 | 57% | 384 | 1 |
+| `docs` **flagged** | 18 | 0 | 3.28 | 78% | 335 | 1 |
 | `planning` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `pyproject.toml` **flagged** | 4 | 0 | 4.75 | 100% | 6 | 0 |
-| `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
-| `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
+| `playground` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
+| `pyproject.toml` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap-context.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `roadmap.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
-| `scripts` **flagged** | 8 | 0 | 4.88 | 100% | 326 | 1 |
-| `specy_road` **flagged** | 31 | 0 | 2.61 | 58% | 13 | 1 |
-| `suggested_prompts` **flagged** | 2 | 0 | 5.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 44 | 0 | 2.89 | 61% | 357 | 2 |
-| `tools` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
+| `schemas` **flagged** | 1 | 0 | 2.00 | 100% | 3 | 0 |
+| `scripts` **flagged** | 19 | 0 | 3.16 | 63% | 397 | 1 |
+| `specy_road` **flagged** | 38 | 0 | 2.45 | 55% | 84 | 1 |
+| `suggested_prompts` **flagged** | 7 | 0 | 3.43 | 100% | 6 | 0 |
+| `tests` **flagged** | 47 | 0 | 2.62 | 60% | 427 | 2 |
+| `gui` | 6 | 0 | 2.67 | 50% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 
