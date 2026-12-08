@@ -102,7 +102,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.24` The reviewer answer parser keeps a block that has text after it, and a --run review gets one repair turn `the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it` — task — **Complete**
     - `M16.8.25` apply --help states the entry format, and the plan view lists a gate nothing depends on yet `apply-help-states-the-entry-format-and-the-plan-view-lists-a` — task — **Complete**
     - `M16.8.26` rc6 cleanup: upgrade.py split below the 750-line alert, a ref-named profile read is re-read after the ref moves, and stale alias and brainstorm wording fixed `rc6-cleanup-upgrade-py-split-below-the-750-line-alert-a-ref` — task — **Complete**
-    - `M16.8.27` rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time `rc6-trust-cleanup-repair-launch-checked-linear-kept-block` — task — **Not Started**
+    - `M16.8.27` rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time `rc6-trust-cleanup-repair-launch-checked-linear-kept-block` — task — **Complete**
     - `M16.8.28` Grok Build rename (docs and templates): adopter-facing prose names Grok Build (formerly Cursor); every cursor identifier, .cursor/ path and agent command is unchanged `grok-build-rename-docs-and-templates` — task — **Not Started**
     - `M16.8.29` Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged `grok-build-rename-printed-messages` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
@@ -339,6 +339,7 @@ Work behind these is deliberately held back until they clear.
 
 Someone deliberately dropped these. Check why before re-adding one.
 
+- 2026-12-07 `M16.8.9` stopped depending on `e93b05f8-6a2c-4d17-b4e9-8f0d2a61c7b3` (no longer live)
 - 2026-11-20 `M16.7.8` stopped depending on `M16.7.7 Tests: five named properties replace the single-input tests they cover`
 - 2026-11-19 `M22.73` stopped depending on `M22.72 Gate: current harness facts delivered as a dated research report`
 - 2026-11-18 `M16.7.7` stopped depending on `086cd41a-9d4b-4377-8ebd-ee563a0d20df` (no longer live)
@@ -363,8 +364,7 @@ Someone deliberately dropped these. Check why before re-adding one.
 - 2026-11-09 `M16.6.1` stopped depending on `7b52d543-e78c-4e74-bcd1-24d5a8b3034b` (no longer live)
 - 2026-11-09 `M16.6.3` stopped depending on `7b52d543-e78c-4e74-bcd1-24d5a8b3034b` (no longer live)
 - 2026-11-09 `M16.5.12` stopped depending on `M16.1.6 Review-policy evidence: how often each optional review policy changed a gate outcome`
-- 2026-11-09 `M16.5.1` stopped depending on `M23.4 checks: entries scoped to touch zones block a merge when they fail (held M15.23's purpose)`
-- _…and 85 earlier — `specy-road history --json`_
+- _…and 86 earlier — `specy-road history --json`_
 
 ## Archived (not in the live roadmap)
 
@@ -394,7 +394,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.27` on `feature/rm-rc6-trust-cleanup-repair-launch-checked-linear-kept-block` since 2026-12-07
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05

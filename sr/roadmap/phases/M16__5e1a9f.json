@@ -260,7 +260,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.27_rc6-trust-cleanup-repair-launch-checked-linear-kept-block_05b0f486-05e4-46da-a85c-209b783d2846.md",
       "sibling_order": 23,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time",
       "touch_zones": [
         "specy_road/review_record_write.py",
