@@ -413,12 +413,14 @@ def _claimed_remote(tmp_path, *, ahead: int, leaf: bool):
     return git_top, project, work, bare, feature
 
 
-def _run_abort(root, *args: str) -> int:
-    try:
-        atp.main(["--repo-root", str(root), *args])
-    except SystemExit as exc:
-        return exc.code if isinstance(exc.code, int) else 1
-    return 0
+def _run_abort(root, *args: str) -> subprocess.CompletedProcess[str]:
+    """``specy-road abort-task-pickup`` through the public CLI, as other flow tests do."""
+    from tests.support.cli import run_cli
+
+    result = run_cli(["abort-task-pickup", "--repo-root", str(root), *args])
+    result.out = result.stdout
+    result.err = result.stderr
+    return result
 
 
 def _plant_worker(project, work, state: str) -> str:
@@ -523,7 +525,7 @@ def _tip_on_remote_not_local(git_top, snap) -> None:
     "unmerged", "park-force", "park-exists", "worker-running",
     "worker-starting", "worker-completed",
 ])
-def test_abort_while_the_main_checkout_holds_base(tmp_path, capsys, case: str) -> None:
+def test_abort_while_the_main_checkout_holds_base(tmp_path, case: str) -> None:
     """Abort from the leaf while main holds the integration branch, and --park."""
     leaf = case != "park-main"
     git_top, project, work, bare, feature = _claimed_remote(
@@ -537,8 +539,8 @@ def test_abort_while_the_main_checkout_holds_base(tmp_path, capsys, case: str) -
     args = ["--park", "--force"] if case == "park-force" else []
     if case in {"park", "park-main", "park-exists"}:
         args = ["--park"]
-    code = _run_abort(git_top if case == "park-main" else work, *args)
-    out = capsys.readouterr()
+    out = _run_abort(git_top if case == "park-main" else work, *args)
+    code = out.returncode
     if case in _RELEASED:
         _expect_released(case, code, out, git_top, work, bare, feature, snap)
     else:
