@@ -220,6 +220,10 @@ def test_two_repo_release_flow_has_no_readme_followup() -> None:
     ancestry = "Commits added on the WIP line do not change the published source commit's ancestry"
     assert runbook.count(ancestry) == 1
     assert "git merge --no-ff tree/v0.2.0-rc1" in runbook
+    cleanup = runbook.split("### A.4 Cleanup", 1)[1].split("## B.", 1)[0]
+    assert cleanup.index('cd "$PRIVATE"') < cleanup.index("git worktree remove")
+    assert "Return to the private development repository" in cleanup
+    assert cleanup.count('cd "$PRIVATE"') == 3
     for number in ("2.2", "2.12", "2.12a", "2.18"):
         matches = [line for line in runbook.splitlines() if line.startswith(f"| {number} |")]
         assert len(matches) == 1

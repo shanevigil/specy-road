@@ -368,6 +368,7 @@ In the private development repository, record the selected WIP snapshot (the imp
 
 ```bash
 git fetch origin
+PRIVATE="$(git rev-parse --show-toplevel)"   # this private development repository; A.4 returns here
 WIP=$(git rev-parse origin/WIP/improvements-x-y-z)   # the selected snapshot
 RELEASE="$(git rev-parse --path-format=absolute --git-common-dir)/../../specy-road-release-v0-2-0-rc1"
 git worktree add --detach "$RELEASE" "$WIP"
@@ -560,19 +561,22 @@ After the landing:
 
 ### A.4 Cleanup
 
+A.3 leaves you in the public repository. Return to the private development repository before removing its worktree and before the WIP and `dev` updates. `$PRIVATE` is that checkout, recorded in A.2. The public clone's git directory is a different repository; do not take the worktree path from it.
+
 ```bash
-cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."   # leave for the main checkout
+cd "$PRIVATE"
 git worktree remove "$RELEASE"
 ```
 
-On the public repository, after the PR has landed, delete `chore/release-v0-2-0-rc1`.
+On the public repository, not in `$PRIVATE`, after the PR has landed, delete `chore/release-v0-2-0-rc1`.
 
 Bring the source commit's CHANGELOG section, `docs/whats-new.md` section and
 `project.version` onto the WIP line. Apply only what that commit changed in those
 three files since the selected snapshot (`$WIP` from A.2), so work landed on
-the line since then stays. `tree/v0.2.0-rc1` is that source commit:
+the line since then stays. `tree/v0.2.0-rc1` is that source commit. Run this in `$PRIVATE` again, not in the public clone:
 
 ```bash
+cd "$PRIVATE"
 git fetch origin tag tree/v0.2.0-rc1
 git checkout WIP/improvements-x-y-z
 git pull --ff-only
@@ -587,6 +591,7 @@ Resolve any conflict by hand, keeping the line's own `[Unreleased]` entries.
 After publish, `git merge --ff-only` of that source commit into private `dev` runs only when `dev` is an ancestor of it. Otherwise stop. Do not rebase, amend, or move `tree/v0.2.0-rc1`. That tag is the published source commit. Commits added on the WIP line do not change the published source commit's ancestry, so do not retry the fast-forward. Never push a `v*` tag to the private remote.
 
 ```bash
+cd "$PRIVATE"
 git checkout dev
 git pull --ff-only
 git merge-base --is-ancestor HEAD tree/v0.2.0-rc1 && git merge --ff-only tree/v0.2.0-rc1 && git push origin dev
@@ -670,7 +675,7 @@ Identical to A.3 with these adjustments:
 
 ### B.4 Fast-forward and cleanup
 
-Same as A.4, with `v0.2.0` and `tree/v0.2.0` in place of `v0.2.0-rc1` and `tree/v0.2.0-rc1`. The three-file apply onto the WIP line stays. `git merge --ff-only` of the source commit into private `dev` runs only when `dev` is its ancestor; otherwise stop and follow A.4's recovery. On the public repository, delete `chore/release-v0-2-0` and any `cursor/*` session aliases. Do not push a `v*` tag to the private remote.
+Same as A.4, including the return to `$PRIVATE` before the worktree removal and the WIP and `dev` updates, with `v0.2.0` and `tree/v0.2.0` in place of `v0.2.0-rc1` and `tree/v0.2.0-rc1`. The three-file apply onto the WIP line stays. `git merge --ff-only` of the source commit into private `dev` runs only when `dev` is its ancestor; otherwise stop and follow A.4's recovery. On the public repository, delete `chore/release-v0-2-0` and any `cursor/*` session aliases. Do not push a `v*` tag to the private remote.
 
 ## 6. Recovery: "If something goes wrong"
 
