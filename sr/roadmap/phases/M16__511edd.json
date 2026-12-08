@@ -453,6 +453,33 @@
         "tests/"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: an acceptance entry may end with a source tag naming where it came from (owner decision with a date, a contract path, or planner); untagged entries stay valid and existing roadmaps validate unchanged",
+        "A2: the brief and the review packet show each criterion's source next to it",
+        "A3: validate prints one notice line counting open leaves whose criteria are all tagged planner or untagged, so the owner can read them before pickup; never a warning or an error",
+        "A4: docs/roadmap-authoring.md and suggested_prompts/bootstrap-roadmap.md document the tag; tests cover a tagged, an untagged and a malformed tag; one CHANGELOG line"
+      ],
+      "codename": "acceptance-criterion-source",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.37",
+      "node_key": "2493875a-65bc-49cc-9f65-ef760be74c2f",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.37_acceptance-criterion-source_2493875a-65bc-49cc-9f65-ef760be74c2f.md",
+      "sibling_order": 33,
+      "status": "Not Started",
+      "title": "Each acceptance criterion can name its source",
+      "touch_zones": [
+        "specy_road/templates/project/schemas/roadmap.schema.json",
+        "specy_road/brief_acceptance.py",
+        "tests/unit/test_validate_acceptance_coverage.py",
+        "docs/roadmap-authoring.md",
+        "suggested_prompts/bootstrap-roadmap.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }

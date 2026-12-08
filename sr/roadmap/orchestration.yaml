@@ -170,6 +170,25 @@ roster:
     billing_route: cursor_subscription
     channels:
       cli: '"$SPECY_ROAD_TOOLS/cursor-review.sh" --model gpt-5.6-sol-high {prompt}'
+  - id: gemini-4-neon-high
+    family: google
+    roles: [reviewer]
+    profile: model-profiles/google-gemini/gemini-4-argon.md   # until a Neon profile ships (research M2.8.3 forward)
+    harness: cursor
+    harness_model: gemini-4-neon-high
+    pinned: true
+    billing_route: cursor_api_price
+    # Maintainer 2026-12-08: reviewer with Grok for the planner-criteria leaves; second reviewer only, never the sole approval.
+    channels:
+      cli: '"${SPECY_ROAD_TOOLS:-$(git rev-parse --git-common-dir)/../sr/tools}/cursor-review.sh" gemini-4-neon-high {prompt}'
+  - id: gpt-6.2-astra-exec
+    family: openai
+    roles: [executor]
+    profile: model-profiles/openai-gpt/gpt-6.2-astra.md
+    harness: codex
+    harness_model: gpt-6.2-astra
+    # Maintainer 2026-12-08: plans and executes the planner-criteria leaves. Default codex launch (no channels.cli);
+    # usable in a linked worktree only after the Codex executor launch fix lands.
 policy:
   reviewers_required: 2
   reviewers_distinct_families: true
