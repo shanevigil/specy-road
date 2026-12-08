@@ -239,6 +239,32 @@
         "CHANGELOG.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1 (T1, T4): prompt --channel cli --run sends the parse-repair launch through checked(): when the repair prompt is too large for the command line, the run ends with the same 'use {prompt}' refusal a first launch gets, with exactly one launch and nothing filed (a new size-limit row in tests/flows/review/test_review_record_write.py, reusing the oversized-argument setup from tests/flows/worker/test_harness_launch.py without editing that file). _repair_launch drops the unreachable 'if prompt_path.is_file() else \"\"' guard and the 'a launch that names neither is repeated' docstring promise; the reachable <prompt> inline-replace stays, still covered by the <prompt> row of test_a_custom_prompt_path_is_what_the_repair_turn_reads.",
+        "A2 (T2): in review_answer.py, _last_object appends to its list in place (no per-object copy) and _kept_block builds one schema validator per call and scans from the end, stopping at the first block that passes the schema and names a commit. The block kept is the same as today and an approve never comes from this path: every existing row of tests/unit/test_review_answer.py keeps its outcome, plus one parametrized row (several blocks, an approve, then prose) that keeps the last block and returns no approve. No timing test.",
+        "A3 (T3): test_prompt_cli_run_repairs_an_approve_followed_by_prose gains three compact parametrized rows: a non-zero first exit gives one launch and no repair; a FAKE_CODEX row where the repair turn's answer is read from the repair turn, not the first turn's -o file; a Cursor row where the resolved prompt path is the one rewritten. tests/flows/review/test_review_record_write.py stays under the 750-line alert.",
+        "A4: CHANGELOG.md [Unreleased] has one Fixed line for A1-A2; docs and the behaviour of review delegate are unchanged; no file outside the touch zones changes. Out of scope: the upgrade.py split and wording fixes (M16.8.26), W1 and W5 (maintainer decisions already recorded)."
+      ],
+      "codename": "rc6-trust-cleanup-repair-launch-checked-linear-kept-block",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.27",
+      "node_key": "05b0f486-05e4-46da-a85c-209b783d2846",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.27_rc6-trust-cleanup-repair-launch-checked-linear-kept-block_05b0f486-05e4-46da-a85c-209b783d2846.md",
+      "sibling_order": 23,
+      "status": "Not Started",
+      "title": "rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time",
+      "touch_zones": [
+        "specy_road/review_record_write.py",
+        "specy_road/review_answer.py",
+        "tests/flows/review/test_review_record_write.py",
+        "tests/unit/test_review_answer.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }
