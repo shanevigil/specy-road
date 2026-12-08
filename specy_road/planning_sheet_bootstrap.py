@@ -88,7 +88,7 @@ def feature_sheet_expected_shape_block() -> str:
     """User-message block for LLM review (matches scaffold template)."""
     lines = "\n".join(f"- ## {t}" for t in feature_sheet_level2_titles())
     return (
-        "Canonical feature sheet outline (same as `specy-road scaffold-planning`):\n"
+        "Canonical feature sheet outline (same as `specy-road planning scaffold`):\n"
         + lines
     )
 
@@ -97,7 +97,7 @@ def gate_sheet_expected_shape_block() -> str:
     """User-message block for LLM review of a gate planning sheet."""
     lines = "\n".join(f"- ## {t}" for t in gate_sheet_level2_titles())
     return (
-        "Canonical gate planning sheet outline (same as `specy-road scaffold-planning` "
+        "Canonical gate planning sheet outline (same as `specy-road planning scaffold` "
         "for `type: gate` nodes):\n"
         + lines
     )
@@ -178,7 +178,7 @@ def plan_planning_sheet_for_new_node(
 #: names the id on its own.
 PROMOTE_PLACEHOLDER = (
     "Not written yet: pickup skips this leaf until this section is written. "
-    "`specy-road author-approach <ID>` prints the prompt to write it."
+    "`specy-road planning approach <ID>` prints the prompt to write it."
 )
 
 #: The part of :data:`PROMOTE_PLACEHOLDER` that does not depend on the node id.
@@ -247,9 +247,9 @@ def sheet_placeholder(bodies: dict[str, str]) -> tuple[str, str] | None:
 
 
 def placeholder_reason(rel: str, node_id: str, found: tuple[str, str], tail: str = "") -> str:
-    """``<rel> still has <writer> placeholder under ## <section>``; an Approach names ``author-approach``."""
+    """``<rel> still has <writer> placeholder under ## <section>``; an Approach names ``planning approach``."""
     writer, title = found
-    hint = f"; `specy-road author-approach {node_id}` prints the prompt to write it" if title == "Approach" else ""
+    hint = f"; `specy-road planning approach {node_id}` prints the prompt to write it" if title == "Approach" else ""
     return f"{rel} still has {writer} placeholder under ## {title}{tail}{hint}"
 
 

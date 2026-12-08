@@ -309,7 +309,8 @@ LAYOUTS = {
 @pytest.mark.parametrize("layout", LAYOUTS)
 def test_upgrade_keeps_every_value_in_any_layout(layout: str) -> None:
     """A4: in every layout the result loads, validates, keeps every other key and runs the same
-    commands at each stage; only the block layout keeps its comments."""
+    commands at each stage; only the block layout keeps its comments, with ``checks:`` where the
+    first legacy key was, under that key's comment."""
     text, kept = LAYOUTS[layout]
     before = yaml.safe_load(text)
     done = migrate_text(text)
@@ -321,7 +322,7 @@ def test_upgrade_keeps_every_value_in_any_layout(layout: str) -> None:
         k: v for k, v in before.items() if k not in legacy}
     for stage in ("baseline", "ready", "land", "prompt"):
         assert stage_commands(after, stage) == stage_commands(before, stage)
-    assert ("# trunk gate" in done.text) is kept
+    assert ("# trunk gate\nchecks:\n" in done.text) is kept   # the comment above the first key
     assert migrate_text(done.text) is None
 
 

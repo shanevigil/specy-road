@@ -404,6 +404,20 @@ def pinned_message(root: Path, message: str) -> str:
     return with_policy_trailer(message, digest, head)
 
 
+def newest_registration_commit(root: Path, codename: str, tip: str) -> str | None:
+    """The newest registration commit of ``codename`` reachable from ``tip``, or ``None``.
+
+    ``chore(rm-<codename>): register as in-progress``, the first hit of the ``git log``
+    walk :func:`pin_of` uses. This is that commit, not the policy commit named in its
+    trailer, so a claim with no trailer still has a commit to find.
+    """
+    subject = f"chore(rm-{codename}): {REGISTER_SUBJECT}"
+    log = _git_read(root, ["log", "--format=%H %s", f"--grep={REGISTER_SUBJECT}",
+                           "--fixed-strings", tip]) or ""
+    return next((sha for sha, _, subj in (line.partition(" ") for line in log.splitlines())
+                 if subj.startswith(subject)), None)
+
+
 def pin_of(root: Path, codename: str, tip: str) -> tuple[str, str] | None:
     """``(sha256, commit)`` from the newest registration commit of ``codename`` reachable from
     ``tip``.
@@ -411,11 +425,7 @@ def pin_of(root: Path, codename: str, tip: str) -> tuple[str, str] | None:
     ``None`` when there is no such commit or it has no trailer; :class:`PolicyUnreadable` when the
     trailer is present but does not parse.
     """
-    subject = f"chore(rm-{codename}): {REGISTER_SUBJECT}"
-    log = _git_read(root, ["log", "--format=%H %s", f"--grep={REGISTER_SUBJECT}",
-                           "--fixed-strings", tip]) or ""
-    sha = next((s for s, _, subj in (line.partition(" ") for line in log.splitlines())
-                if subj.startswith(subject)), None)
+    sha = newest_registration_commit(root, codename, tip)
     body = sha and _git_read(root, ["log", "-1", "--format=%B", sha]) or ""
     lines = [ln.strip() for ln in body.splitlines() if ln.strip().startswith(TRAILER_KEY)]
     if not lines:

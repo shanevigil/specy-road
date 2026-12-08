@@ -219,7 +219,7 @@ def warn_if_agents_md_block_stale(project_root: Path) -> None:
         return
     print(
         f"agents: warning — {what}, so agents here miss the current coordination rules. "
-        "Run: specy-road refresh-stubs (it needs no stub pack and touches only managed blocks "
+        "Run: specy-road upgrade --only stubs (it needs no stub pack and touches only managed blocks "
         "and the files specy-road owns)",
         file=sys.stderr,
     )

@@ -41,6 +41,6 @@ def assert_pm_nodes_not_milestone_locked(nodes: list[dict], *node_ids: str) -> N
             raise ValueError(
                 f"roadmap node {nid!r} is inside milestone subtree {hint!r} with "
                 f"active milestone execution (finish rollout / MR flow, or run "
-                f"`specy-road reconcile-milestone-status` after delivery). "
+                f"`specy-road milestone status` after delivery). "
                 f"PM edits are blocked until the milestone is closed on the integration branch."
             )

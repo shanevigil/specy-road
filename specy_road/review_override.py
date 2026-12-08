@@ -502,7 +502,7 @@ def commit_ledger_entry(root: Path, ref: str, write: Callable[[Path], dict[str, 
         try:
             entry = write(tree / prefix)
         except ValueError as e:   # a copied schema from before decided_by or channel
-            return f"{e}; run `specy-road refresh-schemas`"
+            return f"{e}; run `specy-road upgrade --only schemas`"
         git_code(["add", "--", rel], tree)
         code, text = git_code(["commit", "-q", "-m", message(entry), "--", rel], tree)
         if code != 0:

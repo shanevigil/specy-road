@@ -442,6 +442,36 @@
         "specy_road/agent_rule_provenance.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: with the key claude_md_block set to none in the git root's .specyrd/manifest.json, upgrade, upgrade --only stubs and their --dry-run neither insert nor rewrite the managed block in CLAUDE.md and list nothing for CLAUDE.md; with the key absent or set to managed, behaviour is unchanged; any other value is refused with a message naming the two values (tests/flows/init/test_refresh_stubs.py).",
+        "A2: docs/install-and-usage.md documents the key in the CLAUDE.md row of the files table and in the manifest-keys paragraph, and says when to use it (a nested project root whose git-root CLAUDE.md is maintained by hand).",
+        "A3: this repository's .specyrd/manifest.json sets the key; CHANGELOG.md [Unreleased] has one line; no file outside the touch zones changes.",
+        "A4 human: after this leaf and the upgrade-fixes leaf have landed, the maintainer runs or approves specy-road upgrade on the working line; the git-root CLAUDE.md is unchanged, the managed block in the project AGENTS.md names the running version, and the block-written-by warning no longer prints."
+      ],
+      "codename": "a-nested-project-root-can-keep-specy-road-s-block-out-of-the-git",
+      "dependencies": [
+        "bec59384-6f8c-446b-ba47-74c645b5ed3b"
+      ],
+      "execution_milestone": "Mixed",
+      "id": "M16.8.20",
+      "node_key": "382d2ee2-348b-4b23-b0a8-f79b8c00671c",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.20_a-nested-project-root-can-keep-specy-road-s-block-out-of-the-git_382d2ee2-348b-4b23-b0a8-f79b8c00671c.md",
+      "sibling_order": 16,
+      "status": "Complete",
+      "title": "A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded",
+      "touch_zones": [
+        "specy_road/bundled_scripts/refresh_stubs.py",
+        "specy_road/agent_guide_block.py",
+        "specy_road/specyrd_init.py",
+        "docs/install-and-usage.md",
+        ".specyrd/manifest.json",
+        "tests/flows/init/test_refresh_stubs.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }

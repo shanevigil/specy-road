@@ -32,6 +32,10 @@ from specy_road.managed_block import (
 
 AGENT_GUIDE = "CLAUDE.md"
 _TEMPLATE_NAME = "claude-md-block.md"
+#: ``claude_md_block`` in the git root's ``.specyrd/manifest.json``.
+CLAUDE_MD_BLOCK = "claude_md_block"
+CLAUDE_MD_MANAGED = "managed"
+CLAUDE_MD_NONE = "none"
 
 # Which agent packs contribute a guide section. Cursor is steered by
 # `.cursor/rules/` and `.cursorindexingignore` instead, and `generic` has no
@@ -64,6 +68,23 @@ def block_template(name: str) -> str:
             .read_text(encoding="utf-8")
         )
     return strip_provenance(text).replace("{{SPECYRD_VERSION}}", __version__)
+
+
+def claude_md_block_mode(manifest: dict) -> str:
+    """``managed`` when ``claude_md_block`` is absent or ``managed``; ``none`` skips the block.
+
+    The argument is the git-root manifest, not the value taken out of it: a present JSON null
+    is not an absent key. Only the strings ``managed`` and ``none`` are accepted. Null and any
+    other value are refused, and the message names both.
+    """
+    value = manifest[CLAUDE_MD_BLOCK] if CLAUDE_MD_BLOCK in manifest else CLAUDE_MD_MANAGED
+    if value == CLAUDE_MD_MANAGED:
+        return CLAUDE_MD_MANAGED
+    if value == CLAUDE_MD_NONE:
+        return CLAUDE_MD_NONE
+    raise ValueError(
+        f'{CLAUDE_MD_BLOCK} must be "{CLAUDE_MD_MANAGED}" or "{CLAUDE_MD_NONE}", not {value!r}'
+    )
 
 
 def render_guide_lines(project_prefix: str = "") -> list[str]:

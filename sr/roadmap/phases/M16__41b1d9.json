@@ -307,6 +307,182 @@
         "docs/context-regressions.yaml"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: `npm test` in `gui/pm-gantt` passes with `NODE_OPTIONS=--no-experimental-global-navigator` (the Node 20 shape; before this leaf 1 failed, 60 passed in `src/orchestrationSnapshot.test.ts`) and without it.",
+        "A2: `pytest` passes in an environment built from `requirements-ci.txt` on Python 3.12, where `openai` is not installed (before this leaf 15 failed), and in an environment with the `[gui]` extra installed.",
+        "A3: the branch changes no file outside its two touch zones: no product code, dependency, lock file or shipped GUI bundle."
+      ],
+      "codename": "two-tests-pass-in-the-ci-environment-node-20-and-a-dev-only",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.11",
+      "node_key": "5fea1f7e-848b-4cbf-87e6-c96b506a2f86",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.11_two-tests-pass-in-the-ci-environment-node-20-and-a-dev-only_5fea1f7e-848b-4cbf-87e6-c96b506a2f86.md",
+      "sibling_order": 7,
+      "status": "Complete",
+      "title": "Two tests pass in the CI environment: Node 20 and a dev-only install",
+      "touch_zones": [
+        "gui/pm-gantt/src/orchestrationSnapshot.test.ts",
+        "tests/helpers.py"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: when .specyrd/manifest.json exists and records another version, upgrade --dry-run lists it and upgrade writes the running version; a second run changes nothing; with no manifest, none is created (tests/flows/init/test_upgrade.py).",
+        "A2: on a project with no roadmap.md, upgrade --dry-run lists roadmap.md and upgrade writes it; export --check then exits 0 (the rc3 fixture tests/parity/fixtures/rc3_consumer).",
+        "A3: the checks: migration puts the checks: block where the first removed legacy key was, so the comment lines directly above that key sit directly above checks:; the result loads to the same mapping and layout_kept stays true (tests/parity/checks_migration/test_checks_migration.py). Other layouts are out of scope and keep today's rewrite.",
+        "A4: in a nested project root (the project under a subfolder of the git root), every path in upgrade's own report (and the same lines of upgrade --dry-run) is relative to the git root and exists there after the run: the files added or changed, the schema and profile refresh sections it writes, its notices and its generated-files lines. Lines upgrade relays from other commands (the profile refresh's own notices, digest --check, validate's messages) are out of scope (maintainer, 2026-11-30).",
+        "A5: CHANGELOG.md [Unreleased] has one line per behaviour above; the diff changes no file outside the touch zones.",
+        "A6: upgrade --prune does not fail or leave a partial result when a directory it planned to remove still holds a file of the user's own (for example an ignored file beside pruned stubs): it leaves that directory, says so in the report, applies the rest and exits 0; and upgrade writes each file into the checkout so that an interrupted run cannot leave it truncated (tests/flows/init/test_upgrade.py)."
+      ],
+      "codename": "upgrade-records-the-running-version-writes-a-missing-roadmap-md",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.13",
+      "node_key": "bec59384-6f8c-446b-ba47-74c645b5ed3b",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.13_upgrade-records-the-running-version-writes-a-missing-roadmap-md_bec59384-6f8c-446b-ba47-74c645b5ed3b.md",
+      "sibling_order": 9,
+      "status": "Complete",
+      "title": "upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base",
+      "touch_zones": [
+        "specy_road/bundled_scripts/upgrade.py",
+        "specy_road/bundled_scripts/refresh_stubs.py",
+        "specy_road/checks_config.py",
+        "specy_road/specyrd_init.py",
+        "tests/flows/init/test_upgrade.py",
+        "tests/flows/init/test_upgrade_preview.py",
+        "tests/flows/init/test_refresh_stubs.py",
+        "tests/parity/checks_migration/test_checks_migration.py",
+        "tests/parity/golden/upgrade/",
+        "CHANGELOG.md",
+        "specy_road/bundled_scripts/upgrade_generated.py",
+        "specy_road/bundled_scripts/upgrade_plan.py",
+        "tests/parity/test_generated_outputs.py",
+        "tests/support/manifest_allowlist.txt"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: check_public_hygiene.py --drop-denied removes a root .specyrd/manifest.json and nothing under specy_road/templates/ (extend the existing drop-denied test in tests/repo/test_lean_gates.py).",
+        "A2: runbook A.2 and B.2 build the release worktree in a directory outside the system temp folder, named without machine paths, and say why (the worker sandbox hides the temp folder).",
+        "A3: the A.2 pre-flight and section 8 run pytest before the fixture validate, export and digest commands, or clear the fixture's .specyrd/ first.",
+        "A4: the A.2 CHANGELOG template has no field that can only be filled after the publish.",
+        "A5: A.4 and B.4 include a step that brings the release commit's CHANGELOG, whats-new page and version back to the active working line.",
+        "A6: the 3.2 baseline rule works under squashed promotion: a tree diff from the previous tag, excluding sr/.",
+        "A7: the 3.3 app setup sets the remote HEAD (git remote set-head origin main).",
+        "A8: the pre-flight names a CI-matched environment: CI's Python and Node versions, requirements-ci.txt only, CI variables set.",
+        "A9: no roadmap leaf id remains in docs/release-runbook.md; the diff changes no file outside the touch zones, and pyproject.toml is not changed."
+      ],
+      "codename": "release-runbook-and-promotion-tooling-match-how-this-line-is",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.15",
+      "node_key": "86c3a0c2-5a59-4734-a845-d7318840c497",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.15_release-runbook-and-promotion-tooling-match-how-this-line-is_86c3a0c2-5a59-4734-a845-d7318840c497.md",
+      "sibling_order": 11,
+      "status": "Complete",
+      "title": "Release runbook and promotion tooling match how this line is released",
+      "touch_zones": [
+        "docs/release-runbook.md",
+        "scripts/check_public_hygiene.py",
+        "tests/repo/test_lean_gates.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: brainstorm start without --slug, whose derived slug names an existing session, exits non-zero, changes no file, and names the --slug form that reopens it; with --slug it reopens as today (tests/flows/brainstorm/test_brainstorm_cli.py).",
+        "A2: the shard and round prompts list brainstorm start among the commands the agent must not run.",
+        "A3: docs/brainstorming.md, brainstorm -h and start's integration-branch warning describe the session file as ignored by the scaffold's managed .gitignore; no text calls it tracked.",
+        "A4: CHANGELOG.md [Unreleased] has one line per behaviour; no file outside the touch zones changes."
+      ],
+      "codename": "brainstorm-start-does-not-silently-reopen-a-session-and-docs-say",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.17",
+      "node_key": "de854abe-78a3-4ed9-8a39-0b51831a29ae",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.17_brainstorm-start-does-not-silently-reopen-a-session-and-docs-say_de854abe-78a3-4ed9-8a39-0b51831a29ae.md",
+      "sibling_order": 13,
+      "status": "Complete",
+      "title": "brainstorm start does not silently reopen a session, and docs say what the scaffold ignores",
+      "touch_zones": [
+        "specy_road/bundled_scripts/brainstorm_cli.py",
+        "specy_road/bundled_scripts/brainstorm_cli_args.py",
+        "specy_road/bundled_scripts/brainstorm_fields.py",
+        "specy_road/bundled_scripts/brainstorm_prompt_diverge.py",
+        "docs/brainstorming.md",
+        "tests/flows/brainstorm/test_brainstorm_cli.py",
+        "tests/parity/golden/help/",
+        "CHANGELOG.md",
+        "tests/flows/brainstorm/test_brainstorm_prompt_fixes.py",
+        "tests/unit/test_brainstorm_v2.py"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: project.license is an SPDX expression string naming the same license as today, with the license file declared the way current setuptools expects, and the build-system setuptools floor raised to the lowest version that accepts that form; project.version is unchanged.",
+        "A2: python -m build produces the sdist and wheel with no license deprecation warning, the wheel-contents check passes, and the built metadata names the same license and ships the license file.",
+        "A3: the lock regeneration that docs/supply-chain-security.md asks for was run for this change and its result is recorded in the implementation summary; the build requirement is not part of requirements-ci.txt, so this leaf does not update the lock or any pin in it; docs/supply-chain-security.md states that build-system requirements are outside the compiled lock and need no recompile; no runtime dependency changes.",
+        "A4: CHANGELOG.md [Unreleased] has one line; no file outside the touch zones changes."
+      ],
+      "codename": "pyproject-toml-declares-its-license-as-an-spdx-string",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.19",
+      "node_key": "bcaedb68-e2fd-4dd7-a9f7-be39abe92d44",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.19_pyproject-toml-declares-its-license-as-an-spdx-string_bcaedb68-e2fd-4dd7-a9f7-be39abe92d44.md",
+      "sibling_order": 15,
+      "status": "Complete",
+      "title": "pyproject.toml declares its license as an SPDX string",
+      "touch_zones": [
+        "pyproject.toml",
+        "docs/supply-chain-security.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: no file under specy_road/templates/ names a path under the private roadmap folder, an operator or maintainer note, a date-stamped internal decision, or the orchestration host; each such citation in the model-profile templates is replaced by the public sources already listed beside it or by a neutral description of an unpublished report, and the rendered README block is regenerated from harness-facts.yaml, not edited by hand.",
+        "A2: constraints/README.md states its lean-core and quality rules with none of: (a) a roadmap leaf id (text matching M followed by digits and a dot, as in M16.2.6); (b) an attribution to a maintainer or operator; (c) a date in YYYY-MM-DD form; (d) an internal process step, meaning an instruction that names an artifact or role of the toolkit's own development line that an adopter does not have: a READY hand-off, an implementation summary, the intake, the planner or coordinator, or a named milestone such as M16 ending. A sentence that states what every change or review follows (behaviour preserved, the five-condition test rule, round limits, what reviewers check including that a new input class is handled as separate work, the quality and line-estimate rules) is a rule, not a process step, and is kept with its meaning unchanged. Out of scope: other files, and the wording of a rule beyond removing (a)-(d).",
+        "A3: docs/agentic-sandbox-runbook.md has no section describing a private sandbox service or its tool names, and no index line or link pointing at one; the steps a reader can run on any clean machine are unchanged.",
+        "A4: docs/grind-session.md uses a neutral example id; CHANGELOG.md's v0.3.1-rc5 block has no roadmap leaf id and no clause about promotion of a private roadmap, with the meaning of each entry kept; constraints/lean-baseline.json records no processor or kernel name.",
+        "A5: a repo test under tests/repo/ fails, naming file and line, when a file under specy_road/templates/ matches one of the patterns of A1 (a path under the private roadmap folder, the word operator followed by a date, the orchestration host); it reuses the pattern helpers of scripts/check_public_hygiene.py where one exists; the test that covers private wrapper scripts and always skips on the release line is removed or moved out of the public tree, and the summary names it.",
+        "A6: CHANGELOG.md [Unreleased] has one line; no file outside the touch zones changes; no rule, command, flag or profile fact is removed, only its private citation."
+      ],
+      "codename": "shipped-templates-and-public-files-carry-no-private-process",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.22",
+      "node_key": "04220b37-6888-4613-a14a-c92cb72830a3",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.22_shipped-templates-and-public-files-carry-no-private-process_04220b37-6888-4613-a14a-c92cb72830a3.md",
+      "sibling_order": 18,
+      "status": "Complete",
+      "title": "Shipped templates and public files carry no private process material",
+      "touch_zones": [
+        "specy_road/templates/project/model-profiles/",
+        "constraints/README.md",
+        "constraints/lean-baseline.json",
+        "docs/agentic-sandbox-runbook.md",
+        "docs/grind-session.md",
+        "tests/repo/",
+        "tests/flows/worker/test_claude_config_dir.py",
+        "CHANGELOG.md",
+        "tests/flows/orchestrate/test_orchestration_guard_hooks.py"
+      ],
+      "type": "task"
     }
   ]
 }

@@ -114,10 +114,10 @@ def warn_if_running_version_older(project: Path) -> None:
     if _version_sort_key(__version__) >= _version_sort_key(recorded):
         return
     print(
-        f"specy-road: warning — specy-road {__version__} is running but this project records "
-        f"{recorded} ({where}); an older install earlier on PATH is the usual cause. "
-        "Check `which specy-road` and `specy-road --version`, then reinstall with "
-        "`pipx install specy-road` or `uv tool install specy-road`.",
+        f"specy-road: warning — specy-road {__version__} is running but this project was upgraded "
+        f"to {recorded} ({where}); upgrade this install (`pipx upgrade specy-road` or "
+        "`uv tool upgrade specy-road`). If it is already upgraded, an older install earlier on "
+        "PATH is the cause: check `which -a specy-road` and `specy-road --version`.",
         file=sys.stderr,
     )
 

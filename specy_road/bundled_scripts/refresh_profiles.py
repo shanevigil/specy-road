@@ -49,8 +49,9 @@ def _contained(repo_root: Path, path: Path) -> None:
     """Refuse a destination that is, or sits under, a symlink: every write must land inside the repo as spelled."""
     if path.is_symlink() or path.resolve() != path:
         raise ValueError(
-            f"{path.relative_to(repo_root)} is or lies under a symlink; refresh-profiles writes only "
-            "to real paths inside the repository (replace the link with a directory or file)"
+            f"{path.relative_to(repo_root)} is or lies under a symlink; upgrade --only profiles"
+            " writes only to real paths inside the repository (replace the link with a directory or"
+            " file)"
         )
 
 
@@ -136,7 +137,7 @@ def _report(plan: hf.RenderPlan, *, check: bool) -> int:
     drift = [f for f in plan.findings if f.kind == "drift"]
     if drift:
         print(f"{len(drift)} rendered region(s) differ from harness-facts.yaml; "
-              "`refresh-profiles --render` rewrites them (or --force <path> takes the toolkit's copy)",
+              "`specy-road upgrade --only profiles --render` rewrites them (or --force <path> takes the toolkit's copy)",
               file=sys.stderr)
     elif check:
         print("no drift from harness-facts.yaml")
@@ -272,7 +273,7 @@ def selection_notice(written: list[str], kept: list[str], *, roster: bool, where
     selection named no profile, else "already has every profile …" when nothing was written."""
     if roster and all(r.endswith("/README.md") for r in written + kept):
         return ("no roster entry in roadmap/orchestration.yaml names a profile this specy-road ships; "
-                "`specy-road refresh-profiles --profiles all` adds every one")
+                "`specy-road upgrade --only profiles --profiles all` adds every one")
     if not written:
         which = "the roster names" if roster else "this specy-road ships"
         return f"model-profiles/ already has every profile {which}{where}"

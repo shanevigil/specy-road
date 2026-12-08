@@ -213,3 +213,18 @@ def test_resume_sends_the_repair_pair_for_the_stored_kind(tmp_path: Path, kind: 
     if then == "fails":
         assert run["state"] == "incomplete" and run["reason"].count(NO_JSON) == 2
         assert "after the repair turn" in run["reason"] and not rf.review_path(repo, "M1.1", "opus").exists()
+
+
+def test_a_block_followed_by_prose_is_filed_with_no_repair_turn(tmp_path: Path) -> None:
+    """A salvaged block is an answer, so review delegate takes no repair turn.
+
+    An approve followed by prose still does (``prose-after`` on the unparseable-answer test)."""
+    repo, spec = delegate_repo(tmp_path)
+    step = verdict_step(repo, "block")
+    set_steps(repo, spec, {"raw": json.dumps(step["answer"]) + "\nMore after the block."})
+    run = _delegate(repo)
+    assert run["state"] == "complete" and run["outcome"] == "recorded", run["reason"]
+    assert len(fake_prompts(spec)) == 1 and "refusal" not in run
+    text = rf.review_path(repo, "M1.1", "opus").read_text(encoding="utf-8")
+    assert "verdict: block" in text
+    assert "Text followed this JSON object; this block was kept." in text

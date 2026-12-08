@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -12,6 +11,7 @@ import pytest
 from specy_road import __version__
 from specy_road.managed_block import HTML_COMMENT, render_block
 from specy_road.agents_md_block import AGENTS_MD, render_agents_lines
+from tests.support.cli import run_cli
 
 
 def _write_manifest(root: Path, version: str) -> None:
@@ -31,11 +31,7 @@ def _write_agents_block(root: Path, *, written_by: str | None = None, minimum: s
 
 
 def _cli(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-m", "specy_road.cli", *args],
-        capture_output=True,
-        text=True,
-    )
+    return run_cli([*args])
 
 
 @pytest.mark.parametrize(
@@ -53,7 +49,7 @@ def test_warns_when_the_running_version_is_older_than_the_manifest(
 
     assert proc.returncode == 0
     assert proc.stderr.count("older install earlier on PATH") == 1
-    assert f"specy-road {__version__} is running but this project records {recorded}" in proc.stderr
+    assert f"specy-road {__version__} is running but this project was upgraded to {recorded}" in proc.stderr
 
 
 def test_warns_when_the_minimum_is_newer_than_written_by_and_the_manifest(tmp_path: Path) -> None:
@@ -63,7 +59,7 @@ def test_warns_when_the_minimum_is_newer_than_written_by_and_the_manifest(tmp_pa
     proc = _cli("validate", "--repo-root", str(tmp_path), "--help")
 
     assert proc.returncode == 0
-    assert f"records 99.0.0 ({AGENTS_MD})" in proc.stderr
+    assert f"upgraded to 99.0.0 ({AGENTS_MD})" in proc.stderr
     assert proc.stderr.count("older install earlier on PATH") == 1
 
 
@@ -84,7 +80,7 @@ def test_unreadable_manifest_still_warns_from_agents_md(
     proc = _cli("validate", "--repo-root", str(tmp_path), "--help")
 
     assert proc.returncode == 0
-    assert f"records 99.0.0 ({AGENTS_MD})" in proc.stderr
+    assert f"upgraded to 99.0.0 ({AGENTS_MD})" in proc.stderr
     assert proc.stderr.count("older install earlier on PATH") == 1
 
 
@@ -95,7 +91,7 @@ def test_unreadable_agents_md_still_warns_from_the_manifest(tmp_path: Path) -> N
     proc = _cli("validate", "--repo-root", str(tmp_path), "--help")
 
     assert proc.returncode == 0
-    assert "records 99.0.0 (.specyrd/manifest.json)" in proc.stderr
+    assert "upgraded to 99.0.0 (.specyrd/manifest.json)" in proc.stderr
     assert proc.stderr.count("older install earlier on PATH") == 1
 
 

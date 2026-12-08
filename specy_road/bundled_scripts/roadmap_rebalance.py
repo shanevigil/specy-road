@@ -339,7 +339,7 @@ def main(argv: list[str] | None = None) -> None:
         print(
             f"error: refusing to rebalance — {len(locked_parents)} milestone "
             f"subtree(s) are active or pending_mr: {locked_parents!r}. Close "
-            "them with `specy-road reconcile-milestone-status --apply` after "
+            "them with `specy-road milestone status --apply` after "
             "delivery, then re-run.",
             file=sys.stderr,
         )

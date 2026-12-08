@@ -70,22 +70,39 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.6.7` | Integrity follows moved test files: a renamed test file and its tests are not removals | task | Agentic-led | Complete |
 | `M16.6.8` | Worker tests wait for a finished worker under the workers lock, so the lease race stops failing gates | task | Agentic-led | Complete |
 | `M16.6.9` | Docs name the moved test files at their lane paths | task | Agentic-led | Complete |
-| `M16.7` | Test dedupe, public seams, properties and the smoke lane | milestone | — | Not Started |
+| `M16.7` | Test dedupe, public seams, properties and the smoke lane | milestone | — | In Progress |
 | `M16.7.1` | Tests: a committed dedupe worklist per subsystem names each removal and the assertion that covers it | task | Agentic-led | Complete |
 | `M16.7.2` | Tests: apply the dedupe worklist for review gate | task | Agentic-led | Complete |
 | `M16.7.3` | Tests: apply the dedupe worklist for worker | task | Agentic-led | Complete |
 | `M16.7.5` | Tests: apply the dedupe worklist for the rest | task | Agentic-led | Complete |
 | `M16.7.6` | Tests: public seams replace private-name patches, and no test sleeps on the wall clock | task | Agentic-led | Complete |
-| `M16.7.7` | Tests: five named properties replace the single-input tests they cover | task | Agentic-led | Not Started |
-| `M16.7.8` | Tests: a CLI smoke lane and in-process CLI tests, held to the effectiveness measures the maintainer chooses | task | Agentic-led | Not Started |
+| `M16.7.7` | Tests: five named properties replace the single-input tests they cover | task | Agentic-led | Complete |
+| `M16.7.8` | Tests: a CLI smoke lane and in-process CLI tests, held to the effectiveness measures the maintainer chooses | task | Agentic-led | Complete |
 | `M16.8` | rc5 close, alias window, end-to-end pass and the 0.3.1 tag | milestone | — | Not Started |
-| `M16.8.1` | rc5 close: lean metrics measured against the baseline | task | Mixed | Not Started |
-| `M16.8.4` | Pre-release pass in the agentic sandbox: release runbook section 3 with the three apps, on a branch-head wheel, before the 0.3.1 release candidate | task | Agentic-led | Not Started |
+| `M16.8.1` | rc5 close: lean metrics measured against the baseline | task | Mixed | Complete |
+| `M16.8.4` | Pre-release pass in the agentic sandbox: release runbook section 3 with the three apps, on a branch-head wheel, before the 0.3.1 release candidate | task | Agentic-led | Complete |
 | `M16.8.5` | Gate: a 0.3.1 release candidate is published to TestPyPI | gate | Human-led | Not Started |
 | `M16.8.6` | Gate: the maintainer has tried the release candidate in their dependent projects | gate | Human-led | Not Started |
 | `M16.8.8` | Release docs for 0.3.1: README, docs, prompts and the CHANGELOG brought in line with what ships | task | — | Not Started |
 | `M16.8.9` | Gate: ready to tag 0.3.1 | gate | Human-led | Not Started |
 | `M16.8.10` | Gate: 0.3.1 tagged | gate | Human-led | Not Started |
+| `M16.8.11` | Two tests pass in the CI environment: Node 20 and a dev-only install | task | Agentic-led | Complete |
+| `M16.8.12` | Three tests pass in the CI environment: CI variables set and git 2.48 or later | task | Agentic-led | Complete |
+| `M16.8.13` | upgrade records the running version, writes a missing roadmap.md, keeps the migrated checks' comments and reports paths from one base | task | Agentic-led | Complete |
+| `M16.8.14` | PM GUI: Status asks for a scope instead of showing an error, and Publish confirms what it committed | task | Agentic-led | Complete |
+| `M16.8.15` | Release runbook and promotion tooling match how this line is released | task | Agentic-led | Complete |
+| `M16.8.16` | Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row | task | Agentic-led | Complete |
+| `M16.8.17` | brainstorm start does not silently reopen a session, and docs say what the scaffold ignores | task | Agentic-led | Complete |
+| `M16.8.18` | An operator decision carries across the registry stamp mark-implementation-reviewed writes | task | Agentic-led | Not Started |
+| `M16.8.19` | pyproject.toml declares its license as an SPDX string | task | Agentic-led | Complete |
+| `M16.8.20` | A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded | task | Mixed | Complete |
+| `M16.8.21` | A repeatable clean-environment run of the harness rows on the host | task | Mixed | Complete |
+| `M16.8.22` | Shipped templates and public files carry no private process material | task | Agentic-led | Complete |
+| `M16.8.23` | finish-this-task in merge mode refuses a leaf claimed on another branch, and the docs name the workaround | task | Agentic-led | Complete |
+| `M16.8.24` | The reviewer answer parser keeps a block that has text after it, and a --run review gets one repair turn | task | Agentic-led | Complete |
+| `M16.8.25` | apply --help states the entry format, and the plan view lists a gate nothing depends on yet | task | Agentic-led | Complete |
+| `M16.8.26` | rc6 cleanup: upgrade.py split below the 750-line alert, a ref-named profile read is re-read after the ref moves, and stale alias and brainstorm wording fixed | task | Agentic-led | Complete |
+| `M16.8.27` | rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
@@ -281,7 +298,12 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M22.83` | Codex runs with goals on: the harness facts and shipped profiles stop telling adopters to disable it | task | Agentic-led | Complete |
 | `M22.84` | Bundled harness facts and profiles take in the dated harness-facts report | task | Agentic-led | Complete |
 | `M22.85` | The round-trip and rewrite paths the audit lists keep line endings and line-break characters exactly | task | Agentic-led | Not Started |
-| `M22.86` | The tool-call guard keeps the unlisted-option refusal when a subshell's closing paren touches the next word | task | Agentic-led | Not Started |
+| `M22.86` | The tool-call guard keeps the unlisted-option refusal when a subshell's closing paren touches the next word | task | Agentic-led | Complete |
+| `M22.87` | The tool-call guard classifies the command in a case arm | task | Agentic-led | Complete |
+| `M22.88` | Codex reviewers get a strict output schema the API accepts, and a schema refusal is not retried | task | Agentic-led | Complete |
+| `M22.89` | safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there | task | Agentic-led | Complete |
+| `M22.90` | upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ | task | Agentic-led | Complete |
+| `M22.91` | Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones | task | Agentic-led | Complete |
 | `M23` | Post-0.3.1 field feedback | phase | — | Not Started |
 | `M23.1` | Sibling heads come from the reviewed checkout and only the leaf's repositories can stale a review | task | — | Not Started |
 | `M23.2` | Gate: the release that shipped the M16 aliases is out and the maintainer closes the alias window | gate | Human-led | Not Started |

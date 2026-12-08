@@ -18,11 +18,144 @@
       "parent_id": "M22",
       "planning_dir": "planning/M22.86_the-tool-call-guard-keeps-the-unlisted-option-refusal-when-a_f14430f5-d6f1-408e-ad13-00e8b503b786.md",
       "sibling_order": 86,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "The tool-call guard keeps the unlisted-option refusal when a subshell's closing paren touches the next word",
       "touch_zones": [
         "specy_road/orchestration/guard/tool_call_guard.py",
         "tests/unit/test_tool_call_guard.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: a command in a case arm gets the verdict and reason of the same command alone, in these forms: the first arm (case W in P) C), a later arm after ;; or ;& or ;;&, a pattern list (a|b), a parenthesised pattern ((a)), a separate ) directly after case W in, an arm on its own line, a case inside ( ) or after then, and a case nested in an arm. Verified allowed on WIP 2e032d24 (2026-11-30) and refused after this leaf: 'case a in a) $X;; esac', 'case a in a) sudo $X;; esac', 'case a in a|b) $X;; esac', 'case a in a) ls;; b) $X;; esac', and 'case a in a) sudo -Q $X;; esac' and 'case a in a) nice -5 $X;; esac' with the unlisted-option reason. 'case a in a) git stash;; esac' stays refused",
+        "A2: a word made only of ) closes subshells and is not an argument: '( (git commit ))' and '( ( (git commit )))' get bare 'git commit''s refusal; '( (git checkout ))', '( (git status ))' and '( (git commit --only src/a.py ))' are allowed, as their bare forms are",
+        "A3: no command allowed on WIP 2e032d24 becomes refused except (a) one whose case-arm command is refused alone, (b) one whose first word, after openers and wrappers, is a quoted word ending in ) followed by a command refused alone, (c) a commit whose option value is made only of ) characters, (d) a commit inside subshells closed by words made only of ) (the A2 inputs); every existing ORDINARY row stays allowed; the only change from refused to allowed is a command refused solely because a )) word was read as a path or a branch",
+        "A4: every form of A1 and A2 is a row in the existing tables of tests/support/guard_cases.py (DESTRUCTIVE, ORDINARY, UNLISTED_OPTION_HIDDEN), each refused case form with an allowed row beside it; the one existing row whose expected reason changes is the case-arm 'git${IFS}stash' row, which takes the reason of the same command alone; no test function is added, removed or renamed",
+        "A5: not claimed by this leaf, and stated in the sheet: a shell fed by stdin, a directory change before git, a later arm whose ) is a separate word, for/while/select and function bodies, and the existing refusal of a later arm whose pattern is a glob or an expansion (refused before and after)",
+        "A6: CHANGELOG.md [Unreleased] has one Security line that states the new refusals of A3; no version heading is written"
+      ],
+      "codename": "the-tool-call-guard-classifies-the-command-in-a-case-arm",
+      "dependencies": [
+        "f14430f5-d6f1-408e-ad13-00e8b503b786"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M22.87",
+      "node_key": "43f99751-202a-49e0-843b-536d71419d65",
+      "parent_id": "M22",
+      "planning_dir": "planning/M22.87_the-tool-call-guard-classifies-the-command-in-a-case-arm_43f99751-202a-49e0-843b-536d71419d65.md",
+      "sibling_order": 87,
+      "status": "Complete",
+      "title": "The tool-call guard classifies the command in a case arm",
+      "touch_zones": [
+        "specy_road/orchestration/guard/tool_call_guard.py",
+        "tests/support/guard_cases.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: in the strict output schema sent to a Codex reviewer, no object holds $ref beside any other key; the meaning of every property is unchanged (a value the old schema admitted is admitted, and one it refused is refused); a test walks the strict schema built for a leaf with acceptance ids and an unplanned test removal and fails, naming the path, on any $ref with a sibling key (tests/flows/review/test_review_record_write.py).",
+        "A2: the description text now beside $ref still reaches the reviewer, in the schema or the prompt; a test shows it.",
+        "A3: when a reviewer harness's final output reports that the request was refused as invalid (an invalid_request_error, as Codex prints it), the run is recorded as a toolkit fault naming the refusal, not as incomplete with a rerun request, and it is not retried; a usage limit or a turn that did not finish keeps today's handling (tests/flows/review/test_review_delegate.py).",
+        "A4: CHANGELOG.md [Unreleased] has one Fixed line; no file outside the touch zones changes."
+      ],
+      "codename": "codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M22.88",
+      "node_key": "adf9f443-86eb-4023-ba4b-4171214bf7a7",
+      "parent_id": "M22",
+      "planning_dir": "planning/M22.88_codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a_adf9f443-86eb-4023-ba4b-4171214bf7a7.md",
+      "sibling_order": 88,
+      "status": "Complete",
+      "title": "Codex reviewers get a strict output schema the API accepts, and a schema refusal is not retried",
+      "touch_zones": [
+        "specy_road/review_record_write.py",
+        "specy_road/review_answer.py",
+        "specy_road/schemas/review-record.schema.json",
+        "tests/flows/review/test_review_record_write.py",
+        "tests/flows/review/test_review_delegate.py",
+        "CHANGELOG.md",
+        "specy_road/review_delegate.py",
+        "specy_road/reviewer_run_failure.py"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: safe_write.copy keeps the source file's mode and times on every platform without passing a file descriptor to any call that does not accept one there: on the descriptor path it sets mode and times through calls listed in os.supports_fd, and it does not copy file flags where os.chflags is not in os.supports_fd.",
+        "A2: a test forces the platform condition of A1 on Linux (os.chflags present and not in os.supports_fd, as on macOS) and shows safe_write.copy completes, keeps mode and times, and refuses a link as before (tests/flows/registry/test_safe_write.py); no other safe_write behaviour or test changes.",
+        "A3: CHANGELOG.md [Unreleased] has one Fixed line naming macOS, upgrade and init; no file outside the touch zones changes."
+      ],
+      "codename": "safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M22.89",
+      "node_key": "51e7c424-313e-4088-a8dd-b2e69d0de98a",
+      "parent_id": "M22",
+      "planning_dir": "planning/M22.89_safe-write-keeps-a-copied-file-s-mode-and-times-on-macos-so_51e7c424-313e-4088-a8dd-b2e69d0de98a.md",
+      "sibling_order": 89,
+      "status": "Complete",
+      "title": "safe_write keeps a copied file's mode and times on macOS, so upgrade and init no longer crash there",
+      "touch_zones": [
+        "specy_road/safe_write.py",
+        "tests/flows/registry/test_safe_write.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: when the managed .gitignore block ignores work/ and git tracks files under work/ other than the scaffold's own, upgrade and upgrade --dry-run print one notice naming how many such files are tracked and that new files there will not show in git status; with none tracked, nothing is printed (tests/flows/init/test_upgrade.py).",
+        "A2: the notice appears in the notices section of upgrade's report with a path relative to the git root; golden files change only where the notice is printed.",
+        "A3: CHANGELOG.md [Unreleased] has one line; no file outside the touch zones changes."
+      ],
+      "codename": "upgrade-says-when-files-under-work-are-tracked-now-that-the",
+      "dependencies": [
+        "bec59384-6f8c-446b-ba47-74c645b5ed3b"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M22.90",
+      "node_key": "36b4b7de-a7a1-4c1d-b78b-3df8bfc984a0",
+      "parent_id": "M22",
+      "planning_dir": "planning/M22.90_upgrade-says-when-files-under-work-are-tracked-now-that-the_36b4b7de-a7a1-4c1d-b78b-3df8bfc984a0.md",
+      "sibling_order": 90,
+      "status": "Complete",
+      "title": "upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/",
+      "touch_zones": [
+        "specy_road/bundled_scripts/upgrade.py",
+        "tests/flows/init/test_upgrade.py",
+        "tests/parity/golden/upgrade/",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: on a fixture repository with at least three held milestones, four roster entries and four committed profiles, the subprocess calls one load_roadmap makes stay under a bound the leaf sets from its measured post-fix value plus a stated margin, and adding three more held milestones raises the count by at most a small constant per milestone, not by milestones times roster entries times profiles; counted by wrapping subprocess.run through a public seam, no private name patched (tests/flows/orchestrate/test_milestone_full_review.py).",
+        "A2: on the same fixture, every rollup_status, every held_milestones reason and validate's notice text are identical before and after the change; an existing test there is extended or parametrized, not duplicated.",
+        "A3: in one process, recording an approval and reloading releases a held milestone, and recording a block and reloading keeps it held; a profile edited and committed to the integration ref changes the gate result in the same process, and a differing working-tree copy is still refused.",
+        "A4: only content addressed by a full commit sha is cached (committed profile blobs, and their parsed form only if the parsed object is never mutated); a read under a ref name that is not a full sha is not cached; review records, READY files, decisions, the integration tip and the policy source are still read on every evaluation; no gate verdict, rollup, message or hold condition changes; the hold still runs on every loader.",
+        "A5: CHANGELOG.md [Unreleased] has one Fixed line; pytest -n 4, validate, export --check, digest --check on the dogfood fixture and file-limits pass; no file outside the touch zones changes. Out of scope: making held_milestones reuse a load's result, caching across processes, and any change to gate semantics."
+      ],
+      "codename": "loading-the-roadmap-reads-each-committed-model-profile-once-per",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M22.91",
+      "node_key": "67545cb6-162a-455b-aab5-7aba331ea076",
+      "parent_id": "M22",
+      "planning_dir": "planning/M22.91_loading-the-roadmap-reads-each-committed-model-profile-once-per_67545cb6-162a-455b-aab5-7aba331ea076.md",
+      "sibling_order": 91,
+      "status": "Complete",
+      "title": "Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones",
+      "touch_zones": [
+        "specy_road/orchestration_pinned.py",
+        "specy_road/review_gate.py",
+        "tests/flows/orchestrate/test_milestone_full_review.py",
+        "tests/scenarios/milestone/repos.py",
         "CHANGELOG.md"
       ],
       "type": "task"

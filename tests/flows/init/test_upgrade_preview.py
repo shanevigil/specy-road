@@ -21,11 +21,13 @@ import yaml
 
 from specy_road import __version__, git_subprocess
 from specy_road.bundled_scripts import upgrade
+from specy_road.bundled_scripts.export_roadmap_md import export_markdown
 from specy_road.bundled_scripts.upgrade import run_upgrade
 from specy_road.file_limits_engine import collect_tracked_files, run_file_limits_scan
 from specy_road.git_subprocess import GitResult
 from specy_road.init_project import run_init_project
 from specy_road.digest import render_digest
+from specy_road.roadmap_load import load_roadmap
 from tests.support.extracted.digest_quality import land
 from tests.support.upgrade import OLD_STUB, old_repo
 
@@ -348,6 +350,7 @@ def test_dry_run_and_real_run_agree_on_a_current_digest(tmp_path: Path, capsys, 
     root = history(_landed_leaf(old_repo(tmp_path / "repo")), tmp_path)
     digest = root / "roadmap-context.md"
     digest.write_text(render_digest(root), encoding="utf-8")
+    (root / "roadmap.md").write_text(export_markdown(load_roadmap(root)["nodes"]), encoding="utf-8")
     _git(root, "add", "-A")
     _git(root, "commit", "-qm", "digest")
     assert "## Quality by area" in digest.read_text(encoding="utf-8")
@@ -503,7 +506,7 @@ def test_git_ceiling_directories_does_not_hide_a_tracked_roadmap_md(
 
     assert run_upgrade(root / "sr", dry_run=dry_run) == 0
 
-    assert f"{verb} roadmap.md (specy-road export)" in capsys.readouterr().out
+    assert f"{verb} sr/roadmap.md (specy-road export)" in capsys.readouterr().out   # from the git root
 
 
 FAILURES = {

@@ -1,0 +1,270 @@
+{
+  "nodes": [
+    {
+      "acceptance": [
+        "A1: after review operator-decision, then mark-implementation-reviewed, then finish-this-task, finish accepts the decided leaf with no second decision; covered by a test that runs decision, mark, finish in that order (tests/flows/review/test_review_override.py) and a row in tests/parity/review_gate/cases/gate_rows.yaml.",
+        "A2: a commit after the decision that changes any path other than the ones the registry stamp writes still voids the decision; every existing gate row stays green and none is edited or removed.",
+        "A3: CHANGELOG.md [Unreleased] has one line; no file outside the touch zones changes."
+      ],
+      "codename": "an-operator-decision-carries-across-the-registry-stamp-mark",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.18",
+      "node_key": "5e1a9fe5-a09f-43c8-8334-77ec1c2fc963",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.18_an-operator-decision-carries-across-the-registry-stamp-mark_5e1a9fe5-a09f-43c8-8334-77ec1c2fc963.md",
+      "sibling_order": 14,
+      "status": "Not Started",
+      "title": "An operator decision carries across the registry stamp mark-implementation-reviewed writes",
+      "touch_zones": [
+        "specy_road/review_override.py",
+        "tests/flows/review/test_review_override.py",
+        "tests/parity/review_gate/cases/gate_rows.yaml",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: a script under sr/tools/harness-rows/ builds a clean environment on the host from a wheel path (a fresh container or user with an empty home and only the wheel installed) and prepares the harness rows of the pre-release pass: E5 and sandbox runbook sections 5 and 6, and the harness steps of sections 1 to 4, 7.2 and 9; it records the harness versions and the wheel sha256, and a second run from scratch builds the same setup.",
+        "A2: the script has a plan mode that prints every step, every path it would mount and every credential source it would read, and changes nothing; the harness login is lent read-only for the run, is never copied into an image, a log or the results, and nothing is installed or logged in on any sandbox guest.",
+        "A3: a README beside the script states what the result counts as (clean environment on the host, not a guest run), how a host-driven review is recorded, how often it is meant to run (once to prove the script, once in the pre-final pass), and any network or firewall condition found that blocks it, with the evidence.",
+        "A4 human: the maintainer approves the environment and the credential handling from the plan-mode output before the first real run."
+      ],
+      "codename": "a-repeatable-clean-environment-run-of-the-harness-rows-on-the",
+      "dependencies": [],
+      "execution_milestone": "Mixed",
+      "id": "M16.8.21",
+      "node_key": "d34044d0-92db-49d8-855c-0e94cca6eb13",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.21_a-repeatable-clean-environment-run-of-the-harness-rows-on-the_d34044d0-92db-49d8-855c-0e94cca6eb13.md",
+      "sibling_order": 17,
+      "status": "Complete",
+      "title": "A repeatable clean-environment run of the harness rows on the host",
+      "touch_zones": [
+        "sr/tools/harness-rows/"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A new test tests/test_docs_shipped_commands.py (at the path M16.6.5's tests/support/layout.csv assigns, if that has landed) reuses M16.6.2's invocation extraction (shell fences and single-line code spans beginning with specy-road or specyrd; shlex; stop at a shell operator or a bare --; documented placeholders skipped) over README.md, AGENTS.md, CLAUDE.md, docs/**/*.md, constitution/**/*.md and constraints/README.md, and fails with `<path>: <token>` when a command path or option is not canonical in M16.1.1's parity inventory (a deprecated alias in tests/parity/command_map.yaml is reported as deprecated, not as a failure); it also fails when a code span or YAML key is exactly baseline_cmd, land_check_cmd, verify_cmd, one of the four grind_session_* keys, gui-next or M16.4.5's legacy review-before-finish key, unless the same line names its replacement; prose outside code spans is ignored; table-driven rows cover canonical command, unknown command, unknown option, argument after --, placeholder, removed config token, same-line replacement and prose mention; no network or harness launch; the scanned docs are fixed until it passes",
+        "suggested_prompts/*.md match the real formats at the branch head (templates under specy_road/templates/project/, JSON schemas, validators, docs/roadmap-authoring.md), per CLAUDE.md's adoption-prompt rule; the implementation summary has one line per suggested_prompts/*.md file at pickup, each `unchanged` or naming the lines edited; command and option tokens in prompts stay covered by M16.6.2's tests/test_suggested_prompts_commands.py",
+        "CHANGELOG.md's [Unreleased] section is consolidated into one adopter-facing summary (Added, Changed, Deprecated and Removed, Fixed, Upgrading); Deprecated lists each alias and old form that 0.3.1 still accepts, with the release after 0.3.1 as its removal, as old -> replacement: every former tests/parity/command_map.yaml alias, baseline_cmd, land_check_cmd, verify_cmd, M16.4.5's review-before-finish key, the four grind_session_* keys and the `[gui-next]` extra; Upgrading names specy-road upgrade and the checks: block; the diff adds no `## [0.3.1]` or `## [v0.3.1]` heading, does not change project.version and creates no tag (human-owned at promotion)",
+        "validate, export --check and digest --check on sr/ and the dogfood fixture, file-limits, tests/test_doc_links.py and M16.6.1's release-candidate pin scan pass; the implementation summary lists every doc touched and the promotion steps from docs/release-runbook.md, marking the human-owned ones (version bump, CHANGELOG heading, tag)",
+        "Estimated net line change (informational, not a gate): package 0; docs small; one new test about +120",
+        "The upgrading notes say that reviews filed by hand no longer count toward the review gate",
+        "Governance copies: each of constitution/purpose.md, constitution/principles.md, constraints/README.md and constraints/file-limits.yaml that this leaf changes gets the same change in its sr/ copy in the same commit (sr/constraints/README.md keeps its relative links one level deeper), because the WIP gate reads sr/constraints/file-limits.yaml and agents working in sr/ load the sr/ copies",
+        "docs/orchestration-review.md describes the review tiers, the fix-check, operator decisions and accept-with-limits, as far as each ships in 0.3.1; it describes nothing that does not ship; it also says that a root-cause analysis precedes every escalation and that the escalate_* keys are current, not deprecated",
+        "docs/release-runbook.md states that section 3, with the section 3.3 three-app harness kept in full, runs in agentic sandbox guests before Section A on a wheel built from the branch head, never an editable install, with no harness credential copied to a guest, and that after the RC is published the maintainer tries it in their dependent projects (matrix row 2.18a, section A.3 step 6), using the wording in the M16.8.8 sheet or the maintainer's edit of it; it names no adopter project",
+        "The shipped agent rules (specy_road/templates/specyrd/agents-rules.md and the grind-session command stub) name specy-road ready <NODE_ID> --model <id> as the way an executor writes its READY hand-off, say what to pass when the executor's model has no roster entry, and say that READY is written in the main checkout when the leaf runs in a worktree (field feedback, 2026-11-30)."
+      ],
+      "codename": "release-docs-0-3-1",
+      "dependencies": [
+        "08ceae7d-08a4-4aa3-80ea-e0f74cd512e0",
+        "3d08dc0a-5e36-45e6-9c64-2afb0bf110c5",
+        "49e7b2a8-6486-47cb-a9c7-ba757373b6c8",
+        "7765e73d-c0a5-475b-89bf-819992cf6ba4",
+        "84d49bb1-b03f-4ec3-a24a-16439063bb40",
+        "9022edcd-0ffa-48b3-829d-0ad51f8d6866",
+        "98d51a48-dcd5-419f-bc34-16ae75aef21b",
+        "a0733044-eec3-4411-bec8-e6f31fac6456",
+        "b47e4275-a0ab-4165-ad9e-9a27cc522791",
+        "c2d7f590-4e1b-4a8c-9f26-b3a5e8d07c14",
+        "c44976af-41a0-4627-8789-16dcf49dd12b",
+        "c6f05a10-ac3d-4297-b8ca-e9e82076ad1d",
+        "d0994708-469d-46e8-ac14-3cc7105bbf6e",
+        "e08a12a0-17fd-4251-b596-5a46e1e9335d",
+        "ed19381c-5265-4909-a70c-f9c5a9cf1853",
+        "f533afb6-f6fb-4394-9beb-d8a5c49ed95d",
+        "f8ad690d-5f67-4493-bd07-62324d09cdb2",
+        "bec59384-6f8c-446b-ba47-74c645b5ed3b",
+        "fd8c3993-b7b9-4fc2-ab52-794f684f90c3",
+        "86c3a0c2-5a59-4734-a845-d7318840c497",
+        "29496324-b6a2-4e63-b886-4f1742678a13",
+        "de854abe-78a3-4ed9-8a39-0b51831a29ae",
+        "5e1a9fe5-a09f-43c8-8334-77ec1c2fc963",
+        "bcaedb68-e2fd-4dd7-a9f7-be39abe92d44",
+        "382d2ee2-348b-4b23-b0a8-f79b8c00671c",
+        "d34044d0-92db-49d8-855c-0e94cca6eb13",
+        "04220b37-6888-4613-a14a-c92cb72830a3",
+        "adf9f443-86eb-4023-ba4b-4171214bf7a7",
+        "51e7c424-313e-4088-a8dd-b2e69d0de98a",
+        "36b4b7de-a7a1-4c1d-b78b-3df8bfc984a0",
+        "67545cb6-162a-455b-aab5-7aba331ea076"
+      ],
+      "id": "M16.8.8",
+      "node_key": "15c488ad-2531-4d82-a3a9-363e626a3872",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.8_release-docs-0-3-1_15c488ad-2531-4d82-a3a9-363e626a3872.md",
+      "sibling_order": 2,
+      "status": "Not Started",
+      "title": "Release docs for 0.3.1: README, docs, prompts and the CHANGELOG brought in line with what ships",
+      "touch_zones": [
+        "README.md",
+        "CHANGELOG.md",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "docs/",
+        "suggested_prompts/",
+        "constitution/",
+        "constraints/README.md",
+        "tests/test_docs_shipped_commands.py",
+        "tests/repo/test_docs_shipped_commands.py",
+        "sr/constitution/",
+        "sr/constraints/README.md",
+        "tests/support/",
+        "tests/test_suggested_prompts_commands.py",
+        "tests/repo/test_suggested_prompts_commands.py",
+        "specy_road/templates/specyrd/agents-rules.md",
+        "specy_road/templates/specyrd/commands/specyrd-grind-session.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: with on_complete merge, when the leaf's newest registration commit (found from the leaf tip the way the review-policy pin finds it) is an ancestor of neither the local nor the remote-tracking ref of the configured integration branch, finish-this-task exits 1 before any bookkeeping commit; stderr names the configured integration branch and says to re-run with SPECY_ROAD_INTEGRATION_BRANCH set to the branch the leaf was claimed on, or to use --on-complete pr. No ref moves and nothing is pushed (tests/flows/finish/test_finish_merge_mode.py).",
+        "A2: the same claim finishes and lands on its claim branch when SPECY_ROAD_INTEGRATION_BRANCH names it; that branch's ref moves and the configured branch's local and remote refs do not (same test, parametrized).",
+        "A3: a claim registered on the configured integration branch finishes exactly as today, and pr and auto modes are unchanged (existing finish tests pass unchanged).",
+        "A4: docs/git-workflow.md has a short section on claiming with --base: which commands still read the configured integration branch, the environment-variable workaround, and that review policy is never read from that variable.",
+        "A5: CHANGELOG.md [Unreleased] has one Fixed line; no file outside the touch zones changes. Out of scope: recording the claim's base, and every other command that reads the configured branch."
+      ],
+      "codename": "finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another",
+      "dependencies": [
+        "29496324-b6a2-4e63-b886-4f1742678a13"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.23",
+      "node_key": "321450e8-c47c-4626-923a-5c3fc5892725",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.23_finish-this-task-in-merge-mode-refuses-a-leaf-claimed-on-another_321450e8-c47c-4626-923a-5c3fc5892725.md",
+      "sibling_order": 19,
+      "status": "Complete",
+      "title": "finish-this-task in merge mode refuses a leaf claimed on another branch, and the docs name the workaround",
+      "touch_zones": [
+        "specy_road/bundled_scripts/finish_task.py",
+        "specy_road/finish_modes.py",
+        "tests/flows/finish/test_finish_merge_mode.py",
+        "docs/git-workflow.md",
+        "CHANGELOG.md",
+        "specy_road/review_policy_pin.py"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: in final_answer, an answer whose last top-level JSON object is followed only by whitespace is handled exactly as today. When non-whitespace text follows it, every top-level object (never one nested inside another value) that passes the verdict schema and names a commit is collected; if any is a block, the last such block is filed with a note that text followed it; otherwise the same rerun reason as today is returned, byte for byte (tests/unit/test_review_answer.py, one parametrized test).",
+        "A2: the rows of that test cover: block then prose gives block; approve then prose gives the rerun; approve, then block, then prose gives block; block, then a quoted valid approve, then prose gives block; approve then prose quoting a block that is not schema-valid gives the rerun; a fenced block gives block and a fenced approve the rerun; a block nested inside another object then prose gives the rerun.",
+        "A3: every existing row in tests/unit/test_review_answer.py and tests/flows/review/test_review_record_write.py keeps its outcome, except block-followed-by-text rows, which the commit names.",
+        "A4: prompt --channel cli --run gets the one parse-repair turn review delegate already has: an approve followed by prose, then a valid repair answer, is filed after exactly one repair turn whose prompt carries the parse reason; two parse failures record the run incomplete naming both reasons, with no third turn (tests/flows/review/test_review_record_write.py). review delegate keeps its repair turn for an approve followed by prose and takes none for a salvaged block (tests/unit/test_review_delegate_repair.py).",
+        "A5: docs/orchestration-reviewer-output.md states the block-salvage rule; CHANGELOG.md [Unreleased] has one Fixed line; specy_road/review_delegate.py is not changed; no file outside the touch zones changes."
+      ],
+      "codename": "the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.24",
+      "node_key": "4ea13fa6-f6f8-4425-94de-b4628e24234b",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.24_the-reviewer-answer-parser-keeps-a-block-that-has-text-after-it_4ea13fa6-f6f8-4425-94de-b4628e24234b.md",
+      "sibling_order": 20,
+      "status": "Complete",
+      "title": "The reviewer answer parser keeps a block that has text after it, and a --run review gets one repair turn",
+      "touch_zones": [
+        "specy_road/review_answer.py",
+        "specy_road/review_record_write.py",
+        "tests/unit/test_review_answer.py",
+        "tests/flows/review/test_review_record_write.py",
+        "tests/unit/test_review_delegate_repair.py",
+        "docs/orchestration-reviewer-output.md",
+        "CHANGELOG.md",
+        "specy_road/orchestration/role_prompt_cli.py",
+        "tests/unit/test_headless_limits_denials.py"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: specy-road apply --help says the file is a top-level list (or a changes: list), gives one add-node and one edit-node example, and states that add-node entries take add-node's long option names (parent_id, sibling_order, and singular touch_zone and dependency, repeatable) while edit-node set: takes node field names (touch_zones); both examples pass apply --dry-run in a test; the help golden tests/parity/golden/help/specy-road__apply.txt is updated.",
+        "A2: grind-session --plan --under P lists in gates_open, in JSON, in text and in the totals, every gate inside P's subtree that is not Complete, including one that no node depends on; a gate outside P that blocks nothing in P is not listed (tests/unit/test_session_plan.py).",
+        "A3: existing plan goldens change only where they hold such a gate, and the commit names each; docs/roadmap-authoring.md's apply section matches the help; CHANGELOG.md [Unreleased] has one line for each fix; no file outside the touch zones changes. Out of scope: aliases that accept both touch_zone and touch_zones."
+      ],
+      "codename": "apply-help-states-the-entry-format-and-the-plan-view-lists-a",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.25",
+      "node_key": "0e977fbb-078c-4487-96a2-3739175ed988",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.25_apply-help-states-the-entry-format-and-the-plan-view-lists-a_0e977fbb-078c-4487-96a2-3739175ed988.md",
+      "sibling_order": 21,
+      "status": "Complete",
+      "title": "apply --help states the entry format, and the plan view lists a gate nothing depends on yet",
+      "touch_zones": [
+        "specy_road/bundled_scripts/roadmap_crud_argparse.py",
+        "specy_road/orchestration/grind/session_plan.py",
+        "tests/unit/test_session_plan.py",
+        "tests/parity/golden/help/specy-road__apply.txt",
+        "tests/parity/grind/golden/",
+        "docs/roadmap-authoring.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1 (W6): specy_road/bundled_scripts/upgrade.py drops below 750 lines: the docs and work-template copy code and the migrations, file-limits and line-cap reports move into new specy_road/bundled_scripts/upgrade_*.py modules (new modules only; no lines are added to upgrade_plan.py or upgrade_generated.py). CLI behaviour and output stay unchanged; imports of the moved helpers change to their new modules and are not kept on upgrade.py (no re-exports). These names stay in upgrade.py, looked up as globals there, because tests outside the zones patch them on that module: validate_at (called by _check), Mirror and tempfile (called by _dry_run), make_plan (called by _plan), apply_plan (called by _apply and _dry_run); _check, _plan, _apply and _dry_run stay with them, and those outside test files are not edited. specy-road file-limits prints no 750-line alert for upgrade.py or any new upgrade_*.py module, and none newly for upgrade_plan.py or upgrade_generated.py.",
+        "A2 (W9): one new test in tests/flows/worker/test_model_profile_aliases.py calls pinned_profile_for_entry twice with resolved=(ref, ref), ref the fixture integration branch name (dev), not a 40-hex sha; no _-prefixed name is imported or patched and the test does not call cache_clear. A profile is committed on that ref with the working tree matching it, and the first call's public data holds a marker (a front-matter field or notes line); the test then commits a changed marker on the same ref, updates that ref, and leaves the working tree matching the new commit or deletes the working-tree file; the second call's data holds the new marker and not the old one. A call that omits resolved= (which reads a full sha) is not this test.",
+        "A3 (W3, W7, W8, wording only): docs/pm-gui.md drops the stale parenthetical that says the message still names its deprecated alias refresh-schemas; the symlink refusal in refresh_profiles.py names upgrade --only profiles instead of refresh-profiles; docs/brainstorming.md drops the six-months-later reasoning for the session file the scaffold now ignores.",
+        "A4: CHANGELOG.md [Unreleased] has one line for the upgrade.py split; no file outside the touch zones changes; if the move adds a clone pair (scripts/check_clones.py), stop rather than edit the baseline. Out of scope: the review answer and repair-turn fixes (T1-T4, a separate trust-boundary leaf), W1 and W5 (maintainer decisions already recorded)."
+      ],
+      "codename": "rc6-cleanup-upgrade-py-split-below-the-750-line-alert-a-ref",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.26",
+      "node_key": "1df53795-1991-45ed-82ad-adc28ab3a865",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.26_rc6-cleanup-upgrade-py-split-below-the-750-line-alert-a-ref_1df53795-1991-45ed-82ad-adc28ab3a865.md",
+      "sibling_order": 22,
+      "status": "Complete",
+      "title": "rc6 cleanup: upgrade.py split below the 750-line alert, a ref-named profile read is re-read after the ref moves, and stale alias and brainstorm wording fixed",
+      "touch_zones": [
+        "specy_road/bundled_scripts/upgrade.py",
+        "specy_road/bundled_scripts/upgrade_*.py",
+        "specy_road/bundled_scripts/refresh_profiles.py",
+        "tests/flows/worker/test_model_profile_aliases.py",
+        "tests/unit/test_upgrade_work_templates.py",
+        "tests/flows/init/test_upgrade.py",
+        "tests/flows/orchestrate/test_grind_settings_migration.py",
+        "docs/pm-gui.md",
+        "docs/brainstorming.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1 (T1, T4): run_and_file passes the parse-repair launch through checked() before the second run_logged. checked() raises Unsupported when one argv element is over ARG_LIMIT (128 KiB, the terminating NUL included), the same rule as a first launch; stdin size and the sum of arguments are out of scope. run_and_file catches that Unsupported and returns Outcome('rerun', 'rerun requested: ' + the exception text, exit=1) without a second run_logged, and the return uses that exit 1, not the first turn's rc. Observable through prompt --channel cli --run: the CLI exits 1, stderr contains 'use {prompt}' and 'over the OS limit', exactly one harness launch ran, and no REVIEW-*.md is filed. The test uses a <prompt> channels.cli command whose first argv the size check accepts and whose argv with the repair section quoted in place it refuses; the first step is a parse failure (approve JSON plus prose) and there is no second step. The prompt_path.is_file() guard in _repair_launch stays (it is the branch taken when the prompt file is gone at repair time).",
+        "A2 (T2): in review_answer.py, _last_object appends to its list in place (no per-object copy) and _kept_block builds one schema validator per call, scans from the end and keeps the first block that passes the existing _verdict checks (schema, names a commit, UTF-8 encodable), skipping candidates that fail them. The block kept is the same as today and an approve never comes from this path: every existing row of tests/unit/test_review_answer.py keeps its outcome, plus one new row of test_text_after_the_last_object_keeps_a_block: two schema-valid blocks with different notes, then an approve, then prose; final_answer returns the later block (its notes plus the trailing-text note) with verdict block. No timing test.",
+        "A3 (T3): new tests go in tests/flows/review/test_review_repair_launch.py (under the 750-line alert), through prompt --channel cli --run, with no _-prefixed import or patch; tests/flows/review/test_review_record_write.py is not edited. Rows: (1) the first step's fake exits non-zero: one launch, no second, no REVIEW-*.md; (2) Codex: the first turn's -o file is an approve plus prose (a parse failure, so a repair starts), the repair turn does not write -o and its message is a valid answer whose notes differ from the first file; the filed record matches the repair answer (a fake that writes one answer on both turns does not count); (3) Cursor: --repo-root is a symlink to the repo so the given and resolved prompt paths differ; the second launch's argv contains the -repair sibling of the resolved path, the original prompt file has no repair section, and a record is filed. The A1 size-limit row is in the same file.",
+        "A4: CHANGELOG.md [Unreleased] has one Fixed line for A1-A2; docs and the behaviour of review delegate are unchanged; role_prompt_cli.py, test_harness_launch.py and test_review_record_write.py are not edited; no file outside the touch zones changes. If the Unsupported cannot be caught inside run_and_file, or the new tests do not fit under 750 lines, or an existing test_review_answer.py row changes outcome, stop and ask the maintainer; do not widen the zones, grow another file or weaken a row. Out of scope: the upgrade.py split and wording fixes (M16.8.26), W1 and W5 (maintainer decisions already recorded)."
+      ],
+      "codename": "rc6-trust-cleanup-repair-launch-checked-linear-kept-block",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.27",
+      "node_key": "05b0f486-05e4-46da-a85c-209b783d2846",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.27_rc6-trust-cleanup-repair-launch-checked-linear-kept-block_05b0f486-05e4-46da-a85c-209b783d2846.md",
+      "sibling_order": 23,
+      "status": "Not Started",
+      "title": "rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time",
+      "touch_zones": [
+        "specy_road/review_record_write.py",
+        "specy_road/review_answer.py",
+        "tests/flows/review/test_review_repair_launch.py",
+        "tests/unit/test_review_answer.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    }
+  ]
+}

@@ -77,3 +77,5 @@ def test_pr_gated_state_names_both_branches_and_forbids_repick() -> None:
     assert "abort-task-pickup" in out
     # CR9: "finish and clean up" merged the branch by hand and pruned it.
     assert "do not merge feature/rm-trash-soft-delete into dev yourself or delete it" in out
+    # The cleanup it names is the current command, not the deprecated `branches prune`.
+    assert "`doctor --prune --kind branches` removes the branch once the PR has merged it" in out

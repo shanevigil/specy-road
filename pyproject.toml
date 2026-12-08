@@ -1,16 +1,17 @@
 [build-system]
-requires = ["setuptools>=61.2"]
+requires = ["setuptools>=77.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "specy-road"
 # Canonical version: `specy_road.__version__` prefers this file when the
 # package lives under this repo; else importlib.metadata; else `0.0.0+unknown`.
-version = "0.3.1rc2"
+version = "0.3.1rc6"
 description = "Roadmap-first coordination kit for humans and AI agents"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
   "PyYAML>=6.0",
   "jsonschema>=4.20",
@@ -36,6 +37,9 @@ dev = [
   # The advisory dead-code step in CI (.github/workflows/validate.yml); pinned exactly
   # so its findings do not change under the step. Never a runtime dependency.
   "vulture==2.16",
+  # The property tests under tests/property/; pinned exactly so a new release cannot change
+  # which examples the derandomized profile checks. Never a runtime dependency.
+  "hypothesis==6.170.14",
 ]
 review = [
   "openai>=1.40",

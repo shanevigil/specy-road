@@ -107,7 +107,7 @@ def print_pr_gated_state(
         "the work with it.\n"
         f"  Cleaning up stops here: do not merge {branch} into "
         f"{integration_branch} yourself or delete it;\n"
-        "  the PR is the team's review step, and `branches prune --delete` "
+        "  the PR is the team's review step, and `doctor --prune --kind branches` "
         "removes the branch once the PR has merged it."
     )
 
@@ -168,6 +168,42 @@ def merge_landing_preflight(repo: Path, ib: str) -> None:
         raise SystemExit(1)
 
 
+def refuse_merge_of_foreign_claim(
+    repo: Path, *, codename: str, ib: str, remote: str, tip: str = "HEAD",
+) -> None:
+    """Exit 1 before bookkeeping when merge would land a claim made on another branch.
+
+    ``ib`` is the integration branch finish already resolved
+    (:func:`specy_road.git_workflow_config.resolve_integration_defaults`). The
+    registration commit is the newest one of ``codename`` reachable from ``tip``.
+    When that commit is an ancestor of neither the local nor the remote-tracking
+    ``ib``, the claim was not made on this branch: exit 1 and move nothing. No
+    such commit means finish proceeds as it does today.
+    """
+    from specy_road.review_policy_pin import (
+        PolicyUnreadable, newest_registration_commit,
+    )
+
+    try:
+        sha = newest_registration_commit(repo, codename, tip)
+    except PolicyUnreadable as e:
+        print(f"error: {e}", file=sys.stderr)
+        raise SystemExit(1) from e
+    if sha is None:
+        return
+    refs = (f"refs/heads/{ib}", f"refs/remotes/{remote}/{ib}")
+    if any(git_ok(["merge-base", "--is-ancestor", sha, ref], repo)[0] for ref in refs):
+        return
+    print(
+        f"error: {ib} does not contain this leaf's registration commit, so merge "
+        "mode will not land the branch there. Re-run with "
+        "SPECY_ROAD_INTEGRATION_BRANCH set to the branch the leaf was claimed "
+        "on, or use --on-complete pr.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+
 def delete_branch_preflight(on_mode: str, *, delete_branch: bool, rollup: bool = False) -> None:
     """Exit 1 before the bookkeeping commit when --delete-branch could delete unlanded work.
 
@@ -179,7 +215,7 @@ def delete_branch_preflight(on_mode: str, *, delete_branch: bool, rollup: bool =
             "error: --delete-branch needs a merge landing (--on-complete merge "
             "or auto). Under pr the feature branch is the only copy of the "
             "work until the PR merges; delete it after that with "
-            "`specy-road branches prune --delete`.",
+            "`specy-road doctor --prune --kind branches`.",
             file=sys.stderr,
         )
         raise SystemExit(1)

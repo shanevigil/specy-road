@@ -12,7 +12,7 @@
 - `specy-road brainstorm add-evidence` requires a verbatim `--quote` from the page (or, with `--path FILE[:LINE]`, from a file in this repository); a URL alone is not evidence. A search that found nothing is recorded with `--query … --no-result`. `brainstorm verify` is the CLI's only network call and asks before fetching; repo sources it checks locally.
 - The human decides: `accept`, `reject --reason`, `park --reason [--revisit-when]`, `decide --decision`, `frame --confirm` and `promote` are theirs; `revise --recommendation` advises and leaves triage alone.
 - Until `promote`, the agent writes only the session file, and only through `frame`, `add-idea`, `add-evidence` and `revise`: no code, `planning/`, `roadmap/`, `registry.yaml`, `shared/` or other `work/` edits — see "What the agent may write".
-- The session is `work/brainstorm-<slug>.yaml`, tracked; the prompt files beside it, one per pass, are gitignored. `start` warns on the integration branch and suggests `chore/brainstorm-<slug>`.
+- The session file `work/brainstorm-<slug>.yaml` and the prompt files beside it are ignored by the scaffold's managed `.gitignore`. `start` warns of that on the integration branch.
 
 **Read further for:**
 - the session file and the flow diagram → "Where the work lives"
@@ -64,11 +64,8 @@ version-1 files still read). It holds the topic, the anchor node, the agreed
 frame, the allocation grid, the current round, the lens profile, and every
 idea with its provenance, sources, cluster, critics and triage decision.
 
-It is **tracked**, deliberately. The ideas that were rejected — and why — are
-as much a record of the reasoning as the ones that became roadmap nodes, and
-a session six months later should be able to see that something was already
-considered. Fields that are empty are left out of the file so it stays
-readable.
+The scaffold's managed `.gitignore` ignores it. Fields that are empty are left
+out of the file so it stays readable.
 
 The prompt files next to it are one per pass — `work/brainstorm-<slug>-r1-prompt.md`,
 `…-r2-prompt.md` and so on per diverge round, `…-r1-sN-prompt.md` per panel
@@ -80,8 +77,8 @@ are gitignored.
 Run `start` **before** reading `roadmap-context.md`, the roadmap or
 `planning/`: the agent rules in `.specyrd/AGENTS.md` say so too, because whatever the
 agent reads before round 1 anchors it. On the integration branch `start`
-warns and suggests a `chore/brainstorm-<slug>` branch, since the session file
-is tracked. Each command ends with the next one in the order round →
+warns that the session file is ignored by the scaffold's managed `.gitignore`.
+Each command ends with the next one in the order round →
 `recommend` → `evidence`/`verify` → triage → `promote`.
 
 ```mermaid
@@ -366,13 +363,16 @@ specy-road export && specy-road digest
 `--slug` is optional when exactly one session is open, and required when more
 than one is. `specy-road brainstorm sessions` lists them; a session file it
 cannot read is reported with the fix and the rest are still listed (exit 1).
-Re-running `start` on an existing session keeps its ideas, frame and round and
-regenerates the prompt against the current graph.
+`start` without `--slug`, when the slug derived from the topic already names a
+session, exits non-zero, changes nothing, and names
+`specy-road brainstorm start --slug <slug>`. With `--slug`, re-running `start`
+keeps that session's ideas, frame and round and regenerates the prompt against
+the current graph.
 
 When a session is finished, `specy-road brainstorm close [--slug SLUG]` moves
 its file and its prompts to `work/brainstorm-closed/`, so it stops counting as
-open and `--slug` is no longer needed for the rest. The closed file stays
-tracked as the record; close refuses if that destination already exists.
+open and `--slug` is no longer needed for the rest. The closed file remains
+the record; close refuses if that destination already exists.
 
 ## Checking it works for you
 

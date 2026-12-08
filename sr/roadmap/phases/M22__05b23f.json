@@ -397,7 +397,7 @@
     },
     {
       "acceptance": [
-        "sr/docs/research/text-round-trip-audit.md lists every package call site of read_text, write_text and str.splitlines with file:line, classified read-only (no change needed), round-trip (specy-road writes data it later reads back) or rewrite (a file a user owns is rewritten), with one line of reasoning each",
+        "sr/docs/research/text-round-trip-audit.md lists every package call site of read_text, write_text and str.splitlines with file:line, classified read-only (no change needed), round-trip (specy-road writes data it later reads back) or rewrite (a file a user owns is rewritten), with one line of reasoning each. Narrowed (maintainer 2026-12-07, option (a)): the site is where text is written. A read that quotes an authored file into a generated file is read-only at the read, and the generated file's write is the site that is classified; a read is not a round-trip site only because some later write could include its text",
         "For each round-trip and rewrite site the audit states whether CRLF, a lone \\r, U+0085, U+2028 or U+2029 can reach it and change, shown by a scratch run recorded in the audit (command and result), or why its input can only be \\n-only text specy-road wrote itself",
         "The audit ends with the exact file list a fix leaf needs and names which of those files match a trust path; no package or test file is changed by this leaf"
       ],

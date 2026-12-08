@@ -27,7 +27,7 @@ role_fit:
 ---
 ## Orchestration: harness features to avoid
 
-When this model runs as a roster **executor** on `codex`, the executor template and `access.cli` below pass these switches, for `specy-road prompt --channel cli` and generic-harness workers. **The default `worker delegate` codex launch does not pass them:** it turns memories off with `-c features.memories=false -c memories.use_memories=false -c memories.generate_memories=false` and the profile's own `CODEX_HOME`, and leaves multi_agent and goals at Codex's defaults (both on in the codex-cli 0.166.0 capture). A roster `channels.cli` that runs the executor template disables memories only; multi_agent stays on (operator 2026-11-19, supersedes the F15 avoid) and goals stays on (operator 2026-11-20, same as multi_agent, supersedes the F15 avoid):
+When this model runs as a roster **executor** on `codex`, the executor template and `access.cli` below pass these switches, for `specy-road prompt --channel cli` and generic-harness workers. **The default `worker delegate` codex launch does not pass them:** it turns memories off with `-c features.memories=false -c memories.use_memories=false -c memories.generate_memories=false` and the profile's own `CODEX_HOME`, and leaves multi_agent and goals at Codex's defaults (both on in the codex-cli 0.166.0 capture). A roster `channels.cli` that runs the executor template disables memories only; multi_agent and goals both stay on (superseding the F15 avoid):
 
 | Feature | Switch |
 |---|---|
@@ -46,8 +46,8 @@ Under the default codex launch (`sandbox_mode=workspace-write`) an executor cann
 - Stops instead of finding an in-zone route when the obvious edit is outside the touch zones | trigger: tight zones on a file already at its file-limits cap | mitigation in prompt: "If the natural edit is outside the touch zones, first check whether a new module plus a change in a zoned file meets the acceptance; stop only if none does, and name the path." [S1]
 - Collapses several acceptance cases into one test and can skip a case the acceptance wording names | trigger: an acceptance item with several conditions | mitigation in prompt: "Write one test per case the acceptance text names, including qualifiers such as 'for that commit'." [S1]
 ## Code and test tendencies
-- Diffs were a third to a half the size of the landed Opus versions (+73/-1 and +43/-3 against +226/-5 and +130/-2), reusing existing helpers and adding none (M10.20 pilot 2026-11-03, outside the 2026-10-27 lean-code reports; not human-verified) [S1]
-- Tests were leaner than the landed versions: one test per acceptance item, and once a missing case the landed tests covered; it updated no help text (M10.20 pilot 2026-11-03, outside the 2026-10-27 lean-code reports; not human-verified) [S1]
+- Diffs were a third to a half the size of the landed Opus versions (+73/-1 and +43/-3 against +226/-5 and +130/-2), reusing existing helpers and adding none (executor pilot, outside the 2026-10-27 lean-code reports; not human-verified) [S1]
+- Tests were leaner than the landed versions: one test per acceptance item, and once a missing case the landed tests covered; it updated no help text (executor pilot, outside the 2026-10-27 lean-code reports; not human-verified) [S1]
 ## Prompting rules
 - Set effort explicitly; the Codex catalog default is low, and the pilot's approved results ran at medium [S1, S2]
 - State the touch zones, the file-limits escape (a new module named in the summary) and the stop condition together, so a tight zone does not end the turn with no work [S1]
@@ -59,5 +59,5 @@ Under the default codex launch (`sandbox_mode=workspace-write`) an executor cann
 - On Codex it runs on the same ChatGPT login and usage limit as the Sol reviewers [S1]
 - Behaviour on larger or multi-module leaves, as a reviewer, and through the API rather than Codex is untested
 ## Sources
-- S1: M10.20 executor pilot (three replays of landed leaves, four reviewer runs), specy-road maintainers, 2026-11-03, findings note on the toolkit's maintainer line (not shipped), field run
+- S1: Executor pilot (three replays of landed leaves, four reviewer runs), specy-road, findings note (not published), field run
 - S2: Codex model catalog (`codex debug models`), codex-cli 0.165.0, captured 2026-11-03, runtime

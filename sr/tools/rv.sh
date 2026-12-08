@@ -24,6 +24,10 @@ review_once() { $S prompt "$ID" --role reviewer --model "$1" --channel cli --run
     echo "--- retry after an import error (a landing was rewriting the checkout) ---" >> "$2"
     [ -e "$LOCK" ] && flock "$LOCK" true; sleep 10
     $S prompt "$ID" --role reviewer --model "$1" --channel cli --run --repo-root "$PWD" >> "$2" 2>&1
+  elif grep -q "rerun requested" "$2" && grep -qE '"verdict": *"block"' "$2"; then
+    # A refused answer that holds a block is never re-rolled into a fresh review that could approve (maintainer 2026-12-01).
+    echo "--- no retry: the refused answer holds a block; the coordinator reads it ---" >> "$2"
+    echo "$(date +%T) ATTN LOST BLOCK $ID $1: the reviewer's answer held a block but was refused (text after the JSON); not re-run; read $2" >> "$ROOT/sr/work/orchestrator-2026-11-04/dispatch.log"
   elif grep -q "rerun requested" "$2"; then echo "--- retry after a refused record ---" >> "$2"
     $S prompt "$ID" --role reviewer --model "$1" --channel cli --run --repo-root "$PWD" >> "$2" 2>&1; fi; }
 # Real conflicts only: finish-this-task resolves the generated bookkeeping files itself.

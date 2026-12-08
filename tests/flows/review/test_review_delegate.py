@@ -7,7 +7,6 @@ specy-road files as the record.
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -17,7 +16,7 @@ from tests.helpers import script_subprocess_env
 from tests.review_delegate_helpers import (CAPACITY, delegate_repo, delegate_roster, fake_calls, fake_prompts, launches,
                                            set_steps, verdict_step)
 from tests.support.review import NODE, commit_file, make_review_repo, review_output, git
-from tests.support.cli import run_main
+from tests.support.cli import run_main, run_module
 
 from specy_road.bundled_scripts import review_cli, role_prompt
 from specy_road.orchestration import role_prompt_cli
@@ -329,8 +328,7 @@ def test_prompt_cli_exception_closes_the_run_incomplete(tmp_path: Path, monkeypa
 
 
 def test_review_cli_module_main_prints_usage() -> None:
-    done = subprocess.run([sys.executable, "-m", "specy_road.bundled_scripts.review_cli", "-h"],
-                          capture_output=True, text=True, env=script_subprocess_env())
+    done = run_module("specy_road.bundled_scripts.review_cli", ["-h"], env=script_subprocess_env())
     assert done.returncode == 0
     assert "usage:" in done.stdout.lower()
 
@@ -484,3 +482,77 @@ def test_a_record_filed_before_the_failed_run_does_not_supersede_it(tmp_path: Pa
     run("handoff", "status", "M1.1", "--json", "--repo-root", str(repo))
     st = json.loads(capsys.readouterr().out)["nodes"][0]
     assert st["review_runs"][0]["superseded"] is None
+
+
+# --- M22.88: an invalid_request_error is a toolkit fault, not a rerun ---------------------------------------------
+
+_CODEX_ROSTER = (
+    "version: 1\nroster:\n"
+    "  - {id: human, family: human, roles: [coordinator, reviewer]}\n"
+    "  - {id: sol, family: openai, roles: [reviewer], harness: codex, "
+    "channels: {cli: '{fake} {prompt} {session}'}}\n"
+)
+_REFUSAL = (
+    'unexpected status 400 Bad Request: {"error":{"message":'
+    '"$ref cannot have sibling keyword description in strict schemas",'
+    '"type":"invalid_request_error","param":"text.format.schema","code":"invalid_json_schema"}}'
+)
+
+
+def _codex_stream(*events: dict) -> str:
+    return "\n".join(json.dumps(event) for event in events)
+
+
+def _turn_failed(message: str, *, invalid: bool = False) -> str:
+    error: dict = {"message": message}
+    if invalid:
+        error["type"] = "invalid_request_error"
+    return _codex_stream(
+        {"type": "thread.started", "thread_id": "t-1"},
+        {"type": "turn.started"},
+        {"type": "error", "message": message},
+        {"type": "turn.failed", "error": error},
+    )
+
+
+def _sol_run(tmp_path: Path, *steps: dict, retries: int = 3) -> tuple[Path, dict]:
+    repo, spec = delegate_repo(tmp_path, _CODEX_ROSTER)
+    set_steps(repo, spec, *steps)
+    return repo, delegate(repo, "M1.1", "sol", retries=retries, backoff=0, sleep=lambda _s: None)
+
+
+@pytest.mark.parametrize("case", ["invalid-request", "usage-limit", "unfinished"])
+def test_an_invalid_request_refusal_is_a_toolkit_fault_and_is_not_retried(tmp_path: Path, case: str, capsys) -> None:
+    """Codex prints invalid_request_error on error and turn.failed. A usage limit or an unfinished turn stays as it is."""
+    if case == "invalid-request":
+        repo, run = _sol_run(tmp_path, {"plain": True, "raw": _turn_failed(_REFUSAL, invalid=True), "exit": 0})
+        assert run["state"] == "toolkit_fault" and run["outcome"] == "toolkit_fault"
+        assert len(run["attempts"]) == 1 and not run["attempts"][0].get("repair")
+        assert "rerun requested" not in run["reason"] and run["reason"].startswith("toolkit fault:")
+        assert "invalid_request_error" in run["reason"] and "$ref cannot have sibling" in run["reason"]
+        assert run["events"][-1]["type"] == "reviewer-failure" and "$ref cannot have sibling" in run["events"][-1]["error"]
+        assert not Path(run["log"]).with_name("REVIEW-sol.md").exists()
+        capsys.readouterr()
+        assert run_fn("handoff", "status", "M1.1", "--repo-root", str(repo)) == 1
+        text = capsys.readouterr().out
+        lines = text.splitlines()
+        fault = next(line for line in lines if "toolkit_fault run by sol" in line)
+        problem = next(line for line in lines if line.startswith("  - ") and "toolkit fault" in line)
+        policy = next(line for line in lines if line.strip().startswith("policy:"))
+        assert "$ref cannot have sibling" in fault and "$ref cannot have sibling" in problem
+        assert "reviewer failure (sol):" in policy and "$ref cannot have sibling" in policy
+        assert "review delegate" not in problem and "--resume" not in problem and "rerun" not in problem
+        return
+    if case == "usage-limit":
+        limited = _codex_stream({"type": "turn.failed", "error": {"message":
+                                "You've hit your usage limit. try again in 1 hour"}})
+        _repo, run = _sol_run(tmp_path, *({"plain": True, "raw": limited, "exit": 1},) * 3, retries=2)
+        assert [a["capacity"] for a in run["attempts"]] == [True, True, True]
+        assert run["state"] == "incomplete" and "capacity error after 3 attempt(s)" in run["reason"]
+        assert run["outcome"] != "toolkit_fault"
+        return
+    raw = _turn_failed("the model stopped")
+    _repo, run = _sol_run(tmp_path, {"plain": True, "raw": raw, "exit": 0}, {"plain": True, "raw": raw, "exit": 0})
+    assert run["state"] == "incomplete" and run["outcome"] == "rerun"
+    assert [a.get("repair", False) for a in run["attempts"]] == [False, True]
+    assert "rerun requested" in run["reason"] and "toolkit fault" not in run["reason"]

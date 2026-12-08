@@ -433,11 +433,24 @@ def _skip_wrapper(tokens: list[str], i: int) -> tuple[list[str], int] | None:
     return tokens, found[0]
 
 
-def _unwrap(tokens: list[str], *, keep_signals: bool = False) -> list[str]:
-    """Strip ``VAR=x``, wrappers, control-flow openers, and subshell parens.
+def _strip_trailing_paren(word: str) -> str:
+    """Drop a subshell's closing ``)`` glued onto a word that names something.
 
-    A ``(`` glued to the next word is peeled and that word is read, including when an opener
-    precedes it (``! (git stash)``). ``env``'s options are read with getopt, so ``--unset`` and
+    A word made only of ``)``, of any length, stays. Stripping it would leave an
+    empty word, and an empty word reads as a name that could be git. A ``)``
+    after any other character is still removed (``$X)`` is ``$X``).
+    """
+    if word.endswith(")") and word.strip(")"):
+        return word.rstrip(")")
+    return word
+
+
+def _head(tokens: list[str], *, keep_signals: bool = False) -> tuple[list[str], int]:
+    """The tokens with glued ``(`` split off and ``env`` replaced, and the index of the command head.
+
+    A ``(`` glued to the next word becomes its own ``(`` word and that word is read, including when
+    an opener precedes it (``! (git stash)``), so every subshell opened before the head is a ``(``
+    word in ``tokens[:i]``. ``env``'s options are read with getopt, so ``--unset`` and
     ``--chdir`` consume their values. Every other wrapper uses its own option table the same way.
     With ``keep_signals``, unwrapping stops at ``env``'s split-string or a ``GIT_CONFIG*``
     assignment so the opaque checks still see them.
@@ -448,7 +461,7 @@ def _unwrap(tokens: list[str], *, keep_signals: bool = False) -> list[str]:
         if keep_signals and _is_opaque_subject(tokens, i):
             break
         if t.startswith("(") and len(t) > 1:
-            tokens = [*tokens[:i], t[1:], *tokens[i + 1:]]  # re-read the word the parenthesis hid
+            tokens = [*tokens[:i], "(", t[1:], *tokens[i + 1:]]  # re-read the word the parenthesis hid
             continue
         if ("=" in t and not t.startswith("-")) or t in _OPENERS:
             i += 1
@@ -457,8 +470,47 @@ def _unwrap(tokens: list[str], *, keep_signals: bool = False) -> list[str]:
         if step is None:
             break
         tokens, i = step
-    out = tokens[i:]
-    return [t.rstrip(")") if t.endswith(")") and t != ")" else t for t in out if t not in (")", "}")]
+    return tokens, i
+
+
+def _unwrap(tokens: list[str], *, keep_signals: bool = False) -> list[str]:
+    """Strip ``VAR=x``, wrappers, control-flow openers, and subshell parens (see ``_head``).
+
+    ``)`` and ``}`` are dropped, as before. A longer word made only of ``)`` is dropped only when it
+    closes subshells: it is in the trailing run of closers and has no more ``)`` than the ``(``
+    still open before the head (``( (git commit ))``). Any other such word is an argument as
+    written: an option's value (``git -C '))' stash``) or a path (``(git commit -m x '))')``).
+    """
+    tokens, i = _head(tokens, keep_signals=keep_signals)
+    end, opened = len(tokens), tokens[:i].count("(")
+    while end > i and (tokens[end - 1] == "}" or 0 < len(tokens[end - 1]) <= opened
+                       and not tokens[end - 1].strip(")")):
+        opened -= len(tokens[end - 1].strip("}"))
+        end -= 1
+    return [_strip_trailing_paren(t) for t in tokens[i:end] if t not in (")", "}")]
+
+
+def _case_arm(segment: str) -> list[str]:
+    """The words of the command in a case arm, or nothing when the segment opens no arm.
+
+    A pattern is the head word when it ends in ``)`` after other text (``a)``, ``(a)``, a later
+    arm ``b)``), or, only directly after ``case W in``, a word followed by a lone ``)``.
+    A word whose ``)`` follows ``(`` (``foo()``) names a function, never a pattern: it is left to
+    the whole-segment reading, so a function body keeps the function-definition refusal.
+    """
+    try:
+        tokens, i = _head(shlex.split(segment, comments=True))
+    except ValueError:
+        return []
+    if tokens[i:i + 1] == ["case"] and tokens[i + 2:i + 3] == ["in"]:
+        rest = tokens[i + 3:]
+        if rest[1:2] == [")"]:
+            return rest[2:]
+        tokens, i = _head(rest)
+    word = tokens[i] if i < len(tokens) else ""
+    if word.endswith(")") and word.rstrip(")") and not word.rstrip(")").endswith("("):
+        return tokens[i + 1:]
+    return []
 
 
 def _git_subcommand(tokens: list[str]) -> tuple[str | None, list[str]]:  # noqa: C901 — baseline 2026-10-28; simplify, then drop this
@@ -667,8 +719,11 @@ def _opaque(segment: str) -> str | None:
 
 
 def _hides_git(tokens: list[str], at: int) -> str | None:
-    """The opaque reason when a word at or after ``at`` could be git."""
-    if any(_may_name_git(word) for word in tokens[at:]):
+    """The opaque reason when a word at or after ``at`` could be git.
+
+    A trailing ``)`` is removed first, by the same helper ``_unwrap`` uses.
+    """
+    if any(_may_name_git(_strip_trailing_paren(word)) for word in tokens[at:]):
         return _UNLISTED_OPTION
     return None
 
@@ -732,9 +787,13 @@ def _may_name_git(word: str) -> bool:
 
 
 def classify(command: str) -> str | None:
-    """The first destructive segment's reason, else ``None``."""
+    """The first destructive segment's reason, else ``None``.
+
+    A case arm's command is judged alone first; the whole segment is still judged after it.
+    """
     for seg in split_segments(shapes.inline_git_vars(command).strip()):
-        reason = classify_segment(seg)
+        arm = _case_arm(seg)
+        reason = (classify(shlex.join(arm)) if arm else None) or classify_segment(seg)
         if reason:
             return reason
     return None

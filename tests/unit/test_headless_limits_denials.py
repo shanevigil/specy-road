@@ -165,9 +165,12 @@ def test_review_delegate_and_the_bare_reviewer_command_disable_background_tasks(
     assert [a.get("repair", False) for a in run["attempts"]] == [False, True] and run["refusal_kind"] == "parse"
     assert run["refusal"] in (repo / "work" / "prompt-M1.1-reviewer-opus-repair.md").read_text()
     # M8.3: 0 only when a record was filed; this fake prints no verdict, so the run is a rerun request (1).
+    # The bare reviewer takes one repair launch too, so four launches carry the switches.
     assert run_default_reviewer(None, _prompt(tmp_path), repo, "m", reviews, None).state == "rerun"
-    # --bare already keeps auto memory off; background work would hold `claude -p` open up to 10 minutes idle.
-    assert _envs(fake) == [{"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": None}] * 3
+    # --bare already keeps auto memory off; background work would hold
+    # `claude -p` open up to 10 minutes idle.
+    off = {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": None}
+    assert _envs(fake) == [off] * 4
 
 
 # --- A4: Codex memory overrides against the captured `codex features list` ------------------------------
