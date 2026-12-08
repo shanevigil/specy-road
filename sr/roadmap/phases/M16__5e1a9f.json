@@ -421,10 +421,10 @@
     },
     {
       "acceptance": [
-        "A1: when every first-parent commit in base..tip changed only the registry, reviewed_commit returns the first parent of the oldest of them (the commit the bookkeeping sits on), not the tip; with an empty span it still returns the tip",
-        "A2: a leaf whose code is only in unconfigured sibling repos, reviewed 2/2 at its registration commit, still meets the gate after mark-implementation-reviewed, and finish-this-task --allow-empty-implementation accepts it with the original records; one test through the CLI",
-        "A3: recorded sibling_heads are still compared exactly: if a sibling repo HEAD moves after the review, the approvals stop counting at the same root commit (existing tests pass unchanged)",
-        "A4: a leaf with at least one real root commit keeps today's target; the existing review_target and sibling tests pass unchanged",
+        "A1: reviewed_commit ignores the mark stamp: first drop from the tip, along first parents, every trailing commit that changes only the registry and whose subject is exactly chore(rm-<codename>): mark implementation reviewed (the commit mark-implementation-reviewed writes), then apply today's rule unchanged to what is left (same skip predicate: a merge counts, empty and registry-only non-merges are skipped; tip fallback; the 20-commit window with no base). If dropping stamps reaches base, return base. Outside a trailing stamp run nothing changes.",
+        "A2: a table-driven test calls the public reviewed_commit and asserts exact SHAs for: registration on the integration branch (merge base) then the stamp, giving the registration; registration on the branch only, before and after the stamp, giving the registration both times; a registry-only hand edit after registration then the stamp, giving the hand edit; a real root commit then the stamp, giving the real commit as today; a merge and an empty commit, unchanged from today.",
+        "A3: one CLI test in tests/flows/review/test_sibling_repo_approvals.py: a leaf with no root commit past registration and an unconfigured sibling repo, two approvals from two families recorded at the registration commit; review status is met, mark-implementation-reviewed --yes exits 0, review status is still met with the same two records, and finish-this-task --allow-empty-implementation exits 0. A second case moves the sibling HEAD after the reviews: review status is not met and finish refuses.",
+        "A4: count_at_later_commit and the sibling_heads comparison are unchanged; the existing review_target, sibling and mark tests pass unchanged.",
         "A5: one CHANGELOG line under the unreleased section names the fix"
       ],
       "codename": "sibling-only-leaf-keeps-approvals-past-mark",
