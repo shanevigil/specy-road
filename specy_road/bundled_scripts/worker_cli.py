@@ -121,7 +121,8 @@ HOOKS: dict[str, HookAdapter] = {
 }""",
         "Put the snippet in .cursor/hooks.json. The hook answers {\"continue\": true} so the "
         "prompt always "
-        "goes through. Cursor's conversation_id is what `agent --resume` names, so it matches the "
+        "goes through. Grok Build's conversation_id is what `agent --resume` names, so it "
+        "matches the "
         "worker's session id.",
     ),
 }
