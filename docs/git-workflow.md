@@ -319,7 +319,7 @@ Review policy is never read from `SPECY_ROAD_INTEGRATION_BRANCH` or from `--base
 
 ### Releasing a claim whose branch is gone (`registry-prune`)
 
-**`abort-task-pickup`** is the command for releasing a claim you still hold: it runs from **`feature/rm-<codename>`**, deletes that branch, and cleans `work/`. It cannot help once the branch no longer exists, because it refuses to run anywhere else.
+**`abort-task-pickup`** is the command for releasing a claim you still hold: it runs from **`feature/rm-<codename>`**, deletes that branch, and cleans `work/`. From the leaf's own linked worktree it releases the claim without switching the main checkout off the integration branch. **`--park`** renames the branch to **`parked/rm-<codename>`** instead of deleting it, and keeps its commits. It cannot help once the branch no longer exists, because it refuses to run anywhere else.
 
 **`specy-road registry-prune`** covers that case. With no arguments it lists registry rows whose **`feature/rm-*`** branch is absent from your clone. **`--remove <CODENAME>`** (repeatable) drops the named rows, commits on the integration branch and pushes — the same way registration published them.
 

@@ -24,6 +24,7 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ### Fixed
 
+- `abort-task-pickup` from a leaf worktree releases the claim without switching the main checkout, and `--park` renames `feature/rm-<codename>` to `parked/rm-<codename>` instead of deleting the branch.
 - `prompt --channel cli --run` checks the parse-repair launch with the same per-argument
   size limit as the first launch, and a repair command over that limit is a rerun (exit 1)
   with no second launch. When text follows the last JSON object, the block kept is still
