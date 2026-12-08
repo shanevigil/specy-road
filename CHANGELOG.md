@@ -28,6 +28,10 @@ body. Keep section bodies focused; link to PRs for detail.
   now launches with its roster `id` (the Cursor selector, effort suffix included) instead of the `api_id`,
   and a default-command reviewer's `model_mismatch` warning names the model passed, the model reported and
   the field it came from.
+- `prompt --channel cli --run` checks the parse-repair launch with the same per-argument
+  size limit as the first launch, and a repair command over that limit is a rerun (exit 1)
+  with no second launch. When text follows the last JSON object, the block kept is still
+  the last schema-valid block.
 
 ## [v0.3.1-rc6] - 2026-12-05
 

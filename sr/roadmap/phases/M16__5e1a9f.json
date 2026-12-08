@@ -260,7 +260,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.27_rc6-trust-cleanup-repair-launch-checked-linear-kept-block_05b0f486-05e4-46da-a85c-209b783d2846.md",
       "sibling_order": 23,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time",
       "touch_zones": [
         "specy_road/review_record_write.py",
@@ -307,7 +307,7 @@
       "acceptance": [
         "A1: only these product words change, each from Cursor to Grok Build; every path, flag and harness token in the same string stays. (1) worker_adapters.py --force warning: 'without Cursor's sandbox' becomes 'without Grok Build's sandbox'; the prefix stays '! cursor --force:', the parenthetical keeps cursor_force: true and channels.cli / cli_resume passes --force/-f/--yolo, and the warning does not gain harness: cursor. (2) agents_md_block.py note 'context: note — Cursor also applies' becomes 'context: note — Grok Build also applies'; the line 'context: Cursor reads' and the meter key Cursor stay. (3) session-guard cursor note 'Cursor's CLI (agent)' becomes 'Grok Build's CLI (agent)'. (4) worker-hook note 'Cursor's conversation_id' becomes 'Grok Build's conversation_id'. (5) orchestration-guard note 'Cursor also merges' becomes 'Grok Build also merges'. (6) 'read by Cursor, Codex, and Claude Code' becomes 'read by Grok Build, Codex, and Claude Code'. (7) 'which Cursor and Codex already read' becomes 'which Grok Build and Codex already read'.",
         "A2: docstrings and comments are unchanged, dated or not; schema files (enums and description strings) are unchanged; worker events and records still print the harness as cursor; no assertion is weakened; the guard's decisions are unchanged (message text only).",
-        "A3: expected text is updated in these files and nowhere else, each gaining an assertion through the public CLI or existing public call (no _-prefixed import or patch) that requires the new product word and one token that must stay: tests/flows/worker/test_worker_resume_permissions.py (a cursor_force: true warning contains Grok Build's sandbox and cursor_force: true and starts with '! cursor --force:'); tests/cli/test_session_guard.py (ADAPTERS['cursor'].notes contains Grok Build's CLI, unverified and .cursor/hooks.json); tests/flows/orchestrate/test_orchestration_guard_hooks.py (orchestration guard --format cursor --print-config stderr contains Grok Build also merges, .cursor/hooks.json and --format cursor); tests/unit/test_specyrd_skills.py (the orphan report contains 'Grok Build, Codex, and Claude Code'); tests/flows/init/test_skill_mirrors.py (the skills warning contains 'Grok Build and Codex already read' and starts with 'skills: warning —'); plus the existing pins in tests/flows/worker/test_context_meter_rules_memory_nested.py and tests/parity/workers/golden/hook_cursor.txt. test_context_meter_harnesses.py and test_agents_md_block.py are not edited. No tests/parity/command_map.yaml row and no tests/parity/golden/ change. One CHANGELOG [Unreleased] line. If an edit under guard/ needs more than the note string, drop that note and record it in the implementation summary; do not widen the zones. The summary names each A1 string changed."
+        "A3: expected text is updated in these files and nowhere else, each gaining an assertion through the public CLI or existing public call (no _-prefixed import or patch) that requires the new product word and one token that must stay: tests/flows/worker/test_worker_resume_permissions.py (a cursor_force: true warning contains Grok Build's sandbox and cursor_force: true and starts with '! cursor --force:'); tests/cli/test_session_guard.py (ADAPTERS['cursor'].notes contains Grok Build's CLI, unverified and .cursor/hooks.json); tests/flows/orchestrate/test_orchestration_guard_hooks.py (orchestration guard --format cursor --print-config: stderr contains Grok Build also merges and .cursor/hooks.json; stdout, the printed configuration, contains --format cursor); tests/unit/test_specyrd_skills.py (the orphan report contains 'Grok Build, Codex, and Claude Code'); tests/flows/init/test_skill_mirrors.py (the skills warning contains 'Grok Build and Codex already read' and starts with 'skills: warning —'); plus the existing pins in tests/flows/worker/test_context_meter_rules_memory_nested.py and tests/parity/workers/golden/hook_cursor.txt. test_context_meter_harnesses.py and test_agents_md_block.py are not edited. No tests/parity/command_map.yaml row and no tests/parity/golden/ change. One CHANGELOG [Unreleased] line. If an edit under guard/ needs more than the note string, drop that note and record it in the implementation summary; do not widen the zones. The summary names each A1 string changed."
       ],
       "codename": "grok-build-rename-printed-messages",
       "dependencies": [],
@@ -390,7 +390,9 @@
         "tests/flows/pickup/test_abort_task_pickup.py",
         "docs/git-workflow.md",
         "CHANGELOG.md",
-        "tests/parity/command_map.yaml"
+        "tests/parity/command_map.yaml",
+        "tests/flows/release/test_prerelease_s5.py",
+        "tests/flows/review/test_refusals_name_their_fix.py"
       ],
       "type": "task"
     },
@@ -414,6 +416,57 @@
         "specy_road/bundled_scripts/review_cli.py",
         "tests/flows/review/test_review_policy_pin.py",
         "docs/orchestration-review.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: reviewed_commit ignores the mark stamp: first drop from the tip, along first parents, every trailing commit that changes only the registry and whose subject is exactly chore(rm-<codename>): mark implementation reviewed (the commit mark-implementation-reviewed writes), then apply today's rule unchanged to what is left (same skip predicate: a merge counts, empty and registry-only non-merges are skipped; tip fallback; the 20-commit window with no base). If dropping stamps reaches base, return base. Outside a trailing stamp run nothing changes.",
+        "A2: a table-driven test in tests/flows/review/test_sibling_repo_approvals.py calls the public reviewed_commit and asserts exact SHAs for: registration on the integration branch (merge base) then the stamp, giving the registration; registration on the branch only, before and after the stamp, giving the registration both times; a registry-only hand edit after registration then the stamp, giving the hand edit; a real root commit then the stamp, giving the real commit as today; a merge and an empty commit, unchanged from today; and with no base, a stamp on top of the 20-commit window, giving the commit below the stamp.",
+        "A3: one CLI test in tests/flows/review/test_sibling_repo_approvals.py: a leaf with no root commit past registration and an unconfigured sibling repo, two approvals from two families recorded at the registration commit; review status is met, mark-implementation-reviewed --yes exits 0, review status is still met with the same two records, and finish-this-task --allow-empty-implementation exits 0. A second case moves the sibling HEAD after the reviews: review status is not met and finish refuses.",
+        "A4: count_at_later_commit and the sibling_heads comparison are unchanged; the existing review_target, sibling and mark tests pass unchanged.",
+        "A5: one CHANGELOG line under the unreleased section names the fix"
+      ],
+      "codename": "sibling-only-leaf-keeps-approvals-past-mark",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.33",
+      "node_key": "6ec3131b-e9bf-46a4-bb08-84d5353589e2",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.33_sibling-only-leaf-keeps-approvals-past-mark_6ec3131b-e9bf-46a4-bb08-84d5353589e2.md",
+      "sibling_order": 29,
+      "status": "Not Started",
+      "title": "A sibling-only leaf keeps its approvals past mark-implementation-reviewed",
+      "touch_zones": [
+        "specy_road/review_target.py",
+        "tests/flows/review/test_sibling_repo_approvals.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: validate warns, one line per class like the existing acceptance warnings, for an open leaf whose acceptance names a repository path (a token with a slash or a known file suffix) that none of its touch zones covers",
+        "A2: validate warns for an open agentic leaf whose acceptance requires a person (the words a person, manually, by hand, the owner reads) and that has no human-gate dependency",
+        "A3: both are warnings, never errors; validate's exit code is unchanged; one parametrized test per class in tests/unit/test_validate_acceptance_coverage.py, including a clean leaf that prints nothing",
+        "A4: docs/roadmap-authoring.md names both warnings next to the acceptance checklist; one CHANGELOG line"
+      ],
+      "codename": "validate-flags-unsatisfiable-criteria",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.35",
+      "node_key": "f2f96b7d-b3ee-4f97-97c3-124c930b6ffb",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.35_validate-flags-unsatisfiable-criteria_f2f96b7d-b3ee-4f97-97c3-124c930b6ffb.md",
+      "sibling_order": 31,
+      "status": "Not Started",
+      "title": "validate warns on acceptance criteria a leaf cannot satisfy",
+      "touch_zones": [
+        "specy_road/brief_acceptance.py",
+        "specy_road/bundled_scripts/validate_roadmap_checks.py",
+        "tests/unit/test_validate_acceptance_coverage.py",
+        "docs/roadmap-authoring.md",
         "CHANGELOG.md"
       ],
       "type": "task"

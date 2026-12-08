@@ -413,7 +413,11 @@
         "05b0f486-05e4-46da-a85c-209b783d2846",
         "134463c7-88db-4be3-9627-d6b91212d913",
         "1d992e43-5ace-444e-9689-67b5b5ec0af4",
-        "31c1cecb-bb99-4285-988c-1071eae093f8"
+        "31c1cecb-bb99-4285-988c-1071eae093f8",
+        "2f4f89ac-3513-4235-b568-391c0dd01394",
+        "6bec8470-3653-4bc1-99c7-7fab5b436432",
+        "90d9e656-4fb6-4d96-ad66-cfa74dd565c2",
+        "6ec3131b-e9bf-46a4-bb08-84d5353589e2"
       ],
       "execution_milestone": "Human-led",
       "id": "M16.8.9",
@@ -425,6 +429,58 @@
       "title": "Gate: ready to tag 0.3.1",
       "touch_zones": [],
       "type": "gate"
+    },
+    {
+      "acceptance": [
+        "A1: the acceptance-criteria checklist in docs/roadmap-authoring.md and specy_road/templates/project/planning/README.md gains one item: a criterion states what the output must be; never add a record, attribution or enumeration whose only purpose is to prove a rule was followed, and never a step a person must do inside an unattended leaf (use a human-gate dependency)",
+        "A2: the same item gains a short list of unsatisfiable shapes to avoid: a write outside the leaf's touch zones, a file not on the integration branch and not produced by a dependency, a fact no allowed tool can read, two criteria that cannot both hold",
+        "A3: suggested_prompts/bootstrap-roadmap.md carries the same rule in its acceptance guidance",
+        "A4: one CHANGELOG line under the unreleased section"
+      ],
+      "codename": "planner-criteria-state-the-output",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.34",
+      "node_key": "a50d3543-4791-4a5b-a1b9-89cb9ffe804e",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.34_planner-criteria-state-the-output_a50d3543-4791-4a5b-a1b9-89cb9ffe804e.md",
+      "sibling_order": 30,
+      "status": "Not Started",
+      "title": "Planning guidance: a criterion states the output, never a proof-of-process record",
+      "touch_zones": [
+        "docs/roadmap-authoring.md",
+        "specy_road/templates/project/planning/README.md",
+        "suggested_prompts/bootstrap-roadmap.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: a review record may mark a criterion unsatisfiable (next to pass and fail) with a reason on the same line; such a record counts as a block and never as an approval",
+        "A2: when any filed record marks a criterion unsatisfiable, review status names the criterion and the reason and says the next step is an operator decision on the criterion, not another fix round; the coordinator does not send a fix round for it",
+        "A3: the review-record template and docs/orchestration-review.md explain when to use it (the criterion as written cannot be met by any change inside the leaf's zones and tools) and that it never replaces fail for a defect",
+        "A4: tests through review record and review status: an unsatisfiable mark is accepted with a reason and refused without one, blocks the gate, and changes the next step text; one CHANGELOG line"
+      ],
+      "codename": "reviewer-criterion-is-the-problem",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.36",
+      "node_key": "0d5308a4-197b-469e-a6b5-a1f616de8e0a",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.36_reviewer-criterion-is-the-problem_0d5308a4-197b-469e-a6b5-a1f616de8e0a.md",
+      "sibling_order": 32,
+      "status": "Not Started",
+      "title": "A reviewer can mark a criterion unsatisfiable and route it to the operator in round one",
+      "touch_zones": [
+        "specy_road/templates/project/work/review-record.template.md",
+        "specy_road/review_record_rules.py",
+        "specy_road/review_next_step.py",
+        "tests/flows/review/test_review_files.py",
+        "docs/orchestration-review.md",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }

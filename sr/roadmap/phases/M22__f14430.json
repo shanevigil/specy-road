@@ -213,7 +213,8 @@
         "tests/repo/test_release_harness.py",
         "scripts/ruff_quality_baseline.json",
         "tests/support/layout.csv",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "AGENTS.md"
       ],
       "type": "task"
     },
