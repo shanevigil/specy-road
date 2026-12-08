@@ -9,17 +9,17 @@
 - The user chooses the version (step 2.2): see [`AGENTS.md`](../AGENTS.md#version-numbers-human-owned) (Version numbers).
 - Two flows: RC `vX.Y.Z-rcN` → TestPyPI, final `vX.Y.Z` → PyPI; `pyproject.toml` must read `X.Y.ZrcN` / `X.Y.Z` (PEP 440, no dash) and match the tag — `python scripts/check_release_version.py vX.Y.Z[-rcN]` must print `ok:`.
 - Branch `chore/release-vX-Y-Z[-rcN]`, PR to `main` titled `release: vX.Y.Z[-rcN]` (leading `v` mandatory), CHANGELOG heading `## [vX.Y.Z[-rcN]] - YYYY-MM-DD`.
-- Promotion does not merge the WIP line. In an isolated worktree the candidate tree is the selected WIP snapshot (`git read-tree -u --reset`), denied paths removed, with `origin/main`'s recorded tip as its only parent. The PR lands by squash or by GitHub's merge commit; the tag is that landing commit on `main`. See A.2.
+- The private development repository does 2.4, 2.5, 2.5a, 2.6 and 2.7 on a new commit whose parent is the selected WIP snapshot and whose tree is that snapshot plus those edits, still containing `sr/`. It does not strip denied paths and does not open the release PR. The next step runs the export in the private development repository's export instructions, with `--source` that commit. The public repository pushes the printed branch and runs the PR, CI, landing, tag gate, publish and smoke install. See A.2.
 - Every release also writes or updates the `## specy-road X.Y.Z` section of `docs/whats-new.md` and points the README's **What's new** line at it (step 2.5a, "A.2 Author the release commit").
-- The user owns the tag re-push when `RELEASE_TAG_TOKEN` is unset (footgun ④), the `pypi` environment approval on finals (footgun ⑨), and the live-on-index confirmation; the agent prints the commands and waits.
-- Back-merge `main → dev` is mandatory for finals.
+- The user owns the tag re-push when `RELEASE_TAG_TOKEN` is unset (footgun ④), the `pypi` environment approval on finals (footgun ⑨), and the live-on-index confirmation; the agent prints the commands and waits. Steps 2.2, 2.12, 2.12a and 2.18 apply to the public repository.
+- After publish, `git merge --ff-only` of that source commit into private `dev` runs only when `dev` is its ancestor; otherwise stop and recover (A.4). The private remote receives the printed `tree/<tag>` tag and never a `v*` tag.
 
 **Read further for:**
 - RC or final, and the verbatim strings CI checks → "0. Decision tree (1 minute)", "1. Quick-reference command catalogue"
 - who does which step → "2. Agent vs human matrix"
 - the pre-release checks branch, harness review pass, three-app testing → "3. Mandatory pre-release checks branch (before `chore/release-*`)"
 - step by step → "A. RC release to TestPyPI", "B. Final release to PyPI"
-- a failed job, and the README cleanup after a final → "6. Recovery" (If something goes wrong), "7. After the release: README cleanup (final only)"
+- a failed job → "6. Recovery" (If something goes wrong)
 - the local gate commands and what else to keep in sync → "8. Pre-release verification gate (always run, locally and in CI)", "9. Where this runbook lives in the docs graph"
 
 **Related:** [`contributor-guide.md`](contributor-guide.md), [`agentic-sandbox-runbook.md`](agentic-sandbox-runbook.md), [`install-and-usage.md`](install-and-usage.md), [`../AGENTS.md`](../AGENTS.md).
@@ -37,7 +37,7 @@ in as inline **recovery callouts**, so the next operator does not re-discover th
 
 ```text
 Is the change publish-worthy at all?
-├─ No  → land normal PRs to dev; no release needed.
+├─ No  → land normal PRs to dev in the private development repository; no release needed.
 └─ Yes:
     Does it need real-world install testing first?
     ├─ Yes → cut an RC (Section A). Land further fixes on dev as
@@ -67,7 +67,8 @@ verbatim. Mismatches against any of these will fail CI:
 | **`pyproject.toml` `project.version` (final)** | `X.Y.Z` (e.g. `0.2.0`) |
 | **CHANGELOG heading (RC)** | `## [vX.Y.Z-rcN] - YYYY-MM-DD` |
 | **CHANGELOG heading (final)** | `## [vX.Y.Z] - YYYY-MM-DD` |
-| **Tag created on merge** | `vX.Y.Z-rcN` or `vX.Y.Z` (with leading `v`, mirroring the title) |
+| **Tag created on merge** | `vX.Y.Z-rcN` or `vX.Y.Z` (with leading `v`, mirroring the title; the public tag gate creates this tag) |
+| **Private tag** | `tree/vX.Y.Z[-rcN]` (on the private remote; not the tag the public tag gate creates) |
 | **Pre-flight check** | `python scripts/check_release_version.py vX.Y.Z[-rcN]` (must print `ok:`) |
 
 The leading **`v` is mandatory** in the PR title and tag — the
@@ -101,37 +102,39 @@ gh api repos/<owner>/<repo>/environments \
 ```
 
 Step **2.18** stays with the user regardless: it is a judgement call,
-not a mechanical gate.
+not a mechanical gate. Rows 2.2, 2.12, 2.12a and 2.18 apply to the
+public repository.
 
 | # | Step | Owner | Why |
 |---|------|-------|-----|
-| 2.1 | `git fetch origin` | agent | the release worktree is cut from `origin/main`; do not check out the release branch in a shared tree. |
+| 2.1 | `git fetch origin` | agent | the private worktree is cut from the selected WIP snapshot; do not check out the release branch in a shared tree. |
 | 2.2 | Decide RC vs final, choose version number | **user** | The maintainer picks the exact tag. The agent must highlight published PyPI vs declared checkout vs latest git tag (and an optional proposal) and **wait** — see [`AGENTS.md`](../AGENTS.md) (Version numbers). |
 | 2.2a | Complete the mandatory pre-release checks branch (§3) | agent | prompt-driven cleanup/compliance + 3-app user testing must pass before any release branch is cut. |
-| 2.3 | Cut `chore/release-vX-Y-Z[-rcN]` in an isolated worktree from `origin/main` | agent | naming is load-bearing. The tree is the selected WIP snapshot with denied paths removed; its only parent is main's recorded tip. Never merge the WIP line into this branch. |
+| 2.3 | In the private development repository, start a worktree at the selected WIP snapshot | agent | Steps 2.4–2.7 land on a new commit whose parent is that snapshot and whose tree still contains `sr/`. Do not strip denied paths and do not open the release PR here. |
 | 2.4 | Bump `pyproject.toml` `project.version` to PEP 440 form | agent | exact format matters. |
 | 2.5 | Add `## [vX.Y.Z[-rcN]] - YYYY-MM-DD` to `CHANGELOG.md` | agent | uses today's UTC date. |
 | 2.5a | Write or update `## specy-road X.Y.Z` in `docs/whats-new.md`; point the README's **What's new** line at it | agent drafts, **user** approves the wording | the curated, user-facing page; the CHANGELOG stays the full record. See "What's new" in A.2. |
 | 2.6 | Run `python scripts/check_release_version.py vX.Y.Z[-rcN]` locally | agent | must print `ok:`. |
-| 2.7 | Run gate suite (validate, export --check, file-limits, pytest, gui-pm-gantt build, pip-audit, npm audit) | agent | identical to CI. |
-| 2.8 | Commit, push branch, open PR to `main` titled `release: vX.Y.Z[-rcN]` | agent | uses `ManagePullRequest` or `gh`. |
+| 2.7 | Run gate suite (validate, export --check, file-limits, pytest, gui-pm-gantt build, pip-audit, npm audit) | agent | identical to CI, on the private tree that still contains `sr/`. |
+| 2.7a | Commit that tree, then run the export in the private development repository's export instructions, with `--source` that commit | agent | Parent is the WIP snapshot. Push the printed `tree/<tag>` to the private remote and never a `v*` tag. |
+| 2.8 | On the public repository, push the printed branch and open the PR to `main` titled `release: vX.Y.Z[-rcN]` | agent | uses the printed `git push` and `gh pr create`, or `ManagePullRequest`. The commit already exists. |
 | 2.9 | Wait for CI; resolve any failures | agent | runbook §6 covers each footgun. |
-| 2.10 | Land the PR (when CI is CLEAN/MERGEABLE) by squash or by merge | agent | `gh pr merge --squash` or `gh pr merge --merge`. Either is accepted when no WIP commit is reachable from `main`. The tag is the commit this landing creates on `main`. |
+| 2.10 | Land the PR (when CI is CLEAN/MERGEABLE) by squash or by merge | agent | `gh pr merge --squash` or `gh pr merge --merge`, on the public repository. Either is accepted when no WIP commit is reachable from public `main`. The public tag is the commit this landing creates on `main`. |
 | 2.11 | Wait for `main-release-tag-gate.yml` `tag-main-commit` job | agent | watch the workflow. |
 | 2.12 | **Re-push the tag** so `release-publish.yml` triggers | **user, only when `RELEASE_TAG_TOKEN` is unset** | GitHub anti-recursion: a tag created by `GITHUB_TOKEN` does **not** fire downstream workflows. With the secret configured the gate pushes the tag as a different identity and the publish starts on its own; the job's own notice says which path it took. **Do not** re-push if a publish run has already started. See §6, footgun ④. |
 | 2.12a | **Approve the deployment** if the target environment has required reviewers | **user, finals only (`pypi`)** | The `pypi` environment requires a reviewer; `testpypi` does not. The publish job sits in `waiting`, not `failed`, so nothing alerts you. See §6, footgun ⑨. |
 | 2.13 | Verify `release-publish.yml` ran and `Publish to PyPI` (or `TestPyPI`) succeeded | agent | `gh run watch` on the new tag. |
 | 2.14 | Smoke-install from PyPI/TestPyPI in a fresh venv; verify `__version__` | agent | catches bad wheels. |
-| 2.15 | If a final: open the README cleanup PR if the workflow couldn't | agent | runbook §6, footgun ⑥. |
-| 2.16 | Back-merge `main → dev` | agent | mirror of `7236352` from rc4. |
-| 2.17 | Cleanup: delete the `chore/release-...` branch + any `cursor/...` session aliases | agent | leave only `main`, `dev`, and active feature branches. |
+| 2.16 | Fast-forward private `dev` to the source commit with `git merge --ff-only` | agent | only when `dev` is an ancestor of that commit; otherwise stop and follow the recovery in A.4. |
+| 2.17 | On the public repository, delete the `chore/release-...` branch and any `cursor/...` session aliases | agent | the public repository keeps `main`. Do not delete private `dev` or a WIP line. |
 | 2.18 | **Confirm the release is live** (final: PyPI page; RC: TestPyPI page) | **user** | the agent reports the URLs and waits for the user's "looks good" before signing off. |
 
 ## 3. Mandatory pre-release checks branch (before `chore/release-*`)
 
-Before cutting **any** RC or final release branch, prove the current
-candidate line is ready from a user's point of view. This is a
-release-readiness branch, not the release branch.
+Before building the private snapshot commit, prove the current
+candidate line is ready from a user's point of view. This pass runs in
+the private development repository. It is a release-readiness branch,
+not the release branch.
 
 **0.3 line:** also play out [`agentic-sandbox-runbook.md`](agentic-sandbox-runbook.md)
 (workers, brainstorm v2, signed reviews, skills on real harnesses) and
@@ -178,12 +181,12 @@ attach its evidence file before §3.1.
 6. When **all** prompt checks and app tests pass, merge
    `WIP/pre-release-checks` back into `dev` (or into the active
    release-train WIP branch if that is the agreed integration line).
-   Only after that merge may the operator cut
-   `chore/release-vX-Y-Z[-rcN]`.
+   Only after that merge may the operator build the private snapshot
+   commit (A.2).
 
 If the entire pass produces no code/docs changes, record the passing
 evidence in the release notes/PR body and delete
-`WIP/pre-release-checks`. Do **not** cut the release branch until this
+`WIP/pre-release-checks`. Do **not** build the snapshot commit until this
 branch is green or explicitly closed as no-op.
 
 ### 3.2 Harness-native cleanup and compliance pass
@@ -195,29 +198,28 @@ the repository's documented standards (`constitution/`, `constraints/README.md`,
 `docs/supply-chain-security.md`) and at the delta below. The roadmap-specific
 review contract stays in [`orchestration.md`](orchestration.md).
 
-Use the previous release tag as the baseline, compared as trees. Promotion
-squashes the working line into one commit on `main`, so no release tag is an
-ancestor of the working line and `git log vX.Y.Z..HEAD` lists its whole
-history. Diff the two trees instead, leaving out `sr/` (it never ships):
+Use the previous private tag as the baseline, compared as trees. The
+public tag gate's `v*` tag is not in this repository. Diff against
+`tree/vX.Y.Z` (or `tree/vX.Y.Z-rcN`), leaving out `sr/` (it stays here
+and does not ship):
 
 ```bash
 git fetch origin --tags
-git diff --stat      vX.Y.Z HEAD -- . ':(exclude)sr/'
-git diff --name-only vX.Y.Z HEAD -- . ':(exclude)sr/'
+git diff --stat      tree/vX.Y.Z HEAD -- . ':(exclude)sr/'
+git diff --name-only tree/vX.Y.Z HEAD -- . ':(exclude)sr/'
 ```
 
 Baseline rule (each range below is that tree diff, `sr/` excluded):
 
 - For the first RC or a final with no RCs, diff from the latest
-  **final** tag (for example, a `v0.1.2` final with no RCs uses
-  `v0.1.1..HEAD`).
-- For follow-up RCs in the same train, diff from the previous RC tag
-  (for example, `v0.2.0-rc1..HEAD` before cutting `v0.2.0-rc2`), and
+  **final** private tag (for example, `tree/v0.1.1` before `tree/v0.1.2`).
+- For follow-up RCs in the same train, diff from the previous RC's
+  private tag (for example, `tree/v0.2.0-rc1` before `v0.2.0-rc2`), and
   include a short note confirming the latest final-to-current delta
   was already reviewed earlier in the train.
-- For a final after one or more RCs, diff from the latest RC tag for
-  post-RC changes, then also skim the latest-final-to-HEAD summary so
-  the final release notes still cover the whole train.
+- For a final after one or more RCs, diff from the latest RC's private
+  tag for post-RC changes, then also skim the latest-final-to-HEAD
+  summary so the final release notes still cover the whole train.
 
 At minimum, cover these checks on the changed code/docs:
 
@@ -362,23 +364,17 @@ proceed.
 
 ### A.2 Author the release commit
 
-Record `origin/main` and the selected WIP snapshot (the improvements-line tip, or an earlier commit the maintainer names). Build the release in a new worktree so the caller's checkout stays put. `git read-tree -u --reset` replaces the index and the worktree with that snapshot, which removes a file `main` still has and the snapshot deleted. Do not overlay with `git checkout <snapshot> -- .`: an overlay leaves that file in place and the release would put it back. No step merges the WIP line into `chore/release-*` or `main`.
+In the private development repository, record the selected WIP snapshot (the improvements-line tip, or an earlier commit the maintainer names). Build the edits in a new worktree at that snapshot so the caller's checkout stays put. The new commit's parent is that snapshot. Its tree is the snapshot plus the edits below, and it still contains `sr/`. Do not strip denied paths and do not open the release PR in this repository. No step merges the WIP line into the public `chore/release-*` branch or `main`.
 
 ```bash
 git fetch origin
-MAIN_TIP=$(git rev-parse origin/main)
 WIP=$(git rev-parse origin/WIP/improvements-x-y-z)   # the selected snapshot
 RELEASE="$(git rev-parse --path-format=absolute --git-common-dir)/../../specy-road-release-v0-2-0-rc1"
-git worktree add --detach "$RELEASE" "$MAIN_TIP"
+git worktree add --detach "$RELEASE" "$WIP"
 cd "$RELEASE"
-git checkout -B chore/release-v0-2-0-rc1
-git read-tree -u --reset "$WIP"
-python scripts/check_public_hygiene.py --drop-denied
 ```
 
 The worktree sits beside the main checkout, not in the system temp folder: the worker sandbox hides the temp folder, so the worker tests the pre-flight runs fail in a worktree created there. The path is derived from the repository, so no machine path is written down.
-
-`--drop-denied` removes every tracked path the promotion denylist refuses: `sr/`, `docs/design-notes/`, `scripts/census/`, `scripts/review_effort_study.py`, a `research` directory, a `*-prompt.md` or `handoff-*` file, and the root `.specyrd/manifest.json`. Paths under `specy_road/templates/` and `tests/parity/` stay; they ship in the package.
 
 Bump `pyproject.toml`:
 
@@ -466,24 +462,19 @@ pip-audit --ignore-vuln CVE-2026-3219   # validate.yml's ignore list
 ( cd gui/pm-gantt && npm audit --omit=dev )
 ```
 
-All green → commit, push, open PR.
+All green → commit. The only parent is the selected snapshot, and `sr/` is still in the tree.
 
 ```bash
 git add -A
 git commit -m "release: v0.2.0-rc1"
-test "$(git rev-parse HEAD^)" = "$MAIN_TIP"    # one parent: main's recorded tip
-git push -u origin chore/release-v0-2-0-rc1
+test "$(git rev-parse HEAD^)" = "$WIP"
+git rev-parse --verify HEAD:sr
+SOURCE=$(git rev-parse HEAD)
 ```
 
-The commit's only parent is `$MAIN_TIP`. A second parent, or any ancestor that is a WIP commit, means the WIP line was merged; stop and rebuild the worktree.
+The next step runs the export in the private development repository's export instructions, with `--source` `$SOURCE`. Those instructions name the other arguments. Run the printed `git tag` here and push that `tree/v0.2.0-rc1` tag to the private remote. Never push a `v*` tag to the private remote.
 
-PR (via `gh` or the agent tool):
-
-- **Base:** `main`
-- **Head:** `chore/release-v0-2-0-rc1`
-- **Title:** `release: v0.2.0-rc1` (the leading `v` is mandatory)
-- **Body:** focused notes; the GitHub Release body comes from the
-  `## [v0.2.0-rc1]` block in CHANGELOG.
+On the public repository, run the printed `git push` and `gh pr create` (base `main`, title `release: v0.2.0-rc1`, the leading `v` mandatory). Do not run them in the private repository. The GitHub Release body comes from the `## [v0.2.0-rc1]` block in CHANGELOG.
 
 ### A.3 Watch CI, merge, manage the tag
 
@@ -497,7 +488,7 @@ The PR will run:
 - `branch-naming` + `issue-link` (from `pr-conventions.yml`): the
   `chore/...` prefix auto-exempts the issue-link gate.
 
-When all are green, land by squash or by GitHub's merge commit. Both are accepted when no WIP commit is reachable from the resulting `main` (the release commit's only parent is already `main`'s previous tip, so neither landing brings the WIP line along):
+When all are green, on the public repository, land by squash or by GitHub's merge commit. Both are accepted when no WIP commit is reachable from the resulting `main` (the export's public commit's only parent is already `main`'s previous tip, so neither landing brings the WIP line along):
 
 ```bash
 gh pr merge <N> --squash   # or: gh pr merge <N> --merge
@@ -572,21 +563,20 @@ After the landing:
 ```bash
 cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."   # leave for the main checkout
 git worktree remove "$RELEASE"
-git push origin --delete chore/release-v0-2-0-rc1
-git branch -D chore/release-v0-2-0-rc1
 ```
 
-Bring the release commit's CHANGELOG section, `docs/whats-new.md` section and
-`project.version` back to the active working line, which the squashed
-promotion never touches. Apply only what the release commit changed in those
+On the public repository, after the PR has landed, delete `chore/release-v0-2-0-rc1`.
+
+Bring the source commit's CHANGELOG section, `docs/whats-new.md` section and
+`project.version` onto the WIP line. Apply only what that commit changed in those
 three files since the selected snapshot (`$WIP` from A.2), so work landed on
-the line since then stays:
+the line since then stays. `tree/v0.2.0-rc1` is that source commit:
 
 ```bash
-git fetch origin --tags          # the release tag was pushed by CI or by hand, not here
+git fetch origin tag tree/v0.2.0-rc1
 git checkout WIP/improvements-x-y-z
 git pull --ff-only
-git diff "$WIP" v0.2.0-rc1 -- CHANGELOG.md docs/whats-new.md pyproject.toml | git apply --3way
+git diff "$WIP" tree/v0.2.0-rc1 -- CHANGELOG.md docs/whats-new.md pyproject.toml | git apply --3way
 git diff -- pyproject.toml      # only project.version changed
 git commit --only CHANGELOG.md docs/whats-new.md pyproject.toml -m "chore: bring v0.2.0-rc1 CHANGELOG, whats-new and version back to the working line"
 git push
@@ -594,18 +584,12 @@ git push
 
 Resolve any conflict by hand, keeping the line's own `[Unreleased]` entries.
 
-Back-merge to `dev` is **NOT required for an RC** in the common case
-where the `chore/release-...` branch was cut from `dev` and contained
-nothing `dev` does not also contain — `main` is then a fast-forward of
-`dev`, and `dev`'s tip is the parent of `main`'s tip, so `git merge
-main` into `dev` is a fast-forward of one commit (the merge commit
-itself). Run it anyway for record-keeping:
+After publish, `git merge --ff-only` of that source commit into private `dev` runs only when `dev` is an ancestor of it. Otherwise stop. Do not merge. Recovery: land the commits that `git log tree/v0.2.0-rc1..dev` lists onto the WIP line, then fast-forward only after `dev` is an ancestor of `tree/v0.2.0-rc1`. Never push a `v*` tag to the private remote.
 
 ```bash
 git checkout dev
 git pull --ff-only
-git merge --no-ff origin/main -m "chore: back-merge main (v0.2.0-rc1 release commit + tag history) into dev"
-git push origin dev
+git merge-base --is-ancestor HEAD tree/v0.2.0-rc1 && git merge --ff-only tree/v0.2.0-rc1 && git push origin dev
 ```
 
 ## B. Final release to PyPI
@@ -615,12 +599,6 @@ Same shape as Section A. Differences:
 - `pyproject.toml` version is `X.Y.Z` (no `rc`).
 - Tag is `vX.Y.Z` (no suffix).
 - Routes to **PyPI**.
-- The `followup-readme-cleanup` job in `release-publish.yml`
-  attempts to open a README post-release cleanup PR (Phase B.2 of
-  this runbook ensures the workflow exits SUCCESS even when the PR
-  creation is blocked by the repo's "Actions cannot create PRs"
-  setting; the step summary will print the exact `gh pr create`
-  command).
 
 ### B.1 Pre-flight verification (verify-then-cut)
 
@@ -656,16 +634,14 @@ last RC and this final.
 What's new (A.2): set the status line to `*Released YYYY-MM-DD.*`, fold
 in post-RC changes, and point the CHANGELOG link at the final's heading.
 
-Branch + PR: the same isolated worktree as A.2, built beside the main checkout and not in the system temp folder (the worker sandbox hides the temp folder), with branch `chore/release-v0-2-0` and commit message `release: v0.2.0`:
+Same private worktree as A.2, at the selected WIP snapshot, commit message `release: v0.2.0`. The tree still contains `sr/`. Do not strip denied paths and do not open the PR here.
 
 ```bash
 RELEASE="$(git rev-parse --path-format=absolute --git-common-dir)/../../specy-road-release-v0-2-0"
-git worktree add --detach "$RELEASE" "$MAIN_TIP"
+git worktree add --detach "$RELEASE" "$WIP"
 ```
 
- The tree is the selected WIP snapshot with denied paths removed, and the commit's only parent is `origin/main`'s recorded tip. Do not merge the WIP line. Push that branch and open the PR to `main`.
-
-PR title: `release: v0.2.0`. Same base/body shape as A.2.
+The next step runs the export in the private development repository's export instructions, with `--source` that commit, and pushes the printed `tree/v0.2.0` tag to the private remote, never a `v*` tag. On the public repository, push the printed branch and open the PR titled `release: v0.2.0`.
 
 ### B.3 Merge, manual tag re-push, verify
 
@@ -675,15 +651,6 @@ Identical to A.3 with these adjustments:
 - The `pypi` environment requires a reviewer (step 2.12a). After
   the publish job appears, a listed reviewer approves **Review
   deployments** on the run page. Do not treat `waiting` as a hang.
-- After `release-publish.yml` succeeds, **also check the
-  `followup-readme-cleanup` job result**:
-  - SUCCESS → the workflow opened (or re-opened, idempotently) the
-    README PR. Find it under "Pull requests" on the repo.
-  - SKIPPED → not a final release; no action.
-  - **FAILURE / step-summary fallback** → the repo blocks Actions
-    from opening PRs. The workflow's run summary prints the exact
-    `gh pr create` command; the agent runs it.
-
 - Smoke install from real PyPI:
 
   ```bash
@@ -694,29 +661,9 @@ Identical to A.3 with these adjustments:
   /tmp/smoke/bin/python -c "import specy_road; print(specy_road.__version__)"
   ```
 
-### B.4 Back-merge + cleanup
+### B.4 Fast-forward and cleanup
 
-Back-merge is **mandatory for finals** so `dev` carries the release
-commit + tag history. Mirror the rc4 commit `7236352`. Leave and remove the
-release worktree first, as A.4 does:
-
-```bash
-cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."   # leave for the main checkout
-git worktree remove "$RELEASE"
-git checkout dev
-git pull --ff-only
-git merge --no-ff origin/main -m "chore: back-merge main (v0.2.0 release commit + tag history) into dev"
-git push origin dev
-```
-
-Then delete the `chore/release-v0-2-0` branch and any `cursor/*`
-session aliases. The remote should be back to `main` + `dev` +
-active feature branches only.
-
-Bring the release commit's CHANGELOG section, `docs/whats-new.md` section and
-`project.version` back to the active working line with A.4's commands, `v0.2.0`
-in place of `v0.2.0-rc1`, starting with `git fetch origin --tags`; the diff step becomes
-`git diff "$WIP" v0.2.0 -- CHANGELOG.md docs/whats-new.md pyproject.toml | git apply --3way`.
+Same as A.4, with `v0.2.0` and `tree/v0.2.0` in place of `v0.2.0-rc1` and `tree/v0.2.0-rc1`. The three-file apply onto the WIP line stays. `git merge --ff-only` of the source commit into private `dev` runs only when `dev` is its ancestor; otherwise stop and follow A.4's recovery. On the public repository, delete `chore/release-v0-2-0` and any `cursor/*` session aliases. Do not push a `v*` tag to the private remote.
 
 ## 6. Recovery: "If something goes wrong"
 
@@ -790,7 +737,8 @@ If a run is already in progress or complete, stop — a second tag
 push starts a second publish, and the duplicate upload fails.
 
 **One-off fix (no secret, no run yet):** re-push the tag from a
-local clone so it carries a different identity.
+local clone of the public repository so it carries a different identity.
+The private remote never receives a `v*` tag.
 
 ```bash
 git fetch origin --tags
@@ -838,29 +786,6 @@ after merge. The job ran before the API was eventually-consistent.
 B.3 hardening (added in this same PR) makes the job retry up to 3
 times with a 30s sleep between attempts, so this should be
 self-healing going forward.
-
-### ⑥ `release-publish.yml` `followup-readme-cleanup` fails to open PR
-
-**Symptom:** After a successful PyPI publish (final release only),
-the `followup-readme-cleanup` job fails on the
-`peter-evans/create-pull-request` step with:
-
-> GitHub Actions is not permitted to create or approve pull requests.
-
-**Cause:** Repo Settings → Actions → "Workflow permissions" has
-"Allow GitHub Actions to create and approve pull requests"
-disabled.
-
-**Fix (Phase B.2 hardening):** the cleanup job is now
-`continue-on-error` for the PR-create step **and** writes a fallback
-to `$GITHUB_STEP_SUMMARY` containing:
-
-- the cleanup branch name (`chore/readme-post-release-vX.Y.Z`),
-- a one-line `gh pr create` invocation,
-- a compare URL.
-
-The agent reads the step summary, runs the printed `gh pr create`
-command (or uses `ManagePullRequest`), and confirms the PR is open.
 
 ### ⑦ `check_release_version.py` rejects the publish
 
@@ -912,29 +837,6 @@ done
 
 The agent does this automatically at the end of every release per the
 matrix step 2.17.
-
-## 7. After the release: README cleanup (final only)
-
-For a final release, `release-publish.yml`'s `followup-readme-cleanup`
-attempts to open a PR that:
-
-- Removes the `> ## ⚠️ Pre-release notice` block from `README.md`.
-- Removes the `<!-- TODO(post-release): … -->` comment.
-- Swaps the `## Install` block from clone+editable-install to
-  `pip install specy-road`.
-
-Targets `dev` (NOT `main`); merge it like any other doc PR.
-
-If the workflow's PR-create step is blocked (footgun ⑥), the agent
-opens it manually using the step-summary command.
-
-> If the README still has stale wording **after** the cleanup PR
-> merges (e.g. a "Getting started" sentence still says "cloning,
-> editable install"), open a small follow-up `chore/readme-...` PR
-> to `dev` to fix it. Do NOT direct-push to `main`; the
-> branch-protection rule rejects direct pushes, and a dedicated
-> release-marker PR for a doc-only line is overkill — wait for the
-> next legitimate release to carry the change forward.
 
 ## 8. Pre-release verification gate (always run, locally and in CI)
 
@@ -993,7 +895,6 @@ other deltas.
 | [`.github/workflows/main-release-tag-gate.yml`](../.github/workflows/main-release-tag-gate.yml) | enforces the marker; this runbook documents how to satisfy it |
 | [`.github/workflows/release-publish.yml`](../.github/workflows/release-publish.yml) | does the actual publish; this runbook documents its inputs |
 | [`scripts/check_release_version.py`](../scripts/check_release_version.py) | the version-vs-tag gate; this runbook documents what it checks |
-| [`scripts/post_release_readme_cleanup.py`](../scripts/post_release_readme_cleanup.py) | does the README cleanup; this runbook documents §7 |
 | `docs/whats-new.md` | curated per-release highlights and upgrade steps, linked from the README; written at step 2.5a |
 
 If you change any of these files, audit this runbook for staleness

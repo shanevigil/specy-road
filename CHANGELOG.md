@@ -14,6 +14,7 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ### Changed
 
+- Release flow is two repositories: the private development repository builds the snapshot commit and the public repository publishes it; the post-release README cleanup job is gone.
 - `specy_road/bundled_scripts/upgrade.py` is split below the 750-line alert: the shipped docs and
   work-template copy moves to `upgrade_templates.py`, and the `git-workflow.yaml` migrations, the
   file-limits notice and the line-cap report to `upgrade_reports.py`; `specy-road upgrade` behaves

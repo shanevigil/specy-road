@@ -31,10 +31,6 @@
     "scripts/mutation_report.py": {
       "D102/D103": 5
     },
-    "scripts/post_release_readme_cleanup.py": {
-      "PL": 1,
-      "D102/D103": 1
-    },
     "scripts/verify_wheel_contents.py": {
       "PL": 1,
       "D102/D103": 1
@@ -1862,9 +1858,6 @@
     "tests/repo/test_package_data_schemas.py": {
       "PL": 1,
       "D102/D103": 2
-    },
-    "tests/repo/test_post_release_readme_cleanup.py": {
-      "D102/D103": 1
     },
     "tests/repo/test_release_harness.py": {
       "PL": 6,
