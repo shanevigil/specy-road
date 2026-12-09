@@ -28,7 +28,7 @@ from specy_road.brainstorm_session import (
     session_path,
     write_session,
 )
-from specy_road.fs_atomic import read_text_exact, split_lines
+from specy_road.fs_atomic import insert_at_section_end, read_text_exact, split_lines
 from specy_road.planning_artifacts import (
     normalize_planning_dir, planning_artifact_paths,
 )
@@ -105,6 +105,17 @@ def _through_heading(lines: list[str], start: int) -> str:
     """
     head = "".join(lines[:start + 1])
     return head if head.endswith("\n") else head + "\n"
+
+
+def _section_lines(text: str, heading: str) -> tuple[list[str], int, int]:
+    """``text``'s lines (:func:`split_lines` with ``keepends``, a last line given its ``\\n``) and the span of its
+    ``## heading`` section; with none, an empty one is added at the end after a blank line."""
+    lines = split_lines(text.removesuffix("\n") + "\n", keepends=True)
+    span = _section_span(lines, heading)
+    if span is None:
+        lines += ["\n", f"## {heading}\n"]
+        span = (len(lines) - 1, len(lines))
+    return lines, *span
 
 
 def _replace_section(text: str, heading: str, body: str, *, append: bool = False) -> str:
@@ -198,15 +209,17 @@ def decided_policies(root: Path, nodes: list[dict], anchor_id: str | None,
             print(f"warning: decided idea(s) {', '.join(i.id for i in decided)} not written: "
                   f"{anchor_id or 'the roadmap root'} has no planning sheet; pass --under NODE_ID", file=sys.stderr)
         return None
-    text, tag = read_text_exact(sheet), f"(brainstorm `{session.slug}`"
-    span = _section_span(lines := split_lines(text), "Decided policies")
-    old = [ln for ln in (lines[span[0] + 1:span[1]] if span else []) if ln.strip()]
+    tag = f"(brainstorm `{session.slug}`"
+    lines, start, end = _section_lines(read_text_exact(sheet), "Decided policies")
+    old = [ln.rstrip("\r\n") for ln in lines[start + 1:end] if ln.strip()]
     kept = [ln for ln in old if tag not in ln]
     ours = [f"- **{i.title}:** {' '.join(((i.decision or {}).get('decision') or i.title).split())} {tag}, {i.id})"
             for i in decided]
     if [*kept, *ours] == old:
         return None
-    return sheet, _replace_section(text, "Decided policies", "\n".join([*kept, *ours]), append=True)
+    # Only this session's bullets go; every other line, blank lines and their endings included, stays.
+    others = [ln for i, ln in enumerate(lines) if not (start < i < end and tag in ln)]
+    return sheet, insert_at_section_end(others, start, end - (len(lines) - len(others)), "\n".join(ours))
 
 
 def _write_policies(root: Path, policies: tuple[Path, str] | None, count: int, dry_run: bool) -> None:

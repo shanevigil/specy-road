@@ -48,3 +48,19 @@ def split_lines(text: str, *, keepends: bool = False) -> list[str]:
     if keepends:
         lines = [line + "\n" for line in lines[:-1]] + [lines[-1]]
     return lines[:-1] if lines[-1] == "" else lines
+
+
+def insert_at_section_end(lines: list[str], start: int, end: int, block: str) -> str:
+    """The text of ``lines`` with ``block`` at the end of the section ``lines[start + 1:end]`` (heading at ``start``).
+
+    ``lines`` is a text split by :func:`split_lines` with ``keepends``, every line ending in ``\\n``. Each line
+    is kept byte for byte, CRLF included, and so are the blank lines that close the section: ``block`` goes
+    after the section's last non-blank line, or, in a section with only blank lines, after those. The lines
+    this adds end in ``\\n``: ``block`` with a ``\\n``, a blank line before it when the heading has no line under
+    it, and a blank line after it when a following line would otherwise touch it. An empty ``block`` adds only
+    that last blank line.
+    """
+    last = next((i + 1 for i in range(end - 1, start, -1) if lines[i].strip()), end)
+    gap = "\n" * (last == start + 1)
+    closing = "".join(lines[last:end]) or "\n" * (end < len(lines))
+    return "".join(lines[:last]) + gap + block + "\n" * bool(block) + closing + "".join(lines[end:])

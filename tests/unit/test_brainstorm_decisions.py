@@ -115,22 +115,26 @@ def test_promote_writes_decided_ideas_into_the_anchor_sheet_not_as_nodes(repo: P
 
 
 def test_promote_keeps_each_line_break_in_the_anchor_sheet(repo: Path) -> None:
-    """A CRLF sheet whose ``## Decided policies`` section already exists keeps every CRLF line it had, that
-    heading and the other session's bullet included, and the five line breaks in the section after it. The
-    lines promote adds (a blank line, this session's bullet, a blank line) end in ``\\n``."""
+    """In a CRLF sheet whose ``## Decided policies`` section already exists, promote removes only this session's
+    stale bullet and adds its current one after the last bullet: every other line of the sheet stays byte for
+    byte, the CRLF blank lines around the section's bullets and the five line breaks in the next section included.
+    The added bullet ends in ``\\n``."""
     node = next(n for n in load_roadmap(repo)["nodes"] if n["id"] == "M1")
     path = repo / node["planning_dir"]
     other = "- **Refund window:** 30 days (brainstorm `refunds`, B1)\r\n"
+    stale = f"- **Store card data?:** Sometimes (brainstorm `{SLUG}`, B1)\r\n"
     head = path.read_bytes().decode("utf-8").rstrip("\n").replace("\n", "\r\n") + "\r\n\r\n## Decided policies\r\n"
     tail = f"## Notes\r\n\r\n{BREAKS}\n"
-    path.write_bytes(f"{head}\r\n{other}\r\n{tail}".encode())
+    path.write_bytes(f"{head}\r\n{other}{stale}\r\n{tail}".encode())
     _start(repo, "Store card data?")
     cli(repo, "decide", "B1", "--decision", "Never")
 
     assert cli(repo, "promote")[0] == 0
 
-    ours = f"- **Store card data?:** Never (brainstorm `{SLUG}`, B1)"
-    assert path.read_bytes().decode("utf-8") == f"{head}\n{other}{ours}\n\n{tail}"
+    ours = f"- **Store card data?:** Never (brainstorm `{SLUG}`, B1)\n"
+    assert path.read_bytes().decode("utf-8") == f"{head}\r\n{other}{ours}\r\n{tail}"
+    assert cli(repo, "promote")[0] == 0   # reconciled: a second run leaves the sheet as it is
+    assert path.read_bytes().decode("utf-8") == f"{head}\r\n{other}{ours}\r\n{tail}"
 
 
 def test_promote_with_only_decided_ideas_writes_the_section(repo: Path) -> None:
