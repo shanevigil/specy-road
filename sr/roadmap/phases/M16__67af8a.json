@@ -447,7 +447,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.34_criteria-follow-requested-outcomes_a50d3543-4791-4a5b-a1b9-89cb9ffe804e.md",
       "sibling_order": 30,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Check the requested outcome and its satisfiability before delegation",
       "touch_zones": [
         "docs/roadmap-authoring.md",

@@ -109,7 +109,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.31` | abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it | task | Agentic-led | Not Started |
 | `M16.8.32` | review accept-policy --all-open names claims with unavailable branch refs and accepts readable policy changes after confirmation | task | Agentic-led | Not Started |
 | `M16.8.33` | A sibling-only leaf keeps its approvals past mark-implementation-reviewed | task | Agentic-led | Not Started |
-| `M16.8.34` | Check the requested outcome and its satisfiability before delegation | task | Agentic-led | Not Started |
+| `M16.8.34` | Check the requested outcome and its satisfiability before delegation | task | Agentic-led | Complete |
 | `M16.8.36` | Surface an impossible A# at pickup or on its first counting review block | task | Agentic-led | Not Started |
 | `M16.8.38` | Give a linked-worktree Codex executor the narrow handoff grant | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
