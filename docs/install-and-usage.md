@@ -141,10 +141,11 @@ RCs are for evaluation: pin a final release for day-to-day work. `specy-road val
 
 ## Install from source (toolkit contributors)
 
+This clone is the public release line (main only), and toolkit changes are made in the private development repository.
+
 ```bash
 git clone https://github.com/shanevigil/specy-road.git
 cd specy-road
-git switch dev               # main is reserved for tagged releases
 python3 -m venv .venv
 source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -e ".[dev,gui]"
@@ -518,13 +519,9 @@ file from a clone of this repository.
 
 Headlines:
 
-- **Default development branch:** `dev`. The `main` branch is reserved
-  for tagged releases (the `main-release-tag-gate.yml` workflow enforces
-  this).
-- **Branching:** feature work goes on `feature/<thing>` branches off `dev`.
-- **Tagging:** semver `vMAJOR.MINOR.PATCH` (e.g. `v0.1.0`). `dev` is
-  promoted to `main` by a release PR, and the tag is created on the merged
-  `main` commit — see [contributor-guide.md](contributor-guide.md).
+- **This clone:** the public release line (`main` only). Toolkit changes are made in the private development repository.
+- **Branching:** feature work is done in the private development repository, on `feature/<thing>` branches.
+- **Tagging:** semver `vMAJOR.MINOR.PATCH` (e.g. `v0.1.0`) on the public repository — see [release-runbook.md](release-runbook.md).
 - **PRs:** small and focused; drafts welcome; squash on merge.
 - **Release:** [`release-publish.yml`](../.github/workflows/release-publish.yml)
   publishes on a release tag — finals to PyPI, `-rcN` prereleases to

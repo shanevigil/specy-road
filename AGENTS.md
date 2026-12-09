@@ -72,7 +72,7 @@ Please confirm the exact version/tag. I will not edit version files until you re
 When the user asks to publish (RC or final), follow [`docs/release-runbook.md`](docs/release-runbook.md) verbatim. Do **not** improvise. Two examples:
 
 - *"Publish v0.3.1-rc1 to TestPyPI"* → runbook §A (RC flow). Tag form `v0.3.1-rc1`; pyproject `0.3.1rc1`; routes to TestPyPI.
-- *"Publish v0.3.1 to PyPI"* → runbook §B (final flow). Tag form `v0.3.1`; pyproject `0.3.1`; routes to PyPI; back-merge to `dev` is mandatory.
+- *"Publish v0.3.1 to PyPI"* → runbook §B (final flow). Tag form `v0.3.1`; pyproject `0.3.1`; routes to PyPI; after publish, private `dev` is fast-forwarded to the published source commit only when `dev` is its ancestor; otherwise stop and follow A.4.
 
 A line's first tag is `x.y.1-rc1` and later candidates count up (`-rc2`, `-rc3`); `x.y.0` is never used. The maintainer chooses the number; the form above is fixed.
 

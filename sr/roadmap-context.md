@@ -244,7 +244,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.90` upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ `upgrade-says-when-files-under-work-are-tracked-now-that-the` — task — **Complete**
   - `M22.91` Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones `loading-the-roadmap-reads-each-committed-model-profile-once-per` — task — **Complete**
   - `M22.92` Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands `public-export-build-check-and-print` — task — **Complete**
-  - `M22.93` Two-repo release flow: the runbook, branch policy and publish workflow describe a private dev repo and a public release repo `two-repo-release-flow-runbook-policy-workflow` — task — **Not Started**
+  - `M22.93` Two-repo release flow: the runbook, branch policy and publish workflow describe a private dev repo and a public release repo `two-repo-release-flow-runbook-policy-workflow` — task — **Complete**
   - `M22.94` Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed `repositories-cut-over` — gate — **Not Started**
   - `M22.95` Gate: first release published from the public repository `first-release-from-public-repository` — gate — **Not Started**
 - `M17` 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 `pm-gui-orchestration-view` — phase — **In Progress**
@@ -410,7 +410,6 @@ Do not pick these up.
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
 - `M19.6` on `feature/rm-the-orchestrator-cleans-up-landed-leaves-and-stale-worktrees-automatically-saving-hand-off-files-first` since 2026-11-05
 - `M19.7` on `feature/rm-notices-for-how-the-agent-files-fit-together-missing-claude-md-import-two-load-orders-floor-read-twice` since 2026-11-05
-- `M22.93` on `feature/rm-two-repo-release-flow-runbook-policy-workflow` since 2026-12-08
 
 ## Quality by area
 
@@ -418,20 +417,21 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
+| `.github` **flagged** | 2 | 0 | 6.50 | 100% | 7 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `CHANGELOG.md` **flagged** | 35 | 0 | 2.26 | 57% | 8 | 1 |
+| `AGENTS.md` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
+| `CHANGELOG.md` **flagged** | 36 | 0 | 2.36 | 58% | 14 | 1 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 7 | 0 | 4.29 | 86% | 309 | 1 |
-| `docs` **flagged** | 21 | 0 | 2.90 | 62% | 293 | 1 |
+| `constraints` **flagged** | 6 | 0 | 3.67 | 83% | 25 | 0 |
+| `docs` **flagged** | 21 | 0 | 2.81 | 62% | 15 | 0 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
-| `scripts` **flagged** | 4 | 0 | 4.50 | 100% | 320 | 1 |
+| `scripts` **flagged** | 4 | 0 | 4.00 | 100% | 42 | 0 |
 | `specy_road` **flagged** | 35 | 0 | 2.26 | 51% | 17 | 1 |
-| `tests` **flagged** | 41 | 0 | 2.51 | 54% | 354 | 2 |
+| `tests` **flagged** | 41 | 0 | 2.46 | 54% | 76 | 1 |
 | `tools` **flagged** | 2 | 0 | 5.00 | 100% | 0 | 0 |
 | `suggested_prompts` | 2 | 0 | 1.50 | 50% | 0 | 0 |
 

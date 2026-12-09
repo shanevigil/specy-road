@@ -95,25 +95,6 @@ entries:
     started: '2026-12-07'
     owner: savigil
     implementation_review: pending
-  - codename: two-repo-release-flow-runbook-policy-workflow
-    node_id: M22.93
-    branch: feature/rm-two-repo-release-flow-runbook-policy-workflow
-    touch_zones:
-      - docs/release-runbook.md
-      - docs/toolkit-development.md
-      - docs/install-and-usage.md
-      - docs/contributor-guide.md
-      - .github/workflows/release-publish.yml
-      - scripts/post_release_readme_cleanup.py
-      - tests/repo/test_post_release_readme_cleanup.py
-      - tests/repo/test_release_harness.py
-      - scripts/ruff_quality_baseline.json
-      - tests/support/layout.csv
-      - CHANGELOG.md
-      - AGENTS.md
-    started: '2026-12-08'
-    owner: savigil
-    implementation_review: pending
   - codename: route-criterion-block-to-owner
     node_id: M16.8.36
     branch: feature/rm-route-criterion-block-to-owner

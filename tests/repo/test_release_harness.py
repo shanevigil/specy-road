@@ -19,8 +19,8 @@ Specifically guarded:
   accepts both finals and prereleases.
 - ``check_release_version.py`` PEP 440 normalization (``vX.Y.Z-rcN`` ↔
   pyproject ``X.Y.ZrcN``) round-trips correctly.
-- ``post_release_readme_cleanup.py`` is idempotent (re-running on a
-  clean README is a no-op).
+- The publish workflow has no README follow-up job, and the runbook,
+  install doc and contributor guide match the two-repository release flow.
 - The release-notes step writes the exact wheel URL, sha256 and one install
   line for both publish hosts, and refuses any other target or a dist that
   is not exactly one wheel.
@@ -189,42 +189,6 @@ def test_check_release_version_rejects_mismatch(tmp_path: Path) -> None:
     assert "does NOT match tag" in r.stderr
 
 
-def test_post_release_readme_cleanup_idempotent(tmp_path: Path) -> None:
-    """Re-running the cleanup script on an already-clean README is a no-op."""
-    # Use the actual current README (post-cleanup, on this branch) to
-    # exercise the idempotency path.
-    readme_src = (REPO / "README.md").read_text(encoding="utf-8")
-
-    script = REPO / "scripts" / "post_release_readme_cleanup.py"
-    workdir = tmp_path / "workdir"
-    workdir.mkdir()
-    target = workdir / "README.md"
-    target.write_text(readme_src, encoding="utf-8")
-
-    r1 = subprocess.run(
-        [sys.executable, str(script), "0.1.0"],
-        cwd=str(workdir),
-        capture_output=True,
-        text=True,
-    )
-    assert r1.returncode == 0, r1.stderr
-    after_first = target.read_text(encoding="utf-8")
-
-    r2 = subprocess.run(
-        [sys.executable, str(script), "0.1.0"],
-        cwd=str(workdir),
-        capture_output=True,
-        text=True,
-    )
-    assert r2.returncode == 0, r2.stderr
-    after_second = target.read_text(encoding="utf-8")
-
-    assert after_first == after_second, (
-        "post_release_readme_cleanup.py is not idempotent; "
-        "second run produced a different README"
-    )
-
-
 def test_release_runbook_exists_and_referenced() -> None:
     """The canonical release runbook must exist and be referenced from key places."""
     runbook = REPO / "docs" / "release-runbook.md"
@@ -242,27 +206,35 @@ def test_release_runbook_exists_and_referenced() -> None:
     )
 
 
-def test_followup_readme_cleanup_step_has_continue_on_error() -> None:
-    """release-publish.yml's PR-create step must tolerate the 'Actions cannot create PRs' policy."""
-    src = (WORKFLOWS / "release-publish.yml").read_text(encoding="utf-8")
-    # Find the followup-readme-cleanup job block, then assert that
-    # continue-on-error: true appears under the create-PR step within it.
-    job_match = re.search(
-        r"followup-readme-cleanup:.*?(?=\n  [a-z_]|\Z)",
-        src,
-        re.DOTALL,
-    )
-    assert job_match, "followup-readme-cleanup job not found in release-publish.yml"
-    block = job_match.group(0)
-    assert "continue-on-error: true" in block, (
-        "followup-readme-cleanup must mark the PR-create step "
-        "continue-on-error so a blocked Actions-create-PRs setting "
-        "does not red the whole release run"
-    )
-    assert "GITHUB_STEP_SUMMARY" in block, (
-        "followup-readme-cleanup must include a step-summary fallback "
-        "that prints the gh pr create command when the auto-create fails"
-    )
+def test_two_repo_release_flow_has_no_readme_followup() -> None:
+    """Publish stays on the public repository, and the README follow-up job is gone."""
+    workflow = (WORKFLOWS / "release-publish.yml").read_text(encoding="utf-8")
+    assert "followup-readme-cleanup" not in workflow
+
+    runbook = (REPO / "docs" / "release-runbook.md").read_text(encoding="utf-8")
+    assert "After the release: README cleanup" not in runbook
+    assert "⑥" not in runbook
+    assert "footgun 6" not in runbook.lower()
+    assert "land the commits" not in runbook
+    assert "fast-forward only after" not in runbook
+    ancestry = "Commits added on the WIP line do not change the published source commit's ancestry"
+    assert runbook.count(ancestry) == 1
+    assert "git merge --no-ff tree/v0.2.0-rc1" in runbook
+    cleanup = runbook.split("### A.4 Cleanup", 1)[1].split("## B.", 1)[0]
+    assert cleanup.index('cd "$PRIVATE"') < cleanup.index("git worktree remove")
+    assert "Return to the private development repository" in cleanup
+    assert cleanup.count('cd "$PRIVATE"') == 3
+    for number in ("2.2", "2.12", "2.12a", "2.18"):
+        matches = [line for line in runbook.splitlines() if line.startswith(f"| {number} |")]
+        assert len(matches) == 1
+        assert "user" in matches[0].lower()
+
+    install = (REPO / "docs" / "install-and-usage.md").read_text(encoding="utf-8")
+    assert "git switch dev" not in install
+
+    guide = (REPO / "docs" / "contributor-guide.md").read_text(encoding="utf-8")
+    sentence = "outside pull requests on the public repository are ported to dev by hand"
+    assert guide.lower().count(sentence) == 1
 
 
 def test_tag_main_commit_retries_on_no_pr_found() -> None:
