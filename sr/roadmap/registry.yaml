@@ -178,6 +178,9 @@ entries:
       - suggested_prompts/bootstrap-governance.md
       - tests/flows/orchestrate/test_grind_status.py
       - tests/flows/review/test_review_defer_rounds.py
+      - specy_road/templates/project/schemas/roadmap.schema.json
+      - sr/schemas/roadmap.schema.json
+      - docs/roadmap-authoring.md
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending
