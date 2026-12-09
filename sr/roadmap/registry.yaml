@@ -118,7 +118,8 @@ entries:
       - tests/flows/review/test_review_override.py
     started: '2026-12-09'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-09T20:42:51+00:00'
   - codename: committed-review-tier
     node_id: M16.8.44
     branch: feature/rm-committed-review-tier
