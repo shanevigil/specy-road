@@ -4,14 +4,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from specy_road.bundled_scripts import do_next_prompt as dnp
 from specy_road.bundled_scripts import role_prompt
 from tests.support.line_breaks import BREAKS
 from tests.support.profiles import commit_profile, make_profile_repo
 
 
+# BREAKS: CRLF, a lone CR, U+0085, U+2028 and U+2029, written unchanged
+@pytest.mark.parametrize("title", ["Leaf", BREAKS])
 def test_write_agent_prompt_includes_leaf_execution_contract(
-    tmp_path: Path,
+    tmp_path: Path, title: str,
 ) -> None:
     repo_root = tmp_path
     brief_path = repo_root / "work" / "brief-M1.1.md"
@@ -29,7 +33,7 @@ def test_write_agent_prompt_includes_leaf_execution_contract(
         {
             "id": "M1.1",
             "type": "milestone",
-            "title": BREAKS,   # CRLF, a lone CR, U+0085, U+2028 and U+2029, written unchanged
+            "title": title,
             "status": "Not Started",
             "parent_id": "M1",
             "codename": "leaf-node",
@@ -51,7 +55,7 @@ def test_write_agent_prompt_includes_leaf_execution_contract(
         on_complete="pr",
     )
     text = out.read_bytes().decode("utf-8")
-    assert f"# Task: M1.1 — {BREAKS}\n" in text
+    assert f"# Task: M1.1 — {title}\n" in text
     assert "## Execution Target" in text
     assert "**Execution Target (leaf):** `M1.1`" in text
     assert "## Ancestor Context Chain" in text

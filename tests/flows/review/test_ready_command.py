@@ -41,14 +41,15 @@ def _run_argv_help() -> str:
 
 
 
-def test_ready_writes_a_valid_hand_off_from_a_worktree(tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize("note", [(), ("--note", BREAKS)], ids=["no-note", "line-breaks"])
+def test_ready_writes_a_valid_hand_off_from_a_worktree(tmp_path: Path, capsys, note: tuple) -> None:
     repo = make_review_repo(tmp_path)
     git(repo, "checkout", "-q", "dev")
     wt = tmp_path / "wt"
     git(repo, "worktree", "add", "-q", str(wt), "feature/rm-thing")
     assert "ready" in registered_agent_command_names()["specy-road"]
     assert cli("ready", "M1.1", "--model", "opus", "--verify", 'pytest -k "a=b"=0', "--verify", "ruff .=0",
-                "--red-green", "pytest tests/test_a.py=1", "--note", BREAKS, "--repo-root", str(wt)) == 0
+                "--red-green", "pytest tests/test_a.py=1", *note, "--repo-root", str(wt)) == 0
     path = reviews_dir(repo, "M1.1") / "READY-opus.md"   # the main checkout's directory
     r = load_ready(path, "M1.1", "feature/rm-thing")
     assert r.ok, r.errors
@@ -57,7 +58,7 @@ def test_ready_writes_a_valid_hand_off_from_a_worktree(tmp_path: Path, capsys) -
     assert r.data["changed_paths"] == ["docs/x.md", "src/a.py"]
     assert r.data["verify"] == [{"cmd": 'pytest -k "a=b"', "exit": 0}, {"cmd": "ruff .", "exit": 0}]
     assert "## Red-green evidence" in r.body and "- `pytest tests/test_a.py` exited 1" in r.body
-    assert BREAKS in r.body   # CRLF, a lone CR, U+0085, U+2028 and U+2029 validated and written unchanged
+    assert all(n in r.body for n in note[1:])   # CRLF, a lone CR, U+0085, U+2028 and U+2029 written unchanged
     st = status(wt, capsys)
     assert st["state"] == "in-review" and st["ready"][0]["errors"] == []
     assert not any("exited" in p or "verif" in p for p in st["problems"])   # red-green evidence does not gate
