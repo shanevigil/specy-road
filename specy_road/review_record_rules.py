@@ -317,6 +317,14 @@ def owner_question(question: dict[str, str]) -> str:
     return "{reviewer} requests an owner decision on {acceptance}: {reason}".format(**question)
 
 
+def review_status_problem_lines(status: dict[str, Any]) -> list[str]:
+    """Render owner questions, executor blockers and remaining review problems in status order."""
+    lines = ["  " + owner_question(q) for q in status.get("criterion_disputes", [])]
+    lines.extend(f"  {line}" for line in status.get("executor_blocked") or [])
+    lines.extend(f"  - {problem}" for problem in status["problems"])
+    return lines
+
+
 def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[dict | None, str | None]:
     if ns.model == HUMAN or milestone_open_problem(t):   # a milestone with an open leaf takes no record yet
         return None, milestone_open_problem(t) or ("a human review is filed only by the interactive approve in "

@@ -44,7 +44,7 @@ from typing import Any
 
 import yaml
 
-from specy_road.review_record_rules import criterion_disputes, owner_question
+from specy_road.review_record_rules import criterion_disputes, review_status_problem_lines
 from specy_road.bundled_scripts.finish_task import undecided_human_items
 from specy_road.cli_args import add_json_arg, add_model_arg, add_ref_arg
 from specy_road.cli import ALIASES_REMOVED_IN, warn_deprecated
@@ -395,10 +395,7 @@ def _render(st: dict[str, Any]) -> list[str]:
         b = st["fix_round_budget"]
         lines.append(f"  fix_round_budget_spent: {b['blocking_rounds']} blocking round(s), policy.max_fix_rounds "
                      f"{b['max_fix_rounds']}; {b['next_why']}; next: `{b['next']}`")
-    lines.extend("  " + owner_question(q) for q in st.get("criterion_disputes", []))
-    for line in st.get("executor_blocked") or []:
-        lines.append(f"  {line}")
-    lines += [f"  - {p}" for p in st["problems"]]
+    lines.extend(review_status_problem_lines(st))
     return lines
 
 
