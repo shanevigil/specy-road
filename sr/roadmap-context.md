@@ -416,6 +416,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
+- `M16.8.41` on `feature/rm-committed-leaf-decisions` since 2026-12-09
 - `M16.8.49` on `feature/rm-finish-publish-after-land` since 2026-12-09
 - `M16.8.53` on `feature/rm-agent-review-fixtures` since 2026-12-09
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
