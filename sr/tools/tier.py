@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 RANK = {"plain": 0, "behavioural": 1, "trust": 2}
 # Trust paths: a file or directory name anywhere under specy_road/ that starts with one of these stems, so code keeps
 # matching after the M16.5 moves into specy_road/orchestration/... (tier review in spirit, maintainer 2026-11-09).
@@ -32,11 +33,12 @@ REVIEWED = re.compile(r"^Path floor reviewed:", re.M)
 
 
 def tier_section(node: str) -> str | None:
+    from specy_road.text_sections import find_section
+
     sheets = glob.glob(str(ROOT / "sr" / "planning" / f"{node}_*.md"))
     if not sheets:
         return None
-    m = re.search(r"^## Tier\s*\n(.*?)(?=^## |\Z)", Path(sheets[0]).read_text(), re.M | re.S)
-    return m.group(1) if m else None
+    return find_section(Path(sheets[0]).read_text(), {"tier"})
 
 
 def floor_reviewed(node: str) -> bool:
@@ -55,12 +57,10 @@ def reviewed_covers(node: str, path: str) -> bool:
 
 
 def sheet_tier(node: str) -> str:
-    sec = tier_section(node)
-    m = re.match(r"\s*([A-Za-z]+(?: boundary)?)", sec) if sec is not None else None
-    if not m:
-        return "behavioural"
-    word = m.group(1).strip().lower()
-    return "trust" if word.startswith("trust") else word if word in RANK else "behavioural"
+    from specy_road.text_sections import review_tier
+
+    tier = review_tier(tier_section(node) or "")
+    return "trust" if tier == "trust boundary" else tier or "behavioural"
 
 
 def changed_paths(worktree: str) -> list[str] | None:

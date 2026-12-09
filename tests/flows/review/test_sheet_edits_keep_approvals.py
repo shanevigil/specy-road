@@ -34,12 +34,13 @@ def _review(repo: Path) -> str:
 
 
 
-def test_sheet_only_delta_keeps_approval(tmp_path: Path) -> None:
+@pytest.mark.parametrize("new_tier", ["trust boundary: the gate", "trust. Updated explanation."])
+def test_sheet_only_delta_keeps_approval(tmp_path: Path, new_tier: str) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     commit_file(repo, NODE["planning_dir"], _with_tier(), "tier")
     _review(repo)
     assert gate_fn(repo).passed
-    commit_file(repo, NODE["planning_dir"], _with_tier("Updated."), "sheet")
+    commit_file(repo, NODE["planning_dir"], _with_tier("Updated.", new_tier), "sheet")
     g = gate_fn(repo)
     assert g.passed and g.bookkeeping_carry
     assert not g.stale

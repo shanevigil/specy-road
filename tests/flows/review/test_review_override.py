@@ -318,6 +318,8 @@ def _tier_on_dev(text: str) -> Callable:
 
 COORDINATOR_REFUSED = {   # setup, _coordinate keyword arguments
     "tier_trust_boundary": (_tier_on_dev(PLAIN.replace("plain: a small change.", "trust boundary: the gate.")), {}),
+    "tier_trust_short": (_tier_on_dev(PLAIN.replace("plain:", "trust.")), {}),
+    "tier_unknown": (_tier_on_dev(PLAIN.replace("plain:", "plain-ish:")), {}),
     "no_tier_value": (_tier_on_dev(PLAIN.split("## Tier")[0]), {}),
     "rule_missing": (None, {"rule": "R9"}),
     "rule_expired": (lambda repo: _add_rule(repo, "--expires", "2020-01-01"), {"rule": "R2"}),

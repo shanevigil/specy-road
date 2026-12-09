@@ -98,6 +98,16 @@ def find_section(text: str, wanted: set[str]) -> str | None:
     return None
 
 
+def review_tier(body: str) -> str | None:
+    """Canonical class from the tier section, allowing a description after the label."""
+    line = body.strip().partition("\n")[0].strip()
+    label = re.split(r"\s*[:.,(]|\s+until\s+", line, maxsplit=1, flags=re.I)[0]
+    label = label.strip().lower()
+    if label in ("trust", "trust boundary"):
+        return "trust boundary"
+    return label if label in ("plain", "behavioural") else None
+
+
 def read_text_safely(path: Path) -> tuple[str, bool]:
     """``(text, ok)`` for a file that may be missing or undecodable.
 
