@@ -297,7 +297,6 @@ def report_landed(
     """
     if push_remote is not None:
         _publish_landed_feature(repo, branch, ib, remote, push_remote, delete_branch)
-        remote = push_remote
     if sess_path is not None:
         remove_on_complete_session(sess_path)
     if delete_branch:

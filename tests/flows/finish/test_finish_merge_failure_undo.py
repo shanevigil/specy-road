@@ -536,3 +536,23 @@ def test_undo_restores_the_exact_pre_finish_state(tmp_path: Path, tracked: bool,
     assert git(repo, "rev-parse", "HEAD") == snap.pre_sha
     assert _state(brief) == before
     assert _state(repo / "work" / "prompt-X.md") == ("absent", b"")
+
+
+@pytest.mark.slow
+def test_delete_branch_keeps_feature_on_separate_publication_remote(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    repo, origin = _repo(tmp_path, monkeypatch)
+    publication = tmp_path / "publication.git"
+    git(tmp_path, "clone", "--bare", str(origin), str(publication))
+    git(repo, "remote", "add", "publication", str(publication))
+    ref = f"refs/heads/{BRANCH}"
+    assert git(origin, "rev-parse", ref) == git(publication, "rev-parse", ref)
+
+    args = ["finish-this-task", "--push", "--remote", "publication", "--delete-branch"]
+    result = _run(repo, args)
+
+    assert result.returncode == 0, result.stdout
+    assert git(origin, "for-each-ref", "--format=%(refname)", ref) == ""
+    assert git(repo, "for-each-ref", "--format=%(refname)", ref) == ""
+    assert git(publication, "rev-parse", ref) == git(origin, "rev-parse", "dev^2")
