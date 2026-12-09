@@ -554,17 +554,17 @@ def test_allowed_brief_under_a_project_path_with_spaces(tmp_path) -> None:
     Line porcelain quotes that path, so it would miss the unquoted allowlist. Abort runs
     through the public CLI and still releases the claim.
     """
+    from tests.support.review import commit_file
+
     git_top, _project = _claim_leaf(tmp_path, "nested")
     _git(git_top, "checkout", "-q", "dev")
     _git(git_top, "mv", "sr", "my project")
-    manifest = git_top / ".specyrd" / "manifest.json"
-    recorded = manifest.read_text(encoding="utf-8")
-    manifest.write_text(
-        recorded.replace('"project_root": "sr"', '"project_root": "my project"'),
-        encoding="utf-8",
+    commit_file(
+        git_top,
+        ".specyrd/manifest.json",
+        '{"project_root": "my project"}\n',
+        "move the project under a path with a space",
     )
-    _git(git_top, "add", ".specyrd/manifest.json")
-    _git(git_top, "commit", "-qm", "move the project under a path with a space")
     _git(git_top, "branch", "-f", "feature/rm-thing", "dev")
     _git(git_top, "config", "core.quotePath", "true")
     bare = tmp_path / "remote.git"
