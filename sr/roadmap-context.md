@@ -111,7 +111,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.33` A sibling-only leaf keeps its approvals past mark-implementation-reviewed `sibling-only-leaf-keeps-approvals-past-mark` — task — **Not Started**
     - `M16.8.34` Check the requested outcome and its satisfiability before delegation `criteria-follow-requested-outcomes` — task — **Not Started**
     - `M16.8.36` Surface an impossible A# at pickup or on its first counting review block `route-criterion-block-to-owner` — task — **Not Started**
-    - `M16.8.38` Give a linked-worktree Codex executor the narrow handoff grant `codex-linked-worktree-handoff` — task — **Not Started**
+    - `M16.8.38` Give a linked-worktree Codex executor the narrow handoff grant `codex-linked-worktree-handoff` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -406,7 +406,6 @@ Do not pick these up.
 - `M16.8.32` on `feature/rm-accept-policy-all-open-skips-claims-in-other-clones` since 2026-12-08
 - `M16.8.34` on `feature/rm-criteria-follow-requested-outcomes` since 2026-12-08
 - `M16.8.36` on `feature/rm-route-criterion-block-to-owner` since 2026-12-08
-- `M16.8.38` on `feature/rm-codex-linked-worktree-handoff` since 2026-12-08
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
