@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass
+from itertools import dropwhile
 from pathlib import Path
 
 from specy_road.brainstorm_prompt import (
@@ -95,14 +96,26 @@ def _section_span(lines: list[str], heading: str) -> tuple[int, int] | None:
     return start, next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
 
 
+def _through_heading(lines: list[str], start: int) -> str:
+    """The sheet up to and including its heading line ``lines[start]``, kept as written.
+
+    One rule for every section edit here: the sheet's own lines (split on ``\\n`` only, each with its
+    ending, the heading's included) are kept byte for byte, so a CRLF sheet keeps its CRLF; the lines
+    specy-road adds end in ``\\n``. A heading on the sheet's last line without a newline gets one.
+    """
+    head = "".join(lines[:start + 1])
+    return head if head.endswith("\n") else head + "\n"
+
+
 def _replace_section(text: str, heading: str, body: str, *, append: bool = False) -> str:
-    """Swap the body under a ``## heading``, leaving the rest of the sheet alone;
+    """Swap the body under a ``## heading``, leaving the rest of the sheet alone (:func:`_through_heading`);
     with ``append``, a missing heading is added at the end instead of skipped."""
-    lines, marker = split_lines(text), f"## {heading}"
+    lines = split_lines(text, keepends=True)
     span = _section_span(lines, heading)
     if span is None:
-        return f"{text.rstrip(chr(10))}\n\n{marker}\n\n{body.strip()}\n" if append else text
-    return "\n".join([*lines[:span[0]], marker, "", *split_lines(body.strip()), "", *lines[span[1]:]])
+        return f"{text.rstrip(chr(10))}\n\n## {heading}\n\n{body.strip()}\n" if append else text
+    rest = "".join(lines[span[1]:])
+    return f"{_through_heading(lines, span[0])}\n{body.strip(chr(10))}\n" + (f"\n{rest}" if rest else "")
 
 
 def _intent_body(idea: Idea) -> str:
@@ -125,10 +138,14 @@ def _sheet_path(root: Path, node: dict) -> Path | None:
 
 
 def _prepend_to_section(text: str, heading: str, block: str) -> str:
-    parts = text.split(f"## {heading}", 1)
-    if len(parts) != 2:
+    """``block`` first under a ``## heading``, after one blank line, with the sheet kept as
+    :func:`_through_heading` says; the blank lines that followed the heading are dropped."""
+    lines = split_lines(text, keepends=True)
+    span = _section_span(lines, heading)
+    if span is None:
         return text
-    return f"{parts[0]}## {heading}\n\n{block}{parts[1].lstrip(chr(10))}"
+    rest = dropwhile(lambda ln: not ln.rstrip("\r\n"), lines[span[0] + 1:])
+    return f"{_through_heading(lines, span[0])}\n{block}" + "".join(rest)
 
 
 def seed_planning_sheet(root: Path, node: dict, idea: Idea,

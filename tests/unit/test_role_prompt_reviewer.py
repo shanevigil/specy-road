@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,8 @@ from tests.review_delegate_helpers import delegate_repo, set_steps, verdict_step
 from tests.support.same.git_84c8ad8f55f9 import git
 from tests.support.extracted.delta_review import FINDING, fix_round
 from tests.support.cli import run_main
+from tests.support.line_breaks import BREAKS
+from tests.support.review import NODE, commit_file
 
 from specy_road.bundled_scripts import review_packet, role_prompt
 from specy_road.review_delegate import delegate
@@ -50,3 +53,25 @@ def test_only_the_blocker_named_by_fix_of_gets_the_fix_check(tmp_path: Path, mod
         return
     assert f"- correctness: {FINDING}" in section and "Add a finding only where this fix broke something" in section
     assert git(repo, "diff", f"{blocked}..{fix}") in section
+
+
+def test_the_fix_check_diff_keeps_each_line_break(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the fix's changed line reach the blocker's prompt."""
+    repo, _blocked, _fix = fix_round(tmp_path, fix=lambda r: commit_file(r, "src/b.py", BREAKS + "\n", "fix"))
+    review_packet.main(["M1.1", "--repo-root", str(repo)])
+    assert run_main(role_prompt, "M1.1", "--model", "sol", "--role", "reviewer", "--channel", "paste",
+                    "--repo-root", str(repo)) == 0
+    text = (repo / "work" / "prompt-M1.1-reviewer-sol.md").read_bytes().decode("utf-8")
+    section = text.partition("## Fix check: your block")[2].partition("\n---\n")[0]
+    assert "\n+" + BREAKS.replace("\n", "\n+") + "\n" in section
+
+
+def test_a_prompt_written_outside_the_project_keeps_each_line_break(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the title reach a prompt written outside the project."""
+    repo, _blocked, _fix = fix_round(tmp_path)
+    commit_file(repo, "roadmap/phases/M1.json", json.dumps({"nodes": [{**NODE, "title": BREAKS}]}), "title")
+    review_packet.main(["M1.1", "--repo-root", str(repo)])
+    out = tmp_path / "elsewhere" / "prompt.md"
+    assert run_main(role_prompt, "M1.1", "--model", "opus", "--role", "reviewer", "-o", str(out),
+                    "--repo-root", str(repo)) == 0
+    assert f"— {BREAKS}" in out.read_bytes().decode("utf-8")

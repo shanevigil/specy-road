@@ -215,6 +215,17 @@ def test_a_full_packet_reaches_the_reviewer_with_each_line_break_kept(tmp_path: 
     assert reviewer_packet(repo, "M1.1", "sol", resolve_target(repo, "M1.1"))[0] == text
 
 
+def test_a_delta_packet_keeps_each_line_break(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in a line changed since the approval reach the delta
+    packet the reviewer gets and the ``PACKET-<model>.md`` written for it, byte for byte."""
+    repo, _ = _repo(tmp_path)
+    _fix(repo, {"src/NOTES.md": BREAKS + "\n"})
+    rp.main(["M1.1", "--repo-root", str(repo)])
+    delta, _ = reviewer_packet(repo, "M1.1", "opus", resolve_target(repo, "M1.1"))
+    assert "\n+" + BREAKS.replace("\n", "\n+") + "\n" in delta
+    assert (reviews_dir(repo, "M1.1") / "PACKET-opus.md").read_bytes().decode("utf-8") == delta
+
+
 def test_review_packet_full_stops_delta_packets(tmp_path: Path) -> None:
     repo, _ = _repo(tmp_path)
     _fix(repo, {"src/NOTES.md": "# n\n"})

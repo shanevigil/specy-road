@@ -250,15 +250,16 @@ def test_main_passes_max_diff_lines_through(tmp_path: Path, capsys) -> None:
 
 
 def test_the_packet_and_its_patch_keep_line_breaks(tmp_path: Path) -> None:
-    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the title are written to the packet unchanged, and
-    DIFF.patch is the diff text as git output reached it (the git runner's own decoding translates CR)."""
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the title and in a changed file's line reach the
+    packet, its inlined diff and DIFF.patch unchanged."""
     repo = make_review_repo(tmp_path)
     commit_file(repo, "roadmap/phases/M1.json", json.dumps({"nodes": [{**NODE, "title": BREAKS}]}), "title")
     commit_file(repo, "src/b.txt", BREAKS + "\n", "breaks")
-    rp.main(["M1.1", "--max-diff-lines", "1", "--repo-root", str(repo)])
+    rp.main(["M1.1", "--repo-root", str(repo)])
     packet = (reviews_dir(repo, "M1.1") / PACKET_NAME).read_bytes().decode("utf-8")
-    assert BREAKS in packet
-    assert "nel\x85ls\u2028ps\u2029end\n" in (reviews_dir(repo, "M1.1") / rp.DIFF_NAME).read_bytes().decode("utf-8")
+    assert f"# Review packet: `M1.1` — {BREAKS}" in packet and "\n+" + BREAKS.replace("\n", "\n+") + "\n" in packet
+    rp.main(["M1.1", "--max-diff-lines", "1", "--repo-root", str(repo)])
+    assert "\n+" + BREAKS.replace("\n", "\n+") + "\n" in (reviews_dir(repo, "M1.1") / rp.DIFF_NAME).read_bytes().decode("utf-8")
 
 
 def test_a_few_long_minified_lines_past_the_byte_budget_are_listed_with_their_size(tmp_path: Path) -> None:

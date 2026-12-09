@@ -21,7 +21,7 @@ from specy_road.orchestration.workers import worker_cli_render as wcr
 
 from tests.support.cli import run_worker_cli
 from tests.support.harness import make_worker_repo, run_fake_harness_turn, wait_for_worker
-from tests.support.review import make_review_repo, git as git_folded
+from tests.support.review import NODE, commit_file, make_review_repo, git as git_folded
 from specy_road.review_files import reviews_root
 import os
 from tests.support.review import git as git_folded
@@ -676,6 +676,24 @@ def test_the_brief_carried_into_a_linked_worktree_keeps_each_line_break(tmp_path
     rec, _created = ops.delegate(repo, "M1.1", "opus")
     assert (Path(rec.worktree) / "work" / "brief-M1.1.md").read_bytes() == brief
     wait_for_worker(repo, rec.worker_id)
+
+
+@pytest.mark.slow
+def test_a_title_with_each_line_break_reaches_the_rendered_brief_and_every_turn_prompt(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the title reach the brief rendered into the worker
+    tree when the main checkout has none and the launch prompt; in a follow-up's text they reach its prompt."""
+    repo, _ = make_worker_repo(tmp_path)
+    git_folded(repo, "checkout", "-q", "dev")
+    commit_file(repo, "roadmap/phases/M1.json", json.dumps({"nodes": [{**NODE, "title": BREAKS}]}), "title")
+    rec, _created = ops.delegate(repo, "M1.1", "opus")
+    assert f"# Work-packet brief: `M1.1` — {BREAKS}" in (
+        Path(rec.worktree) / "work" / "brief-M1.1.md").read_bytes().decode("utf-8")
+    assert BREAKS in (repo / "work" / "prompt-M1.1-executor-opus.md").read_bytes().decode("utf-8")
+    wait_for_worker(repo, rec.worker_id)
+    assert run_worker_cli("worker", "message", rec.worker_id, "--text", BREAKS, "--repo-root", str(repo)) == 0
+    wait_for_worker(repo, rec.worker_id)
+    follow_ups = [p.read_bytes().decode("utf-8") for p in (repo / "work").glob(f"prompt-{rec.worker_id}-*.md")]
+    assert any(BREAKS in text for text in follow_ups)
 
 
 def test_an_op_id_is_bound_to_its_target(tmp_path: Path) -> None:

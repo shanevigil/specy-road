@@ -45,7 +45,8 @@ from specy_road.cli_entry import run_reporting
 from specy_road.brief_generation import _chain_sheet_paths, index, render_brief
 from specy_road.finish_implementation_check import in_zones
 from specy_road.git_changed_paths import diff_paths
-from specy_road.git_subprocess import git_ok, git_root, git_stdout, git_text, head_sha
+from specy_road.fs_atomic import split_lines
+from specy_road.git_subprocess import git_ok, git_root, git_stdout, git_text, head_sha, run_bytes
 from specy_road.integrity import compare_integrity
 from specy_road.integrity_removals import REQUIRED_HEADING, planned_for_target, unplanned_removals
 from specy_road.nested_repos import NestedRepo, branch_diff_range, nested_repos
@@ -134,6 +135,12 @@ def _tail(text: str, n: int = TAIL_LINES) -> str:
 def _fence(text: str, lang: str = "") -> list[str]:
     ticks = "````" if "```" in text else "```"
     return [f"{ticks}{lang}", text.rstrip(), ticks, ""]
+
+
+def git_diff_text(args: list[str], cwd: Path) -> str | None:
+    """``git <args>``'s output as UTF-8 with every CR kept (text mode turns CR and CRLF into LF), or None."""
+    r = run_bytes(args, cwd)
+    return r.out.decode("utf-8", errors="replace") if r.ok else None
 
 
 def _header(root: Path, t: ReviewTarget, integration_ref: str | None) -> list[str]:
@@ -289,7 +296,7 @@ def _empty_diff_reason(t: ReviewTarget) -> str:
 def _split_files(diff: str) -> list[str]:
     """One chunk per file, each starting at its ``diff --git`` header."""
     chunks: list[str] = []
-    for line in diff.splitlines(keepends=True):
+    for line in split_lines(diff, keepends=True):
         if line.startswith("diff --git ") or not chunks:
             chunks.append(line)
         else:
@@ -398,7 +405,7 @@ def _diff(
     if not t.base or not t.commit:
         return out + ["_(cannot compute)_", ""]
     note = [BOOKKEEPING_NOTE, ""] if REGISTRY_REL.as_posix() in paths else []
-    diff = git_stdout(["diff", f"{t.base}...{t.commit}"], root) or ""
+    diff = git_diff_text(["diff", f"{t.base}...{t.commit}"], root) or ""
     if not diff.strip():
         print(f"warning: {_empty_diff_reason(t)}", file=sys.stderr)
         return out + [_computed(t), ""] + note + [f"_({_empty_diff_reason(t)})_", ""]
@@ -598,7 +605,7 @@ def _repo_lines(
         out.append(f"- `{nr.path}/{p}`" + ("" if inside else "  **← outside touch zones**"))
     if not paths:
         return out + ["- _none_", ""]
-    diff = git_stdout(["diff", rng], repo) or ""
+    diff = git_diff_text(["diff", rng], repo) or ""
     over = _over_budget(diff, max_diff_lines, max_diff_bytes)
     if over:
         patch.parent.mkdir(parents=True, exist_ok=True)
