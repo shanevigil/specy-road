@@ -104,7 +104,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.26` rc6 cleanup: upgrade.py split below the 750-line alert, a ref-named profile read is re-read after the ref moves, and stale alias and brainstorm wording fixed `rc6-cleanup-upgrade-py-split-below-the-750-line-alert-a-ref` — task — **Complete**
     - `M16.8.27` rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time `rc6-trust-cleanup-repair-launch-checked-linear-kept-block` — task — **Complete**
     - `M16.8.28` Grok Build rename (docs and templates): adopter-facing prose names Grok Build (formerly Cursor); every cursor identifier, .cursor/ path and agent command is unchanged `grok-build-rename-docs-and-templates` — task — **Complete**
-    - `M16.8.29` Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged `grok-build-rename-printed-messages` — task — **Complete**
+    - `M16.8.29` Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged `grok-build-rename-printed-messages` — task — **Not Started**
     - `M16.8.30` Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from `cursor-roster-id-outranks-profile-api-id` — task — **Not Started**
     - `M16.8.31` abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it `abort-worktree-claim-from-its-own-worktree` — task — **Not Started**
     - `M16.8.32` review accept-policy --all-open names claims with unavailable branch refs and accepts readable policy changes after confirmation `accept-policy-all-open-skips-claims-in-other-clones` — task — **Not Started**
@@ -242,7 +242,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.90` upgrade says when files under work/ are tracked, now that the managed ignore covers all of work/ `upgrade-says-when-files-under-work-are-tracked-now-that-the` — task — **Complete**
   - `M22.91` Loading the roadmap reads each committed model profile once per process, so roadmap commands are fast with held milestones `loading-the-roadmap-reads-each-committed-model-profile-once-per` — task — **Complete**
   - `M22.92` Public export: build the public tree from a dev release commit, refuse on any leak, and print the public commit and PR commands `public-export-build-check-and-print` — task — **Complete**
-  - `M22.93` Two-repo release flow: the runbook, branch policy and publish workflow describe a private dev repo and a public release repo `two-repo-release-flow-runbook-policy-workflow` — task — **Not Started**
+  - `M22.93` Two-repo release flow: the runbook, branch policy and publish workflow describe a private dev repo and a public release repo `two-repo-release-flow-runbook-policy-workflow` — task — **Complete**
   - `M22.94` Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed `repositories-cut-over` — gate — **Not Started**
   - `M22.95` Gate: first release published from the public repository `first-release-from-public-repository` — gate — **Not Started**
 - `M17` 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 `pm-gui-orchestration-view` — phase — **In Progress**
@@ -401,18 +401,15 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
+- `M16.8.29` on `feature/rm-grok-build-rename-printed-messages` since 2026-12-07
 - `M16.8.30` on `feature/rm-cursor-roster-id-outranks-profile-api-id` since 2026-12-08
 - `M16.8.31` on `feature/rm-abort-worktree-claim-from-its-own-worktree` since 2026-12-07
 - `M16.8.32` on `feature/rm-accept-policy-all-open-skips-claims-in-other-clones` since 2026-12-08
-- `M16.8.34` on `feature/rm-criteria-follow-requested-outcomes` since 2026-12-08
-- `M16.8.36` on `feature/rm-route-criterion-block-to-owner` since 2026-12-08
-- `M16.8.38` on `feature/rm-codex-linked-worktree-handoff` since 2026-12-08
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
 - `M19.6` on `feature/rm-the-orchestrator-cleans-up-landed-leaves-and-stale-worktrees-automatically-saving-hand-off-files-first` since 2026-11-05
 - `M19.7` on `feature/rm-notices-for-how-the-agent-files-fit-together-missing-claude-md-import-two-load-orders-floor-read-twice` since 2026-11-05
-- `M22.93` on `feature/rm-two-repo-release-flow-runbook-policy-workflow` since 2026-12-08
 
 ## Quality by area
 
@@ -422,7 +419,7 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `CHANGELOG.md` **flagged** | 34 | 0 | 2.32 | 59% | 8 | 1 |
+| `CHANGELOG.md` **flagged** | 33 | 0 | 2.39 | 61% | 8 | 1 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 8 | 0 | 4.38 | 88% | 311 | 1 |
@@ -432,9 +429,9 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `scripts` **flagged** | 6 | 0 | 4.67 | 100% | 324 | 1 |
-| `specy_road` **flagged** | 32 | 0 | 2.41 | 56% | 13 | 1 |
+| `specy_road` **flagged** | 31 | 0 | 2.48 | 58% | 13 | 1 |
 | `suggested_prompts` **flagged** | 2 | 0 | 3.50 | 100% | 2 | 0 |
-| `tests` **flagged** | 41 | 0 | 2.73 | 59% | 354 | 2 |
+| `tests` **flagged** | 41 | 0 | 2.76 | 59% | 354 | 2 |
 | `tools` **flagged** | 2 | 0 | 5.00 | 100% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
