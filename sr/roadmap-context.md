@@ -117,7 +117,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.41` Committed authority and schema `committed-leaf-decisions` — task — **Not Started**
     - `M16.8.42` Prove roadmap reconciliation `reviewed-roadmap-merge` — task — **Not Started**
     - `M16.8.43` Propagate child roles and identify direct callers `prompt-child-orchestration-role` — task — **Not Started**
-    - `M16.8.44` Resolve trusted review tier `committed-review-tier` — task — **Not Started**
+    - `M16.8.44` Resolve trusted review tier `committed-review-tier` — task — **Complete**
     - `M16.8.45` Operator leaf decisions and solo closure `operator-decides-leaf-outcome` — task — **Not Started**
     - `M16.8.46` Committed deferral and criterion answers `committed-deferrals-and-criteria` — task — **Not Started**
     - `M16.8.47` Confirm a policy batch `confirm-displayed-policy-change` — task — **Not Started**
@@ -418,7 +418,6 @@ Do not pick these up.
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.39` on `feature/rm-codex-worker-project-hooks-warning` since 2026-12-09
 - `M16.8.43` on `feature/rm-prompt-child-orchestration-role` since 2026-12-09
-- `M16.8.44` on `feature/rm-committed-review-tier` since 2026-12-09
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05

@@ -130,21 +130,3 @@ entries:
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending
-  - codename: committed-review-tier
-    node_id: M16.8.44
-    branch: feature/rm-committed-review-tier
-    touch_zones:
-      - specy_road/review_override.py
-      - specy_road/review_gate.py
-      - specy_road/review_target.py
-      - specy_road/roadmap_load_at_ref.py
-      - specy_road/text_sections.py
-      - sr/tools/tier.py
-      - tests/flows/review/test_review_override.py
-      - tests/flows/review/test_delta_review.py
-      - tests/flows/review/test_sheet_edits_keep_approvals.py
-      - docs/orchestration-review.md
-    started: '2026-12-09'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-09T20:21:10+00:00'
