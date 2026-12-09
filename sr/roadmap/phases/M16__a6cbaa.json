@@ -469,7 +469,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.38_codex-linked-worktree-handoff_0e0501e3-55b0-4636-9a02-a0c150ac3729.md",
       "sibling_order": 34,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Give a linked-worktree Codex executor the narrow handoff grant",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_adapter_codex.py",
