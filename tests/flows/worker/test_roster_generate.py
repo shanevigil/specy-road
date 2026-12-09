@@ -111,6 +111,8 @@ def test_models_roster_write_keeps_an_inline_comment_on_roster_empty_list(tmp_pa
 @pytest.mark.parametrize(("roster", "kept"), [
     ("roster:\r\n  - id: human\r\n", "roster:\r\n  - id: human\r\n"),
     ("roster: []\r\n", "roster:\r\n"),   # the rewritten line keeps its CRLF
+    # a blank line inside the roster and before the next key stays, with its CRLF
+    ("roster:\r\n  - id: human\r\n\r\n  - id: other\r\n\r\n", "roster:\r\n  - id: human\r\n\r\n  - id: other\r\n"),
 ])
 def test_models_roster_write_keeps_each_line_break_in_the_file(tmp_path: Path, roster: str, kept: str) -> None:
     repo = make_profile_repo(tmp_path)

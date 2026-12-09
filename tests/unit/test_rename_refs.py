@@ -127,15 +127,19 @@ def test_rename_refs_rewrites_sheets_and_acceptance_and_prints_counts(
 
 
 def test_rename_refs_keeps_the_sheets_line_breaks(repo: Path) -> None:
-    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in a rewritten sheet stay as they were."""
+    """In a CRLF sheet every line, blank lines and the rewritten line included, keeps its CRLF, and a lone CR,
+    U+0085, U+2028 and U+2029 stay as they were; a second run with nothing to rewrite leaves the sheet alone."""
     sheet = repo / nodes_by_key(repo)[NK_B]["planning_dir"]
-    sheet.write_bytes((BREAKS + "\r\n" + SHEET).encode("utf-8"))
+    sheet.write_bytes((BREAKS + "\r\n" + SHEET.replace("\n", "\r\n")).encode("utf-8"))
     id_map = repo / "map.json"
     id_map.write_text(json.dumps({"M1.3": "M9"}), encoding="utf-8")
 
     assert run_cli(repo, "rename-refs", str(id_map)).returncode == 0
 
-    assert sheet.read_bytes() == (BREAKS + "\r\n" + _sheet({"M1.3": "M9"})).encode("utf-8")
+    after = (BREAKS + "\r\n" + _sheet({"M1.3": "M9"}).replace("\n", "\r\n")).encode("utf-8")
+    assert sheet.read_bytes() == after
+    assert run_cli(repo, "rename-refs", str(id_map)).returncode == 0
+    assert sheet.read_bytes() == after
 
 
 def test_rename_refs_dry_run_writes_nothing(repo: Path) -> None:

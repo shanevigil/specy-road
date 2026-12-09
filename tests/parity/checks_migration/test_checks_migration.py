@@ -286,18 +286,21 @@ def test_upgrade_rewrites_the_keys_once_and_leaves_the_review_switch(tmp_path: P
 
 @pytest.mark.slow
 def test_upgrade_keeps_each_line_break_in_the_lines_it_keeps(tmp_path: Path) -> None:
-    """The workflow file is read and split as written: CRLF, a lone CR and the three Unicode
-    breaks in a kept line are written back as they were, and ``checks:`` starts its own line.
+    """The workflow file is read and split as written: every kept line, blank lines included, keeps its
+    ending (CRLF here), CRLF, a lone CR and the three Unicode breaks in a kept line are written back as
+    they were, and ``checks:`` starts its own line; the lines the migration adds end in ``\\n``.
     Each break is followed by ``#``, since YAML reads each of the five as a line end."""
     root = old_repo(tmp_path / "repo")
     gw = root / "roadmap" / "git-workflow.yaml"
     comment = "# " + re.sub("(\r\n|\r|\x85|\u2028|\u2029)", r"\1# ", BREAKS)
-    kept = gw.read_bytes().decode("utf-8") + f"{comment}\n"
-    gw.write_bytes((kept + "baseline_cmd: make test\n").encode())
+    # every line CRLF, blank lines on both sides of the legacy key: all of them are kept as written
+    kept = gw.read_bytes().decode("utf-8").replace("\n", "\r\n") + f"\r\n{comment}\r\n"
+    gw.write_bytes((kept + "baseline_cmd: make test\r\n\r\n# end\r\n").encode())
     assert run_upgrade(root) == 0
     after = gw.read_bytes().decode("utf-8")
-    assert after.startswith(kept + "checks:\n")
-    assert yaml.safe_load(after)["checks"] == [{"name": "baseline", "run": "make test", "when": "baseline"}]
+    assert after == kept + "checks:\n- name: baseline\n  run: make test\n  when: baseline\n\r\n# end\r\n"
+    assert run_upgrade(root) == 0   # nothing left to migrate: the file is not written again
+    assert gw.read_bytes().decode("utf-8") == after
     # A key YAML finds after a break inside a comment line is not cut out of that line, so
     # ``checks:`` is never written behind one of the breaks.
     for brk in "\r\x85\u2028\u2029":

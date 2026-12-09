@@ -8,6 +8,7 @@ written and again after ``upgrade``'s rewrite, which a second run leaves alone.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ from specy_road.git_workflow_config import validate_git_workflow_dict
 from specy_road.grind_status import watch_seconds
 from specy_road.orchestration.grind.grind_session import resolve_implement_limits
 from tests.support.review import make_review_repo, git
+from tests.support.line_breaks import BREAKS
 from tests.support.upgrade import old_repo
 
 _GW = "version: 1\nintegration_branch: main\nremote: origin\n"
@@ -120,6 +122,22 @@ def test_upgrade_moves_the_keys_once_and_dry_run_writes_nothing(tmp_path: Path, 
     assert yaml.safe_load(after)["grind"] == {"max_limit_waits": 5}
     assert run_upgrade(root) == 0
     assert gw.read_text(encoding="utf-8") == after
+
+
+def test_upgrade_keeps_each_line_ending_and_blank_line_of_the_file(tmp_path: Path) -> None:
+    """A CRLF file keeps every line it had, blank lines included, with its CRLF, and a lone CR, U+0085,
+    U+2028 and U+2029 in a kept comment; the moved key's lines end in ``\\n``. A second run writes nothing."""
+    root = old_repo(tmp_path / "repo")
+    gw = root / "roadmap" / "git-workflow.yaml"
+    comment = "# " + re.sub("(\r\n|\r|\x85|\u2028|\u2029)", r"\1# ", BREAKS)
+    kept = gw.read_bytes().decode("utf-8").replace("\n", "\r\n") + "\r\ngrind:\r\n  max_empty_retries: 4\r\n"
+    tail = f"\r\n{comment}\r\n"
+    gw.write_bytes((kept + "\r\ngrind_session_max_limit_waits: 5\r\n" + tail).encode())
+    assert run_upgrade(root) == 0
+    after = gw.read_bytes().decode("utf-8")
+    assert after == kept + "  max_limit_waits: 5\n\r\n" + tail
+    assert run_upgrade(root) == 0
+    assert gw.read_bytes().decode("utf-8") == after
 
 
 @pytest.mark.parametrize(("config", "notices"), [
