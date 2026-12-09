@@ -145,13 +145,34 @@ def test_parsers_map_each_harness_output_to_events() -> None:
     events = cu.parse_events(json.dumps(failure), launch)
     assert [e.type for e in events] == ["output", "permission_denied"]
     assert events[1].summary.startswith("denied shell:") and events[1].detail["exit_code"] == 1
+    assert events[1].detail["tool_input"]["command"] == "touch outside"
     carried = {"type": "tool_call", "subtype": "completed", "session_id": "c1", "tool_call": {"shellToolCall": {
         "result": {"success": {"command": "git add x", "exitCode": 0,
                                "stderr": "fatal: Unable to create index.lock: Operation not permitted\n"}}}}}
-    assert [e.type for e in cu.parse_events(json.dumps(carried), launch)] == ["output", "permission_denied"]
+    events = cu.parse_events(json.dumps(carried), launch)
+    assert [e.type for e in events] == ["output", "permission_denied"]
+    assert events[1].detail["tool_input"]["command"] == "git add x"
+    assert events[1].detail["exit_code"] == 0
     clean = {"type": "tool_call", "subtype": "completed", "session_id": "c1", "tool_call": {"shellToolCall": {
         "result": {"success": {"command": "git status", "exitCode": 0, "stderr": ""}}}}}
     assert [e.type for e in cu.parse_events(json.dumps(clean), launch)] == ["output"]
+    excerpt = "a path outside the workspace failed with `Permission denied`"
+    traceback = (
+        "specy-road: warning — AGENTS.md block written by an older version\n"
+        "Traceback (most recent call last):\n"
+        '  File "session.py", line 12, in start\n'
+        "    temporary.write_text(data)\n"
+        "OSError: [Errno 30] Read-only file system: 'work/.sessions/.session.yaml.123.tmp'\n"
+    )
+    for result, body in (
+        ("success", {"command": "cat docs.md", "exitCode": 0, "stderr": "",
+                     "stdout": excerpt, "interleavedOutput": excerpt}),
+        ("failure", {"command": "specy-road session start", "exitCode": 1, "stderr": traceback,
+                     "stdout": "", "interleavedOutput": traceback}),
+    ):
+        line = json.dumps({"type": "tool_call", "subtype": "completed", "session_id": "c1",
+                           "tool_call": {"shellToolCall": {"result": {result: body}}}})
+        assert [e.type for e in cu.parse_events(line, launch)] == ["output"]
     plain = wa.adapter_for("generic").parse("plain line")
     assert plain.summary == "plain line" and plain.detail == {"message": "plain line"}
 

@@ -406,7 +406,10 @@ _PERMISSION = re.compile(rf"--trust|--sandbox=.*|{_FORCE.pattern}")
 _WORKTREE = re.compile(rf"--worktree(=.*)?|{_SWITCHES}w.*")
 #: What a sandboxed shell prints when Cursor refuses the write (checked on agent 2026.11.05-86047df,
 #: 2026-11-08).
-_DENIAL = re.compile(r"Permission denied|Read-only file system|Operation not permitted")
+_DENIAL = re.compile(
+    r"^[^\s:]+: [^\r\n]+: (?:Permission denied|Read-only file system|Operation not permitted)\r?$",
+    re.MULTILINE,
+)
 
 
 def permission_flags(force: bool) -> list[str]:
@@ -536,7 +539,7 @@ def _sandbox_denial(d: dict[str, Any] | None) -> Parsed | None:
     if not d:
         return None
     for body in _shell_bodies(d):
-        text = str(body.get("stderr") or body.get("interleavedOutput") or "")
+        text = str(body.get("stderr") or "")
         if _DENIAL.search(text):
             return Parsed("permission_denied", f"denied shell: {_snip(text.strip(), 160)}",
                           d.get("session_id"),
