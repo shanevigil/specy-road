@@ -14,6 +14,7 @@ from typing import Any, Callable
 import pytest
 import yaml
 
+from tests.support.extracted.review_cli import ONE_AI
 from tests.support.review import NODE, commit_file, make_review_repo, review_text, git
 
 from specy_road.git_workflow_config import load_git_workflow_config, require_implementation_review_before_finish
@@ -30,11 +31,7 @@ REVIEW_RECORD = "schemas/review-record.schema.json"
 HANDOFF = "schemas/handoff.schema.json"
 WORKER_RECORD = "schemas/worker-record.schema.json"
 
-POLICY_KEY = """version: 1
-roster:
-  - {id: human, family: human, roles: [coordinator, reviewer]}
-policy: {reviewers_required: 1, new_gate: true}
-"""
+POLICY_KEY = ONE_AI + "policy: {reviewers_required: 1, new_gate: true}\n"
 
 
 def _leaf_changes(repo: Path, sub: str, edit: Callable[[dict[str, Any]], None]) -> str:
@@ -56,8 +53,9 @@ def _add_property(where: str, name: str, spec: dict[str, Any]) -> Callable[[dict
 def _review_with(repo: Path, commit: str, extra: str) -> Path:
     d = reviews_dir(repo, "M1.1")
     d.mkdir(parents=True, exist_ok=True)
-    path = d / "REVIEW-human.md"
-    path.write_text(review_text(commit).replace("is_coordinator: false\n", f"is_coordinator: false\n{extra}\n"))
+    path = d / "REVIEW-opus.md"
+    text = review_text(commit, model="opus")
+    path.write_text(text.replace("is_coordinator: false\n", f"is_coordinator: false\n{extra}\n"))
     return path
 
 
@@ -85,7 +83,7 @@ def test_the_gate_and_finish_pass_once_the_integration_branch_has_the_key(tmp_pa
 
 
 def test_a_review_field_the_leaf_adds_counts_at_that_commit_only(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path)
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     before = git(repo, "rev-parse", "HEAD")
     head = _leaf_changes(repo, REVIEW_RECORD, _add_property("", "effort", {"type": "string"}))
     _review_with(repo, head, "effort: high")

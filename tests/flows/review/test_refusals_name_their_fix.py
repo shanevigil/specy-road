@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from tests.helpers import script_subprocess_env
+from tests.support.extracted.review_cli import ONE_AI
 from tests.support.review import delegate_layout, make_review_repo, review_text, git
 from tests.support.milestone import make_milestone_repo
 from tests.support.extracted.review_gate import TWO_FAMILIES
@@ -60,9 +61,9 @@ def _approved_leaf(tmp_path: Path) -> Path:
 
 
 def _approved_milestone(tmp_path: Path) -> Path:
-    """Milestone M2 on ``dev`` with both leaves landed and a human approval at the tip."""
-    root = make_milestone_repo(tmp_path)
-    _approve(root, "M2", ("human",), acceptance={})   # a milestone has no A-items
+    """Milestone M2 on ``dev`` with both leaves landed and an agent approval at the tip."""
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
+    _approve(root, "M2", ("opus",), acceptance={})   # a milestone has no A-items
     return root
 
 

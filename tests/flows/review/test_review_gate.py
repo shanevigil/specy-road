@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.extracted.review_cli import ONE_AI
 from tests.support.review import NODE, advance_dev, commit_file, make_review_repo, review_text, git
 
 from specy_road.review_files import reviews_dir
@@ -52,8 +53,8 @@ def test_unrostered_model_does_not_count_under_default_roster(tmp_path: Path) ->
 
 
 def test_a_new_commit_makes_reviews_stale(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path)
-    _review(repo, "human")
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    _review(repo, "opus")
     commit_file(repo, "src/b.py", "x\n", "fix")
     g = _gate(repo)
     assert not g.passed
@@ -65,11 +66,11 @@ def test_block_at_head_fails_even_with_enough_approvals(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path, orchestration=TWO_FAMILIES)
     _review(repo, "opus")
     _review(repo, "sol")
-    _review(repo, "human", verdict="block", a1="fail")
+    _review(repo, "sonnet", verdict="block", a1="fail")
     g = _gate(repo)
     assert g.approval_count == 2
     assert not g.passed
-    assert "human blocks this commit" in " ".join(g.problems())
+    assert "sonnet blocks this commit" in " ".join(g.problems())
 
 
 def test_distinct_families_counts_a_family_once(tmp_path: Path) -> None:
@@ -101,26 +102,26 @@ def test_substitute_counts_until_it_expires(tmp_path: Path) -> None:
 
 
 def test_fresh_session_required_by_default(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path)
-    _review(repo, "human", fresh=False)
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    _review(repo, "opus", fresh=False)
     g = _gate(repo)
     assert not g.passed and "fresh" in g.ineligible[0][1]
 
 
 def test_invalid_record_is_reported(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path)
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     d = reviews_dir(repo, "M1.1")
     d.mkdir(parents=True)
-    text = review_text(git(repo, "rev-parse", "HEAD")).replace("  A2: pass\n", "")
-    (d / "REVIEW-human.md").write_text(text)
+    text = review_text(git(repo, "rev-parse", "HEAD"), model="opus").replace("  A2: pass\n", "")
+    (d / "REVIEW-opus.md").write_text(text)
     g = _gate(repo)
     assert not g.passed
     assert "no result for A2" in g.problems()[0]
 
 
 def test_broken_orchestration_config_fails_closed(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path, orchestration="version: 1\npolicy: {reviewers_required: 0}\n")
-    _review(repo, "human")
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI + "policy: {reviewers_required: 0}\n")
+    _review(repo, "opus")
     g = _gate(repo)
     assert not g.passed
     assert g.config_error

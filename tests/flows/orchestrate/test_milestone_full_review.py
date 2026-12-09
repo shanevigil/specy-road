@@ -32,8 +32,7 @@ from tests.scenarios.milestone.repos import milestone_repo
 from specy_road.review_files import PACKET_NAME, reviews_dir
 from specy_road.review_target import resolve_target
 from tests.support.extracted.milestone_full_review import POLICY_OFF
-
-REVIEWER = "version: 1\nroster:\n  - {id: human, family: human, roles: [reviewer]}\n"
+from tests.support.extracted.review_cli import ONE_AI
 
 
 def _statuses(root: Path) -> dict[str, str]:
@@ -44,7 +43,7 @@ def _effective_rollup(root: Path, nid: str) -> str:
     return next(n["rollup_status"] for n in load_roadmap(root)["nodes"] if n["id"] == nid)
 
 
-def _review(root: Path, model: str = "human", commit: str | None = None, node: str = "M2",
+def _review(root: Path, model: str = "opus", commit: str | None = None, node: str = "M2",
             verdict: str = "approve") -> None:
     d = reviews_dir(root, node)
     d.mkdir(parents=True, exist_ok=True)
@@ -82,7 +81,7 @@ def test_milestone_target_is_the_integration_tip_from_the_first_leaf_branch_poin
 
 @pytest.mark.slow
 def test_milestone_packet_covers_both_leaves_and_base_overrides(tmp_path: Path) -> None:
-    root = make_milestone_repo(tmp_path, orchestration=REVIEWER)
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
     tip = git(root, "rev-parse", "dev")
     text = rp.build_packet(root, "M2", ref=None, verify_cmds=[])
     assert f"- **Commit under review:** `{tip}` (`refs/heads/dev`)" in text
@@ -97,7 +96,7 @@ def test_milestone_packet_covers_both_leaves_and_base_overrides(tmp_path: Path) 
     packet = reviews_dir(root, "M2") / PACKET_NAME
     packet.parent.mkdir(parents=True, exist_ok=True)
     packet.write_text(text, encoding="utf-8")
-    prompt, _prof, err = role_prompt.build_prompt(root, "M2", role="reviewer", model="human")
+    prompt, _prof, err = role_prompt.build_prompt(root, "M2", role="reviewer", model="opus")
     assert err is None
     assert "- **Status (rollup):** In Progress" in prompt
     _review(root)
@@ -117,7 +116,7 @@ def test_milestone_packet_without_a_registration_commit_needs_base(tmp_path: Pat
 
 
 def test_rollup_is_held_until_the_milestone_full_review_passes(tmp_path: Path, capsys) -> None:
-    root = make_milestone_repo(tmp_path)
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
     assert complete_rolled_up_ancestors(root, "M2.2") == []
     assert _statuses(root)["M2"] == "Not Started"
     out = capsys.readouterr().out
@@ -138,7 +137,7 @@ def test_policy_off_restores_the_plain_rollup(tmp_path: Path, capsys) -> None:
 
 def test_effective_rollup_is_held_until_approval_and_complete_when_policy_is_off(tmp_path: Path, capsys) -> None:
     """Sol R1: consumers of load_roadmap must not see Complete while the full review is pending."""
-    root = make_milestone_repo(tmp_path)
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
     complete_rolled_up_ancestors(root, "M2.2")
     assert _statuses(root)["M2"] == "Not Started"
     assert _effective_rollup(root, "M2") == "In Progress"
@@ -174,7 +173,7 @@ def test_load_roadmap_holds_rollup_when_repo_root_is_not_resolved() -> None:
 
 
 def test_handoff_status_and_review_list_show_a_milestone_awaiting_its_full_review(tmp_path: Path, capsys) -> None:
-    root = make_milestone_repo(tmp_path)
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
     reviews_dir(root, "M2").mkdir(parents=True)
     assert _cli(["handoff", "status", "M2", "--repo-root", str(root)]) == 1
     out = capsys.readouterr().out
@@ -190,7 +189,7 @@ def test_handoff_status_and_review_list_show_a_milestone_awaiting_its_full_revie
 
 @pytest.mark.slow
 def test_approval_through_mark_implementation_reviewed_releases_the_rollup(tmp_path: Path, capsys) -> None:
-    root = make_milestone_repo(tmp_path)
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
     tip = git(root, "rev-parse", "dev")
     assert _mir(root, "M2", "--yes") == 1   # no record yet: --yes never creates one
     assert _statuses(root)["M2"] == "Not Started"
@@ -200,7 +199,7 @@ def test_approval_through_mark_implementation_reviewed_releases_the_rollup(tmp_p
     assert git(root, "status", "--porcelain") == ""
     body = git(root, "log", "-1", "--format=%B")
     assert "M2 full review approved; status -> Complete" in body
-    assert f"Reviewed-by: human (human) approve {tip}" in body
+    assert f"Reviewed-by: opus (anthropic) approve {tip}" in body
     assert "roadmap.md" in git(root, "show", "--name-only", "--format=", "HEAD")
     assert _cli(["handoff", "status", "M2", "--repo-root", str(root)]) == 0
     assert "M2: complete_no_claim" in capsys.readouterr().out
@@ -220,7 +219,7 @@ def test_mark_implementation_reviewed_refuses_a_leaf_id_and_an_open_milestone(tm
 
 def test_an_approval_before_the_last_leaf_lands_never_releases_the_hold(tmp_path: Path, capsys) -> None:
     """Sol's regression: the tip approved after alpha covers less than the milestone; beta is still on its branch."""
-    root = make_milestone_repo(tmp_path, land=False)
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI, land=False)
     land_leaf(root, "M2.1")
     _review(root)   # approves dev as it stands: alpha only
     branch_leaf(root, "M2.2")   # finish-this-task runs here, before the merge
@@ -236,7 +235,7 @@ def test_an_approval_before_the_last_leaf_lands_never_releases_the_hold(tmp_path
 
 
 def test_an_unfinished_milestone_is_not_awaiting_its_full_review(tmp_path: Path, capsys) -> None:
-    root = make_milestone_repo(tmp_path, land=False)
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI, land=False)
     land_leaf(root, "M2.1")
     branch_leaf(root, "M2.2")
     reviews_dir(root, "M2").mkdir(parents=True)
@@ -248,15 +247,15 @@ def test_an_unfinished_milestone_is_not_awaiting_its_full_review(tmp_path: Path,
         rp.build_packet(root, "M2", ref=None, verify_cmds=[])
     assert "leaves M2.2 are not Complete" in capsys.readouterr().err
     notes = tmp_path / "notes.md"
-    _review(root, model="human")
-    notes.write_text(reviews_dir(root, "M2").joinpath("REVIEW-human.md").read_text().replace("human", "sol"))
+    _review(root, model="opus")
+    notes.write_text(reviews_dir(root, "M2").joinpath("REVIEW-opus.md").read_text().replace("opus", "sol"))
     assert _cli(["review", "record", "M2", "--model", "sol", "--verdict", "approve", "--file", str(notes),
                  "--repo-root", str(root)]) == 1
     assert "leaves M2.2 are not Complete" in capsys.readouterr().err
 
 
 def test_close_refuses_on_the_wrong_branch(tmp_path: Path, capsys) -> None:
-    root = make_milestone_repo(tmp_path)
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
     _review(root)
     git(root, "checkout", "-q", "-b", "other", "dev")
     assert _mir(root, "M2", "--yes") == 1
@@ -267,7 +266,7 @@ def test_close_refuses_on_the_wrong_branch(tmp_path: Path, capsys) -> None:
 
 def test_close_stops_before_committing_when_its_validate_fails(tmp_path: Path, capsys) -> None:
     """validate, export and digest run in this process; a failure among them commits nothing."""
-    root = make_milestone_repo(tmp_path)
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
     row = "{codename: ghost, node_id: M9.9, branch: feature/rm-ghost, touch_zones: [x]}"
     commit_file(root, "roadmap/registry.yaml", f"version: 1\nentries:\n  - {row}\n", "a bad row")
     _review(root)
@@ -281,7 +280,7 @@ def test_close_stops_before_committing_when_its_validate_fails(tmp_path: Path, c
 
 def test_close_refuses_a_divergent_integration_tip(tmp_path: Path, capsys) -> None:
     """The gate is read at the remote-tracking tip; a local dev ahead of it must not close the milestone."""
-    root = make_milestone_repo(tmp_path)
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
     bare = tmp_path / "remote.git"
     git(tmp_path, "clone", "-q", "--bare", str(root), str(bare))
     git(root, "remote", "add", "origin", str(bare))

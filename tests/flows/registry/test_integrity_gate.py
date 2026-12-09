@@ -10,6 +10,7 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
+from tests.support.extracted.review_cli import ONE_AI
 from tests.support.review import NODE, commit_file, make_review_repo, review_text, git
 
 from specy_road.bundled_scripts import do_next_prompt as dnp
@@ -19,8 +20,7 @@ from specy_road.orchestration_config import validate_orchestration_dict
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate
 
-ROSTER = "version: 1\nroster:\n  - {id: human, family: human, roles: [coordinator, reviewer]}\n"
-GATE_ON = ROSTER + "policy: {integrity_gate: true}\n"
+GATE_ON = ONE_AI + "policy: {integrity_gate: true}\n"
 FINDING = "removed-test: tests/test_x.py::test_b"
 SCHEMAS = REPO / "specy_road" / "templates" / "project" / "schemas"
 
@@ -44,10 +44,10 @@ def _declare(repo: Path, branch: str) -> None:
     git(repo, "checkout", "-q", "feature/rm-thing")
 
 
-def _approve(repo: Path) -> None:
+def _approve(repo: Path, model: str = "opus") -> None:
     d = reviews_dir(repo, "M1.1")
     d.mkdir(parents=True, exist_ok=True)
-    (d / "REVIEW-human.md").write_text(review_text(git(repo, "rev-parse", "HEAD")))
+    (d / f"REVIEW-{model}.md").write_text(review_text(git(repo, "rev-parse", "HEAD"), model=model))
 
 
 def _gate(repo: Path, node: dict = NODE):
@@ -86,15 +86,21 @@ def test_declaration_on_the_integration_branch_clears_the_finding(tmp_path: Path
     assert g.passed, g.problems()
 
 
-@pytest.mark.parametrize("orchestration", [None, ROSTER, ROSTER + "policy: {integrity_gate: false}\n"])
-def test_gate_off_or_absent_ignores_findings(tmp_path: Path, orchestration: str | None) -> None:
+@pytest.mark.parametrize(("orchestration", "reviewer"), [
+    (None, "human"),  # the built-in roster when orchestration.yaml is absent
+    (ONE_AI, "opus"),
+    (ONE_AI + "policy: {integrity_gate: false}\n", "opus"),
+])
+def test_gate_off_or_absent_ignores_findings(
+    tmp_path: Path, orchestration: str | None, reviewer: str,
+) -> None:
     repo = _leaf_removes_a_test(tmp_path, orchestration)
-    _approve(repo)
+    _approve(repo, model=reviewer)
     assert _gate(repo).passed
 
 
 def test_gate_switched_on_only_on_the_leaf_branch_is_not_read(tmp_path: Path) -> None:
-    repo = _leaf_removes_a_test(tmp_path, ROSTER)
+    repo = _leaf_removes_a_test(tmp_path, ONE_AI)
     commit_file(repo, "roadmap/orchestration.yaml", GATE_ON, "turn the integrity gate on here only")
     _approve(repo)
     assert _gate(repo).passed
@@ -131,7 +137,7 @@ def test_mark_reviewed_yes_refuses(tmp_path: Path, capsys) -> None:
 
 
 def test_finish_refuses_once_the_integration_branch_turns_the_gate_on(tmp_path: Path, capsys) -> None:
-    repo = _summarised(_leaf_removes_a_test(tmp_path, ROSTER))
+    repo = _summarised(_leaf_removes_a_test(tmp_path, ONE_AI))
     assert _exit(mir.main, "--yes", "--repo-root", str(repo)) == 0
     git(repo, "checkout", "-q", "dev")
     commit_file(repo, "roadmap/orchestration.yaml", GATE_ON, "integrity gate on")
@@ -149,7 +155,7 @@ def test_schemas_accept_the_new_fields() -> None:
     roadmap = json.loads((SCHEMAS / "roadmap.schema.json").read_text())
     Draft202012Validator(roadmap).validate({"version": 1, "nodes": [{**NODE, "planned_test_changes": [FINDING]}]})
     assert validate_orchestration_dict(yaml.safe_load(GATE_ON)) is None
-    assert validate_orchestration_dict({**yaml.safe_load(ROSTER), "policy": {"integrity_gate": "yes"}})
+    assert validate_orchestration_dict({**yaml.safe_load(ONE_AI), "policy": {"integrity_gate": "yes"}})
 
 
 @pytest.mark.parametrize("planned", [[], [FINDING]])
