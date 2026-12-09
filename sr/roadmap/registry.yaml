@@ -90,7 +90,8 @@ entries:
       - tests/support/manifest_allowlist.txt
     started: '2026-12-09'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-09T14:22:23+00:00'
   - codename: codex-worker-project-hooks-warning
     node_id: M16.8.39
     branch: feature/rm-codex-worker-project-hooks-warning
