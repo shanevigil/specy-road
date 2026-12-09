@@ -488,7 +488,8 @@
         "docs/dev-workflow.md",
         "docs/git-workflow.md",
         "docs/git-workflow-preferences.md",
-        "tests/parity/command_map.yaml"
+        "tests/parity/command_map.yaml",
+        "specy_road/feature_rm_registry.py"
       ],
       "type": "task"
     }
