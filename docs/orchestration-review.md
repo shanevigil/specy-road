@@ -89,12 +89,21 @@ switch). A human accepts it with `specy-road review accept-policy <NODE_ID>`,
 which needs a terminal, prints the changes, asks for the node id typed back and
 writes `work/reviews/<NODE_ID>/POLICY-ACCEPTED.yaml`
 (`schemas/policy-acceptance.schema.json`); or the leaf is claimed again.
-`specy-road review accept-policy --all-open` does that for every open claim
-whose pin differs from the integration branch: it prints each distinct set of
-changes once, with the leaves that set affects, asks for those node ids typed
-back once, and writes each of those leaves its own `POLICY-ACCEPTED.yaml`. A
-leaf whose pin still matches is not listed and gets no file. It needs a
-terminal, the same as one node. An
+`specy-road review accept-policy --all-open` confirms every open claim this
+clone can read whose pin differs from the integration branch: it prints each
+distinct set of changes once, with the leaves that set affects, asks for those
+node ids typed back once, and writes each of those leaves its own
+`POLICY-ACCEPTED.yaml`. A leaf whose pin still matches, or that was claimed
+with no pin, is not listed and gets no file. A claim whose registered branch
+is neither a local branch nor the configured remote-tracking ref is named
+before that prompt, with both missing refs and no pin verdict. Retry it with
+`git fetch`, or `specy-road review accept-policy <NODE_ID>` in a clone that
+has the branch. It is not in the confirmation and gets no file. Confirming the
+ids in the prompt is a partial batch: exit 0, and a file only for each of
+those ids. A batch that names skips and has nothing to accept writes nothing
+and exits 1. A batch whose readable pins all match or are absent, and that
+skipped no claim, prints that there is nothing to accept and exits 0. It needs
+a terminal, the same as one node. An
 acceptance counts only for its node and the two digests it names, so a later
 change needs a new one; an invalid file is a gate problem, never an
 acceptance. So is a dangling `POLICY-ACCEPTED.yaml` link or a parent directory
@@ -113,9 +122,20 @@ The fingerprint is the digest of four committed values: `roster`, `substitutions
 
 When that digest matches the policy on the integration branch, the rules that will judge the leaf are the rules it started under. The gate passes that check with no human.
 
-A person is asked when the digest differs, because the review rules changed after this work started. The gate is not met. Its refusal says that in plain language, says what approving means, and lists the raw change lines below. `review accept-policy` prints the same explanation and the same lines, and waits for the node id typed back. With `--all-open` it waits for every affected node id, once. Both name `specy_road.review_policy_pin`, the module installed with the package, which states this rule. `docs/` is not in the wheel.
+A person is asked when the digest differs, because the review rules changed after this work started. The gate is not met. Its refusal says that in plain language, says what approving means, and lists the raw change lines below. `review accept-policy` prints the same explanation and the same lines, and waits for the node id typed back. With `--all-open` it waits once for the open claims this clone can read whose pins differ, and names each claim whose registered branch is neither a local nor a remote-tracking ref. Both name `specy_road.review_policy_pin`, the module installed with the package, which states this rule. `docs/` is not in the wheel.
 
 An acceptance covers one leaf and two digests: the digest pinned at claim, and the digest on the integration branch when the person accepted. The file is `work/reviews/<NODE_ID>/POLICY-ACCEPTED.yaml` (`specy_road/schemas/policy-acceptance.schema.json` in the installed package). It does not cover another leaf, and it does not cover a later change to the policy. `--all-open` does not widen that. One confirmation writes one such file per listed leaf, each naming that leaf's own two digests.
+
+`--all-open` puts a claim in the confirmation only when this clone can read it
+and its pin differs. A claim whose registered branch is neither a local branch
+nor the configured remote-tracking ref is named as skipped, with no pin
+verdict. Retry that claim with `git fetch`, or
+`specy-road review accept-policy <NODE_ID>` in a clone that has the branch.
+A confirmed partial batch (the prompt's ids were typed) exits 0 and writes one
+`POLICY-ACCEPTED.yaml` per confirmed id. A batch that skipped claims and has
+nothing to accept names every skipped id, writes nothing, and exits 1. That is
+not the batch whose readable pins all match or are absent, which prints that
+there is nothing to accept and exits 0.
 
 To decline, do not type the confirmation. Re-claim the leaf: `abort-task-pickup` releases it, and claiming it again pins the policy then in force. A wrong confirmation, or a run with no terminal, writes nothing.
 

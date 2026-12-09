@@ -21,9 +21,15 @@ protection.
 A matching digest passes with no human: the rules that will judge the leaf are the ones it started
 under. A different digest means the review rules changed after the work started, so the gate asks a
 person. ``review accept-policy <ID>`` records an acceptance for that leaf and those two digests
-only; ``--all-open`` asks once for every open claim whose pin differs, prints each distinct set of
-changes once with the leaves it affects, and writes each of those leaves the same per-leaf file.
-Re-claiming the leaf declines and pins the policy then in force. The prompt and the gate refusal
+only. ``--all-open`` asks once for every open claim this clone can read whose pin differs, prints
+each distinct set of changes once with the leaves it affects, and writes each of those leaves the
+same per-leaf file. A claim whose registered branch is neither a local branch nor its
+remote-tracking ref is named and skipped: it is not confirmed and gets no file. Retry with
+``git fetch``, or ``review accept-policy <ID>`` in a clone that has the branch. A confirmed partial
+batch exits 0 and writes files only for the confirmed ids. Skips and nothing to accept name every
+skipped id, write nothing and exit 1; readable pins that all match or are absent print that there
+is nothing to accept and exit 0. Re-claiming the leaf declines and pins the policy then in force.
+The prompt and the gate refusal
 name this module, which is installed with the package. The ``review accept-policy`` command itself
 lives in :mod:`specy_road.bundled_scripts.review_cli`: it loads the roadmap through the public
 loader, and the gate imports this module, so the gate's imports never reach the loader.
