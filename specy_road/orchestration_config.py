@@ -309,15 +309,17 @@ def harness_model_source(
 ) -> tuple[str | None, str]:
     """``(model, field)``: the model id a harness is told for roster ``entry`` and the field it
     came from. The entry's ``harness_model``, else the profile's ``api_id``, else the roster
-    ``id``; for a ``cursor`` entry the roster ``id`` outranks a concrete profile ``api_id``, since
-    the id is the Cursor selector (with any effort suffix the api_id drops). ``None`` (a profile
+    ``id``. One exception: a ``cursor`` entry launched with the default command (no
+    ``channels.cli``) is told its roster ``id`` before a concrete profile ``api_id``, since the id
+    is the Cursor selector (with any effort suffix the api_id drops). A ``channels.cli`` runs as
+    written, so its entry keeps the ``api_id`` order like every other harness. ``None`` (a profile
     whose ``api_id`` is empty or ``unknown``) means the harness's default."""
     if entry.get("harness_model"):
         return str(entry["harness_model"]), "harness_model"
     if profile_api_id is not None:
         if profile_api_id.strip().lower() in ("", "unknown"):
             return None, "profile api_id"
-        if entry.get("harness") != "cursor":
+        if entry.get("harness") != "cursor" or (entry.get("channels") or {}).get("cli"):
             return profile_api_id, "profile api_id"
     return str(entry["id"]), "roster id"
 

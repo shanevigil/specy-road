@@ -302,17 +302,35 @@ def test_reported_models_read_the_first_init_event_and_every_result() -> None:
     assert normalise("Claude Opus 5.5") == "claude-opus-5-5"
 
 
-@pytest.mark.parametrize("lines, want", [
-    (['{"type": "result", "model": "gpt-5.6-sol"}'], ("gpt-5.6-sol", "mismatch")),               # result only
-    (['{"type": "result", "modelUsage": {"Claude Opus 5.5": {}}}'], ("Claude Opus 5.5", "match")),
+OPUS_ENTRY = {"id": "opus"}
+CURSOR_OPUS = {"id": "opus", "harness": "cursor"}   # opus is not an alias of the profile's api_id
+CURSOR_CLI_OPUS = {**CURSOR_OPUS, "channels": {"cli": "agent -p --model claude-opus-5-5 {prompt}"}}
+
+
+@pytest.mark.parametrize("lines, entry, want", [
+    (['{"type": "result", "model": "gpt-5.6-sol"}'], OPUS_ENTRY,
+     ("gpt-5.6-sol", "mismatch")),   # result only
+    (['{"type": "result", "modelUsage": {"Claude Opus 5.5": {}}}'], OPUS_ENTRY,
+     ("Claude Opus 5.5", "match")),
     (['{"type": "system", "subtype": "init", "model": "claude-opus-5-5"}',
-      '{"type": "result", "model": "gpt-5.6-sol"}'], ("gpt-5.6-sol", "mismatch")),   # a matching init hides nothing
-    ([], (None, "unreported")),
-    ('{"type": "result", "model": "gpt-5.6-sol", "note": "a\u2028b"}\n', ("gpt-5.6-sol", "mismatch")),   # \n only
-    ([CURSOR_INIT], ("Grok 4.7 256K High", "mismatch")),   # a captured Cursor init line names its display name
+      '{"type": "result", "model": "gpt-5.6-sol"}'], OPUS_ENTRY,
+     ("gpt-5.6-sol", "mismatch")),   # a matching init hides nothing
+    ([], OPUS_ENTRY, (None, "unreported")),
+    ('{"type": "result", "model": "gpt-5.6-sol", "note": "a\u2028b"}\n', OPUS_ENTRY,
+     ("gpt-5.6-sol", "mismatch")),   # \n only
+    ([CURSOR_INIT], OPUS_ENTRY,
+     ("Grok 4.7 256K High", "mismatch")),   # a captured Cursor init line names its display name
+    # cursor's default command passes the roster id before a concrete api_id; a channels.cli runs as
+    # written, so its entry is checked against the api_id, as on every other harness
+    (['{"type": "result", "model": "opus"}'], CURSOR_OPUS, ("opus", "match")),
+    (['{"type": "result", "model": "claude-opus-5-5"}'], CURSOR_OPUS,
+     ("claude-opus-5-5", "mismatch")),
+    (['{"type": "result", "model": "claude-opus-5-5"}'], CURSOR_CLI_OPUS,
+     ("claude-opus-5-5", "match")),
 ])
-def test_check_run_flags_any_reported_model_that_is_not_the_rostered_one(lines: list[str], want: tuple) -> None:
-    assert check_run(lines, {"id": "opus"}, load_profile(OPUS)) == want
+def test_check_run_flags_any_reported_model_that_is_not_the_rostered_one(
+        lines: list[str] | str, entry: dict, want: tuple) -> None:
+    assert check_run(lines, entry, load_profile(OPUS)) == want
 
 
 TERRA = {"id": "terra", "harness_model": "gpt-6.1-terra"}

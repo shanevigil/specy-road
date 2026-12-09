@@ -113,11 +113,11 @@ def rostered(root: Path, model: str) -> tuple[dict[str, Any], Any]:
 def resolve_effective_model(entry: dict[str, Any], profile: Any = None) -> str | None:
     """The one model a roster ``entry`` stands for, or ``None`` when it has none. It applies
     :func:`~specy_road.orchestration_config.harness_model`: the entry's ``harness_model``, else the
-    profile's ``api_id``, else the roster ``id`` (for ``cursor``, the roster ``id`` before a
-    concrete ``api_id``). The result is rejected when empty or the ``unknown`` sentinel, whichever
-    step produced it (an explicit ``harness_model: unknown``, a profile ``api_id`` of ``unknown``,
-    or an ``id`` of ``unknown`` with no profile). ``prompt`` shows and launches with this model,
-    and :func:`check` compares against it."""
+    profile's ``api_id``, else the roster ``id`` (for ``cursor`` with no ``channels.cli``, the
+    roster ``id`` before a concrete ``api_id``). The result is rejected when empty or the
+    ``unknown`` sentinel, whichever step produced it (an explicit ``harness_model: unknown``, a
+    profile ``api_id`` of ``unknown``, or an ``id`` of ``unknown`` with no profile). ``prompt``
+    shows and launches with this model, and :func:`check` compares against it."""
     model = harness_model(entry, profile.api_id if profile is not None else None)
     return None if (model or "").strip().lower() in ("", "unknown") else str(model)
 

@@ -162,7 +162,10 @@ roster `id` when the profile's `api_id` is concrete; else no model, when that
 profile (the entry routes as `dynamic`, see `routing` below, and an unpinned
 approval does not count). The roster `id` outranks a concrete `api_id` because
 it is the selector Cursor's CLI takes, including an effort suffix such as
-`gemini-4-argon-high` that the vendor's `api_id` drops. When a reviewer launched
+`gemini-4-argon-high` that the vendor's `api_id` drops. The roster `id` is used
+only by the default command: an entry with a `channels.cli` keeps the `api_id`
+order of the other harnesses for everything specy-road resolves (the mismatch
+check, the default resume command). When a reviewer launched
 with the default command reports another model, the `model_mismatch` warning
 names the model passed, the model reported and the field that won
 (`harness_model`, profile `api_id` or roster `id`).
