@@ -410,6 +410,19 @@ Flags match the accepted `--version`/`--help` captures under `model-profiles/har
 `tests/flows/worker/test_worker_adapters.py` and `tests/flows/worker/test_worker_turn_check.py` pin the command shapes. The long-lived protocols (Codex app-server, Grok Build ACP, Claude Agent SDK) are what would add interrupt and steer; they are later adapters behind the same
 interface, not emulated here.
 
+### Project hooks on delegated turns
+
+| Harness | Default executor | Default delegated leaf reviewer |
+| --- | --- | --- |
+| Codex (`codex`) | The isolated profile home does not inherit the operator’s project trust. Adopters observed Codex disable project-local configuration and hooks in untrusted checkouts. | The launcher selects the same isolated home and a read-only policy. Project hooks have the same trust prerequisite. |
+| Claude Code (`claude-code`) | Full mode includes user, project and local settings, so configured project hooks can run. Bare mode suppresses hooks. | The default bare reviewer suppresses hooks. The explicit reviewer alternative selects user settings only, excluding project settings. |
+| Cursor (`cursor`) | The launcher passes `--trust --sandbox enabled`. An adopter observed the project guard fire. | The launcher requests trust with `--mode ask --trust`. The probe covered only the executor. Whether a reviewer hook fires depends on its configuration and the tool invoked. |
+| Generic (`generic`) | The roster’s executor command determines hook behavior. | The configured reviewer command determines hook behavior. |
+
+Fresh Codex delegation warns immediately. After the turn, inspect `post_run_check.detail.findings`
+with `specy-road worker events <worker_id> --json`. A `project_config_disabled` finding records
+Codex’s startup diagnostic for that turn. Without the diagnostic, hook status remains unknown.
+
 ## Checks that need a real installation
 
 None of these is claimed by the test suite; run them before relying on the

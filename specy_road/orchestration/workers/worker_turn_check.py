@@ -19,8 +19,9 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -113,6 +114,7 @@ class TurnWatch:
         self.repo_root, self.rec, self.now = repo_root, rec, now
         self.before = git_state(Path(rec.worktree), repo_root)
         self.proc: subprocess.Popen | None = None   # the harness, once started: what the watchdog stops
+        self.project_config_disabled = False
         self.denials: list[str] = []
         self.interactive: list[str] = []   # question-tool names this turn; one finding however many lines
         self.failed: str | None = None   # the last error no completed turn followed: the turn failed
@@ -139,6 +141,16 @@ class TurnWatch:
             if detail.get("error") == "rate_limit":
                 self._watchdog(detail)
 
+    def read_codex_startup(self, lines: Iterable[str]) -> None:
+        """Look for Codex's standalone diagnostic among this turn's interleaved stderr and JSON events."""
+        for line in lines:
+            if re.fullmatch(
+                r"Untrusted project-local configuration is disabled"
+                r"(?:\. Run `?codex exec --trust\b.*|\.)?", line.strip()
+            ):
+                self.project_config_disabled = True
+                break
+
     def exited(self, code: int) -> None:
         """The harness's exit code, read before :func:`close_turn`: a non-zero exit (a SIGKILL included, which no
         stream event reports) is a failed turn, unless a usage limit already explains the stop."""
@@ -161,6 +173,9 @@ class TurnWatch:
 
     def stream_findings(self) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
+        if self.project_config_disabled:
+            out.append({"kind": "project_config_disabled",
+                        "summary": "Codex disabled project-local configuration and its hooks."})
         if self.denials:
             out.append({"kind": "permission_denied", "count": len(self.denials),
                         "summary": f"{len(self.denials)} permission denial(s): " + "; ".join(self.denials[:3])})

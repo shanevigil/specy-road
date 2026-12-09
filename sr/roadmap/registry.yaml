@@ -81,19 +81,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: codex-worker-project-hooks-warning
-    node_id: M16.8.39
-    branch: feature/rm-codex-worker-project-hooks-warning
-    touch_zones:
-      - specy_road/bundled_scripts/worker_cli.py
-      - specy_road/orchestration/workers/worker_runner.py
-      - specy_road/orchestration/workers/worker_turn_check.py
-      - tests/flows/worker/test_worker_cli.py
-      - tests/flows/worker/test_worker_turn_check.py
-      - docs/orchestration-workers.md
-    started: '2026-12-09'
-    owner: savigil
-    implementation_review: pending
   - codename: prompt-child-orchestration-role
     node_id: M16.8.43
     branch: feature/rm-prompt-child-orchestration-role
@@ -127,6 +114,74 @@ entries:
       - tests/unit/test_role_prompt_reviewer.py
       - docs/orchestration.md
       - docs/orchestration-harness-launch.md
+      - tests/conftest.py
+      - tests/flows/review/test_review_override.py
+    started: '2026-12-09'
+    owner: savigil
+    implementation_review: pending
+  - codename: committed-review-tier
+    node_id: M16.8.44
+    branch: feature/rm-committed-review-tier
+    touch_zones:
+      - specy_road/review_override.py
+      - specy_road/review_gate.py
+      - specy_road/review_target.py
+      - specy_road/roadmap_load_at_ref.py
+      - specy_road/text_sections.py
+      - sr/tools/tier.py
+      - tests/flows/review/test_review_override.py
+      - tests/flows/review/test_delta_review.py
+      - tests/flows/review/test_sheet_edits_keep_approvals.py
+      - docs/orchestration-review.md
+    started: '2026-12-09'
+    owner: savigil
+    implementation_review: pending
+  - codename: agent-review-fixtures
+    node_id: M16.8.53
+    branch: feature/rm-agent-review-fixtures
+    touch_zones:
+      - tests/support/
+      - tests/flows/review/
+      - tests/flows/finish/
+      - tests/flows/orchestrate/
+      - tests/flows/worker/
+      - tests/flows/registry/
+      - tests/flows/roadmap/
+      - tests/flows/release/
+      - tests/gui/
+      - tests/sandbox/pm_gui_orchestration/sandbox_setup.py
+      - tests/parity/process/corpus.py
+      - tests/parity/process/golden/milestone_close.txt
+      - tests/parity/orchestration_state/rows.py
+      - tests/parity/orchestration_state/golden/review_no_worker.txt
+      - tests/parity/orchestration_state/golden/review_no_worker.snapshot.txt
+      - tests/parity/test_review_map.py
+      - tests/parity/review_gate/cases/gate_rows.yaml
+      - tests/parity/review_gate/test_review_gate_decision_table.py
+      - tests/sandbox/pm_gui_orchestration/browser_check.py
+    started: '2026-12-09'
+    owner: savigil
+    implementation_review: pending
+  - codename: finish-publish-after-land
+    node_id: M16.8.49
+    branch: feature/rm-finish-publish-after-land
+    touch_zones:
+      - specy_road/bundled_scripts/finish_task.py
+      - specy_road/finish_modes.py
+      - specy_road/finish_land_integration.py
+      - specy_road/finish_land_local.py
+      - specy_road/finish_milestone_rollout.py
+      - tests/flows/finish/test_finish_merge_failure_undo.py
+      - tests/flows/finish/test_finish_land_check.py
+      - tests/flows/finish/test_finish_pr_mode_merge.py
+      - tests/flows/finish/test_rollup_branch_cleanup.py
+      - tests/flows/finish/test_finish_merge_mode.py
+      - tests/flows/decisions/test_project_preferences.py
+      - docs/dev-workflow.md
+      - docs/git-workflow.md
+      - docs/git-workflow-preferences.md
+      - tests/parity/command_map.yaml
+      - specy_road/feature_rm_registry.py
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending

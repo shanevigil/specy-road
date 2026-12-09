@@ -42,6 +42,7 @@ def test_delegate_returns_at_once_and_is_idempotent(tmp_path: Path, capsys) -> N
     assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus", "--json", "--repo-root", str(repo)) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["created"] and out["worker_id"] == "w-0001" and out["harness"] == "claude-code"
+    assert "warning" not in out
     assert out["worktree"] == str(repo.resolve())           # the claim's branch is checked out here
     assert (repo / "work" / "prompt-M1.1-executor-opus.md").is_file()
     assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus", "--json", "--repo-root", str(repo)) == 0
@@ -49,6 +50,22 @@ def test_delegate_returns_at_once_and_is_idempotent(tmp_path: Path, capsys) -> N
     rec = wait_for_worker(repo, "w-0001")
     assert rec.state == "idle" and rec.provider_session_id and rec.contract_hash and rec.billing_route == "claude_subscription"
     assert [e.type for e in ws.events_since(repo, "w-0001")][-1] == "completion"
+
+
+@pytest.mark.parametrize("output", [[], ["--json"]], ids=["text", "json"])
+def test_codex_delegate_warns_about_default_project_trust(tmp_path: Path, capsys, output) -> None:
+    script = tmp_path / "fake.py"
+    script.write_text(FAKE)
+    roster = worker_roster(f"{sys.executable} {script} {{prompt}} {{session}}")
+    repo = make_review_repo(tmp_path, orchestration=roster.replace("claude-code", "codex")
+                            .replace("anthropic", "openai").replace("claude_subscription", "chatgpt"))
+    assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus",
+                          *output, "--repo-root", str(repo)) == 0
+    result = capsys.readouterr().out
+    warning = json.loads(result)["warning"] if output else result
+    assert "default Codex profile" in warning and "project trust" in warning and "hooks" in warning
+    assert "worker events w-0001 --json" in warning and "post_run_check" in warning
+    wait_for_worker(repo, "w-0001")
 
 
 def test_delegate_refusals(tmp_path: Path, capsys) -> None:

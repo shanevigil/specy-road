@@ -209,16 +209,24 @@ def cmd_delegate(ns: argparse.Namespace) -> int:
         state.update(worker_id=rec.worker_id, created=created, state=rec.state,
                      worktree=rec.worktree,
                      harness=rec.harness, model=rec.model, pid=rec.pid)
+        if created and rec.harness == "codex":
+            state["warning"] = (
+                "The default Codex profile does not inherit the operator's project trust. "
+                "You cannot rely on project-local hooks. After the turn, see post_run_check "
+                f"in `specy-road worker events {rec.worker_id} --json`."
+            )
         return dict(state)
 
     rc = _with_op(ns, root, "delegate", go)
     if rc is not None:
         return rc
     verb = "delegated" if state["created"] else "already active"
-    return _emit(ns, state,
-                 [f"{state['worker_id']}: {verb} — {ns.node_id} on "
-                  f"{state['harness']}/{state['model']} "
-                             f"in {state['worktree']}", "Poll with `specy-road worker sync`."])
+    lines = [f"{state['worker_id']}: {verb} — {ns.node_id} on "
+             f"{state['harness']}/{state['model']} in {state['worktree']}",
+             "Poll with `specy-road worker sync`."]
+    if "warning" in state:
+        lines.append(state["warning"])
+    return _emit(ns, state, lines)
 
 
 def _with_stalls(

@@ -166,7 +166,9 @@
         "tests/cli/test_grind_session.py",
         "tests/unit/test_role_prompt_reviewer.py",
         "docs/orchestration.md",
-        "docs/orchestration-harness-launch.md"
+        "docs/orchestration-harness-launch.md",
+        "tests/conftest.py",
+        "tests/flows/review/test_review_override.py"
       ],
       "type": "task"
     },
@@ -488,7 +490,8 @@
         "docs/dev-workflow.md",
         "docs/git-workflow.md",
         "docs/git-workflow-preferences.md",
-        "tests/parity/command_map.yaml"
+        "tests/parity/command_map.yaml",
+        "specy_road/feature_rm_registry.py"
       ],
       "type": "task"
     }
