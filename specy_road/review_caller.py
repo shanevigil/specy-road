@@ -15,6 +15,12 @@ worker files only as its own model, a harness only for a roster entry on that ha
 and why>'``, stored as ``human_filed``; the gate counts such a record only when it is signed or
 ``policy.count_human_filed_reviews`` is on. ``review delegate`` and ``prompt --channel cli --run`` file through
 ``file_review`` and are not checked here. Cooperative, like READY: ``policy.signed_reviews`` is the strong check.
+
+:func:`direct_person_refusal` is the stricter check of a command only a person at a terminal may run (``review
+defer``, ``review accept-policy``, a ``human:`` criterion's ``decisions close``, and ``mark-implementation-reviewed``'s
+interactive human approval and operator decision). It refuses any set ``SPECY_ROAD_ORCHESTRATION_ROLE``, any
+``SPECY_ROAD_WORKER_ID`` (readable or not) and any harness marker, two or more included, whether or not stdin is a
+terminal; each command keeps its own terminal check. A process that clears every marker still passes as a person.
 """
 
 from __future__ import annotations
@@ -25,6 +31,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
 from specy_road.orchestration_config import effective_config, roster_entry
 from specy_road.review_policy_pin import policy_source
 from specy_road.orchestration.workers.worker_state import load_record
@@ -52,8 +59,30 @@ def caller(repo_root: Path, env: Mapping[str, str] | None = None) -> tuple[str, 
             return "worker", load_record(repo_root, wid).model
         except Exception as e:   # any record that cannot be read, decoded, parsed or validated: fail closed
             raise CallerError(f"SPECY_ROAD_WORKER_ID is {wid!r}, which names no readable worker record ({e})") from None
-    found = [h for h, var, want in HARNESS_MARKERS if (env.get(var) == want if want else env.get(var))]
+    found = harness_markers(env)
     return ("harness", found[0]) if len(found) == 1 else None
+
+
+def harness_markers(env: Mapping[str, str]) -> list[str]:
+    """Each harness of :data:`HARNESS_MARKERS` whose marker ``env`` carries."""
+    return [h for h, var, want in HARNESS_MARKERS if (env.get(var) == want if want else env.get(var))]
+
+
+def direct_person_refusal(repo_root: Path, env: Mapping[str, str] | None = None) -> str | None:
+    """Why this command is not a person's own, else ``None`` (module docstring): an orchestration role, a worker
+    (an unreadable ``SPECY_ROAD_WORKER_ID`` included) or a harness marker. Unlike :func:`caller`, two or more
+    markers refuse too: only zero markers is a plain terminal."""
+    env = os.environ if env is None else env
+    if (role := env.get(ROLE_ENV)) is not None:
+        return f"{ROLE_ENV} is {role!r}, so this command runs as an agent"
+    try:
+        who = caller(repo_root, env)
+    except CallerError as e:
+        return str(e)
+    found = harness_markers(env)
+    if who is None and not found:
+        return None
+    return f"this command runs under {who[0]} {who[1]}" if who else f"this command runs under {', '.join(found)}"
 
 
 def _attestation_problem(text: str | None) -> str | None:

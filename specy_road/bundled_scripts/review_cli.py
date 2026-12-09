@@ -820,6 +820,9 @@ def cmd_accept_policy(ns: argparse.Namespace) -> int:
         print(f"error: {reason}; nothing was written", file=sys.stderr)
         return 1
     root = resolve_repo_root(ns)
+    if reason := review_caller.direct_person_refusal(root):
+        print(f"error: a human accepts a review policy change: {reason}; nothing was written", file=sys.stderr)
+        return 1
     try:
         if ns.all_open:
             return _accept_all(root)
