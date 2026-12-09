@@ -123,6 +123,7 @@ policy: {reviewers_required: 1}
     assert [ln.split()[3] for ln in said] == ["forced", "yolo"]
     assert "(cursor_force: true)" in said[0] and "channels.cli passes" in said[1] and "channels.cli_resume" in said[1]
     assert all("every command not explicitly denied" in ln for ln in said)
+    assert "without Grok Build's sandbox" in said[0] and "cursor_force: true" in said[0]
     with pytest.raises(SystemExit):
         doctor.main(["--repo-root", str(repo)])
     assert [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("! cursor --force:")] == said

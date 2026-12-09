@@ -544,7 +544,7 @@ def print_injected_context(project_root: Path) -> None:
             print(f"context: {harness} reads {'; '.join(f.describe() for f in meter[harness])} — "
                   f"no documented limit; {_totals(meter[harness])} per session")
         if harness == "Cursor" and (nested := cursor_nested_agents(root, top)):
-            print("context: note — Cursor also applies "
+            print("context: note — Grok Build also applies "
                   f"{'; '.join(f.describe() for f in _measured(nested, top))} "
                   "when the agent edits a file below it; not counted per session")
     _print_machine_local(root, top)

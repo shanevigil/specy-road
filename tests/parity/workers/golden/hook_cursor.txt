@@ -1,7 +1,7 @@
 $ specy-road hook_cursor
 exit: 0
 --- stdout ---
-{"argv": ["hook", "--format", "cursor", "--print-config"], "exit": 0, "out": "{\n  \"version\": 1,\n  \"hooks\": {\n    \"beforeSubmitPrompt\": [\n      {\"command\": \"specy-road worker hook --format cursor\", \"timeout\": 10}\n    ]\n  }\n}\n", "err": "# Put the snippet in .cursor/hooks.json. The hook answers {\"continue\": true} so the prompt always goes through. Cursor's conversation_id is what `agent --resume` names, so it matches the worker's session id.\n"}
+{"argv": ["hook", "--format", "cursor", "--print-config"], "exit": 0, "out": "{\n  \"version\": 1,\n  \"hooks\": {\n    \"beforeSubmitPrompt\": [\n      {\"command\": \"specy-road worker hook --format cursor\", \"timeout\": 10}\n    ]\n  }\n}\n", "err": "# Put the snippet in .cursor/hooks.json. The hook answers {\"continue\": true} so the prompt always goes through. Grok Build's conversation_id is what `agent --resume` names, so it matches the worker's session id.\n"}
 {"argv": ["hook", "--format", "cursor"], "exit": 0, "out": "{\"continue\": true}\n", "err": ""}
 {"argv": ["hook", "--format", "cursor"], "exit": 0, "out": "{\"continue\": true}\n", "err": ""}
 {"argv": ["hook", "--format", "cursor"], "exit": 0, "out": "{\"continue\": true}\n", "err": "worker hook: ignored (Expecting value: line 1 column 1 (char 0))\n"}

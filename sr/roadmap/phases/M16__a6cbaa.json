@@ -454,6 +454,29 @@
         "docs/file-limits.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: In a real disposable linked-worktree fixture with leaf ID and project root supplied, default fresh and resumed executor argv each encode the same six extra writable roots in `-c sandbox_workspace_write.writable_roots=…`. Decoding the argument yields exactly the current worktree’s absolute Git directory, common `objects`, `refs`, and `logs`, the project’s shared sessions directory, and that leaf’s review directory. Exercise top-level and nested project layouts and a path containing spaces and a quote. There is one source of extra roots on each turn, with no `--add-dir` on resume.",
+        "A2: Offline adapter tests show both turns retain the executor’s existing workspace-write and approval policy. Reviewer argv retains read-only access. A plain checkout, omitted leaf context, and an explicit custom command acquire no new default roots. In the linked fixture the decoded list excludes the common Git root, config, hooks, another worktree’s Git directory, the main checkout, `work/.workers`, and a sibling review directory.",
+        "A3: Missing coordination directories in the fixture can be prepared safely. A redirected coordination path or an identified linked worktree whose required Git paths cannot be resolved causes command construction to refuse with the offending path or resolution error. The worker guide describes the qualified configuration, resume mechanism, and remaining host limits in both places that describe the workaround."
+      ],
+      "codename": "codex-linked-worktree-handoff",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.38",
+      "node_key": "0e0501e3-55b0-4636-9a02-a0c150ac3729",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.38_codex-linked-worktree-handoff_0e0501e3-55b0-4636-9a02-a0c150ac3729.md",
+      "sibling_order": 34,
+      "status": "Not Started",
+      "title": "Give a linked-worktree Codex executor the narrow handoff grant",
+      "touch_zones": [
+        "specy_road/orchestration/workers/worker_adapter_codex.py",
+        "tests/flows/worker/test_worker_handoff_writable.py",
+        "docs/orchestration-workers.md"
+      ],
+      "type": "task"
     }
   ]
 }

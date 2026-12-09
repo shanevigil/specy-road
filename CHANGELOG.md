@@ -18,6 +18,10 @@ body. Keep section bodies focused; link to PRs for detail.
   work-template copy moves to `upgrade_templates.py`, and the `git-workflow.yaml` migrations, the
   file-limits notice and the line-cap report to `upgrade_reports.py`; `specy-road upgrade` behaves
   as before.
+- The warnings and notes specy-road prints for the `cursor` harness name the product Grok Build
+  (the `--force` warning, the context note, the session-guard, worker-hook and orchestration-guard
+  notes, and the skills messages); the commands, flags, paths and harness values they show are
+  unchanged.
 - Docs, adoption prompts and shipped templates name the editor and its agent Grok Build (formerly
   Cursor), after the vendor's rename; the `cursor` harness, roster and `--ai`/`--format` values,
   `.cursor/` paths, `CURSOR_*` variables and the `agent` binary are unchanged.

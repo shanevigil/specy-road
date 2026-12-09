@@ -485,7 +485,7 @@ def force_warnings(roster: list[dict[str, Any]]) -> list[str]:
         if how:
             out.append(f"! cursor --force: {entry.get('id')} ({'; '.join(how)}) runs every command "
                        "not explicitly "
-                       "denied, without Cursor's sandbox; see docs/orchestration-workers.md "
+                       "denied, without Grok Build's sandbox; see docs/orchestration-workers.md "
                        "(Permissions)")
     return out
 

@@ -317,7 +317,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.29_grok-build-rename-printed-messages_31c1cecb-bb99-4285-988c-1071eae093f8.md",
       "sibling_order": 25,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_adapters.py",
@@ -398,9 +398,11 @@
     },
     {
       "acceptance": [
-        "A1: with several open claims whose pinned policy differs, where one claim's registered branch is neither a local branch nor <remote>/<branch> in this clone, review accept-policy --all-open lists that claim as skipped with the reason and the clone-side command to run (review accept-policy <NODE_ID> in the clone holding the branch), still asks for one terminal confirmation, writes one acceptance file for each readable claim, and exits 0 when at least one was accepted and the rest were only skipped for this reason. Today's message 'registered branch ... is neither a local branch nor origin/...; nothing was written' no longer aborts the batch. Any other unreadable claim or policy error still refuses the whole run and writes nothing.",
-        "A2: the terminal requirement is unchanged (non-tty refuses, exit 1, nothing written); single-node accept-policy behaves as today, including its refusal for a branch it cannot find; no acceptance is written for a skipped claim.",
-        "A3: tests through the public CLI in tests/flows/review/test_review_policy_pin.py: two open claims with differing pins, one branch present and one only in another clone; --all-open accepts the first, names the second as skipped with the command, exits 0; with every claim missing it exits 1 and writes nothing. docs/orchestration-review.md says --all-open skips claims held in other clones and how to accept those; one CHANGELOG [Unreleased] Fixed line; gates pass."
+        "A1: Use the public `review accept-policy` CLI in a disposable local repository. To make a registered branch unavailable, keep its registry entry and remove both its local ref and its configured remote-tracking ref. Start each case with no acceptance files. A mixed batch accepts exactly the confirmed changes. Include a claim with both refs absent, readable claims with differing pins, and readable claims with matching or absent pins. Leave one differing claim available only through its configured remote-tracking ref. Before prompting, the batch names the skipped ID, the missing local and remote-tracking refs, and two recovery options: `git fetch` or `specy-road review accept-policy <ID>` in a clone that has the branch. It gives no pin verdict for that ID. The single terminal prompt requests exactly the readable differing IDs, sorted and space-separated. Enter that string and check exit 0. Under `work/reviews/<ID>/`, exactly those IDs have a `POLICY-ACCEPTED.yaml`. Inspect each file’s `node_id`, `pinned_sha256`, and `accepted_sha256` against that claim and the current integration policy.",
+        "A2: A batch with nothing to write gives an unambiguous result. Check three cases: all registered branches unavailable, one unavailable plus a readable matching pin, and only readable matching or absent pins. All three return without prompting or writing. The first two name every skipped ID and exit 1. The third prints “nothing to accept” and exits 0.",
+        "A3: Other scan errors still refuse the entire batch. Place a readable differing claim and an unavailable branch before a later bad entry. Exercise two variants: an unknown node ID and a readable claim with a malformed pin trailer. In each case check that the CLI reports the specific target or policy error and “nothing was written,” exits 1 before prompting, and creates no acceptance files, including for the earlier readable change.",
+        "A4: Confirmation and single-node refusals still protect the files. Run the mixed batch with a token that also includes the skipped ID, then with non-TTY stdin. Run single-node `accept-policy <ID>` for the unavailable branch without `--ref`. Check exit 1 and no files in each case, with the corresponding confirmation, terminal, or branch-resolution diagnostic.",
+        "A5: The operator can interpret partial success from the documentation. Read the batch descriptions in the CLI module, installed policy reference, and both `--all-open` passages in `docs/orchestration-review.md`. They describe which claims enter confirmation and which are named as skipped. The guide gives the retry command and distinguishes a confirmed partial batch from a batch with skips and nothing to accept. One `[Unreleased]` Fixed entry describes the reported batch-abort fix."
       ],
       "codename": "accept-policy-all-open-skips-claims-in-other-clones",
       "dependencies": [],
@@ -411,9 +413,10 @@
       "planning_dir": "planning/M16.8.32_accept-policy-all-open-skips-claims-in-other-clones_90d9e656-4fb6-4d96-ad66-cfa74dd565c2.md",
       "sibling_order": 28,
       "status": "Not Started",
-      "title": "review accept-policy --all-open accepts every open claim it can read and names, without failing, those whose branch is only in another clone",
+      "title": "review accept-policy --all-open names claims with unavailable branch refs and accepts readable policy changes after confirmation",
       "touch_zones": [
         "specy_road/bundled_scripts/review_cli.py",
+        "specy_road/review_policy_pin.py",
         "tests/flows/review/test_review_policy_pin.py",
         "docs/orchestration-review.md",
         "CHANGELOG.md"
@@ -447,27 +450,28 @@
     },
     {
       "acceptance": [
-        "A1: validate warns, one line per class like the existing acceptance warnings, for an open leaf whose acceptance names a repository path (a token with a slash or a known file suffix) that none of its touch zones covers",
-        "A2: validate warns for an open agentic leaf whose acceptance requires a person (the words a person, manually, by hand, the owner reads) and that has no human-gate dependency",
-        "A3: both are warnings, never errors; validate's exit code is unchanged; one parametrized test per class in tests/unit/test_validate_acceptance_coverage.py, including a clean leaf that prints nothing",
-        "A4: docs/roadmap-authoring.md names both warnings next to the acceptance checklist; one CHANGELOG line"
+        "A1: On a fresh Codex delegation, `worker delegate` returns immediately with the worker ID and a visible warning that the default Codex profile does not inherit the operator’s project trust, so the coordinator cannot rely on project hooks. The warning identifies where to find the turn’s post-run result. `--json` remains parseable. Other harnesses receive no Codex warning.",
+        "A2: When Codex emits the standalone startup diagnostic `Untrusted project-local configuration is disabled` on stderr, that turn’s `post_run_check.detail.findings` contains one `project_config_disabled` finding explaining that project-local hooks were disabled. This works on exit 0 and sets the existing `post_run_findings` flag. The documented suffix suggesting `codex exec --trust` may follow the diagnostic.",
+        "A3: A clean subsequent turn in the same worker log has no such finding. A Codex JSON tool or assistant message quoting the diagnostic likewise produces none. Silence supplies no positive “hooks loaded” status.",
+        "A4: `docs/orchestration-workers.md` gives a default executor and default delegated leaf-reviewer entry for each of the four registered harnesses, with the distinctions in the table below. A reader can tell which entries have field evidence, which follow from launch options, and which depend on local configuration."
       ],
-      "codename": "validate-flags-unsatisfiable-criteria",
+      "codename": "codex-worker-project-hooks-warning",
       "dependencies": [],
       "execution_milestone": "Agentic-led",
-      "id": "M16.8.35",
-      "node_key": "f2f96b7d-b3ee-4f97-97c3-124c930b6ffb",
+      "id": "M16.8.39",
+      "node_key": "2b8a9d12-425c-4e38-bc2d-fabaa6eb40da",
       "parent_id": "M16.8",
-      "planning_dir": "planning/M16.8.35_validate-flags-unsatisfiable-criteria_f2f96b7d-b3ee-4f97-97c3-124c930b6ffb.md",
-      "sibling_order": 31,
+      "planning_dir": "planning/M16.8.39_codex-worker-project-hooks-warning_2b8a9d12-425c-4e38-bc2d-fabaa6eb40da.md",
+      "sibling_order": 35,
       "status": "Not Started",
-      "title": "validate warns on acceptance criteria a leaf cannot satisfy",
+      "title": "Warn when a Codex worker runs without project-local hooks",
       "touch_zones": [
-        "specy_road/brief_acceptance.py",
-        "specy_road/bundled_scripts/validate_roadmap_checks.py",
-        "tests/unit/test_validate_acceptance_coverage.py",
-        "docs/roadmap-authoring.md",
-        "CHANGELOG.md"
+        "specy_road/bundled_scripts/worker_cli.py",
+        "specy_road/orchestration/workers/worker_runner.py",
+        "specy_road/orchestration/workers/worker_turn_check.py",
+        "tests/flows/worker/test_worker_cli.py",
+        "tests/flows/worker/test_worker_turn_check.py",
+        "docs/orchestration-workers.md"
       ],
       "type": "task"
     }

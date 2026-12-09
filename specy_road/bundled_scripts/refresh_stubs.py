@@ -453,7 +453,8 @@ def report_orphans(orphans: list[str], *, dry_run: bool, pruned: bool) -> None:
     if any(old_command_stub(rel) for rel in orphans):
         print(
             "\nThe */commands/ files are the pre-0.3.0 command stubs. The same commands are now\n"
-            "skills under .agents/skills/ (one file read by Cursor, Codex, and Claude Code), so\n"
+            "skills under .agents/skills/ (one file read by Grok Build, Codex, and Claude Code), "
+            "so\n"
             "delete the old stubs to avoid two /specyrd-… entries:\n  rm "
             + " ".join(rel for rel in orphans if old_command_stub(rel))
         )
