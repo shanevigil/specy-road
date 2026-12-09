@@ -94,7 +94,8 @@ entries:
       - tests/flows/review/test_refusals_name_their_fix.py
     started: '2026-12-07'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-09T05:41:26+00:00'
   - codename: route-criterion-block-to-owner
     node_id: M16.8.36
     branch: feature/rm-route-criterion-block-to-owner
