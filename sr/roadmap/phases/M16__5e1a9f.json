@@ -383,7 +383,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.31_abort-worktree-claim-from-its-own-worktree_6bec8470-3653-4bc1-99c7-7fab5b436432.md",
       "sibling_order": 27,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it",
       "touch_zones": [
         "specy_road/bundled_scripts/abort_task_pickup.py",
