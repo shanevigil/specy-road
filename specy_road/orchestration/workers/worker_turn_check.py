@@ -142,10 +142,8 @@ class TurnWatch:
                 self._watchdog(detail)
 
     def read_codex_startup(self, lines: Iterable[str]) -> None:
-        """Look for Codex's standalone diagnostic before the first JSON event."""
+        """Look for Codex's standalone diagnostic among this turn's interleaved stderr and JSON events."""
         for line in lines:
-            if line.lstrip().startswith("{"):
-                break
             if re.fullmatch(
                 r"Untrusted project-local configuration is disabled"
                 r"(?:\. Run `?codex exec --trust\b.*|\.)?", line.strip()
