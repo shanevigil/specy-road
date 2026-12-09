@@ -121,7 +121,7 @@ def report_finish_already_done_on_branch(
     node_id = node["id"]
     if retry_milestone_rollup_landing(
         repo_root, node_id=node_id, branch=branch, delete_branch=delete_branch,
-        no_milestone_rollup=no_milestone_rollup,
+        no_milestone_rollup=no_milestone_rollup, push_remote=push_remote,
     ):
         raise SystemExit(0)
     ib, remote, _ = resolve_integration_defaults(
