@@ -64,3 +64,16 @@ def insert_at_section_end(lines: list[str], start: int, end: int, block: str) ->
     gap = "\n" * (last == start + 1)
     closing = "".join(lines[last:end]) or "\n" * (end < len(lines))
     return "".join(lines[:last]) + gap + block + "\n" * bool(block) + closing + "".join(lines[end:])
+
+
+def keep_unchanged_lines(old: str, new: str) -> str:
+    """``new`` written over ``old``, with each line whose text is unchanged kept exactly as ``old`` had it.
+
+    Lines are split on ``\\n`` only. A line of ``new`` that ends in ``\\n`` and whose text equals the ``old`` line at
+    the same position, that line's ``\\n`` or ``\\r\\n`` set aside, is written as the ``old`` line, so a CRLF line
+    keeps its CRLF and an unchanged region comes back byte for byte. Every other line is written as ``new`` has it.
+    """
+    news = split_lines(new, keepends=True)
+    olds = split_lines(old, keepends=True) + [""] * len(news)   # "" never ends in \n, so a new line is written
+    return "".join(o if n.endswith("\n") and o.endswith("\n") and o[:-1].removesuffix("\r") == n[:-1] else n
+                   for o, n in zip(olds, news))

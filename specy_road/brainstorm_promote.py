@@ -28,7 +28,7 @@ from specy_road.brainstorm_session import (
     session_path,
     write_session,
 )
-from specy_road.fs_atomic import insert_at_section_end, read_text_exact, split_lines
+from specy_road.fs_atomic import insert_at_section_end, keep_unchanged_lines, read_text_exact, split_lines
 from specy_road.planning_artifacts import (
     normalize_planning_dir, planning_artifact_paths,
 )
@@ -101,7 +101,10 @@ def _through_heading(lines: list[str], start: int) -> str:
 
     One rule for every section edit here: the sheet's own lines (split on ``\\n`` only, each with its
     ending, the heading's included) are kept byte for byte, so a CRLF sheet keeps its CRLF; the lines
-    specy-road adds end in ``\\n``. A heading on the sheet's last line without a newline gets one.
+    specy-road adds end in ``\\n``. A section whose body is written again (:func:`_replace_section`) keeps
+    each unchanged line as written (:func:`specy_road.fs_atomic.keep_unchanged_lines`), so an unchanged body is
+    left as it was; only changed or added lines are written with ``\\n``. A heading on the sheet's last line
+    without a newline gets one.
     """
     head = "".join(lines[:start + 1])
     return head if head.endswith("\n") else head + "\n"
@@ -126,7 +129,8 @@ def _replace_section(text: str, heading: str, body: str, *, append: bool = False
     if span is None:
         return f"{text.rstrip(chr(10))}\n\n## {heading}\n\n{body.strip()}\n" if append else text
     rest = "".join(lines[span[1]:])
-    return f"{_through_heading(lines, span[0])}\n{body.strip(chr(10))}\n" + (f"\n{rest}" if rest else "")
+    new = f"\n{body.strip(chr(10))}\n" + "\n" * bool(rest)
+    return _through_heading(lines, span[0]) + keep_unchanged_lines("".join(lines[span[0] + 1:span[1]]), new) + rest
 
 
 def _intent_body(idea: Idea) -> str:

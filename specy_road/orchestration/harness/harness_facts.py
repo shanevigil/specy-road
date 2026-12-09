@@ -18,8 +18,9 @@ writes :data:`BLOCK_START`.
 Line endings: a ``\\r`` before a line's ``\\n`` (CRLF) is part of that line's ending. The front-matter
 end, ``access:``, its ``cli:`` line, the README anchor and the block's last line are found with it
 ignored; a rewritten ``cli:`` line keeps its ending, an added one takes the ending of the line above
-it, and every other line outside the rendered regions is kept byte for byte. The README block itself
-is rendered, so its lines, the end marker's included, are written with ``\\n``.
+it, and every other line outside the rendered regions is kept byte for byte. The README block is
+rendered again over the old one with :func:`specy_road.fs_atomic.keep_unchanged_lines`: a line whose text
+is unchanged keeps its ending, and a changed or new line is written with ``\\n``.
 
 The version-bump check compares a new capture of a harness's ``--version`` and ``--help``
 output (and any inventory listing) with the accepted one under
@@ -41,7 +42,7 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from specy_road.errors import SpecyError, inherited_init
-from specy_road.fs_atomic import read_text_exact
+from specy_road.fs_atomic import keep_unchanged_lines, read_text_exact
 from specy_road.runtime_paths import project_template_root
 from specy_road.orchestration.model_profiles import PROFILES_REL, list_profiles
 
@@ -207,7 +208,7 @@ def render_readme(text: str, facts: dict[str, Any]) -> str:
     block = render_block(facts)
     span = _block_span(text)
     if span:
-        return text[:span[0]] + block + text[span[1]:]
+        return text[:span[0]] + keep_unchanged_lines(text[span[0]:span[1]], block) + text[span[1]:]
     anchor = _ANCHOR_LINE.search(text)
     if anchor is None:
         return text.rstrip("\n") + "\n\n" + block
