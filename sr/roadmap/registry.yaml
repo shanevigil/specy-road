@@ -87,6 +87,20 @@ entries:
     touch_zones:
       - specy_road/orchestration/workers/worker_adapters.py
       - tests/flows/worker/test_worker_adapters.py
+      - tests/support/manifest_allowlist.txt
+    started: '2026-12-09'
+    owner: savigil
+    implementation_review: pending
+  - codename: codex-worker-project-hooks-warning
+    node_id: M16.8.39
+    branch: feature/rm-codex-worker-project-hooks-warning
+    touch_zones:
+      - specy_road/bundled_scripts/worker_cli.py
+      - specy_road/orchestration/workers/worker_runner.py
+      - specy_road/orchestration/workers/worker_turn_check.py
+      - tests/flows/worker/test_worker_cli.py
+      - tests/flows/worker/test_worker_turn_check.py
+      - docs/orchestration-workers.md
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending
