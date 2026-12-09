@@ -469,7 +469,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.39_codex-worker-project-hooks-warning_2b8a9d12-425c-4e38-bc2d-fabaa6eb40da.md",
       "sibling_order": 35,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Warn when a Codex worker runs without project-local hooks",
       "touch_zones": [
         "specy_road/bundled_scripts/worker_cli.py",

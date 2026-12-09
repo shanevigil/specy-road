@@ -112,7 +112,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.34` | Check the requested outcome and its satisfiability before delegation | task | Agentic-led | Complete |
 | `M16.8.36` | Surface an impossible A# at pickup or on its first counting review block | task | Agentic-led | Complete |
 | `M16.8.38` | Give a linked-worktree Codex executor the narrow handoff grant | task | Agentic-led | Complete |
-| `M16.8.39` | Warn when a Codex worker runs without project-local hooks | task | Agentic-led | Not Started |
+| `M16.8.39` | Warn when a Codex worker runs without project-local hooks | task | Agentic-led | Complete |
 | `M16.8.40` | Classify Cursor shell denials from direct refusal diagnostics | task | Agentic-led | Complete |
 | `M16.8.41` | Committed authority and schema | task | Agentic-led | Not Started |
 | `M16.8.42` | Prove roadmap reconciliation | task | Agentic-led | Not Started |
