@@ -183,18 +183,74 @@ def test_milestone_approval_lists_the_dirty_paths(tmp_path: Path, capsys, n: int
 # --- A3: abort-task-pickup's worktree hint ---------------------------------------------------
 
 def test_abort_hint_removes_the_worktree_pickup_left(tmp_path: Path, monkeypatch) -> None:
-    repo, leaf, _bare = delegate_layout(tmp_path, monkeypatch)
+    """An allowed brief does not restore the old holder refusal.
+
+    Commits not on the remote are refused first. The next commands are abort
+    with ``--park`` or ``--force``. The brief and the worktree stay.
+    """
+    repo, leaf, bare = delegate_layout(tmp_path, monkeypatch)
     (leaf / "work").mkdir(exist_ok=True)
-    (leaf / "work" / "brief-M1.1.md").write_text("# brief\n")   # what pickup leaves, untracked
+    (leaf / "work" / "brief-M1.1.md").write_text("# brief\n")
+    before = git(bare, "rev-parse", "dev")
     r = _cli(leaf, "abort-task-pickup", "--repo-root", str(leaf))
     assert r.returncode == 1
-    assert "work/brief-M1.1.md" in r.stderr
-    status, = re.findall(r"`(git -C [^`]+ status --short)`", r.stderr)
-    assert "?? work/" in subprocess.run(status, shell=True, cwd=repo, capture_output=True, text=True,
-                                        check=True).stdout
-    remove, = re.findall(r"`(git worktree remove [^`]+)`", r.stderr)
-    plain = subprocess.run(f"git worktree remove {leaf}", shell=True, cwd=repo, capture_output=True)
-    assert plain.returncode != 0   # why the hint needs --force
+    assert "`specy-road abort-task-pickup --park`" in r.stderr
+    assert "`specy-road abort-task-pickup --force`" in r.stderr
+    assert "is checked out in" not in r.stderr
+    assert (leaf / "work" / "brief-M1.1.md").is_file()
+    assert leaf.exists()
+    assert git(repo, "branch", "--show-current") == "dev"
+    assert git(leaf, "branch", "--show-current") == "feature/rm-thing"
+    assert git(bare, "rev-parse", "dev") == before
+
+
+def _local_claim_held_by_main(tmp_path: Path) -> tuple[Path, Path]:
+    """A ``--local`` claim: main stays on ``dev``, the leaf worktree holds the feature branch."""
+    repo = make_review_repo(tmp_path)
+    git(repo, "checkout", "-q", "dev")
+    git(repo, "branch", "-D", "feature/rm-thing")
+    (repo / "roadmap" / "registry.yaml").write_text("version: 1\nentries: []\n")
+    chunk = repo / "roadmap" / "phases" / "M1.json"
+    freed = chunk.read_text().replace('"status": "In Progress"', '"status": "Not Started"')
+    chunk.write_text(freed)
+    git(repo, "commit", "-qam", "free the claim")
+    bare = tmp_path / "remote.git"
+    git(tmp_path, "clone", "-q", "--bare", str(repo), str(bare))
+    git(bare, "symbolic-ref", "HEAD", "refs/heads/dev")
+    git(repo, "remote", "add", "origin", str(bare))
+    git(repo, "push", "-q", "-u", "origin", "dev")
+    picked = _cli(
+        repo, "do-next-available-task", "--local", "--on-complete", "merge",
+        "--repo-root", str(repo),
+    )
+    assert picked.returncode == 0, picked.stderr
+    git(repo, "checkout", "-q", "dev")
+    leaf = tmp_path / "leaf"
+    git(repo, "worktree", "add", "-q", str(leaf), "feature/rm-thing")
+    return repo, leaf
+
+
+def test_local_claim_hint_removes_the_worktree_while_the_base_is_held(tmp_path: Path) -> None:
+    """A ``--local`` claim still prints the holder hint, and those commands remove the worktree."""
+    repo, leaf = _local_claim_held_by_main(tmp_path)
+    (leaf / "work").mkdir(exist_ok=True)
+    (leaf / "work" / "brief-M1.1.md").write_text("# brief\n")
+    refused = _cli(leaf, "abort-task-pickup", "--repo-root", str(leaf))
+    assert refused.returncode == 1, refused.stderr
+    assert "is checked out in" in refused.stderr
+    assert "work/brief-M1.1.md" in refused.stderr
+    status, = re.findall(r"`(git -C [^`]+ status --short)`", refused.stderr)
+    shown = subprocess.run(
+        status, shell=True, cwd=repo, capture_output=True, text=True, check=True,
+    )
+    assert "?? work/" in shown.stdout
+    plain = subprocess.run(
+        f"git worktree remove {leaf}", shell=True, cwd=repo, capture_output=True,
+    )
+    assert plain.returncode != 0
+    remove, = re.findall(r"`(git worktree remove [^`]+)`", refused.stderr)
     subprocess.run(remove, shell=True, cwd=repo, check=True)
+    checkout, = re.findall(r"`(git checkout [^`]+)`", refused.stderr)
+    subprocess.run(checkout, shell=True, cwd=repo, check=True)
     assert not leaf.exists()
     assert str(leaf) not in git(repo, "worktree", "list")

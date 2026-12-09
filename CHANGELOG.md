@@ -29,6 +29,7 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ### Fixed
 
+- `abort-task-pickup` from a leaf worktree releases the claim without switching the main checkout, and `--park` renames `feature/rm-<codename>` to `parked/rm-<codename>` instead of deleting the branch.
 - `review accept-policy --all-open` no longer aborts the whole batch when one
   registered branch is missing from this clone. It names that claim, with the
   missing local and remote-tracking refs, and accepts the readable policy

@@ -202,3 +202,6 @@ rows:
   - old: specy-road finish-this-task
     new: specy-road finish-this-task
     allowed: "M16.8.16: the description names `milestone start` and `milestone status` instead of start-milestone-session and reconcile-milestone-status"
+  - old: specy-road abort-task-pickup
+    new: specy-road abort-task-pickup --park
+    allowed: "M16.8.31: abort-task-pickup gains --park (rename feature/rm-<codename> to parked/rm-<codename>); --help may say so. No other option is added or removed."
