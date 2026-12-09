@@ -22,6 +22,357 @@
         "effect": { "type": "string", "minLength": 1 }
       }
     },
+    "text": {"type": "string", "pattern": "\\S"},
+    "oid": {"type": "string", "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$"},
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node_key", "source_commit", "old_id", "entry_digest"],
+      "properties": {
+        "node_key": {"$ref": "#/$defs/text"},
+        "source_commit": {"$ref": "#/$defs/oid"},
+        "old_id": {"$ref": "#/$defs/text"},
+        "entry_digest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewer", "commit", "findings"],
+      "properties": {
+        "reviewer": {"$ref": "#/$defs/text"},
+        "commit": {"$ref": "#/$defs/oid"},
+        "findings": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/text"}}
+      }
+    },
+    "leaf-outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidate", "disposition", "blocks", "need", "have", "limits"],
+      "properties": {
+        "candidate": {"$ref": "#/$defs/oid"},
+        "disposition": {"enum": ["approve", "accept-with-limits"]},
+        "blocks": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/block"}},
+        "need": {"type": "integer", "minimum": 0},
+        "have": {"type": "integer", "minimum": 0},
+        "limits": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/text"}}
+      }
+    },
+    "policy-acceptance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy_source", "old_digest", "new_digest"],
+      "properties": {
+        "policy_source": {"$ref": "#/$defs/oid"},
+        "old_digest": {"$ref": "#/$defs/digest"},
+        "new_digest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "defer-findings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rca_digest", "round", "author", "findings"],
+      "properties": {
+        "rca_digest": {"$ref": "#/$defs/digest"},
+        "round": {"type": "integer", "minimum": 1},
+        "author": {"$ref": "#/$defs/text"},
+        "findings": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "reviewer",
+              "commit",
+              "category",
+              "finding",
+              "criterion",
+              "input_class",
+              "followup_key",
+              "followup_id"
+            ],
+            "properties": {
+              "reviewer": {"$ref": "#/$defs/text"},
+              "commit": {"$ref": "#/$defs/oid"},
+              "category": {"$ref": "#/$defs/text"},
+              "finding": {"$ref": "#/$defs/text"},
+              "criterion": {"type": "string", "pattern": "^A[1-9][0-9]*$"},
+              "input_class": {"$ref": "#/$defs/text"},
+              "followup_key": {"$ref": "#/$defs/text"},
+              "followup_id": {"$ref": "#/$defs/text"}
+            }
+          }
+        }
+      }
+    },
+    "criterion-answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["criterion", "answer"],
+      "properties": {"criterion": {"type": "string", "pattern": "^A[1-9][0-9]*$"}, "answer": {"$ref": "#/$defs/text"}}
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "item_key", "node_key", "source_ref", "material", "effect"],
+      "properties": {
+        "action": {"enum": ["leaf-outcome", "policy-acceptance", "defer-findings", "criterion-answer"]},
+        "item_key": {"$ref": "#/$defs/text"},
+        "node_key": {"$ref": "#/$defs/text"},
+        "source_ref": {"$ref": "#/$defs/text"},
+        "claim_branch": {"$ref": "#/$defs/text"},
+        "registration_commit": {"$ref": "#/$defs/oid"},
+        "material": {"type": "object", "minProperties": 1},
+        "effect": {"type": "object"}
+      },
+      "allOf": [
+        {
+          "if": {"required": ["action"], "properties": {"action": {"const": "leaf-outcome"}}},
+          "then": {
+            "properties": {
+              "material": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "node",
+                  "title",
+                  "contract",
+                  "policy_digest",
+                  "evidence",
+                  "approvals",
+                  "signed",
+                  "verifier",
+                  "strong",
+                  "policy_pin",
+                  "would_pass"
+                ],
+                "properties": {
+                  "node": {"$ref": "#/$defs/text"},
+                  "title": {"$ref": "#/$defs/text"},
+                  "project": {"$ref": "#/$defs/oid"},
+                  "contract": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/text"}},
+                  "policy_digest": {"$ref": "#/$defs/digest"},
+                  "evidence": {
+                    "type": "array",
+                    "minItems": 0,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["model", "path", "sha256"],
+                      "properties": {
+                        "model": {"$ref": "#/$defs/text"},
+                        "path": {"$ref": "#/$defs/text"},
+                        "sha256": {"$ref": "#/$defs/digest"}
+                      }
+                    }
+                  },
+                  "approvals": {
+                    "type": "array",
+                    "minItems": 0,
+                    "items": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/text"}}
+                  },
+                  "eligible": {
+                    "type": "array",
+                    "minItems": 0,
+                    "items": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/text"}}
+                  },
+                  "signed": {"type": "boolean"},
+                  "verifier": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/text"}},
+                  "strong": {"type": "array"},
+                  "policy_pin": {"type": ["string", "null"]},
+                  "would_pass": {"type": "boolean"},
+                  "sheet": {"type": ["string", "null"]},
+                  "tier": {"type": ["string", "null"]},
+                  "rule": {"type": "object"}
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {"required": ["action"], "properties": {"action": {"const": "policy-acceptance"}}},
+          "then": {
+            "properties": {
+              "material": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["node", "title", "contract", "changes", "eligibility", "consequences"],
+                "properties": {
+                  "node": {"$ref": "#/$defs/text"},
+                  "title": {"$ref": "#/$defs/text"},
+                  "project": {"$ref": "#/$defs/oid"},
+                  "contract": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/text"}},
+                  "changes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["key", "old", "new", "commit"],
+                      "properties": {
+                        "key": {"$ref": "#/$defs/text"},
+                        "old": {},
+                        "new": {},
+                        "commit": {"$ref": "#/$defs/oid"}
+                      }
+                    }
+                  },
+                  "eligibility": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/text"}},
+                  "consequences": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/text"}}
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {"required": ["action"], "properties": {"action": {"const": "defer-findings"}}},
+          "then": {
+            "properties": {
+              "material": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["node", "title", "contract", "qualified_rounds", "followups"],
+                "properties": {
+                  "node": {"$ref": "#/$defs/text"},
+                  "title": {"$ref": "#/$defs/text"},
+                  "project": {"$ref": "#/$defs/oid"},
+                  "contract": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/text"}},
+                  "qualified_rounds": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
+                  "followups": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["parent", "title", "acceptance"],
+                      "properties": {
+                        "parent": {"$ref": "#/$defs/text"},
+                        "title": {"$ref": "#/$defs/text"},
+                        "acceptance": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {"required": ["action"], "properties": {"action": {"const": "criterion-answer"}}},
+          "then": {
+            "properties": {
+              "material": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["node", "title", "node_key", "criterion_text", "question"],
+                "properties": {
+                  "node": {"$ref": "#/$defs/text"},
+                  "title": {"$ref": "#/$defs/text"},
+                  "project": {"$ref": "#/$defs/oid"},
+                  "node_key": {"$ref": "#/$defs/text"},
+                  "criterion_text": {"$ref": "#/$defs/text"},
+                  "proposed_answer": {"$ref": "#/$defs/text"},
+                  "question": {"$ref": "#/$defs/entry"}
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "items", "skips"],
+      "properties": {
+        "version": {"const": 1},
+        "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/item"}},
+        "skips": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["item_key", "reason"],
+            "properties": {"item_key": {"$ref": "#/$defs/text"}, "reason": {"$ref": "#/$defs/text"}}
+          }
+        }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "item_key",
+        "node_key",
+        "source_ref",
+        "version",
+        "request_digest",
+        "item_digest",
+        "observed_oid",
+        "effect",
+        "recorder",
+        "recorded_utc",
+        "quote",
+        "locator"
+      ],
+      "properties": {
+        "action": {"enum": ["leaf-outcome", "policy-acceptance", "defer-findings", "criterion-answer"]},
+        "item_key": {"$ref": "#/$defs/text"},
+        "node_key": {"$ref": "#/$defs/text"},
+        "source_ref": {"$ref": "#/$defs/text"},
+        "claim_branch": {"$ref": "#/$defs/text"},
+        "registration_commit": {"$ref": "#/$defs/oid"},
+        "version": {"const": 1},
+        "request_digest": {"$ref": "#/$defs/digest"},
+        "item_digest": {"$ref": "#/$defs/digest"},
+        "request": {"$ref": "#/$defs/request"},
+        "observed_oid": {"$ref": "#/$defs/oid"},
+        "effect": {"type": "object"},
+        "recorder": {"$ref": "#/$defs/text"},
+        "recorded_utc": {"type": "string", "format": "date-time"},
+        "quote": {"$ref": "#/$defs/text"},
+        "locator": {"$ref": "#/$defs/text"},
+        "observed_thread": {"$ref": "#/$defs/text"},
+        "observed_harness": {"$ref": "#/$defs/text"},
+        "rule_id": {"$ref": "#/$defs/text"},
+        "rule_oid": {"$ref": "#/$defs/oid"},
+        "provenance": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source_class", "byte_digest"],
+            "properties": {"source_class": {"$ref": "#/$defs/text"}, "byte_digest": {"$ref": "#/$defs/digest"}}
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {"required": ["action"], "properties": {"action": {"const": "leaf-outcome"}}},
+          "then": {"properties": {"effect": {"$ref": "#/$defs/leaf-outcome"}}}
+        },
+        {
+          "if": {"required": ["action"], "properties": {"action": {"const": "policy-acceptance"}}},
+          "then": {
+            "properties": {"effect": {"$ref": "#/$defs/policy-acceptance"}},
+            "required": ["claim_branch", "registration_commit"]
+          }
+        },
+        {
+          "if": {"required": ["action"], "properties": {"action": {"const": "defer-findings"}}},
+          "then": {"properties": {"effect": {"$ref": "#/$defs/defer-findings"}}}
+        },
+        {
+          "if": {"required": ["action"], "properties": {"action": {"const": "criterion-answer"}}},
+          "then": {"properties": {"effect": {"$ref": "#/$defs/criterion-answer"}}}
+        }
+      ]
+    },
     "entry": {
       "type": "object",
       "required": ["id", "kind", "summary", "asked", "status"],
@@ -48,13 +399,15 @@
         },
         "channel": {
           "type": "string",
-          "enum": ["pm-gui", "terminal"],
+          "enum": ["pm-gui", "terminal", "coordinator-transcription", "standing-rule"],
           "description": "Closed decision and human-action entries only: where the decision was made. pm-gui: the PM recorded it from the PM GUI's status modal, and a coordinator processes it (grind-session --status lists it under decisions.gui_pending, unless the entry has criterion: finish-this-task consumes that one). terminal: a person confirmed it at an interactive terminal with decisions close, which records it only for an entry with criterion"
         },
+        "approval": { "$ref": "#/$defs/approval" },
+        "migration_source": { "$ref": "#/$defs/migration" },
         "criterion": {
           "type": "string",
           "pattern": "^A[1-9][0-9]*$",
-          "description": "human-action only: the node's human: acceptance criterion (A1, A2, ...) this entry asks a person to decide. finish-this-task counts the criterion decided only when such an entry is closed with decided_by operator and channel terminal or pm-gui, committed on the leaf branch or the integration branch; a planning-sheet A#: line does not count"
+          "description": "human-action only: the node's human: acceptance criterion (A1, A2, ...) this entry asks a person to decide. finish-this-task counts the criterion decided only when such an entry is closed with decided_by operator and channel terminal or pm-gui, with a typed criterion answer published on integration; a planning-sheet A#: line does not count"
         },
         "summary": {
           "type": "string",
@@ -117,6 +470,76 @@
         }
       },
       "allOf": [
+        {
+          "if": {"required": ["approval"]},
+          "then": {
+            "properties": {"status": {"const": "closed"}},
+            "required": ["channel", "decided_by"],
+            "oneOf": [
+              {
+                "properties": {
+                  "approval": {"properties": {"action": {"const": "leaf-outcome"}}},
+                  "kind": {"const": "decision"},
+                  "channel": {"enum": ["terminal", "pm-gui", "standing-rule", "coordinator-transcription"]}
+                }
+              },
+              {
+                "properties": {
+                  "approval": {"properties": {"action": {"const": "policy-acceptance"}}},
+                  "kind": {"const": "decision"},
+                  "channel": {"enum": ["terminal", "pm-gui", "coordinator-transcription"]}
+                }
+              },
+              {
+                "properties": {
+                  "approval": {"properties": {"action": {"const": "defer-findings"}}},
+                  "kind": {"const": "decision"},
+                  "channel": {"enum": ["terminal"]}
+                }
+              },
+              {
+                "properties": {
+                  "approval": {"properties": {"action": {"const": "criterion-answer"}}},
+                  "kind": {"const": "human-action"},
+                  "channel": {"enum": ["terminal", "pm-gui"]}
+                },
+                "required": ["criterion"]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": ["channel"],
+            "properties": {"channel": {"enum": ["standing-rule", "coordinator-transcription"]}}
+          },
+          "then": {"required": ["approval"]}
+        },
+        {
+          "if": {"required": ["channel"], "properties": {"channel": {"const": "standing-rule"}}},
+          "then": {
+            "properties": {
+              "decided_by": {"const": "coordinator"},
+              "approval": {
+                "required": ["rule_oid", "rule_id"],
+                "properties": {"effect": {"properties": {"disposition": {"const": "accept-with-limits"}}}}
+              }
+            }
+          }
+        },
+        {
+          "if": {"required": ["approval"], "properties": {"channel": {"not": {"const": "standing-rule"}}}},
+          "then": {
+            "properties": {
+              "decided_by": {"const": "operator"},
+              "approval": {"not": {"anyOf": [{"required": ["rule_id"]}, {"required": ["rule_oid"]}]}}
+            }
+          }
+        },
+        {
+          "if": {"required": ["migration_source"]},
+          "then": {"properties": {"kind": {"enum": ["decision", "human-action"]}}}
+        },
         {
           "if": { "properties": { "kind": { "enum": ["decision", "human-action"] } }, "required": ["kind"] },
           "then": {

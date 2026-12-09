@@ -24,7 +24,7 @@
 #                                     an RCA-2 defer_findings record, the closed decision `review defer` records
 #                                     and its DEFERRAL-2 marker, for opus's block at HEAD
 #   operator: {quote?}                `specy-road review operator-decision --decision approve` (role unset): the
-#                                     closed decision and its OPERATOR-<commit> marker, for the commit at HEAD
+#                                     typed decision published on integration, for the commit at HEAD
 # A roster entry's `public_key: "@key:<name>"` is the public half of a key the test generates.
 
 # Every field GateResult.passed and GateResult.problems() read at pickup. The test derives the same set from the
@@ -181,13 +181,13 @@ rows:
     expect: {passed: true, approvals: 1, problems: 0}
 
   # --- an approval shortfall an operator decision names (M22.51) ---
-  - id: operator-decision-settles-the-shortfall
+  - id: published-operator-decision-settles-the-shortfall
     branch: shortfall_settled
     roster: team
     policy: {reviewers_required: 2}
     steps: [{review: {model: opus}}, {operator: {}}]
     expect: {passed: true, approvals: 1, problems: 0, required: 2}
-  - id: operator-decision-under-signed-reviews
+  - id: published-operator-decision-under-signed-reviews
     branch: shortfall_settled
     roster: human
     policy: {reviewers_required: 1, signed_reviews: true}

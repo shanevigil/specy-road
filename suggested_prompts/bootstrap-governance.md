@@ -22,6 +22,8 @@ Paths below (`vision.md`, `constitution/`, `constraints/`, `shared/`, `roadmap/`
 - **Merged graph** — `roadmap/manifest.json` plus ordered **JSON chunk files** listed in `includes`. There is **no** single merged YAML file for the roadmap graph.
 - **`roadmap/registry.yaml`** — Active work registration (codename, branch, touch zones). **Not** a chunk of the merged graph.
 
+Use `specy-road decisions add` from the current checkout to publish a shared governance question on integration. Use `--local` for a question that should stay in this clone. Record a standing rule with `specy-road decisions add --kind standing-rule --summary '<rule>' --why '<operator words>'` when the operator has supplied the rule and its publishable wording. A rule can be limited to a node or given an expiry. Shared review authority comes from the ledger and copied schema committed on integration.
+
 ## Phase 1 — Discovery
 
 Scan the repository and infer content:

@@ -116,7 +116,7 @@ def test_r4_a_non_defer_rca_names_a_runnable_step_for_its_action(tmp_path: Path,
     if argv[1] == "decisions":
         r = cli(argv[1:], repo)
         assert r.returncode == 0, r.stderr
-        entry = yaml.safe_load((repo / "roadmap" / "decisions.yaml").read_text())["entries"][0]
+        entry = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"][0]
         assert (entry["status"], entry["recommendation"]) == ("open", "apply")
 
 

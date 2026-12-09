@@ -12,7 +12,6 @@ recommendation and next step printed is the record's own text.
 from __future__ import annotations
 
 import json
-import re
 import sys
 import time
 from datetime import datetime, timedelta
@@ -32,7 +31,8 @@ from specy_road.milestone_session import milestone_session_path, read_milestone_
 from specy_road.milestone_subtree import leaf_ids_under_parent, subtree_node_ids
 from specy_road.node_kinds import is_gate
 from specy_road.registry_remote_overlay_merge import read_registry_at_ref
-from specy_road.review_override import PM_GUI, integration, marker_path, over_block_offer
+from specy_road.operator_decision import committed_decisions
+from specy_road.review_override import PM_GUI, integration, over_block_offer
 from specy_road.review_policy_pin import policy_source
 from specy_road.review_target import ReviewTargetError
 from specy_road.roadmap_index import RoadmapIndex
@@ -54,8 +54,6 @@ NO_RECENT = "none at the recent pace (no completions in 7 days)"
 ASSUMPTION = "held and waiting leaves are assumed to clear at the past pace"
 SEPARATOR = "-" * 72
 OFFER_KEYS = ("commit", "can_approve_over_block", "settles")   # over_block_offer's, on each evaluated claimed leaf
-NO_MARKER = "this clone has no marker for this decision; process it from the clone that ran the GUI"
-_APPROVAL = re.compile(r"Accepted by operator decision \(approve\) for commit ([0-9a-f]{40}),")
 _SHOW_TIMEOUT_S = 10.0
 
 
@@ -287,7 +285,7 @@ _LEDGER_FIELDS = ("node", "summary", "why_now", "options", "recommendation", "re
 
 def ledger(root: Path, scope_nodes: set[str], missing: list[dict]) -> tuple[list, list]:
     """Open decision and human-action entries, in scope (every recorded field) and outside it (one line)."""
-    doc, local_ids, problems = load_merged(root)
+    doc, local_ids, problems = load_merged(root, listed=True)
     missing += [{"record": "decisions ledger", "field": p} for p in problems]
     inside, outside = [], []
     for e in open_questions(doc):
@@ -316,8 +314,11 @@ def gui_pending(root: Path, index: RoadmapIndex) -> list[dict[str, Any]]:
     fetch), each with its next step (M17.15). An approval over a block is pending until :func:`_approval_processed`;
     an answer until the planning sheet on the local integration branch has its ``<ID>: <answer>`` line. An answer
     on a ``human:`` criterion (``criterion`` set) is never listed."""
-    doc = load_merged(root)[0]   # ledger() reports an unreadable ledger under missing
     ref = policy_source(root)[0]
+    try:
+        doc = committed_decisions(root, ref)
+    except ValueError:
+        return []
     ib = integration(ref)[1] if ref else None
     out = []
     for e in doc.get("entries") or []:
@@ -326,12 +327,11 @@ def gui_pending(root: Path, index: RoadmapIndex) -> list[dict[str, Any]]:
         nid, answer = e.get("node"), str(e.get("answer") or "")
         node = index.by_id.get(nid) or {"id": nid}
         item = {"id": e["id"], "node": nid, "answer": answer}
-        if m := _APPROVAL.search(answer):
+        if e.get("approval", {}).get("action") == "leaf-outcome":
             if _approval_processed(root, node):
                 continue
             branch = f"feature/rm-{node.get('codename')}"
-            nxt = ([f"specy-road mark-implementation-reviewed --yes on {branch}", "specy-road finish-this-task"]
-                   if marker_path(root, nid, m[1]).is_file() else [NO_MARKER])
+            nxt = [f"specy-road mark-implementation-reviewed --yes on {branch}", "specy-road finish-this-task"]
             out.append({**item, "kind": "approve-over-block", "next": nxt})
             continue
         rel = node.get("planning_dir")

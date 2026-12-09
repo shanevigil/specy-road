@@ -117,8 +117,8 @@ def test_an_approval_over_a_block_is_m22_67s_record_with_the_channel(tmp_path: P
     for part in (f"for commit {head},", block_item("opus", head, FINDINGS), '"false alarm"', "T <t@e.com>"):
         assert part in e["answer"]
     assert (e["status"], e["kind"], e["decided_by"], e["channel"]) == ("closed", "decision", "operator", "pm-gui")
-    marker = yaml.safe_load((reviews_dir(lay.run, "M1.1") / f"OPERATOR-{head}.yaml").read_text())
-    assert marker["decision"] == "D1" and marker["session"].startswith("pm-gui ")
+    assert e["approval"]["locator"].startswith("pm-gui ")
+    assert not list(reviews_dir(lay.run, "M1.1").glob("OPERATOR-*.yaml"))
     assert (lay.leaf / "roadmap" / "registry.yaml").read_bytes() == registry   # the coordinator stamps it
     assert evaluate_gate(lay.leaf, NODE, head, branch="feature/rm-thing").passed
     assert clean(lay) == ""
@@ -145,7 +145,7 @@ def test_the_gate_still_unmet_after_the_commit_is_reported_recorded(tmp_path: Pa
     assert (body["id"], body["integration_commit"], body["destination"], body["gate_met"]) == (
         "D1", lay.tip(), "origin/dev", False)
     assert NOT_STAMPED in body["detail"] and lay.tip() != before
-    assert list(reviews_dir(lay.run, "M1.1").glob("OPERATOR-*.yaml"))
+    assert ledger_at(lay, lay.tip())["D1"]["approval"]["quote"] == "false alarm"
     assert c.get("/api/health").status_code == 200
 
 
@@ -249,11 +249,14 @@ def _options_changed_on_origin(lay: Layout, tmp_path: Path) -> None:
     _on_origin(lay, tmp_path, options=[{"label": "C", "effect": "c"}], recommendation="C", default_if_unanswered="C")
 
 
-def _close_here(lay: Layout, _tmp: Path) -> None:
+def test_an_unpublished_closure_cannot_hide_the_shared_question(tmp_path: Path, monkeypatch) -> None:
+    lay = layout(tmp_path, monkeypatch)
+    with_questions(lay, question("D1"))
     path = lay.run / LEDGER
     doc = yaml.safe_load(path.read_text())
     doc["entries"][0].update(status="closed", answer="B", closed="2026-11-10")
     commit_file(lay.top, LEDGER, yaml.safe_dump(doc), "closed here")
+    assert answer(client(), "D1", "A", "ship A").status_code == 200
 
 
 ANSWER_REFUSALS = {   # (option, words, id, setup after the report) -> status
@@ -263,7 +266,7 @@ ANSWER_REFUSALS = {   # (option, words, id, setup after the report) -> status
     "not_a_label": (("C", "ship C", "D1", None), 400),
     "unknown_id": (("A", "ship A", "D9", None), 400),
     "preference": ((None, "drop it", "P1", None), 400),
-    "closed_here": (("A", "ship A", "D1", _close_here), 409),
+
     "closed_on_origin": (("A", "ship A", "D1", _close_on_origin), 409),
 }
 

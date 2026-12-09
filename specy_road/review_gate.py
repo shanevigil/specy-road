@@ -61,12 +61,12 @@ from specy_road.integrity import compare_integrity
 from specy_road.integrity_gate import integrity_gate_problems
 from specy_road.orchestration import (
     entry_may_process,
-    guidance_problem,
+    guidance_problem, is_available, unavailability_reason,
     may_handle,
     node_sensitivity,
 )
 from specy_road.orchestration_config import (
-    effective_config, family_of, is_rostered_reviewer, roster_entry, routing_problem,
+    family_of, is_rostered_reviewer, roster_entry, routing_problem,
     substitute_for,
 )
 from specy_road.orchestration_pinned import pinned_config, pinned_profile_for_entry
@@ -88,7 +88,7 @@ from specy_road.review_override import (  # noqa: F401 — only_planning_... re-
     only_planning_or_review_bookkeeping_since, review_commit,
 )
 from specy_road.review_policy_pin import (  # noqa: F401 — review_required re-exported
-    committed_yaml as _committed_yaml, pin_problem, policy_source, review_required,
+    committed_yaml as _committed_yaml, pin_problem, policy_source, project_config, review_required,
 )
 from specy_road.review_signing import (  # noqa: F401 — SigningError re-exported
     SigningError, notes_problem, verify)
@@ -143,6 +143,9 @@ class GateResult:
     policy_pin: str | None = None
     # one line per honoured operator decision (review_override)
     accepted: list[str] = field(default_factory=list)
+    settlements: list[dict] = field(default_factory=list)
+    integration_oid: str | None = None
+    settlement_digest: str | None = None
     shortfall_settled: bool = False   # an honoured operator decision names the approval shortfall
 
     @property
@@ -333,7 +336,7 @@ def delta_basis(repo_root: Path, node: dict[str, Any], model: str,
     """``(model's latest counting approval of an earlier commit, "")`` when the change since may be
     reviewed from a delta packet, else ``(None, why)``; an unreadable policy fails closed."""
     ref, err = policy_source(repo_root)
-    config, err = (None, err) if err else effective_config(repo_root, ref)
+    config, err = (None, err) if err else project_config(repo_root, ref)
     prior = [] if err else prior_approvals(repo_root, config, node, model, commit)
     why = err or ("no earlier approval" if not prior else
                   delta_problem(repo_root, node, prior[-1].data["commit"], commit,
@@ -501,21 +504,24 @@ def _count(result: GateResult, counted: CountedReview) -> None:
 
 
 def evaluate_gate(repo_root: Path, node: dict[str, Any], commit: str | None, *,
-                  today: date | None = None, branch: str | None = None) -> GateResult:
-    ref, ref_err = policy_source(repo_root)
-    config, err = effective_config(repo_root, ref)
+                  today: date | None = None, branch: str | None = None,
+                  integration_oid: str | None = None) -> GateResult:
+    source, ref_err = policy_source(repo_root)
+    ref = integration_oid or full_sha(repo_root, source)
+    config, err = project_config(repo_root, ref)
     err = ref_err or err
     policy = config["policy"]
     result = GateResult(node_id=node["id"], commit=full_sha(repo_root, commit),
                         required=int(policy["reviewers_required"]),
                         distinct_families=bool(policy["reviewers_distinct_families"]),
-                        config_error=err, config=config)
+                        config_error=err, config=config, integration_oid=ref)
     # a record name spanning families, or an unreadable READY: gate closed
     authorship: list[str] = []
     ready = latest_ready(repo_root, node["id"], branch, acceptance_ids(node))
     fix = fix_of_for(repo_root, node, ready, result.commit)
     fix_why = fix and fix_carry_problem(repo_root, node, fix, ref, policy)
-    for review in reviews_to_judge(repo_root, node, branch, result.ineligible, config, authorship):
+    for review in reviews_to_judge(repo_root, node, branch, result.ineligible, config, authorship,
+                                   integration_oid=ref):
         if review.ok and review.data.get("node_id") != node["id"]:
             review.errors.append(f"node_id is {review.data.get('node_id')!r}, not {node['id']!r}")
         if not review.ok:
@@ -544,8 +550,69 @@ def evaluate_gate(repo_root: Path, node: dict[str, Any], commit: str | None, *,
     result.verifier_problems += integrity_gate_problems(
         repo_root, policy, node["id"], result.commit, ref)
     result.strong_unmet = unmet_strong(repo_root, node, policy, result.approvals, result.commit)
-    result.policy_pin = pin_problem(repo_root, node, result.commit) if result.commit else None
+    result.policy_pin = pin_problem(repo_root, node, result.commit, source=source, oid=ref) if result.commit else None
     return result
+
+
+def _rejected(repo_root: Path, gate: Any) -> dict[str, str]:
+    """Model -> why its record at the commit under review does not count (invalid or ineligible)."""
+    counted = {c.model for c in gate.approvals + gate.blocks}
+    out: dict[str, str] = {}
+    for r in gate.invalid:
+        if r.data.get("model") and (not r.data.get("commit")
+                                    or same_commit(repo_root, r.data["commit"], gate.commit)):
+            out.setdefault(str(r.data["model"]),
+                           f"rejected record {r.path.name}: {'; '.join(r.errors)}")
+    for r, why in gate.ineligible:
+        if r.data["model"] not in counted:
+            out.setdefault(r.data["model"], f"rejected record {r.path.name}: {why}")
+    return out
+
+
+def _roster_reason(repo_root: Path, config: dict[str, Any], node: dict[str, Any], model: str,
+                   counting: set[str] | frozenset[str] = frozenset()) -> str | None:
+    """Why the roster itself keeps ``model`` from reviewing ``node``, else ``None``."""
+    entry = next(e for e in config["roster"] if e.get("id") == model)
+    if not is_rostered_reviewer(config, model) and \
+            substitute_for(config, node["id"], model) is None:
+        return (f"not a reviewer role (roles: {', '.join(entry.get('roles') or []) or 'none'}) "
+                "and no active substitution")
+    if not may_handle(entry, node_sensitivity(node)):
+        return (f"{node['id']} is {node_sensitivity(node)!r}; it may process only "
+                f"{entry_may_process(entry)}")
+    no_key = config["policy"].get("signed_reviews") and not entry.get("public_key")
+    if why := ("policy requires signed reviews and its roster entry has no public_key" if no_key
+               else guidance_problem(repo_root, config, entry)):
+        return why
+    if model not in counting and not is_available(entry):
+        return f"unavailable ({unavailability_reason(entry) or 'availability'})"
+    return None
+
+
+def _same_family(gate: Any, model: str, family: str | None) -> str | None:
+    """A counted approval of the family from another model; for a counted model, only an earlier
+    one, since the gate counts the family once."""
+    if not gate.distinct_families:
+        return None
+    mine = next((i for i, a in enumerate(gate.approvals) if a.model == model), len(gate.approvals))
+    other = next((a for a in gate.approvals[:mine] if a.family == family), None)
+    return (f"same family ({family}) as {other.model}'s approval, which already counts"
+            if other else None)
+
+
+def reviewer_reasons(repo_root: Path, node: dict, gate: GateResult, branch: str | None):
+    """Yield each roster entry and why it cannot supply a counting approval."""
+    config, rejected = gate.config, _rejected(repo_root, gate)
+    authors = writers(repo_root, node["id"], branch, Identity(repo_root, config, integration_oid=gate.integration_oid))
+    counting = {a.model for a in gate.approvals}
+    for entry in config["roster"]:
+        model, family = entry["id"], entry.get("family")
+        # Every exclusion first: an author or a second same-family approval never reads as counting.
+        why = (_roster_reason(repo_root, config, node, model, counting=counting)
+               or authors.get(model, ("", None))[1] or rejected.get(model)
+               or (None if any(model in item["require_one_of"] for _, item in gate.strong_unmet)
+                   else _same_family(gate, model, family)))
+        yield entry, why
 
 
 def human_approval_completes(repo_root: Path, gate: GateResult, node: dict[str, Any],
@@ -622,14 +689,15 @@ class Identity:
     READY (:func:`writers`). Limit: a record name that entries of one family share counts once for
     that family."""
 
-    def __init__(self, repo_root: Path, config: dict[str, Any] | None = None) -> None:
+    def __init__(self, repo_root: Path, config: dict[str, Any] | None = None, *,
+                 integration_oid: str | None = None) -> None:
         config = pinned_config(repo_root)[0] if config is None else config
         self.names: dict[str, set[str]] = {}
         self.problems: list[str] = []
         self.family: dict[str, object] = {}
         # One resolution for the whole roster: the ref and the tip are still read on this evaluation.
-        ref, err = policy_source(repo_root)
-        resolved = (ref, full_sha(repo_root, ref) or ref) if ref and not err else None
+        ref, err = (integration_oid, None) if integration_oid else policy_source(repo_root)
+        resolved = (ref, integration_oid or full_sha(repo_root, ref) or ref) if ref and not err else None
         for entry in config.get("roster") or []:
             rid = str(entry.get("id"))
             self.family[rid] = entry.get("family")
@@ -690,12 +758,13 @@ def writers(repo_root: Path, node_id: str, branch: str | None,
 
 def reviews_to_judge(repo_root: Path, node: dict[str, Any], branch: str | None,
                      ineligible: list[tuple[ReviewFile, str]], config: dict[str, Any] | None = None,
-                     problems: list[str] | None = None) -> list[ReviewFile]:
+                     problems: list[str] | None = None, *, integration_oid: str | None = None
+                     ) -> list[ReviewFile]:
     """The node's review records the gate judges: a record whose model may be one of :func:`writers`
     goes to ``ineligible`` instead, whatever its validity, ``authored_fix``, verdict or signature.
     Names are compared by :class:`Identity` over ``config``; a judged record whose name spans
     families, and the identity's other problems, are added to ``problems``."""
-    ident = Identity(repo_root, config)
+    ident = Identity(repo_root, config, integration_oid=integration_oid)
     authors, out = writers(repo_root, node["id"], branch, ident), []
     for r in list_reviews(repo_root, node["id"], acceptance_ids(node)):
         ids = ident(model := str(r.data.get("model")))
@@ -854,5 +923,5 @@ def resumed_delta_on(root: Path) -> bool:
     ref, err = policy_source(root)
     if err:
         return False
-    config, err = effective_config(root, ref)
+    config, err = project_config(root, ref)
     return not err and bool(config["policy"].get("reviewer_resumed_delta"))

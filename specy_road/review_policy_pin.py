@@ -56,17 +56,19 @@ import json
 import re
 import sys
 from collections.abc import Iterator
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
 from jsonschema import Draft202012Validator
 
-from specy_road.git_subprocess import git_stdout, git_text, run
+from specy_road.git_subprocess import git_root, git_stdout, git_text, run
 from specy_road.git_workflow_config import require_implementation_review_before_finish
-from specy_road.orchestration_config import DEFAULT_POLICY, load_orchestration_config
+from specy_road.orchestration_config import DEFAULT_CONFIG, DEFAULT_POLICY, effective_config, load_orchestration_config
 from specy_road.review_files import check_handoff_read, reviews_dir
 from specy_road.review_target import REGISTER_SUBJECT, full_sha
+from specy_road.runtime_paths import SPECYRD_MANIFEST
 
 ORCHESTRATION_REL = "roadmap/orchestration.yaml"
 WORKFLOW_REL = "roadmap/git-workflow.yaml"
@@ -114,10 +116,66 @@ UNREADABLE = (OSError, ValueError, TypeError, AttributeError, RecursionError, ya
 # path); the gate does not read policy from it.
 
 
-def committed_yaml(repo_root: Path, rev: str, rel: str) -> dict[str, Any]:
-    # ./ = relative to the project root, not the git root
-    text = git_stdout(["show", f"{rev}:./{rel}"], repo_root)
+def committed_blob(cwd: Path, tree: str, path: str) -> str | None:
+    """Read a regular file from an immutable tree, distinguishing absence from read failure."""
+    listed = run(["ls-tree", tree, "--", path], cwd)
+    if not listed.ok:
+        raise ValueError(f"{tree}:{path}: {listed.message}")
+    if not listed.out:
+        return None
+    if listed.out.split()[0] not in ("100644", "100755"):
+        raise ValueError(f"{tree}:{path}: expected a regular file")
+    blob = run(["cat-file", "blob", f"{tree}:./{path}"], cwd)
+    if not blob.ok:
+        raise ValueError(f"{tree}:{path}: {blob.message}")
+    return blob.out
+
+
+@lru_cache(maxsize=128)
+def _project_prefix_at(top: Path, oid: str) -> Path:
+    manifest = committed_blob(top, oid, SPECYRD_MANIFEST.as_posix())
+    layout = json.loads(manifest) if manifest is not None else {}
+    recorded = layout.get("project_root", ".") if isinstance(layout, dict) else None
+    prefix = Path(recorded) if isinstance(recorded, str) and recorded.strip() else None
+    if prefix is None or prefix.is_absolute() or ".." in prefix.parts:
+        raise ValueError(f"{oid}: invalid project_root in {SPECYRD_MANIFEST}")
+    return prefix
+
+
+def committed_project_tree(root: Path, rev: str) -> tuple[Path, str]:
+    """Git cwd and tree for project-relative reads of the layout recorded at one commit.
+
+    A project directory absent from this checkout still has a subtree object. Reading that
+    tree from the Git root lets the ordinary graph and policy readers serve either layout.
+    """
+    oid = full_sha(root, rev)
+    top = git_root(root)
+    if not oid or top is None:
+        raise ValueError(f"cannot resolve integration commit {rev!r}")
+    prefix = _project_prefix_at(top, oid)
+    if root.resolve() == top / prefix:
+        return root, oid
+    if prefix == Path("."):
+        return top, oid
+    tree = git_text(["rev-parse", "--verify", f"{oid}:{prefix.as_posix()}"], top)
+    if not tree or git_text(["cat-file", "-t", tree], top) != "tree":
+        raise ValueError(f"{oid}: project_root {prefix} has no project tree")
+    return top, tree
+
+
+def project_config(root: Path, ref: str | None) -> tuple[dict, str | None]:
+    """The effective review configuration read from the project recorded by the integration ref."""
     try:
+        cwd, tree = committed_project_tree(root, ref) if ref else (root, None)
+    except ValueError as exc:
+        return DEFAULT_CONFIG, str(exc)
+    return effective_config(cwd, tree)
+
+
+def committed_yaml(repo_root: Path, rev: str, rel: str) -> dict[str, Any]:
+    try:
+        cwd, tree = committed_project_tree(repo_root, rev)
+        text = git_stdout(["show", f"{tree}:./{rel}"], cwd)
         data = yaml.safe_load(text) if text else None
     except UNREADABLE:   # an unreadable file is never a traceback
         return {}
@@ -364,7 +422,9 @@ def policy_parts(root: Path, ref: str) -> dict[str, Any]:
     or a mapping; anything else raises :class:`PolicyUnreadable`. ``substitutions`` and the review
     switch are hashed and compared as written, whatever their shape (their change lines need no
     structure)."""
-    orch, flow = _yaml_at(root, ref, ORCHESTRATION_REL), _yaml_at(root, ref, WORKFLOW_REL)
+    with _unreadable_as(f"project layout at {ref}"):
+        cwd, tree = committed_project_tree(root, ref)
+    orch, flow = _yaml_at(cwd, tree, ORCHESTRATION_REL), _yaml_at(cwd, tree, WORKFLOW_REL)
     roster, policy = orch.get("roster"), orch.get("policy")
     if not (roster is None
             or isinstance(roster, list) and all(isinstance(e, dict) for e in roster)):
@@ -500,21 +560,23 @@ def read_acceptance(root: Path, node_id: str) -> tuple[dict[str, Any] | None, st
 
 
 def _pin_state(root: Path, node: dict[str, Any],
-               commit: str) -> tuple[str, str, str, str, list[str]] | None:
+               commit: str, *, source: str | None = None, oid: str | None = None
+               ) -> tuple[str, str, str, str, list[str]] | None:
     """``(ref, pinned sha256, pinned commit, current sha256, change lines)`` when the policy changed
     since the claim, else ``None``. The gate's committed-policy boundary: every read here is under
     the module's one rule."""
-    ref, _err = policy_source(root)   # an unreadable source is the gate's config error already
+    ref = source or policy_source(root)[0]   # an unreadable source is the gate's config error already
     with _unreadable_as("the review policy pin"):
         pin = pin_of(root, node["codename"], commit) if ref and node.get("codename") else None
         if pin is None:
             return None
-        current, _ = policy_digest(root, ref)
+        current, _ = policy_digest(root, oid or ref)
         return None if current == pin[0] else (ref, pin[0], pin[1], current,
-                                               change_lines(root, pin[1], ref))
+                                               change_lines(root, pin[1], oid or ref))
 
 
-def pin_problem(root: Path, node: dict[str, Any], commit: str) -> str | None:
+def pin_problem(root: Path, node: dict[str, Any], commit: str, *,
+                source: str | None = None, oid: str | None = None) -> str | None:
     """Why the policy that judges ``node`` at ``commit`` is not the one pinned at its claim, else
     ``None``.
 
@@ -529,7 +591,7 @@ def pin_problem(root: Path, node: dict[str, Any], commit: str) -> str | None:
                 f"work/reviews/{nid}/{ACCEPTANCE_NAME}, and a human re-runs "
                 f"`specy-road review accept-policy {nid}` in a terminal if the policy changed")
     try:
-        state = _pin_state(root, node, commit)
+        state = _pin_state(root, node, commit, source=source, oid=oid)
     except PolicyUnreadable as e:
         return f"review policy pin of {nid} cannot be checked: {e}"
     if state is None:

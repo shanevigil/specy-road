@@ -284,3 +284,91 @@ def test_validate_stays_silent_on_an_invalid_decision_ledger(tmp_path: Path, cas
     assert "PermissionError" not in r.stderr
     assert "decisions.yaml" not in r.stdout
     assert "decisions.yaml" not in r.stderr
+
+
+@pytest.mark.parametrize(("action", "channel", "effect"), [
+    ("leaf-outcome", "coordinator-transcription",
+     {"candidate": "a" * 40, "disposition": "approve", "blocks": [], "need": 1,
+      "have": 0, "limits": []}),
+    ("policy-acceptance", "pm-gui",
+     {"policy_source": "b" * 40, "old_digest": "a" * 64, "new_digest": "b" * 64}),
+    ("defer-findings", "terminal",
+     {"rca_digest": "c" * 64, "round": 2, "author": "reviewer", "findings": [
+         {"reviewer": "reviewer", "commit": "a" * 40, "category": "correctness",
+          "finding": "forms disagree", "criterion": "A1", "input_class": "empty",
+          "followup_key": "child-key", "followup_id": "M1.2"}]}),
+    ("criterion-answer", "pm-gui", {"criterion": "A1", "answer": "ship"}),
+])
+def test_typed_approval_binds_effect_channel_and_request(action, channel, effect) -> None:
+    from copy import deepcopy
+
+    from specy_road.operator_decision import build_approval
+
+    material = {"node": "M1.1", "title": "The question", **{
+        "leaf-outcome": {"contract": [], "policy_digest": "d" * 64, "evidence": [], "approvals": [],
+                         "signed": False, "verifier": [], "strong": [], "policy_pin": None,
+                         "would_pass": True},
+        "policy-acceptance": {"contract": [], "changes": [
+            {"key": "required", "old": 1, "new": 2, "commit": "a" * 40}],
+            "eligibility": ["eligible"], "consequences": ["another review"]},
+        "defer-findings": {"contract": [], "qualified_rounds": [1], "followups": [
+            {"parent": "M1", "title": "Handle empty input", "acceptance": ["Returns empty list"]}]},
+        "criterion-answer": {"node_key": "leaf-key", "criterion_text": "Choose wording",
+                             "question": _question("D1", "human-action", "M1.1", criterion="A1")},
+    }[action]}
+    approval = build_approval(
+        action=action, node_key="leaf-key", claim_branch="feature/leaf", item_key="leaf-key",
+        registration_commit="b" * 40, source_ref="dev", observed_oid="a" * 40,
+        material=material, effect=effect, recorder="Person", quote="ship",
+        locator="conversation turn 2",
+    )
+    criterion = action == "criterion-answer"
+    entry = _question("D1", "human-action" if criterion else "decision", "M1.1", **CLOSED)
+    entry.update(channel=channel, approval=approval, decided_by="operator", answer="ship")
+    if criterion:
+        entry["criterion"] = "A1"
+    doc = {"version": 1, "entries": [entry]}
+    assert schema_errors(doc) == []
+    assert schema_errors({"version": 1, "entries": [entry, deepcopy(entry)]}) == [
+        "duplicate decision id in the ledger"
+    ]
+    changed = deepcopy(doc)
+    changed["entries"][0]["id"] = " "
+    assert schema_errors(changed)
+    changed = deepcopy(doc)
+    changed["entries"][0]["approval"]["effect"].clear()
+    assert schema_errors(changed)
+    changed = deepcopy(doc)
+    changed["entries"][0]["approval"]["request"]["items"][0]["material"]["title"] = "Changed"
+    assert schema_errors(changed)
+    entry["channel"] = "standing-rule"
+    assert schema_errors(doc)
+
+
+def test_ledger_and_copied_schema_are_read_at_one_integration_object(tmp_path: Path) -> None:
+    from specy_road.operator_decision import committed_decisions
+    from tests.support.review import commit_file, git
+
+    repo = decisions_repo(tmp_path)
+    entry = _question("D1", "decision", "M1.1", migration_source={
+        "node_key": "leaf-key", "source_commit": "a" * 40, "old_id": "D2",
+        "entry_digest": "c" * 64,
+    })
+    doc = {"version": 1, "entries": [entry]}
+    write_decisions(repo / "roadmap/decisions.yaml", doc)
+    git(repo, "add", "roadmap/decisions.yaml")
+    git(repo, "commit", "-qm", "publish question")
+    git(repo, "checkout", "-qb", "feature/old-schema")
+    commit_file(repo, "schemas/decisions.schema.json", "false\n", "stale schema")
+    assert committed_decisions(repo, "dev") == doc
+    with pytest.raises(ValueError, match="False schema"):
+        committed_decisions(repo, "HEAD")
+    commit_file(repo, "schemas/decisions.schema.json", '{"$ref":"#/$defs/missing"}', "broken reference")
+    with pytest.raises(ValueError, match="unresolved decisions schema reference"):
+        committed_decisions(repo, "HEAD")
+    commit_file(repo, "schemas/decisions.schema.json", "{}", "wrong permissive schema")
+    with pytest.raises(ValueError, match="strict version-1 decisions ledger schema"):
+        committed_decisions(repo, "HEAD")
+    commit_file(repo, "schemas/decisions.schema.json", "{\n", "unreadable schema")
+    with pytest.raises(ValueError, match="schemas/decisions.schema.json"):
+        committed_decisions(repo, "HEAD")

@@ -169,6 +169,9 @@ class Leaf:
             review_cli.main(["review", "operator-decision", NODE_ID, "--decision", "approve", "--quote", quote,
                              "--session", "table", "--repo-root", str(self.repo)])
         assert e.value.code == 0
+        ledger = yaml.safe_load(git(self.repo, "show", "dev:roadmap/decisions.yaml"))
+        assert ledger["entries"][-1]["approval"]["action"] == "leaf-outcome"
+        assert not list(self.reviews().glob("OPERATOR-*.yaml"))
 
     def run(self, step: dict[str, Any]) -> None:
         (op, arg), = step.items()

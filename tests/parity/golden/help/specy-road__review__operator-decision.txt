@@ -14,7 +14,7 @@ options:
   -h, --help            show this help message and exit
   --decision {approve,accept-with-limits}
   --quote QUOTE         The operator's words, as they said them (operator form)
-  --session SESSION     The session the operator decided in; kept in the marker
+  --session SESSION     The session the operator decided in, recorded with the published quote
   --rule ID             Coordinator form: an open standing-rule entry in roadmap/decisions.yaml;
                         only --decision accept-with-limits
   --rca MODEL=PATH      Coordinator form: a root-cause analysis; give two, of two roster families
