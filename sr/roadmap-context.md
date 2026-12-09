@@ -116,7 +116,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.40` Classify Cursor shell denials from direct refusal diagnostics `cursor-shell-denial-evidence` — task — **Complete**
     - `M16.8.41` Committed authority and schema `committed-leaf-decisions` — task — **Not Started**
     - `M16.8.42` Prove roadmap reconciliation `reviewed-roadmap-merge` — task — **Not Started**
-    - `M16.8.43` Propagate child roles and identify direct callers `prompt-child-orchestration-role` — task — **Not Started**
+    - `M16.8.43` Propagate child roles and identify direct callers `prompt-child-orchestration-role` — task — **Complete**
     - `M16.8.44` Resolve trusted review tier `committed-review-tier` — task — **Not Started**
     - `M16.8.45` Operator leaf decisions and solo closure `operator-decides-leaf-outcome` — task — **Not Started**
     - `M16.8.46` Committed deferral and criterion answers `committed-deferrals-and-criteria` — task — **Not Started**
@@ -416,7 +416,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.43` on `feature/rm-prompt-child-orchestration-role` since 2026-12-09
 - `M16.8.44` on `feature/rm-committed-review-tier` since 2026-12-09
 - `M16.8.49` on `feature/rm-finish-publish-after-land` since 2026-12-09
 - `M16.8.53` on `feature/rm-agent-review-fixtures` since 2026-12-09
@@ -435,11 +434,11 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `.github` **flagged** | 2 | 0 | 6.50 | 100% | 7 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `AGENTS.md` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 35 | 0 | 2.54 | 60% | 14 | 2 |
+| `CHANGELOG.md` **flagged** | 36 | 0 | 2.53 | 61% | 14 | 2 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 5 | 0 | 4.20 | 100% | 24 | 0 |
-| `docs` **flagged** | 24 | 0 | 2.92 | 62% | 15 | 1 |
+| `docs` **flagged** | 23 | 0 | 2.96 | 61% | 15 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
