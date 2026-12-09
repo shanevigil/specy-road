@@ -81,16 +81,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: cursor-shell-denial-evidence
-    node_id: M16.8.40
-    branch: feature/rm-cursor-shell-denial-evidence
-    touch_zones:
-      - specy_road/orchestration/workers/worker_adapters.py
-      - tests/flows/worker/test_worker_adapters.py
-      - tests/support/manifest_allowlist.txt
-    started: '2026-12-09'
-    owner: savigil
-    implementation_review: pending
   - codename: codex-worker-project-hooks-warning
     node_id: M16.8.39
     branch: feature/rm-codex-worker-project-hooks-warning

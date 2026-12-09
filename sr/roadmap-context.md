@@ -113,7 +113,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.36` Surface an impossible A# at pickup or on its first counting review block `route-criterion-block-to-owner` — task — **Complete**
     - `M16.8.38` Give a linked-worktree Codex executor the narrow handoff grant `codex-linked-worktree-handoff` — task — **Complete**
     - `M16.8.39` Warn when a Codex worker runs without project-local hooks `codex-worker-project-hooks-warning` — task — **Not Started**
-    - `M16.8.40` Classify Cursor shell denials from direct refusal diagnostics `cursor-shell-denial-evidence` — task — **Not Started**
+    - `M16.8.40` Classify Cursor shell denials from direct refusal diagnostics `cursor-shell-denial-evidence` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -404,7 +404,6 @@ Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.39` on `feature/rm-codex-worker-project-hooks-warning` since 2026-12-09
-- `M16.8.40` on `feature/rm-cursor-shell-denial-evidence` since 2026-12-09
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
@@ -423,15 +422,15 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `CHANGELOG.md` **flagged** | 36 | 0 | 2.53 | 61% | 14 | 2 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 6 | 0 | 3.67 | 83% | 25 | 0 |
+| `constraints` **flagged** | 5 | 0 | 4.20 | 100% | 24 | 0 |
 | `docs` **flagged** | 23 | 0 | 2.96 | 61% | 15 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `scripts` **flagged** | 3 | 0 | 4.00 | 100% | 8 | 0 |
-| `specy_road` **flagged** | 36 | 0 | 2.42 | 53% | 17 | 2 |
-| `tests` **flagged** | 41 | 0 | 2.56 | 54% | 42 | 2 |
+| `specy_road` **flagged** | 37 | 0 | 2.41 | 51% | 17 | 2 |
+| `tests` **flagged** | 41 | 0 | 2.59 | 54% | 41 | 2 |
 | `tools` **flagged** | 2 | 0 | 5.00 | 100% | 0 | 0 |
 | `suggested_prompts` | 2 | 0 | 1.50 | 50% | 0 | 0 |
 
