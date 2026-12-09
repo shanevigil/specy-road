@@ -280,3 +280,25 @@ def _gate_then_stale(real):
         return real(repo_root, node, commit, **kw)
 
     return fake
+
+
+def test_the_pre_finish_hook_flow_stamps_an_earned_approval_and_refuses_an_operator_decision(
+        tmp_path: Path, monkeypatch, capsys) -> None:
+    """M16.8.43 A2: under the pre-finish hook's ``reviewer`` role the documented packet, status and ``--yes`` steps
+    work, and an operator decision is refused before it writes anything."""
+    from specy_road.bundled_scripts import review_cli
+    from tests.support.cli import run_main
+
+    repo = _repo(tmp_path, orchestration=TWO_FAMILIES)
+    monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "reviewer")
+    assert run_main(review_cli, "review", "packet", "M1.1", "--repo-root", str(repo)) == 0
+    _record(repo, "opus")
+    _record(repo, "sol")
+    assert run_main(review_cli, "review", "status", "M1.1", "--repo-root", str(repo)) == 0
+    ledger = repo / "roadmap" / "decisions.yaml"
+    before = ledger.read_bytes() if ledger.exists() else None
+    assert run_main(review_cli, "review", "operator-decision", "M1.1", "--decision", "approve", "--quote", "ok",
+                    "--session", "s", "--repo-root", str(repo)) == 1
+    assert "only the coordinator records an operator decision" in capsys.readouterr().err
+    assert (ledger.read_bytes() if ledger.exists() else None) == before
+    assert _run(repo, "--yes") == 0 and _review_state(repo) == "approved"

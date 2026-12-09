@@ -7,6 +7,11 @@ on the `PATH` a non-interactive shell sees. specy-road handles both before it ru
 (executor, reviewer, rca) and every launch path (`worker delegate`, `worker message`, `review delegate`,
 `prompt --channel cli`).
 
+Each launched turn and each roster `preflight` runs with `SPECY_ROAD_ORCHESTRATION_ROLE` set to its role,
+applied after the adapter's own environment (Codex's `CODEX_HOME`, Claude's avoid-list) so neither can
+replace it; the rest of each path's environment is as before
+([orchestration.md](orchestration.md#person-only-commands)).
+
 ## The prompt never travels as an argument
 
 Linux caps one command-line argument at 128 KiB (`MAX_ARG_STRLEN`). Review packets run past 130 KB and a root-cause

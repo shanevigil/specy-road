@@ -98,6 +98,23 @@ def find_section(text: str, wanted: set[str]) -> str | None:
     return None
 
 
+def review_tier(body: str) -> str | None:
+    """Canonical class from the tier section, allowing a description after the label."""
+    line = body.strip().partition("\n")[0].strip()
+    # Match a complete, optionally formatted label before prose or note punctuation.
+    match = re.match(
+        r"(?P<mark>\*{1,3}|_{1,3}|`|)(?P<label>trust boundary|trust|plain|behavioural)"
+        r"(?P=mark)(?=$|\s+[A-Za-z]|\s*[:.,(;—–]|\s+-\s)",
+        line, re.IGNORECASE | re.ASCII,
+    )
+    if match is None:
+        return None
+    label = match["label"].lower()
+    if label in ("trust", "trust boundary"):
+        return "trust boundary"
+    return label
+
+
 def read_text_safely(path: Path) -> tuple[str, bool]:
     """``(text, ok)`` for a file that may be missing or undecodable.
 

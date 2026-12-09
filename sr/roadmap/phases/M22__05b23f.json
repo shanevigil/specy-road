@@ -469,31 +469,6 @@
         "CHANGELOG.md"
       ],
       "type": "task"
-    },
-    {
-      "acceptance": [
-        "Each round-trip and rewrite site that sr/docs/research/text-round-trip-audit.md marks as able to change text uses the M22.81 helper; the touch zones are set to the audit's exact file list and the tier from those files before pickup (maintainer 2026-11-20: \"A, final\")",
-        "Each changed site has one test that round-trips CRLF, a lone \\r, U+0085, U+2028 and U+2029 through its public interface; existing tests pass unchanged",
-        "CHANGELOG.md [Unreleased] extends the M22.81 entry; no version heading is written"
-      ],
-      "codename": "the-round-trip-and-rewrite-paths-the-audit-lists-keep-line",
-      "dependencies": [
-        "15d16b14-845d-4b26-851c-6936755eb35b",
-        "fa400b72-a46c-4deb-b21e-4d5027146680"
-      ],
-      "execution_milestone": "Agentic-led",
-      "id": "M22.85",
-      "node_key": "996476bd-3758-4678-a4df-fc4b4fba0d17",
-      "parent_id": "M22",
-      "planning_dir": "planning/M22.85_the-round-trip-and-rewrite-paths-the-audit-lists-keep-line_996476bd-3758-4678-a4df-fc4b4fba0d17.md",
-      "sibling_order": 85,
-      "status": "Not Started",
-      "title": "The round-trip and rewrite paths the audit lists keep line endings and line-break characters exactly",
-      "touch_zones": [
-        "tests/",
-        "CHANGELOG.md"
-      ],
-      "type": "task"
     }
   ]
 }

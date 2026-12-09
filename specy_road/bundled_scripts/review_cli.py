@@ -813,13 +813,13 @@ def cmd_accept_policy(ns: argparse.Namespace) -> int:
     each claim whose registered branch has neither ref (not confirmed, no file). Skips and nothing
     to accept exit 1; matching or absent pins and no skip print that there is nothing to accept.
     """
-    if not sys.stdin.isatty():
-        print("error: a human accepts a review policy change in a terminal; nothing was written", file=sys.stderr)
-        return 1
-    if reason := _usage_error(ns):
+    root = resolve_repo_root(ns)
+    agent = review_caller.direct_person_refusal(root)   # a terminal is not enough: whose it is
+    reason = ("a human accepts a review policy change in a terminal" if not sys.stdin.isatty()
+              else f"a human accepts a review policy change: {agent}" if agent else _usage_error(ns))
+    if reason:
         print(f"error: {reason}; nothing was written", file=sys.stderr)
         return 1
-    root = resolve_repo_root(ns)
     try:
         if ns.all_open:
             return _accept_all(root)

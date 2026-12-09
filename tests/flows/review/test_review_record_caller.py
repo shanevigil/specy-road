@@ -219,3 +219,26 @@ def test_the_paste_prompt_keeps_the_plain_line_and_adds_the_human_sentence(tmp_p
     assert "--human-filed" not in line
     assert "A human filing the verdict from a terminal with no harness marker adds `--human-filed \"<who and why>\"`" \
         in pasted
+
+
+# --- M16.8.43 A3: the direct-person check -------------------------------------------------------------------------
+
+@pytest.mark.parametrize("env, refused", [
+    ({}, None),                                                             # zero markers: a plain terminal
+    (CLAUDE, "under harness claude-code"),
+    ({**CLAUDE, **CURSOR}, "under claude-code, cursor"),                    # two markers: refused, unlike caller()
+    ({"SPECY_ROAD_ORCHESTRATION_ROLE": "coordinator"}, "runs as an agent"),
+    ({"SPECY_ROAD_ORCHESTRATION_ROLE": ""}, "runs as an agent"),
+    ({"SPECY_ROAD_WORKER_ID": "w-0404"}, "names no readable worker record"),
+    ("worker", f"under worker {OPUS}"),
+], ids=["none", "one_marker", "two_markers", "coordinator_role", "empty_role", "unreadable_worker", "worker"])
+def test_the_direct_person_check(tmp_path: Path, env, refused) -> None:
+    from specy_road.review_caller import caller, direct_person_refusal
+
+    repo = make_review_repo(tmp_path, orchestration=_roster())
+    if env == "worker":
+        env = {"SPECY_ROAD_WORKER_ID": create_record(repo, "M1.1", "cursor", OPUS, repo).worker_id}
+    why = direct_person_refusal(repo, env)
+    assert why is None if refused is None else refused in why
+    if env == {**CLAUDE, **CURSOR}:
+        assert caller(repo, env) is None   # hand-filing still treats two markers as unidentified

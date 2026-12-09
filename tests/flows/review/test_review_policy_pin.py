@@ -163,6 +163,10 @@ def test_accept_policy_needs_a_terminal_then_the_gate_passes(tmp_path: Path, mon
     acceptance = reviews_dir(repo, "M1.1") / ACCEPTANCE_NAME
     assert _accept(repo, monkeypatch, tty=False) == 1
     assert "a human accepts a review policy change in a terminal; nothing was written" in capsys.readouterr().err
+    monkeypatch.setenv("CODEX_THREAD_ID", "t-1")   # a harness at a terminal is not the person (M16.8.43 A3)
+    assert _accept(repo, monkeypatch, tty=True) == 1 and not acceptance.exists()
+    assert "this command runs under harness codex; nothing was written" in capsys.readouterr().err
+    monkeypatch.delenv("CODEX_THREAD_ID")
     assert _accept(repo, monkeypatch, tty=True, typed="M9.9") == 1
     assert not acceptance.exists()
     assert _accept(repo, monkeypatch, tty=True) == 0

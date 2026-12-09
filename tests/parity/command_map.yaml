@@ -205,3 +205,6 @@ rows:
   - old: specy-road abort-task-pickup
     new: specy-road abort-task-pickup --park
     allowed: "M16.8.31: abort-task-pickup gains --park (rename feature/rm-<codename> to parked/rm-<codename>); --help may say so. No other option is added or removed."
+  - old: specy-road finish-this-task
+    new: specy-road finish-this-task
+    allowed: "M16.8.49: --push help explains that strict merge publishes the feature after integration lands and refuses an explicit push with local landing"

@@ -341,9 +341,10 @@ def build_prompt(root: Path, node_id: str, *, role: str, model: str,
 def run_cli_channel(prof: Profile | None, prompt_path: Path, root: Path, preflight: str | None = None,
                     entry_cli: str | None = None, *, harness: str | None = None, role: str | None = None,
                     transcript: list[str] | None = None) -> int:
-    """Any role but a reviewer's (:func:`run_reviewer_channel`): the cli as written. The ``preflight`` runs before
+    """Any role but a reviewer's (:func:`run_reviewer_channel`): the cli as written, as ``role`` (it and the
+    ``preflight`` get ``SPECY_ROAD_ORCHESTRATION_ROLE``). The ``preflight`` runs before
     anything else is even inspected: a failed check stops the command whatever else is wrong."""
-    rc = run_preflight(preflight, root)
+    rc = run_preflight(preflight, root, role)
     if rc:
         return rc
     # `rca` is a reviewer's turn; a harness the roster does not name has no effort flag.
@@ -352,7 +353,7 @@ def run_cli_channel(prof: Profile | None, prompt_path: Path, root: Path, preflig
     if err:
         print(f"error: {err}", file=sys.stderr)
         return 1
-    return run_plain_cli(str(cli), prompt_path, root, effort, transcript)
+    return run_plain_cli(str(cli), prompt_path, root, effort, transcript, role)
 
 
 def show_cli(prof: Profile | None, prompt_path: Path, entry_cli: str | None, harness: str | None,

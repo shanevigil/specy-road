@@ -81,59 +81,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: prompt-child-orchestration-role
-    node_id: M16.8.43
-    branch: feature/rm-prompt-child-orchestration-role
-    touch_zones:
-      - specy_road/review_record_write.py
-      - specy_road/review_delegate.py
-      - specy_road/review_caller.py
-      - specy_road/review_defer_cli.py
-      - specy_road/review_override.py
-      - specy_road/orchestration/role_prompt_cli.py
-      - specy_road/orchestration/role_prompt_rca.py
-      - specy_road/orchestration/guard/orchestration_role_env.py
-      - specy_road/orchestration/workers/worker_ops.py
-      - specy_road/orchestration/workers/worker_runner.py
-      - specy_road/orchestration/grind/grind_session.py
-      - specy_road/bundled_scripts/role_prompt.py
-      - specy_road/bundled_scripts/review_cli.py
-      - specy_road/bundled_scripts/decisions_cli.py
-      - specy_road/bundled_scripts/mark_implementation_reviewed.py
-      - specy_road/orchestration/__init__.py
-      - tests/repo/test_import_layers.py
-      - tests/flows/worker/
-      - tests/flows/review/test_review_delegate.py
-      - tests/flows/review/test_review_record_caller.py
-      - tests/flows/review/test_human_acceptance.py
-      - tests/flows/review/test_review_defer.py
-      - tests/flows/review/test_review_policy_pin.py
-      - tests/flows/review/test_mark_implementation_reviewed_gate.py
-      - tests/flows/orchestrate/test_orchestration_guard_hooks.py
-      - tests/cli/test_grind_session.py
-      - tests/unit/test_role_prompt_reviewer.py
-      - docs/orchestration.md
-      - docs/orchestration-harness-launch.md
-    started: '2026-12-09'
-    owner: savigil
-    implementation_review: pending
-  - codename: committed-review-tier
-    node_id: M16.8.44
-    branch: feature/rm-committed-review-tier
-    touch_zones:
-      - specy_road/review_override.py
-      - specy_road/review_gate.py
-      - specy_road/review_target.py
-      - specy_road/roadmap_load_at_ref.py
-      - specy_road/text_sections.py
-      - sr/tools/tier.py
-      - tests/flows/review/test_review_override.py
-      - tests/flows/review/test_delta_review.py
-      - tests/flows/review/test_sheet_edits_keep_approvals.py
-      - docs/orchestration-review.md
-    started: '2026-12-09'
-    owner: savigil
-    implementation_review: pending
   - codename: agent-review-fixtures
     node_id: M16.8.53
     branch: feature/rm-agent-review-fixtures
@@ -160,26 +107,99 @@ entries:
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending
-  - codename: finish-publish-after-land
-    node_id: M16.8.49
-    branch: feature/rm-finish-publish-after-land
+  - codename: committed-leaf-decisions
+    node_id: M16.8.41
+    branch: feature/rm-committed-leaf-decisions
     touch_zones:
+      - specy_road/operator_decision.py
+      - specy_road/review_policy_pin.py
+      - specy_road/review_override.py
+      - specy_road/review_gate.py
+      - specy_road/review_files.py
+      - specy_road/review_caller.py
+      - specy_road/review_next_step.py
+      - specy_road/review_defer_cli.py
+      - specy_road/grind_status.py
+      - specy_road/gui_app.py
+      - specy_road/finish_land_deterministic.py
+      - specy_road/orchestration/records/decisions.py
+      - specy_road/bundled_scripts/review_cli.py
+      - specy_road/bundled_scripts/decisions_cli.py
       - specy_road/bundled_scripts/finish_task.py
-      - specy_road/finish_modes.py
-      - specy_road/finish_land_integration.py
-      - specy_road/finish_land_local.py
-      - specy_road/finish_milestone_rollout.py
-      - tests/flows/finish/test_finish_merge_failure_undo.py
-      - tests/flows/finish/test_finish_land_check.py
-      - tests/flows/finish/test_finish_pr_mode_merge.py
-      - tests/flows/finish/test_rollup_branch_cleanup.py
+      - specy_road/orchestration/__init__.py
+      - tests/repo/test_import_layers.py
+      - specy_road/templates/project/schemas/decisions.schema.json
+      - sr/schemas/decisions.schema.json
+      - tests/flows/review/test_review_override.py
+      - tests/flows/review/test_review_policy_ref_no_remote_head.py
+      - tests/flows/review/test_review_record_caller.py
+      - tests/flows/review/test_human_acceptance.py
+      - tests/gui/test_gui_app_pm_decisions.py
+      - tests/unit/test_decisions.py
+      - tests/unit/test_decision_preferences.py
+      - tests/flows/decisions/
+      - tests/flows/init/
+      - tests/flows/roadmap/test_schema_revision.py
       - tests/flows/finish/test_finish_merge_mode.py
-      - tests/flows/decisions/test_project_preferences.py
-      - docs/dev-workflow.md
-      - docs/git-workflow.md
-      - docs/git-workflow-preferences.md
+      - tests/flows/finish/test_finish_land_deterministic.py
+      - tests/support/extracted/review_override.py
+      - tests/parity/records/test_record_ops.py
+      - tests/parity/records/golden/
+      - tests/parity/review_gate/cases/gate_rows.yaml
+      - tests/parity/review_gate/test_review_gate_decision_table.py
       - tests/parity/command_map.yaml
-      - specy_road/feature_rm_registry.py
+      - tests/parity/golden/help/specy-road__review__operator-decision.txt
+      - docs/orchestration-review.md
+      - docs/pm-gui.md
+      - docs/git-workflow.md
+      - suggested_prompts/bootstrap-governance.md
+      - tests/flows/orchestrate/test_grind_status.py
+      - tests/flows/review/test_review_defer_rounds.py
+      - specy_road/templates/project/schemas/roadmap.schema.json
+      - sr/schemas/roadmap.schema.json
+      - docs/roadmap-authoring.md
+      - tests/flows/review/test_sibling_repo_approvals.py
+    started: '2026-12-09'
+    owner: savigil
+    implementation_review: pending
+  - codename: the-round-trip-and-rewrite-paths-the-audit-lists-keep-line
+    node_id: M22.85
+    branch: feature/rm-the-round-trip-and-rewrite-paths-the-audit-lists-keep-line
+    touch_zones:
+      - specy_road/brainstorm_promote.py
+      - specy_road/orchestration/records/review_lessons.py
+      - specy_road/orchestration/records/__init__.py
+      - specy_road/orchestration/roster_generate.py
+      - specy_road/gui_app_routes_planning.py
+      - specy_road/gui_app_routes_workspace.py
+      - specy_road/archive_deep.py
+      - specy_road/bundled_scripts/planning_rename.py
+      - specy_road/bundled_scripts/roadmap_id_rewrite_staging.py
+      - specy_road/bundled_scripts/upgrade_reports.py
+      - specy_road/checks_config.py
+      - specy_road/orchestration/harness/harness_facts.py
+      - specy_road/bundled_scripts/refresh_profiles.py
+      - specy_road/bundled_scripts/roadmap_chunk_atomic.py
+      - specy_road/bundled_scripts/digest_cli.py
+      - specy_road/bundled_scripts/export_roadmap_md.py
+      - specy_road/finish_land_deterministic.py
+      - specy_road/fs_atomic.py
+      - specy_road/bundled_scripts/do_next_task_pickup_helpers.py
+      - specy_road/bundled_scripts/generate_brief.py
+      - specy_road/finish_pr_body.py
+      - specy_road/orchestration/workers/worker_ops.py
+      - specy_road/bundled_scripts/role_prompt.py
+      - specy_road/orchestration/workers/worker_adapter_parsers.py
+      - specy_road/bundled_scripts/do_next_prompt.py
+      - specy_road/bundled_scripts/review_packet.py
+      - specy_road/bundled_scripts/author_approach.py
+      - specy_road/brainstorm_prompt.py
+      - specy_road/review_record_write.py
+      - specy_road/review_gate_ready.py
+      - specy_road/brainstorm_session.py
+      - specy_road/session_file_io.py
+      - tests/
+      - CHANGELOG.md
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending

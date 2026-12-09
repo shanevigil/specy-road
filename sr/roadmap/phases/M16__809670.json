@@ -74,7 +74,8 @@
         "docs/orchestration-review.md",
         "docs/grind-session.md",
         "suggested_prompts/bootstrap-agents-md.md",
-        "suggested_prompts/bootstrap-roadmap.md"
+        "suggested_prompts/bootstrap-roadmap.md",
+        "tests/flows/review/test_sibling_repo_approvals.py"
       ],
       "type": "task"
     },
@@ -170,7 +171,7 @@
     {
       "acceptance": [
         "A1: Ordinary review, carry, signature, cleanup, finish and snapshot fixtures that need agent evidence use an eligible agent explicitly and preserve their existing threshold, refusal and pass assertions.",
-        "A2: Re-roster the incidental inputs in `no-commit`, `block-at-head`, `stale-only`, `stale-beside-a-current-approval`, `invalid-only`, `invalid-beside-a-valid-approval`, `ineligible-beside-a-valid-approval`, `verifier-failing`, `verifier-blocked-on`, `verifier-passing`, `pin-changed-after-claim`, `pin-holds`, `fresh-session-excluded`, `fresh-session-off`, `approval-carried-over-bookkeeping`, `integrity-undeclared-finding`, `integrity-clean`, `ratchet-path-widened`, `deferral-strong-unmet`. Preserve the sheet-prose input itself. `config-error` keeps its human input: its schema error discards the fixture roster, so no agent is eligible there; M16.8.45 decides that row.",
+        "A2: Re-roster the incidental inputs in `no-commit`, `block-at-head`, `stale-only`, `stale-beside-a-current-approval`, `invalid-only`, `invalid-beside-a-valid-approval`, `ineligible-beside-a-valid-approval`, `verifier-failing`, `verifier-blocked-on`, `verifier-passing`, `pin-changed-after-claim`, `pin-holds`, `fresh-session-excluded`, `fresh-session-off`, `approval-carried-over-bookkeeping`, `integrity-undeclared-finding`, `integrity-clean`, `ratchet-path-widened`, `deferral-strong-unmet`. Preserve the sheet-prose input itself. `config-error` keeps its human input: its schema error discards the fixture roster, so no agent is eligible there; M16.8.45 decides that row. The milestone-close fixture (`_milestone_reviewed`, case `milestone_close` in `tests/parity/process/corpus.py`) and `tests/parity/process/golden/milestone_close.txt` likewise keep their current input and output in this leaf: they pin what a project with no `roadmap/orchestration.yaml` sees when closing a milestone, and M16.8.45 rewrites them to the person-decides path.",
         "A3: Keep the two explicit human-vote cases for `.45`, legacy file parsing, and intentional alias/roster comparisons. Only actual fixture-identity changes belong in the named goldens.",
         "A4: Estimated −25 to +100 lines."
       ],
@@ -284,6 +285,81 @@
       "title": "Gate: ready to tag 0.3.1",
       "touch_zones": [],
       "type": "gate"
+    },
+    {
+      "acceptance": [
+        "A1: Independent clones with the same integration object and review evidence agree on a committed settlement and standing rule without a marker. A dirty ledger, feature-only closure, private overlay or quote resembling a finding grants no effect. A shared rule must be open, applicable, unexpired and contain the operator’s words. Keep the existing quoted `decisions add --kind standing-rule --why …` route; no new renewal verb or direct-only requirement.",
+        "A2: Validate typed `leaf-outcome`, `policy-acceptance`, `defer-findings` and `criterion-answer` arms, their kind/channel combinations, canonical request and attribution using the ledger and copied schema at the **same integration SHA**. Old strict schema gives the published-refresh remedy. A stale feature schema cannot reject a valid new integration entry.",
+        "A3: Any existing caller can publish a schema-valid open shared question from a feature checkout. It gets its ID at integration and confers zero authority. Local questions stay private. Existing shared criterion close locates its open entry on integration. Preserve ordinary non-gating closure permissions.",
+        "A4: On three possible FF/CAS attempts, unrelated advancement retries with revalidation, conflicting material refuses, and uncertain transport is reconciled by reading the destination. Do not duplicate a committed entry or report failed publication as success.",
+        "A5: `finish-this-task --migrate-open-questions --repo-root ABSOLUTE_LEAF` is a separate recovery mode and exits without landing. On a clean, still-claimed expected tip, recognize only provable legacy append-only open questions. Publish them with source mapping, remap colliding IDs, then recheck the tip and make a separate corrective leaf commit restoring only the migrated ledger delta. Refuse ambiguous references, changed/closed entries or a mixed ledger edit. Before publication leave the leaf untouched. After partial success, rerunning finds the same mapping and completes only safe cleanup. Cleanup after review requires fresh evidence. A leaf with its own question lands after two other integration decisions without a hand merge or duplicate ID.",
+        "A6: Replace branch-write instructions in `_human`, criterion finish refusal and deferral guidance. Update the two operator-decision gate fixtures, preserving signed-shortfall refusal. Map shared `decisions add/close` help, parent `decisions`/`review` descriptions as changed, `old:\"\" → review operator-decision` and its current help, and `finish-this-task → finish-this-task --migrate-open-questions`.",
+        "A7: Estimated +170 to +380 lines including schema."
+      ],
+      "codename": "committed-leaf-decisions",
+      "dependencies": [
+        "cde11f2e-83e2-455a-b75a-924afddbfe4e",
+        "04256797-5d36-49ef-84ee-5c4f6d9fd97d"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.41",
+      "node_key": "413f9f57-e435-4f8e-9366-73d78d5361c4",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.41_committed-leaf-decisions_413f9f57-e435-4f8e-9366-73d78d5361c4.md",
+      "sibling_order": 37,
+      "status": "Not Started",
+      "title": "Committed authority and schema",
+      "touch_zones": [
+        "specy_road/operator_decision.py",
+        "specy_road/review_policy_pin.py",
+        "specy_road/review_override.py",
+        "specy_road/review_gate.py",
+        "specy_road/review_files.py",
+        "specy_road/review_caller.py",
+        "specy_road/review_next_step.py",
+        "specy_road/review_defer_cli.py",
+        "specy_road/grind_status.py",
+        "specy_road/gui_app.py",
+        "specy_road/finish_land_deterministic.py",
+        "specy_road/orchestration/records/decisions.py",
+        "specy_road/bundled_scripts/review_cli.py",
+        "specy_road/bundled_scripts/decisions_cli.py",
+        "specy_road/bundled_scripts/finish_task.py",
+        "specy_road/orchestration/__init__.py",
+        "tests/repo/test_import_layers.py",
+        "specy_road/templates/project/schemas/decisions.schema.json",
+        "sr/schemas/decisions.schema.json",
+        "tests/flows/review/test_review_override.py",
+        "tests/flows/review/test_review_policy_ref_no_remote_head.py",
+        "tests/flows/review/test_review_record_caller.py",
+        "tests/flows/review/test_human_acceptance.py",
+        "tests/gui/test_gui_app_pm_decisions.py",
+        "tests/unit/test_decisions.py",
+        "tests/unit/test_decision_preferences.py",
+        "tests/flows/decisions/",
+        "tests/flows/init/",
+        "tests/flows/roadmap/test_schema_revision.py",
+        "tests/flows/finish/test_finish_merge_mode.py",
+        "tests/flows/finish/test_finish_land_deterministic.py",
+        "tests/support/extracted/review_override.py",
+        "tests/parity/records/test_record_ops.py",
+        "tests/parity/records/golden/",
+        "tests/parity/review_gate/cases/gate_rows.yaml",
+        "tests/parity/review_gate/test_review_gate_decision_table.py",
+        "tests/parity/command_map.yaml",
+        "tests/parity/golden/help/specy-road__review__operator-decision.txt",
+        "docs/orchestration-review.md",
+        "docs/pm-gui.md",
+        "docs/git-workflow.md",
+        "suggested_prompts/bootstrap-governance.md",
+        "tests/flows/orchestrate/test_grind_status.py",
+        "tests/flows/review/test_review_defer_rounds.py",
+        "specy_road/templates/project/schemas/roadmap.schema.json",
+        "sr/schemas/roadmap.schema.json",
+        "docs/roadmap-authoring.md",
+        "tests/flows/review/test_sibling_repo_approvals.py"
+      ],
+      "type": "task"
     }
   ]
 }

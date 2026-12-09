@@ -27,6 +27,7 @@ from specy_road.finish_modes import (
     delete_branch_preflight,
     merge_landing_preflight,
     refuse_merge_of_foreign_claim,
+    strict_push_preflight,
 )
 from specy_road.finish_on_complete_override import on_complete_override_or_exit
 from specy_road.finish_pr_body import pr_body_modes, write_pr_body
@@ -101,7 +102,8 @@ def _add_landing_args(p: argparse.ArgumentParser) -> None:
         "--push",
         action="store_true",
         help=(
-            "After the bookkeeping commit, run git push -u <remote> <branch>. "
+            "Push the feature branch to --remote. Strict merge pushes it after "
+            "integration lands; land: local refuses --push. "
             "Does not open the PR — the gh/glab line is printed for you."
         ),
     )
@@ -225,11 +227,13 @@ def resolve_context(
     delete_branch: bool = False,
     no_milestone_rollup: bool = False,
     land_check_cmd: str | None = None,
+    push_remote: str | None = None,
 ) -> tuple[str, dict, dict, list[dict]]:
     """Return (codename, registry_doc, entry, nodes) or raise SystemExit."""
     return resolve_feature_rm_registry_context_for_finish(
         root, branch, on_complete, delete_branch=delete_branch,
         no_milestone_rollup=no_milestone_rollup, land_check_cmd=land_check_cmd,
+        push_remote=push_remote,
     )
 
 
@@ -373,6 +377,7 @@ def _resolve_main_context(root: Path, args: argparse.Namespace, branch: str) -> 
     codename, reg, entry, nodes = resolve_context(
         root, branch, args.on_complete, delete_branch=args.delete_branch,
         no_milestone_rollup=args.no_milestone_rollup, land_check_cmd=args.land_check_cmd,
+        push_remote=args.remote if args.push else None,
     )
     node_id = entry["node_id"]
     node = next(n for n in nodes if n["id"] == node_id)
@@ -390,6 +395,8 @@ def _resolve_main_context(root: Path, args: argparse.Namespace, branch: str) -> 
         node_id=node_id,
         nodes=nodes,
     )
+    if on_mode == "merge" and not rollup:
+        strict_push_preflight(root, args.remote if args.push else None)
     delete_branch_preflight(on_mode, delete_branch=args.delete_branch, rollup=rollup)
     trial_merge_or_exit(root)
     scaffold_planning_or_exit(root, node, allow=args.allow_scaffold_planning)
@@ -477,7 +484,7 @@ def bookkeeping_commit_phase(
     sess_path: Path | None = None,
     pr_integration: tuple[str, str] | None = None,
 ) -> None:
-    """Commit the bookkeeping, then push under ``--push``.
+    """Commit the bookkeeping and prepare the feature for its landing mode.
 
     ``pr_integration`` is ``(integration branch, remote)`` under
     ``on_complete: pr``: before anything is pushed, the integration tip is
@@ -518,9 +525,6 @@ def bookkeeping_commit_phase(
         pr_merge_integration_or_exit(
             root, branch=branch, ib=pr_integration[0], remote=pr_integration[1],
         )
-    if args.push:
-        print(f"-> git push -u {args.remote} {branch}")
-        git_run(root, "push", "-u", args.remote, branch)
 
 
 def _end_leaf_workers(root: Path, node_id: str) -> None:

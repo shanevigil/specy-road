@@ -29,6 +29,7 @@ from specy_road.roadmap_node_keys import new_node_key
 from specy_road.orchestration.records.decisions import add_entry, close_entry
 from specy_road.git_subprocess import git_text
 from specy_road.milestone_lock import assert_pm_nodes_not_milestone_locked
+from specy_road.review_caller import direct_person_refusal
 from specy_road.bundled_scripts.roadmap_chunk_atomic import TreeSnapshot
 from specy_road.review_defer_rules import (answer_item, deferral_evidence, marker_path,
                                            qualify_deferral, round_of, write_marker)
@@ -107,11 +108,19 @@ def applicable_record(root: Path, node_id: str, rca_arg: str) -> tuple[Any, str 
     return rca, None
 
 
+def _not_a_person(root: Path) -> str | None:
+    """Why this run is not a person at their own interactive terminal, else ``None``."""
+    if not sys.stdin.isatty():
+        return ("review defer is human-only: run it yourself in an interactive terminal. An "
+                "agent or unattended run may not apply a deferral, and there is no --yes.")
+    why = direct_person_refusal(root)
+    return f"review defer is human-only: {why}; nothing was written" if why else None
+
+
 def cmd_review_defer(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
-    if not sys.stdin.isatty():
-        return _fail("review defer is human-only: run it yourself in an interactive terminal. An "
-                     "agent or unattended run may not apply a deferral, and there is no --yes.")
+    if why := _not_a_person(root):
+        return _fail(why)
     rca, why = applicable_record(root, ns.node_id, ns.rca)
     if why:
         return _fail(why)

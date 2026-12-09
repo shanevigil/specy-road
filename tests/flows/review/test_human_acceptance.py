@@ -203,7 +203,7 @@ def _unset_identity(repo: Path, monkeypatch) -> None:
 
 @pytest.mark.parametrize("tty, role, reply, identity", [
     (False, None, "y", True),                     # C1 not a terminal
-    *[(True, role, "y", True) for role in ("executor", "reviewer", "rca", "", " coordinator", "Coordinator")],  # C2
+    *[(True, role, "y", True) for role in ("executor", "reviewer", "rca", "", " coordinator", "Coordinator", "coordinator")],  # C2
     (True, None, "y", False),                     # C3 identity unset
     (True, None, "n", True),                      # C4
     (True, "coordinator", "", True),              # C4

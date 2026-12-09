@@ -81,7 +81,7 @@ notice goes to stdout, so `validate --strict` does not count it.
 same for its repository (M14.4.1).
 
 - `push` (the default) merges onto `<remote>/<integration_branch>` and pushes.
-  This is unchanged.
+  In strict merge mode, `--push` publishes the feature branch after this integration push.
 - `local` merges the leaf's branch into the **local** `integration_branch`,
   then stops. Nothing is fetched or pushed. The rest of the landing is the same
   as `push`: nested repositories land first, bookkeeping conflicts in the
@@ -91,6 +91,7 @@ same for its repository (M14.4.1).
   merge runs there, and only while that worktree is clean. Finish says before
   and after that nothing was pushed. Push the integration branch yourself when
   you are ready.
+- With `on_complete: merge` and `land: local`, an explicit `--push` is refused before bookkeeping.
 - With `land: local`, `--delete-branch` deletes only the local feature branch,
   because deleting the remote copy would be a push. A re-run after a failed
   landing checks the local integration branch, not the remote one.

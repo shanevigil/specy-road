@@ -15,7 +15,8 @@ from pathlib import Path
 
 from specy_road.cli_args import add_json_arg, add_model_arg
 from specy_road.bundled_scripts.finish_task import TERMINAL, human_criteria
-from specy_road.review_override import OPERATOR, recorder, role_refusal
+from specy_road.review_caller import direct_person_refusal
+from specy_road.review_override import OPERATOR, recorder
 from specy_road.roadmap_load import load_roadmap
 from specy_road.orchestration import (
     PREFERENCE,
@@ -258,15 +259,16 @@ def cmd_close(ns: argparse.Namespace) -> int:
 
 
 def _close_criterion(root: Path, ns: argparse.Namespace, target: dict, *, local: bool) -> int:
-    """A person's decision on a ``human:`` criterion: an interactive terminal, not a launched worker, a git
-    identity, and a ``y`` to the prompt; there is no non-interactive override (M22.69)."""
+    """A person's decision on a ``human:`` criterion: an interactive terminal, no agent role, worker or harness
+    marker (:func:`~specy_road.review_caller.direct_person_refusal`), a git identity, and a ``y`` to the prompt;
+    there is no non-interactive override (M22.69)."""
     if not sys.stdin.isatty():
         print(f"error: {ns.decision_id} decides {target['node']} {target['criterion']}, which only a person "
               "records: run decisions close yourself in an interactive terminal (there is no --yes), or answer "
               "it in the PM GUI's Status window", file=sys.stderr)
         return 1
-    if why := role_refusal():
-        print(f"error: {why}", file=sys.stderr)
+    if why := direct_person_refusal(root):
+        print(f"error: {ns.decision_id} is a person's decision: {why}; nothing was recorded", file=sys.stderr)
         return 1
     who = recorder(root)
     if not who:
