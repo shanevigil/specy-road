@@ -103,7 +103,7 @@ def _through_heading(lines: list[str], start: int) -> str:
     ending, the heading's included) are kept byte for byte, so a CRLF sheet keeps its CRLF; the lines
     specy-road adds end in ``\\n``. A section whose body is written again (:func:`_replace_section`) keeps
     each unchanged line as written (:func:`specy_road.fs_atomic.keep_unchanged_lines`), so an unchanged body is
-    left as it was; only changed or added lines are written with ``\\n``. A heading on the sheet's last line
+    left as it was and a line moved by one added above it keeps its ending; only changed or added lines are written with ``\\n``. A heading on the sheet's last line
     without a newline gets one.
     """
     head = "".join(lines[:start + 1])

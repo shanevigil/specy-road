@@ -8,6 +8,7 @@ repository root and checks nothing.
 from __future__ import annotations
 
 import os
+from difflib import SequenceMatcher
 from pathlib import Path
 
 
@@ -69,11 +70,14 @@ def insert_at_section_end(lines: list[str], start: int, end: int, block: str) ->
 def keep_unchanged_lines(old: str, new: str) -> str:
     """``new`` written over ``old``, with each line whose text is unchanged kept exactly as ``old`` had it.
 
-    Lines are split on ``\\n`` only. A line of ``new`` that ends in ``\\n`` and whose text equals the ``old`` line at
-    the same position, that line's ``\\n`` or ``\\r\\n`` set aside, is written as the ``old`` line, so a CRLF line
-    keeps its CRLF and an unchanged region comes back byte for byte. Every other line is written as ``new`` has it.
+    Lines are split on ``\\n`` only and compared with their ``\\r\\n`` read as ``\\n``. The lines the two texts share,
+    in order (the longest matching runs, as :mod:`difflib` finds them), are written as ``old`` has them, so a CRLF
+    line keeps its CRLF wherever lines added, removed or changed above it move it to. Every other line is written as
+    ``new`` has it. A last line with no ``\\n`` matches only a last line with none.
     """
-    news = split_lines(new, keepends=True)
-    olds = split_lines(old, keepends=True) + [""] * len(news)   # "" never ends in \n, so a new line is written
-    return "".join(o if n.endswith("\n") and o.endswith("\n") and o[:-1].removesuffix("\r") == n[:-1] else n
-                   for o, n in zip(olds, news))
+    olds, news = split_lines(old, keepends=True), split_lines(new, keepends=True)
+    out = list(news)
+    keys = [[line.removesuffix("\r\n") + "\n" * line.endswith("\r\n") for line in side] for side in (olds, news)]
+    for a, b, size in SequenceMatcher(None, *keys, autojunk=False).get_matching_blocks():
+        out[b:b + size] = olds[a:a + size]
+    return "".join(out)

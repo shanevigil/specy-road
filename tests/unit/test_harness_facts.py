@@ -173,8 +173,8 @@ def test_render_keeps_line_breaks_outside_the_regions_it_rewrites(tmp_path: Path
 def test_render_rewrites_a_crlf_profile_and_readme_keeping_their_line_endings(tmp_path: Path, edit: str) -> None:
     """A CRLF profile whose ``cli:`` is stale gets that line rewritten with its CRLF kept, and one whose
     ``cli:`` was removed gets it back after ``access:`` with that line's CRLF; every other line stays as it was.
-    In a CRLF README only the block line the render changes is written, with ``\\n``; every other line, in the
-    block or outside it, keeps its CRLF."""
+    In a CRLF README only the block line the render changes (renamed) or adds back (removed, which moves every
+    line below it) is written, with ``\\n``; every other line, in the block or outside it, keeps its CRLF."""
     repo = _repo(tmp_path)
     prof, readme = repo / SOL, repo / "model-profiles" / hf.README_NAME
     shipped, text = prof.read_text(encoding="utf-8"), readme.read_text(encoding="utf-8")
@@ -185,10 +185,11 @@ def test_render_rewrites_a_crlf_profile_and_readme_keeping_their_line_endings(tm
     prof.write_bytes({"stale": stale, "removed": removed}[edit].encode("utf-8"))
     want = {"stale": crlf, "removed": removed.replace("\naccess:\r\n", f"\naccess:\r\n{cli}\n", 1)}[edit]
     crlf_readme = text.replace("\n", "\r\n")
-    readme.write_bytes(crlf_readme.replace("#### Codex CLI", "#### Codex").encode("utf-8"))
+    heading = next(ln for ln in crlf_readme.split("\n") if ln.startswith("#### Codex CLI"))   # ends in \r
+    readme.write_bytes(crlf_readme.replace(heading + "\n", {"stale": "#### Codex\r\n", "removed": ""}[edit])
+                       .encode("utf-8"))
     assert run_main("--render", "--repo-root", str(repo)) == 0
     assert prof.read_bytes().decode("utf-8") == want
-    heading = next(ln for ln in crlf_readme.split("\n") if ln.startswith("#### Codex CLI"))   # ends in \r
     assert readme.read_bytes().decode("utf-8") == crlf_readme.replace(heading + "\n", heading[:-1] + "\n")
 
 

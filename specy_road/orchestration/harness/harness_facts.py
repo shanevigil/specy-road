@@ -20,7 +20,7 @@ end, ``access:``, its ``cli:`` line, the README anchor and the block's last line
 ignored; a rewritten ``cli:`` line keeps its ending, an added one takes the ending of the line above
 it, and every other line outside the rendered regions is kept byte for byte. The README block is
 rendered again over the old one with :func:`specy_road.fs_atomic.keep_unchanged_lines`: a line whose text
-is unchanged keeps its ending, and a changed or new line is written with ``\\n``.
+is unchanged keeps its ending, also when lines added or removed above it move it, and a changed or new line is written with ``\\n``.
 
 The version-bump check compares a new capture of a harness's ``--version`` and ``--help``
 output (and any inventory listing) with the accepted one under
