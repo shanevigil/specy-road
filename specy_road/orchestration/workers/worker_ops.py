@@ -72,7 +72,7 @@ from specy_road.review_files import reviews_dir, reviews_root
 from specy_road.review_target import ReviewTargetError, resolve_target
 from specy_road.reviewer_auth import claude_worker_refusal
 from specy_road.orchestration.role_prompt_rework import (
-    CLASS_AUDIT_LINES, _review_lines, blocking_reviews,
+    CLASS_AUDIT_LINES, _review_lines, blocking_reviews, check_rework_target,
 )
 from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import REPO_ROOT_ENV, project_prefix
@@ -849,6 +849,7 @@ def _send(repo_root: Path, rec: WorkerRecord, text: str, kind: str, offline: boo
 def fix_round_text(repo_root: Path, rec: WorkerRecord, text: str | None) -> str:
     """``worker message --fix-round``: the leaf's current blocking findings and the executor
     prompt's class-audit block, then ``text`` when given."""
+    check_rework_target(repo_root, rec.node_id)
     blocks = blocking_reviews(repo_root, rec.node_id)
     if not blocks:
         raise WorkerError(f"no blocking review on {rec.node_id}: nothing for a fix round; send a "

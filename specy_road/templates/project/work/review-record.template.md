@@ -15,6 +15,8 @@ acceptance: {A1: pass, A2: pass}
 findings: {correctness: [], regression: [], boundary: [], test_integrity: []}
 commands_rerun: []
 # verify_pre_existing: [pytest -q tests/foo.py]   # optional: READY verifiers already failing on the integration branch
+# For an impossible leaf criterion, block, mark the item fail and add a quoted
+# "owner-decision A2: <specific reason>" alongside any implementation findings.
 required_changes: []
 fresh_session: true
 authored_fix: false

@@ -289,6 +289,42 @@ def approve_defect_problem(data: dict[str, Any], body: str) -> str | None:
             + "\n".join(f"  {where}: {text.strip()}" for where, text in named))
 
 
+OWNER_TOKEN = re.compile(r"^owner-decision\b")
+OWNER_ENTRY = re.compile(r"owner-decision[ \t]+(A[1-9][0-9]*):[ \t]*(.+)")
+
+
+def owner_entries(t: ReviewTarget, data: dict[str, Any]):
+    """Yield reserved changes with their parsed question, or None for a malformed entry."""
+    ids = acceptance_ids(t.node)
+    for change in data.get("required_changes", []):
+        if OWNER_TOKEN.match(change.strip()):
+            match = OWNER_ENTRY.fullmatch(change.strip())
+            question = None
+            if (match and not t.milestone and data["verdict"] == "block"
+                    and match[1] in ids and data["acceptance"].get(match[1]) == "fail"):
+                question = {"reviewer": data["model"], "acceptance": match[1],
+                            "reason": match[2].strip(), "next_actor": "owner"}
+            yield change, question
+
+
+def criterion_disputes(target: ReviewTarget, blocks) -> list[dict[str, str]]:
+    """Read only the blocks still outstanding after gate adjudication."""
+    return [question for block in blocks for _, question in owner_entries(target, block.review.data)
+            if question]
+
+
+def owner_question(question: dict[str, str]) -> str:
+    return "{reviewer} requests an owner decision on {acceptance}: {reason}".format(**question)
+
+
+def review_status_problem_lines(status: dict[str, Any]) -> list[str]:
+    """Render owner questions, executor blockers and remaining review problems in status order."""
+    lines = ["  " + owner_question(q) for q in status.get("criterion_disputes", [])]
+    lines.extend(f"  {line}" for line in status.get("executor_blocked") or [])
+    lines.extend(f"  - {problem}" for problem in status["problems"])
+    return lines
+
+
 def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[dict | None, str | None]:
     if ns.model == HUMAN or milestone_open_problem(t):   # a milestone with an open leaf takes no record yet
         return None, milestone_open_problem(t) or ("a human review is filed only by the interactive approve in "
@@ -302,6 +338,10 @@ def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[d
     if not same_commit(root, rec.data["commit"], t.commit):
         return None, (f"the record reviews {rec.data['commit']}, but the commit under review is "
                       f"{t.commit} ({t.ref}). Re-review the current commit.")
+    for change, question in owner_entries(t, rec.data):
+        if question is None:
+            return None, (f"{ns.file}: invalid {change!r}; use owner-decision A#: <reason> "
+                          "for a failed acceptance item on a blocked leaf")
     why = approve_defect_problem(rec.data, rec.body) or unplanned_removal_problem(root, t, rec.data)
     if why:
         return None, f"{ns.file}: {why}"

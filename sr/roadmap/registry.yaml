@@ -95,24 +95,3 @@ entries:
     started: '2026-12-07'
     owner: savigil
     implementation_review: pending
-  - codename: route-criterion-block-to-owner
-    node_id: M16.8.36
-    branch: feature/rm-route-criterion-block-to-owner
-    touch_zones:
-      - specy_road/review_record_rules.py
-      - specy_road/bundled_scripts/review_cli.py
-      - specy_road/bundled_scripts/do_next_prompt.py
-      - specy_road/orchestration/role_prompt_rca.py
-      - specy_road/orchestration/role_prompt_rework.py
-      - specy_road/orchestration/workers/worker_ops.py
-      - specy_road/grind_status.py
-      - specy_road/schemas/handoff.schema.json
-      - specy_road/templates/project/work/review-record.template.md
-      - specy_road/templates/project/work/handoff-ready.template.md
-      - docs/orchestration-review.md
-      - tests/flows/review/test_review_evidence.py
-      - tests/flows/review/test_fix_round_class_audit.py
-      - tests/flows/orchestrate/test_grind_status.py
-    started: '2026-12-08'
-    owner: savigil
-    implementation_review: pending

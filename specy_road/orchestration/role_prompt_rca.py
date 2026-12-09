@@ -142,6 +142,14 @@ _COMMIT_SUMMARY = ("and commit it by explicit path on this branch: it is what th
                    "it from `work/`.")
 
 
+def pickup_check(node_id: str) -> str:
+    return ("Before starting, check every A# against your touch zones, available inputs and tools. "
+            f"If one is impossible, stop and hand-write work/reviews/{node_id}/READY-<model>.md in the "
+            "main checkout's project directory from the installed work/handoff-ready.template.md with "
+            "`blocked_on: [{acceptance: A2, reason: …}]` for the actual A# and reason. "
+            "At the base commit set commit equal to base and changed_paths to [].")
+
+
 def executor_preamble(node_id: str, model: str, zones: list[str], family_lock: str | None = None,
                       reviews: Path | None = None, prefix: str = "") -> list[str]:
     z = ", ".join(f"`{x}`" for x in zones) or "_(none declared — propose them in your summary)_"
@@ -160,6 +168,7 @@ def executor_preamble(node_id: str, model: str, zones: list[str], family_lock: s
         "never says a person was asked.",
         "",
         "1. Read the brief and every file it names before editing.",
+        pickup_check(node_id),
         "2. Change only files inside the touch zones; preserve behaviour unless an acceptance item changes it.",
         "3. Run the verifier and tests the brief names in the foreground, with a long timeout if your harness has one, "
         "and do not end your turn while a command you started is still running: a headless turn ends when you reply, "
@@ -218,8 +227,10 @@ def reviewer_preamble(node_id: str, model: str, ref: str | None = None, *, resum
         "",
         "Judge each acceptance item `A#` in the brief as pass, fail, or n/a. An item whose text starts with "
         "`human:` needs a person, not a reviewer: mark it `n/a`, write `human` as its reason in your notes, "
-        "and never fail or block on it; finish-this-task holds the leaf until that decision is recorded on the "
-        "planning sheet. Record findings under "
+        "and never fail or block on it; finish-this-task waits for a closed `kind: human-action` entry in "
+        "roadmap/decisions.yaml. If a leaf criterion cannot be met within its zones, inputs or tools, "
+        "mark it fail, block, and include `owner-decision A2: <reason>` for the actual A#. List ordinary "
+        "implementation defects separately. Record findings under "
         "correctness, regression, boundary (paths outside the touch zones), and test integrity "
         "(weakened or deleted tests). When the packet has a `## Required check: unplanned test removal` "
         "section, your `acceptance` needs an entry for each line it lists, keyed by that line exactly "

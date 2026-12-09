@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://specy-road.local/schemas/handoff.schema.json",
   "title": "specy-road READY hand-off",
-  "description": "YAML front matter of work/reviews/<NODE_ID>/READY-<agent>.md: an executor's statement that its implementation is committed and ready for review.",
+  "description": "YAML front matter of work/reviews/<NODE_ID>/READY-<agent>.md: an executor's statement that it is ready for review or blocked on an acceptance criterion.",
   "type": "object",
   "required": ["node_id", "agent", "branch", "commit", "base", "changed_paths"],
   "additionalProperties": false,
@@ -36,7 +36,7 @@
     "sibling_heads": { "$ref": "#/$defs/siblingHeads", "description": "HEAD of each sibling repository (a git repository under the project root that the root repository does not track and nested_repos does not configure) at `specy-road ready`, by project-relative path." },
     "blocked_on": {
       "type": "array",
-      "description": "Acceptance criteria the executor could not meet without weakening tests or raising a baseline or cap.",
+      "description": "Acceptance criteria blocked by touch zones, missing inputs or tools, or test integrity. At pickup, commit may equal base with empty changed_paths.",
       "items": {
         "type": "object",
         "required": ["acceptance", "reason"],

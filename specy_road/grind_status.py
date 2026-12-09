@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from specy_road.brainstorm_session import SESSION_PREFIX, SESSION_SUFFIX, list_slugs, read_session
+from specy_road.review_record_rules import criterion_disputes, owner_question
 from specy_road.bundled_scripts.review_cli import rca_command, review_state
 from specy_road.orchestration.records.decisions import open_questions, recorded_on_sheet
 from specy_road.orchestration.records.decisions import LOCAL, SHARED, load_merged
@@ -165,6 +166,9 @@ def _review_reasons(nid: str, rs) -> list[dict[str, Any]]:
                     "next": [b["next"]] if b.get("next") else []})
     elif rs.state == "executor_blocked":
         out.append({"kind": "executor_blocked", "reason": "executor blocked", "next": list(rs.executor_blocked)})
+    for question in criterion_disputes(rs.target, rs.gate.blocks):
+        out.append({"kind": "criterion_dispute", "reason": owner_question(question),
+                    "next": ["Surface this question to the owner through roadmap/decisions.yaml"]})
     if rs.gate.policy_pin:
         out.append({"kind": "policy_pin", "reason": rs.gate.policy_pin,
                     "next": [f"specy-road review accept-policy {nid}"]})

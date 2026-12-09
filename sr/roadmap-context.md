@@ -110,7 +110,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.32` review accept-policy --all-open names claims with unavailable branch refs and accepts readable policy changes after confirmation `accept-policy-all-open-skips-claims-in-other-clones` — task — **Complete**
     - `M16.8.33` A sibling-only leaf keeps its approvals past mark-implementation-reviewed `sibling-only-leaf-keeps-approvals-past-mark` — task — **Not Started**
     - `M16.8.34` Check the requested outcome and its satisfiability before delegation `criteria-follow-requested-outcomes` — task — **Complete**
-    - `M16.8.36` Surface an impossible A# at pickup or on its first counting review block `route-criterion-block-to-owner` — task — **Not Started**
+    - `M16.8.36` Surface an impossible A# at pickup or on its first counting review block `route-criterion-block-to-owner` — task — **Complete**
     - `M16.8.38` Give a linked-worktree Codex executor the narrow handoff grant `codex-linked-worktree-handoff` — task — **Complete**
     - `M16.8.39` Warn when a Codex worker runs without project-local hooks `codex-worker-project-hooks-warning` — task — **Not Started**
     - `M16.8.40` Classify Cursor shell denials from direct refusal diagnostics `cursor-shell-denial-evidence` — task — **Not Started**
@@ -404,7 +404,6 @@ Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.31` on `feature/rm-abort-worktree-claim-from-its-own-worktree` since 2026-12-07
-- `M16.8.36` on `feature/rm-route-criterion-block-to-owner` since 2026-12-08
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
@@ -424,15 +423,15 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 6 | 0 | 3.67 | 83% | 25 | 0 |
-| `docs` **flagged** | 21 | 0 | 2.81 | 62% | 15 | 0 |
+| `docs` **flagged** | 22 | 0 | 2.77 | 59% | 15 | 0 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
-| `scripts` **flagged** | 4 | 0 | 4.00 | 100% | 42 | 0 |
-| `specy_road` **flagged** | 35 | 0 | 2.26 | 51% | 17 | 1 |
-| `tests` **flagged** | 41 | 0 | 2.46 | 54% | 76 | 1 |
+| `scripts` **flagged** | 3 | 0 | 4.00 | 100% | 8 | 0 |
+| `tests` **flagged** | 41 | 0 | 2.41 | 51% | 42 | 1 |
 | `tools` **flagged** | 2 | 0 | 5.00 | 100% | 0 | 0 |
+| `specy_road` | 36 | 0 | 2.25 | 50% | 17 | 1 |
 | `suggested_prompts` | 2 | 0 | 1.50 | 50% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.

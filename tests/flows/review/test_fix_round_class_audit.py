@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+
+from specy_road.review_files import reviews_dir
+from tests.support.review import advance_dev, review_text
 
 from tests.support.same.git_84c8ad8f55f9 import git
 from tests.support.profiles import make_profile_repo
@@ -94,3 +98,68 @@ def test_plain_message_is_sent_unchanged(tmp_path: Path, capsys) -> None:
     assert run_worker_cli("worker", "message", "w-0001", "--text", "also update docs", "--repo-root", str(repo)) == 0
     wait_for_worker(repo, "w-0001")
     assert _sent(repo) == "also update docs"
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("ordinary", ["none", "mixed", "separate"])
+def test_rework_dispatch_waits_for_the_criterion_owner(tmp_path, capsys, ordinary):
+    repo, _ = make_worker_repo(tmp_path)
+    root = ["--repo-root", str(repo)]
+    assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus", *root) == 0
+    wait_for_worker(repo, "w-0001")
+    tip = git(repo, "rev-parse", "HEAD")
+    changes = ["owner-decision A2: missing signed input"]
+    if ordinary == "mixed":
+        changes.append("Fix the import")
+    if ordinary == "separate":
+        file_review(repo, "human", tip, "block", ["Fix the import"])
+    directory = reviews_dir(repo, "M1.1")
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "REVIEW-sol.md").write_text(review_text(
+        tip, model="sol", verdict="block", acceptance={"A1": "pass", "A2": "fail"}, required_changes=changes))
+    for cmd in (["message", "w-0001", "--fix-round"], ["delegate", "M1.1", "--model", "opus", "--rework"]):
+        assert run_worker_cli("worker", *cmd, *root) == 1
+        assert "owner decision on A2: missing signed input" in capsys.readouterr().err
+    assert not list((repo / "work").glob("prompt-w-0001-message-*.md"))
+    assert not list((repo / "work").glob("prompt-w-0002*.md"))
+    if ordinary == "mixed":
+        graph = "roadmap/phases/M1.json"
+        corrected = json.loads((repo / graph).read_text())
+        corrected["nodes"][0]["acceptance"][1] = "Process an unsigned sample"
+        advance_dev(repo, graph, json.dumps(corrected))
+        git(repo, "merge", "-q", "--no-edit", "dev")
+        tip = git(repo, "rev-parse", "HEAD")
+        file_review(repo, "human", tip, "block", ["Handle the supplied input"])
+        assert run_worker_cli("worker", "message", "w-0001", "--fix-round", *root) == 0
+        wait_for_worker(repo, "w-0001")
+        assert "Handle the supplied input" in _sent(repo) and "owner-decision" not in _sent(repo)
+
+
+@pytest.mark.parametrize("failure", ["missing target", "invalid policy"])
+def test_rework_commands_report_gate_evaluation_failures(tmp_path, capsys, failure):
+    repo = make_profile_repo(tmp_path)
+    rec = stopped_worker(repo, "opus", "terminated", "unfinished")
+    if failure == "missing target":
+        git(repo, "branch", "-m", "unregistered")
+        expected = "feature/rm-thing"
+    else:
+        advance_dev(repo, "roadmap/orchestration.yaml", "roster: [\n")
+        expected = "orchestration"
+    for cmd in (["message", rec.worker_id, "--fix-round"], ["delegate", "M1.1", "--model", "opus", "--rework"]):
+        assert run_worker_cli("worker", *cmd, "--repo-root", str(repo)) == 1
+        assert expected in capsys.readouterr().err
+    assert not list((repo / "work").glob("prompt-w-*.md"))
+
+
+def test_pickup_instructions_explain_the_base_commit_handoff(tmp_path):
+    from specy_road.bundled_scripts.do_next_prompt import write_agent_prompt
+    from tests.support.review import NODE
+
+    repo = make_profile_repo(tmp_path)
+    work = repo / "work"
+    interactive = write_agent_prompt(NODE, [NODE], work / "brief.md", repo_root=repo, work_dir=work)
+    for prompt in (interactive.read_text(), executor_prompt(repo)):
+        assert "touch zones, available inputs and tools" in prompt
+        assert "work/reviews/M1.1/READY-<model>.md" in prompt and "work/handoff-ready.template.md" in prompt
+        assert "blocked_on: [{acceptance: A2, reason:" in prompt
+        assert "set commit equal to base and changed_paths to []" in prompt
