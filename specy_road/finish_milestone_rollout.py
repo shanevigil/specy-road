@@ -172,6 +172,10 @@ def try_milestone_rollup_finish(
     ):
         return False
 
+    if args.push and args.remote != gw_remote:
+        ok, error = push_branch(repo, args.remote, branch)
+        if not ok:
+            sys.exit(error)
     land_milestone_rollup(repo, branch=branch, ms=ms, ib=ib, remote=gw_remote)
     remove_on_complete_session(sess_path)
     try:
