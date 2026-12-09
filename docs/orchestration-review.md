@@ -252,7 +252,7 @@ false` turns the rule off everywhere.
 
 ## Review tiers
 
-The first line under `## Tier` names `plain`, `behavioural`, `trust`, or `trust boundary`. The two trust spellings are equivalent. A label may end with punctuation or include an explanatory note, such as `plain: docs only`, `trust (path floor)`, or `behavioural until the audit is complete`.
+The first line under `## Tier` names `plain`, `behavioural`, `trust`, or `trust boundary`. The two trust spellings are equivalent. The label can use Markdown emphasis and can be followed by an explanation, as in `**plain** — docs only`, `trust boundary; gate`, or `behavioural work changes output`.
 
 - **Fix check and standing rules.** The gate resolves the leaf's display ID, stable key and planning sheet on the committed integration ref. Only a recognized plain or behavioural tier qualifies. Each action still requires its usual evidence.
 - **Bookkeeping carry.** The approved commit and the candidate must have the same recognized tier. A missing or unknown value leaves the approval stale.
