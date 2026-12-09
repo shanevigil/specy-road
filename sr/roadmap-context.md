@@ -114,6 +114,19 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.38` Give a linked-worktree Codex executor the narrow handoff grant `codex-linked-worktree-handoff` — task — **Complete**
     - `M16.8.39` Warn when a Codex worker runs without project-local hooks `codex-worker-project-hooks-warning` — task — **Not Started**
     - `M16.8.40` Classify Cursor shell denials from direct refusal diagnostics `cursor-shell-denial-evidence` — task — **Complete**
+    - `M16.8.41` Committed authority and schema `committed-leaf-decisions` — task — **Not Started**
+    - `M16.8.42` Prove roadmap reconciliation `reviewed-roadmap-merge` — task — **Not Started**
+    - `M16.8.43` Propagate child roles and identify direct callers `prompt-child-orchestration-role` — task — **Not Started**
+    - `M16.8.44` Resolve trusted review tier `committed-review-tier` — task — **Not Started**
+    - `M16.8.45` Operator leaf decisions and solo closure `operator-decides-leaf-outcome` — task — **Not Started**
+    - `M16.8.46` Committed deferral and criterion answers `committed-deferrals-and-criteria` — task — **Not Started**
+    - `M16.8.47` Confirm a policy batch `confirm-displayed-policy-change` — task — **Not Started**
+    - `M16.8.48` Quoted execution and audit `record-quoted-acceptance` — task — **Not Started**
+    - `M16.8.49` Publish feature after strict landing `finish-publish-after-land` — task — **Not Started**
+    - `M16.8.50` One handoff and batch settlement `one-operator-handoff` — task — **Not Started**
+    - `M16.8.51` Compare the reviewed and integration contract `acceptance-at-reviewed-commit` — task — **Not Started**
+    - `M16.8.52` PM approval handoff `pm-approval-handoff` — task — **Not Started**
+    - `M16.8.53` Re-roster incidental human fixtures `agent-review-fixtures` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
