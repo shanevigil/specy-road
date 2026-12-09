@@ -455,6 +455,14 @@ def test_delegate_runs_preflight_outside_the_workers_lock(tmp_path: Path, monkey
 
 
 
+def test_a_worker_preflight_runs_as_executor_with_the_parent_environment(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "coordinator")
+    monkeypatch.setenv("KEPT_FROM_PARENT", "yes")
+    ops.preflight({"preflight": "env > PREFLIGHT-ENV"}, tmp_path)
+    lines = (tmp_path / "PREFLIGHT-ENV").read_text().splitlines()
+    assert "SPECY_ROAD_ORCHESTRATION_ROLE=executor" in lines and "KEPT_FROM_PARENT=yes" in lines
+
+
 # --- F11 (b) ---------------------------------------------------------------------
 
 @pytest.mark.slow

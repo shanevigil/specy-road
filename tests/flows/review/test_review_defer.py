@@ -101,15 +101,25 @@ def test_budget_spent_names_the_rca_then_the_defer_command(tmp_path: Path, capsy
     assert st["fix_round_budget"]["next"] == f"specy-road review defer M1.1 --rca {rca}"
 
 
-def test_defer_refuses_a_run_without_a_terminal(tmp_path: Path, capsys, monkeypatch) -> None:
+@pytest.mark.parametrize("agent, said", [
+    (None, "no --yes"),                                                  # no terminal
+    ({"SPECY_ROAD_ORCHESTRATION_ROLE": "executor"}, "runs as an agent"),   # M16.8.43 A3: a terminal, not a person
+    ({"CURSOR_AGENT": "1"}, "under harness cursor"),
+], ids=["no_terminal", "agent_role", "harness_marker"])
+def test_defer_refuses_a_run_without_a_person_at_a_terminal(tmp_path: Path, capsys, monkeypatch, agent,
+                                                            said) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER + BUDGET)
     block_round(repo, 1)
     block_round(repo, 2)
     rca = write_rca(repo, record(2, [item_fn(git(repo, "rev-parse", "HEAD"))]))
+    if agent:
+        monkeypatch.setattr("sys.stdin", Tty())
+        for var, value in agent.items():
+            monkeypatch.setenv(var, value)
     monkeypatch.setattr("builtins.input", lambda _p="": pytest.fail("must not prompt"))
     assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 1
     err = capsys.readouterr().err
-    assert "human-only" in err and "interactive terminal" in err and "no --yes" in err
+    assert "human-only" in err and said in err
     untouched(repo)
 
 

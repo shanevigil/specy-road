@@ -45,10 +45,14 @@ def _status(repo: Path, capsys) -> dict:
     return json.loads(capsys.readouterr().out)["nodes"][0]
 
 
-def test_success_builds_the_prompt_launches_and_records_the_session(tmp_path: Path, capsys) -> None:
-    repo, spec = delegate_repo(tmp_path)
+def test_success_builds_the_prompt_launches_and_records_the_session(tmp_path: Path, capsys, monkeypatch) -> None:
+    roster = delegate_roster("{fake} {prompt} {session_flag}").replace(
+        "harness: claude-code,", 'harness: claude-code, preflight: "env > PREFLIGHT-ENV",')
+    repo, spec = delegate_repo(tmp_path, roster)
     set_steps(repo, spec, verdict_step(repo))
+    monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "other")
     assert _delegate(repo, "--json") == 0
+    assert "SPECY_ROAD_ORCHESTRATION_ROLE=reviewer" in (repo / "PREFLIGHT-ENV").read_text().splitlines()
     run = json.loads(capsys.readouterr().out)
     assert run["state"] == "complete" and run["harness"] == "claude-code" and run["reason"] is None
     assert run["commit"] == git(repo, "rev-parse", "HEAD") and len(run["attempts"]) == 1
