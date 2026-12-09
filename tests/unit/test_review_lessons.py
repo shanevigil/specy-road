@@ -89,14 +89,19 @@ def test_add_lands_in_the_lessons_section_when_another_section_follows(tmp_path:
     )
 
 
-def test_add_keeps_each_line_break_in_the_lessons_file(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("section", "added"), [
+    # the entry goes after the last entry; the CRLF blank line closing the section stays before the next one
+    ("- first\r\n\r\n", "- first\r\n- second\n\r\n"),
+    # no entry yet: the CRLF blank line under the heading stays, the entry follows it, a blank line ends it
+    ("\r\n", "\r\n- second\n\n"),
+])
+def test_add_keeps_each_line_break_in_the_lessons_file(tmp_path: Path, section: str, added: str) -> None:
     path = tmp_path / LESSONS_REL
     path.parent.mkdir(parents=True)
-    path.write_bytes(f"# Review lessons\r\n{BREAKS}\n## Lessons\n\n- first\n\n## Retired\n\n{BREAKS}\n".encode())
+    head, tail = f"# Review lessons\r\n{BREAKS}\n## Lessons\r\n", f"## Retired\r\n\r\n{BREAKS}\n"
+    path.write_bytes(f"{head}{section}{tail}".encode())
     assert _add(tmp_path, "second") == 0
-    assert path.read_bytes().decode("utf-8") == (
-        f"# Review lessons\r\n{BREAKS}\n## Lessons\n\n- first\n- second\n\n## Retired\n\n{BREAKS}\n"
-    )
+    assert path.read_bytes().decode("utf-8") == f"{head}{added}{tail}"
 
 
 def test_add_refuses_a_from_that_is_not_a_node_id(tmp_path: Path, capsys) -> None:

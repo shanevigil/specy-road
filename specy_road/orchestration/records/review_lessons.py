@@ -71,20 +71,26 @@ def _one_line(name: str, value: str | None) -> str:
 
 
 def _insert_entry(text: str, block: str) -> str:
-    """``text`` with ``block`` at the end of its ``## Lessons`` section (a new one at the end if none)."""
-    lines = split_lines(text)
+    """``text`` with ``block`` at the end of its ``## Lessons`` section (a new one at the end if none).
+
+    The file's own lines are kept byte for byte, each with its ending (CRLF included), and so are the
+    blank lines that close the section; the block goes before them (in a section with no entry yet,
+    after them). Lines this adds end in ``\\n``: the block, a blank line after a heading with no line
+    under it, and a blank line before a following section the block would otherwise touch. A last line
+    with no newline gets one.
+    """
+    lines = split_lines(text.removesuffix("\n") + "\n", keepends=True)
     start = next((i for i, ln in enumerate(lines)
                   if (m := LEVEL2_RE.match(ln)) and normalize_heading(m.group("title")) == _SECTION), None)
     if start is None:
         body = text.rstrip("\n")
         return f"{body}\n\n## Lessons\n\n{block}\n" if body else f"## Lessons\n\n{block}\n"
     end = next((i for i in range(start + 1, len(lines)) if LEVEL2_RE.match(lines[i])), len(lines))
-    last = end   # just after the section's last non-blank line
-    while last > start + 1 and not lines[last - 1].strip():
-        last -= 1
-    gap = [""] if last == start + 1 else []   # a blank line between the heading and the first entry
-    rest = ["", *lines[end:]] if end < len(lines) else []
-    return "\n".join(lines[:last] + gap + split_lines(block) + rest) + "\n"
+    # just after the section's last non-blank line; with no entry, after its blank lines, which stay its gap
+    last = next((i + 1 for i in range(end - 1, start, -1) if lines[i].strip()), end)
+    gap = "\n" * (last == start + 1)   # a blank line between the heading and the first entry
+    closing = "".join(lines[last:end]) or "\n" * (end < len(lines))
+    return "".join(lines[:last]) + gap + block + "\n" + closing + "".join(lines[end:])
 
 
 def add_lesson(root: Path, *, rule: str, example: str | None = None,
