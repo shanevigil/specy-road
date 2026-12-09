@@ -37,6 +37,7 @@ import argparse
 import contextlib
 import json
 import math
+import os
 import subprocess
 import sys
 import time
@@ -52,6 +53,7 @@ from specy_road.clock import utc_now_iso
 from specy_road.orchestration.records.chore_records import chore_prompt, chore_target, load_chore
 from specy_road.bundled_scripts.role_prompt import build_prompt
 from specy_road.git_subprocess import git_root
+from specy_road.orchestration.guard.orchestration_role_env import role_env
 from specy_road.orchestration.orchestrate_assign import (
     guidance_bypass_refusal, guidance_bypass_warning,
 )
@@ -126,7 +128,8 @@ def _guidance_check(repo_root: Path, entry: dict[str, Any]) -> None:
 
 def _preflight(entry: dict[str, Any], cwd: Path) -> None:
     cmd = entry.get("preflight")
-    if cmd and subprocess.run(str(cmd), shell=True, cwd=cwd, check=False).returncode != 0:
+    if cmd and subprocess.run(str(cmd), shell=True, cwd=cwd, check=False,
+                              env=role_env(os.environ, "reviewer")).returncode != 0:
         raise DelegateError(f"preflight failed: {cmd}; nothing was launched")
 
 

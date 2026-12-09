@@ -180,8 +180,8 @@ closed time in the ledger; no planning-sheet line is needed. A person's decision
 acceptance criterion is a `human-action` entry opened with `add <NODE> --kind human-action --criterion
 A#` (any caller may open it; `add` refuses another kind, an `A#` that is not a `human:` criterion of
 the node, and a second open entry for the same node and criterion). Only a person closes it: `close`
-on such an entry refuses, writing nothing, when stdin is not a terminal, when
-`SPECY_ROAD_ORCHESTRATION_ROLE` is set to anything but exactly `coordinator`, or when git `user.name`
+on such an entry refuses, writing nothing, when stdin is not a terminal, when the caller is not a
+person's own terminal (see [Person-only commands](#person-only-commands)), or when git `user.name`
 or `user.email` is unset, and there is no `--yes`; otherwise it shows the node, the criterion and the
 answer and asks `y/N`, and `y` closes it with `decided_by: operator`, `channel: terminal` and the
 answer ending `(recorded by <name> <email>)`. The PM GUI's answer closes it too (`channel: pm-gui`).
@@ -337,6 +337,25 @@ specy-road grind-session --on-complete merge --implement-mode hook \
 
 The reviewer prompt has the reviewer file its own `review record`. A block, or no record,
 leaves the gate unmet, so `--yes` refuses, the hook fails and the loop stops (exit `4`).
+
+The implement hook runs with `SPECY_ROAD_ORCHESTRATION_ROLE=executor` and the pre-finish hook with
+`reviewer`; `finish-this-task` runs in the loop's own process, with whatever role the loop was started
+with. `mark-implementation-reviewed --yes` stamps an earned approval under any role, but an operator
+decision (`review operator-decision`) from the pre-finish hook refuses: only the coordinator records one.
+
+### Person-only commands
+
+`review defer`, `review accept-policy`, `decisions close` on a `human:` criterion, and the human
+approval and over-block operator decision of `mark-implementation-reviewed` without `--yes` are a
+person's own. Each needs an interactive terminal, and each refuses, writing nothing, even at one, when
+`SPECY_ROAD_ORCHESTRATION_ROLE` is set (to any value), `SPECY_ROAD_WORKER_ID` is set (a readable
+record or not), or any harness marker (`CLAUDECODE=1`, `CODEX_THREAD_ID`, `CURSOR_AGENT=1`) is
+present, two or more included. Every child specy-road starts for a role carries that role: worker
+turns and their preflight (`executor`), `review delegate` and `prompt --role reviewer --channel cli
+--run` turns, repair turns and preflights (`reviewer`), and `prompt --channel cli --run` for
+`executor`, `rca` and `coordinator`; the role is set after the adapter's own environment, which
+cannot replace it. A process that clears every marker still looks like a person at a terminal: this
+is a cooperative check, not authentication.
 
 From an IDE agent, use **step mode** ([grind-session.md](grind-session.md#driving-the-loop-from-an-ide-agent-step-mode)):
 the agent session is the coordinator; it runs `grind-session --step pickup`, hands the prompt to a

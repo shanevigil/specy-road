@@ -135,7 +135,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.43_prompt-child-orchestration-role_cde11f2e-83e2-455a-b75a-924afddbfe4e.md",
       "sibling_order": 39,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Propagate child roles and identify direct callers",
       "touch_zones": [
         "specy_road/review_record_write.py",

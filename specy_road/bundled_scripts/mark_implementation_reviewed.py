@@ -42,6 +42,7 @@ from specy_road.review_gate import (
     trial_merge_or_exit,
     write_human_approval,
 )
+from specy_road.review_caller import direct_person_refusal
 from specy_road.review_override import finding_texts, over_block_preflight, record_over_block
 from specy_road.review_tally import tally_trailers
 from specy_road.review_target import is_milestone, milestone_close_problem, resolve_target_or_exit
@@ -333,8 +334,9 @@ def _gate_or_human_approval(
     """The passing gate, after an interactive human approval if one completes it.
 
     Exits 0 when the human declines, and 1 when the recorded reviews fall short
-    and a human approval here could not (or may not) make up the difference.
-    ``commit`` is the commit under review when it is not ``HEAD`` (a milestone's integration tip).
+    and a human approval here could not (or may not) make up the difference. A
+    terminal that is not a person's own (:func:`direct_person_refusal`) offers no
+    human approval or operator decision. ``commit`` is the commit under review when it is not ``HEAD`` (a milestone's integration tip).
     """
     _refuse_linked_handoff(root, node["id"])
     gate = evaluate_gate(
@@ -350,6 +352,10 @@ def _gate_or_human_approval(
             raise SystemExit(0)
         return gate
     interactive = sys.stdin.isatty() and not args.yes
+    agent = direct_person_refusal(root) if interactive else None   # a terminal is not enough: whose it is
+    if agent:
+        print(f"error: a human approval or an operator decision here is a person's own: {agent}", file=sys.stderr)
+        interactive = False
     sign_key = Path(args.sign_key) if args.sign_key else None
     if interactive and human_approval_completes(root, gate, node, sign_key):
         if not _user_approves(args, summary_text=summary_text, walkthrough=walkthrough,

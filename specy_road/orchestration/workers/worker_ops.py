@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import os
 import subprocess
 import sys
 from datetime import datetime
@@ -35,6 +36,7 @@ from specy_road.nested_repos import (
     NestedRepoError, add_nested_worktrees, align_nested_checkouts, in_nested, nested_prefixes,
     nested_worktree_dirs,
 )
+from specy_road.orchestration.guard.orchestration_role_env import role_env
 from specy_road.orchestration.orchestrate_plan import (
     ANY, guidance_bypass_refusal, guidance_bypass_warning, is_available, may_handle,
     node_eligibility, node_sensitivity, unavailability_reason,
@@ -215,7 +217,8 @@ def preflight(entry: dict[str, Any], repo_root: Path) -> None:
     if not cmd:
         return
     # adopter's own roster
-    rc = subprocess.run(str(cmd), shell=True, cwd=repo_root, check=False).returncode  # noqa: S602
+    rc = subprocess.run(str(cmd), shell=True, cwd=repo_root, check=False,  # noqa: S602
+                        env=role_env(os.environ, "executor")).returncode
     if rc != 0:
         raise WorkerError(f"preflight failed (exit {rc}): {cmd}; nothing was launched")
 

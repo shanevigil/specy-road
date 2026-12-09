@@ -523,12 +523,9 @@ def _assert_decision_landed(lay: Layout, before: str, out: str) -> dict:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("role", [None, "coordinator"])
 @pytest.mark.parametrize("shape", ["root", "sr"])
-def test_a_person_approves_over_the_block_with_no_remote(tmp_path: Path, monkeypatch, capsys, shape, role) -> None:
+def test_a_person_approves_over_the_block_with_no_remote(tmp_path: Path, monkeypatch, capsys, shape) -> None:
     lay = _layout(tmp_path, monkeypatch, shape, remote=False)
-    if role:
-        monkeypatch.setenv(ROLE_ENV, role)
     _blocked(lay)
     before = lay.tip()
     seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
@@ -538,6 +535,26 @@ def test_a_person_approves_over_the_block_with_no_remote(tmp_path: Path, monkeyp
     assert not (lay.top / LEDGER).exists() or not lay.prefix   # no stray ledger at the git root of an sr/ project
     code, st, text = _status(lay.run, capsys)
     assert (code, st["state"]) == (0, "approved") and f"accepted by operator decision {entry['id']}" in text
+
+
+@pytest.mark.parametrize("agent", [
+    {ROLE_ENV: "coordinator"}, {ROLE_ENV: "reviewer"}, {"SPECY_ROAD_WORKER_ID": "w-9999"},
+    {"CLAUDECODE": "1"}, {"CLAUDECODE": "1", "CURSOR_AGENT": "1"},
+], ids=["coordinator", "reviewer", "unreadable_worker", "one_marker", "two_markers"])
+def test_an_agent_at_a_terminal_is_offered_no_approval_over_the_block(tmp_path: Path, monkeypatch, capsys,
+                                                                       agent) -> None:
+    """A3: a terminal is not a person's when a role, a worker id or any harness marker is set."""
+    lay = _layout(tmp_path, monkeypatch, "root", remote=False)
+    _blocked(lay)
+    before = lay.tip()
+    for var, value in agent.items():
+        monkeypatch.setenv(var, value)
+    seen = _terminal(monkeypatch, capsys)   # no answers: nothing may be asked
+    assert _mark(lay.run) == 1
+    assert seen == [] and "is a person's own" in capsys.readouterr().err
+    assert lay.tip() == before and not list(reviews_dir(lay.run, "M1.1").glob("OPERATOR-*.yaml"))
+    reg = yaml.safe_load((lay.run / "roadmap" / "registry.yaml").read_text())["entries"][0]
+    assert reg.get("implementation_review") != "approved"
 
 
 @pytest.mark.slow

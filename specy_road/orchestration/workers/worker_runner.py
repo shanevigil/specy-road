@@ -254,9 +254,9 @@ def run(repo_root: Path, worker_id: str, launch: Launch, *, resumed: bool = Fals
     if resumed:
         append_event(repo_root, rec, "resumed", source="broker",
                      summary="resumed with a new prompt")
+    # the adapter's own env (Codex: the profile's CODEX_HOME) over the parent's, the role last
     env = harness_env(os.environ, "executor", harness_pythonpath=harness_pythonpath,
-                      harness=rec.harness)
-    env.update(launch.env or {})   # the adapter's own (Codex: the profile's CODEX_HOME)
+                      harness=rec.harness, overlay=launch.env)
     try:
         box = worker_sandbox.prepare(repo_root, rec, env)   # every harness argv runs under it
     except worker_sandbox.SandboxError as e:

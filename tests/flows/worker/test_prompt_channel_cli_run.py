@@ -458,3 +458,28 @@ def test_preview_without_a_claimed_worktree_still_prints_the_command(tmp_path: P
     assert started == []
     assert "would run in the leaf worktree (none found): " in err and "--model claude-opus-5-5" in err
     assert "note: --run would refuse: no worktree has feature/rm-thing checked out" in err
+
+
+# --- M16.8.43 A1: every process `prompt --run` starts carries its role ----------------------------------------------
+
+def _role_in(path: Path) -> str | None:
+    return next((ln.split("=", 1)[1] for ln in path.read_text().splitlines()
+                 if ln.startswith("SPECY_ROAD_ORCHESTRATION_ROLE=")), None)
+
+
+@pytest.mark.parametrize("role", ["executor", "reviewer", "rca", "coordinator"])
+def test_run_gives_the_preflight_and_the_turn_their_role(tmp_path: Path, monkeypatch, role: str) -> None:
+    repo, _ = _repo(tmp_path, "    harness: claude-code\n    preflight: env > PREFLIGHT-ENV\n"
+                              '    channels: {cli: "env > TURN-ENV; true {prompt}"}\n')
+    extra = ["--force", "--reason", "coordinator asked"] if role == "rca" else []
+    if role == "rca":   # an analysis needs a filed review round to analyse
+        notes = tmp_path / "notes.md"
+        notes.write_text(review_text(git(repo, "rev-parse", "HEAD"), model="sol", verdict="block", a1="fail"))
+        assert run_main(review_cli, "review", "record", "M1.1", "--model", "sol", "--verdict", "block",
+                        "--file", str(notes), "--repo-root", str(repo)) == 0
+    monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "other")   # the parent's role is not passed on
+    monkeypatch.setenv("KEPT_FROM_PARENT", "yes")
+    _prompt(repo, "--role", role, "--channel", "cli", "--run", *extra)   # a reviewer's turn files nothing here
+    for name in ("PREFLIGHT-ENV", "TURN-ENV"):
+        assert _role_in(repo / name) == role
+        assert "KEPT_FROM_PARENT=yes" in (repo / name).read_text().splitlines()

@@ -73,7 +73,7 @@ from specy_road.review_write_check import (  # re-exported: the post-run write c
     snapshot,
     written,
 )
-from specy_road.orchestration.guard.orchestration_role_env import harness_env
+from specy_road.orchestration.guard.orchestration_role_env import harness_env, role_env
 from specy_road.reviewer_run_failure import (
     close_run, harness_error_line, record_reviewer_failure_event, turn_capacity_error)
 from specy_road.orchestration.workers.worker_adapter_base import Unsupported, checked
@@ -451,7 +451,7 @@ def run_logged(launch: Any, adapter: Any, cwd: Path, log: Path, transcript: list
         said: list[str] = []   # an error delivering the prompt (reviewer_output)
         try:
             proc = subprocess.Popen(launch.argv, cwd=cwd, text=True, encoding="utf-8", errors="replace",
-                                    env=reviewer_env({**os.environ, **(launch.env or {})}),
+                                    env=reviewer_env(role_env(os.environ, "reviewer", launch.env)),
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
                                     stdin=subprocess.PIPE if launch.stdin is not None else subprocess.DEVNULL)
         except OSError as e:   # e.g. the harness is not on PATH
@@ -478,7 +478,7 @@ def delegate_turn(adapter: Any, harness: str, log: Path, cwd: Path, launch: Any)
     out: dict[str, Any] = {"exit": None, "session_id": None, "errors": [], "tail": []}
     # the role and the harness's avoid-list for installed guard hooks (M8.5, M11.62), the launch's own env
     # (Codex: the isolated CODEX_HOME) over that, then no caches (M8.3), as run_logged does for prompt --run
-    env = reviewer_env({**harness_env(os.environ, "reviewer", harness=harness), **(launch.env or {})})
+    env = reviewer_env(harness_env(os.environ, "reviewer", harness=harness, overlay=launch.env))
     with append_log(log) as raw:   # never through a symlink (review_write_check)
         raw.write(f"[review delegate] {utc_now_iso()} {launch.argv[0]}\n")   # for people; never parsed
         span = SpanWriter(raw)   # the attempt's span: specy-road's own offsets and digest
