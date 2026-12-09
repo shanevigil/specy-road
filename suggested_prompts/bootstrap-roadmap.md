@@ -48,7 +48,11 @@ flowchart LR
 
 ## Create nodes with the CLI
 
-Do not hand-write chunk JSON, `node_key` UUIDs, or planning filenames. From the git root:
+Do not hand-write chunk JSON, `node_key` UUIDs, or planning filenames.
+
+Before copying a pattern, compare one representative criterion with its source (the current decision and the sheet). Then check ownership and dependencies for each copy.
+
+From the git root:
 
 ```bash
 specy-road add-node --id M2 --parent-id null --type phase --title "…"

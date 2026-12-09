@@ -132,17 +132,6 @@ entries:
     started: '2026-12-08'
     owner: savigil
     implementation_review: pending
-  - codename: criteria-follow-requested-outcomes
-    node_id: M16.8.34
-    branch: feature/rm-criteria-follow-requested-outcomes
-    touch_zones:
-      - docs/roadmap-authoring.md
-      - specy_road/templates/project/planning/README.md
-      - specy_road/templates/planning-node/feature-sheet.md.template
-      - suggested_prompts/bootstrap-roadmap.md
-    started: '2026-12-08'
-    owner: savigil
-    implementation_review: pending
   - codename: route-criterion-block-to-owner
     node_id: M16.8.36
     branch: feature/rm-route-criterion-block-to-owner

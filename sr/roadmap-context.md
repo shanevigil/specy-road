@@ -109,7 +109,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.31` abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it `abort-worktree-claim-from-its-own-worktree` — task — **Not Started**
     - `M16.8.32` review accept-policy --all-open names claims with unavailable branch refs and accepts readable policy changes after confirmation `accept-policy-all-open-skips-claims-in-other-clones` — task — **Complete**
     - `M16.8.33` A sibling-only leaf keeps its approvals past mark-implementation-reviewed `sibling-only-leaf-keeps-approvals-past-mark` — task — **Not Started**
-    - `M16.8.34` Check the requested outcome and its satisfiability before delegation `criteria-follow-requested-outcomes` — task — **Not Started**
+    - `M16.8.34` Check the requested outcome and its satisfiability before delegation `criteria-follow-requested-outcomes` — task — **Complete**
     - `M16.8.36` Surface an impossible A# at pickup or on its first counting review block `route-criterion-block-to-owner` — task — **Not Started**
     - `M16.8.38` Give a linked-worktree Codex executor the narrow handoff grant `codex-linked-worktree-handoff` — task — **Not Started**
     - `M16.8.39` Warn when a Codex worker runs without project-local hooks `codex-worker-project-hooks-warning` — task — **Not Started**
@@ -405,7 +405,6 @@ Do not pick these up.
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.30` on `feature/rm-cursor-roster-id-outranks-profile-api-id` since 2026-12-08
 - `M16.8.31` on `feature/rm-abort-worktree-claim-from-its-own-worktree` since 2026-12-07
-- `M16.8.34` on `feature/rm-criteria-follow-requested-outcomes` since 2026-12-08
 - `M16.8.36` on `feature/rm-route-criterion-block-to-owner` since 2026-12-08
 - `M16.8.38` on `feature/rm-codex-linked-worktree-handoff` since 2026-12-08
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
@@ -433,8 +432,8 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `scripts` **flagged** | 5 | 0 | 4.60 | 100% | 322 | 1 |
-| `specy_road` **flagged** | 33 | 0 | 2.36 | 55% | 13 | 1 |
-| `suggested_prompts` **flagged** | 2 | 0 | 3.50 | 100% | 2 | 0 |
+| `specy_road` **flagged** | 34 | 0 | 2.32 | 53% | 13 | 1 |
+| `suggested_prompts` **flagged** | 3 | 0 | 2.67 | 67% | 2 | 0 |
 | `tests` **flagged** | 41 | 0 | 2.63 | 56% | 352 | 2 |
 | `tools` **flagged** | 2 | 0 | 5.00 | 100% | 0 | 0 |
 
