@@ -472,7 +472,8 @@
       "title": "Classify Cursor shell denials from direct refusal diagnostics",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_adapters.py",
-        "tests/flows/worker/test_worker_adapters.py"
+        "tests/flows/worker/test_worker_adapters.py",
+        "tests/support/manifest_allowlist.txt"
       ],
       "type": "task"
     }
