@@ -158,6 +158,7 @@ entries:
       - specy_road/templates/project/schemas/roadmap.schema.json
       - sr/schemas/roadmap.schema.json
       - docs/roadmap-authoring.md
+      - tests/flows/review/test_sibling_repo_approvals.py
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending

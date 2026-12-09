@@ -74,7 +74,8 @@
         "docs/orchestration-review.md",
         "docs/grind-session.md",
         "suggested_prompts/bootstrap-agents-md.md",
-        "suggested_prompts/bootstrap-roadmap.md"
+        "suggested_prompts/bootstrap-roadmap.md",
+        "tests/flows/review/test_sibling_repo_approvals.py"
       ],
       "type": "task"
     },
@@ -355,7 +356,8 @@
         "tests/flows/review/test_review_defer_rounds.py",
         "specy_road/templates/project/schemas/roadmap.schema.json",
         "sr/schemas/roadmap.schema.json",
-        "docs/roadmap-authoring.md"
+        "docs/roadmap-authoring.md",
+        "tests/flows/review/test_sibling_repo_approvals.py"
       ],
       "type": "task"
     }
