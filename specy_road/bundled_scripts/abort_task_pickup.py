@@ -21,7 +21,7 @@ from specy_road.feature_rm_registry import resolve_feature_rm_registry_context
 from specy_road.finish_land_integration import integration_worktree
 from specy_road.finish_work_artifacts import remove_main_checkout_pickup_files
 from specy_road.generated_files import GENERATED_COMMITTED
-from specy_road.git_subprocess import git_capture, git_root, git_run, git_text
+from specy_road.git_subprocess import git_capture, git_ok, git_root, git_run, git_text
 from specy_road.on_complete_session import (
     on_complete_session_path,
     remove_on_complete_session,
@@ -561,13 +561,22 @@ def _push_deregistration_from_temp(root: Path, remote: str, base: str, codename:
 
 
 def _delete_leaf_pickup_files(root: Path, node_id: str) -> None:
-    """Delete the three pickup files this worktree may hold. Does not touch the main checkout."""
+    """Delete untracked pickup files this worktree may hold. Does not touch the main checkout.
+
+    A path ``git ls-files`` lists is left in place, and so is a path git cannot classify.
+    Unlinking a tracked file dirties a clean worktree, and ``git worktree remove`` (no
+    ``--force``) then fails after the claim was pushed. The same three names, tracked or not.
+    """
     work = root / "work"
     for name in (f"brief-{node_id}.md", f"prompt-{node_id}.md", f".on-complete-{node_id}.yaml"):
         path = work / name
-        if path.is_symlink() or path.is_file():
-            path.unlink()
-            print(f"[ok] removed work/{name}")
+        if not (path.is_symlink() or path.is_file()):
+            continue
+        ok, listed = git_ok(["ls-files", "--", f"work/{name}"], root)
+        if not ok or listed:
+            continue
+        path.unlink()
+        print(f"[ok] removed work/{name}")
 
 
 def _remove_leaf_worktree(root: Path, main: Path) -> str | None:

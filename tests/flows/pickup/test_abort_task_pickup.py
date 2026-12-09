@@ -446,6 +446,12 @@ def _prepare_case(case: str, git_top, project, work) -> str:
         _git(git_top, "push", "-q", "origin", "dev")
         _git(work, "merge", "-q", "--ff-only", "dev")
         _git(git_top, "reset", "--hard", "HEAD~1")
+    elif case == "tracked":
+        brief = work / "work" / "brief-M1.1.md"
+        brief.parent.mkdir(parents=True, exist_ok=True)
+        brief.write_text("# brief\n", encoding="utf-8")
+        _git(work, "add", "work/brief-M1.1.md")
+        _git(work, "commit", "-qm", "track the brief")
     elif case == "untracked":
         (work / "scratch.txt").write_text("x\n", encoding="utf-8")
     elif case == "ignored":
@@ -461,7 +467,8 @@ def _prepare_case(case: str, git_top, project, work) -> str:
 
 _AHEAD = {"park", "park-main", "unmerged"}
 _RELEASED = {
-    "release", "stale-base", "park", "park-main", "worker-starting", "worker-completed",
+    "release", "stale-base", "park", "park-main", "tracked",
+    "worker-starting", "worker-completed",
 }
 
 
@@ -481,6 +488,12 @@ def _expect_released(case, code, out, git_top, work, bare, feature, snap) -> Non
         assert _verify(git_top, "parked/rm-thing") == feature
         assert _verify(git_top, "feature/rm-thing") is None
         assert "parked/rm-thing" in out.out
+        return
+    if case == "tracked":
+        parked = _verify(git_top, "parked/rm-thing")
+        assert parked and _verify(git_top, "feature/rm-thing") is None
+        assert "parked/rm-thing" in out.out
+        assert "work/brief-M1.1.md" in _git_out(git_top, "ls-tree", "-r", "--name-only", parked)
         return
     assert _verify(git_top, "feature/rm-thing") is None
 
@@ -521,7 +534,7 @@ def _tip_on_remote_not_local(git_top, snap) -> None:
 
 
 @pytest.mark.parametrize("case", [
-    "release", "stale-base", "untracked", "ignored", "local-base", "park", "park-main",
+    "release", "stale-base", "tracked", "untracked", "ignored", "local-base", "park", "park-main",
     "unmerged", "park-force", "park-exists", "worker-running",
     "worker-starting", "worker-completed",
 ])
@@ -537,7 +550,7 @@ def test_abort_while_the_main_checkout_holds_base(tmp_path, case: str) -> None:
         _tip_on_remote_not_local(git_top, snap)
     dev = _git_out(bare, "rev-parse", "dev").strip()
     args = ["--park", "--force"] if case == "park-force" else []
-    if case in {"park", "park-main", "park-exists"}:
+    if case in {"park", "park-main", "park-exists", "tracked"}:
         args = ["--park"]
     out = _run_abort(git_top if case == "park-main" else work, *args)
     code = out.returncode
