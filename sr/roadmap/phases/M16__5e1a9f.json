@@ -412,7 +412,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.32_accept-policy-all-open-skips-claims-in-other-clones_90d9e656-4fb6-4d96-ad66-cfa74dd565c2.md",
       "sibling_order": 28,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "review accept-policy --all-open names claims with unavailable branch refs and accepts readable policy changes after confirmation",
       "touch_zones": [
         "specy_road/bundled_scripts/review_cli.py",

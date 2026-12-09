@@ -154,16 +154,3 @@ entries:
     started: '2026-12-08'
     owner: savigil
     implementation_review: pending
-  - codename: accept-policy-all-open-skips-claims-in-other-clones
-    node_id: M16.8.32
-    branch: feature/rm-accept-policy-all-open-skips-claims-in-other-clones
-    touch_zones:
-      - specy_road/bundled_scripts/review_cli.py
-      - specy_road/review_policy_pin.py
-      - tests/flows/review/test_review_policy_pin.py
-      - docs/orchestration-review.md
-      - CHANGELOG.md
-    started: '2026-12-08'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-09T00:38:16+00:00'
