@@ -107,29 +107,6 @@ entries:
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending
-  - codename: finish-publish-after-land
-    node_id: M16.8.49
-    branch: feature/rm-finish-publish-after-land
-    touch_zones:
-      - specy_road/bundled_scripts/finish_task.py
-      - specy_road/finish_modes.py
-      - specy_road/finish_land_integration.py
-      - specy_road/finish_land_local.py
-      - specy_road/finish_milestone_rollout.py
-      - tests/flows/finish/test_finish_merge_failure_undo.py
-      - tests/flows/finish/test_finish_land_check.py
-      - tests/flows/finish/test_finish_pr_mode_merge.py
-      - tests/flows/finish/test_rollup_branch_cleanup.py
-      - tests/flows/finish/test_finish_merge_mode.py
-      - tests/flows/decisions/test_project_preferences.py
-      - docs/dev-workflow.md
-      - docs/git-workflow.md
-      - docs/git-workflow-preferences.md
-      - tests/parity/command_map.yaml
-      - specy_road/feature_rm_registry.py
-    started: '2026-12-09'
-    owner: savigil
-    implementation_review: pending
   - codename: committed-leaf-decisions
     node_id: M16.8.41
     branch: feature/rm-committed-leaf-decisions
@@ -181,6 +158,7 @@ entries:
       - specy_road/templates/project/schemas/roadmap.schema.json
       - sr/schemas/roadmap.schema.json
       - docs/roadmap-authoring.md
+      - tests/flows/review/test_sibling_repo_approvals.py
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending

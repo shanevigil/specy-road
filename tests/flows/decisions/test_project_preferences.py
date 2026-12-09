@@ -25,6 +25,8 @@ from specy_road.workflow_prefs import (
     summary_rule_notice,
     warn_summary_rule,
 )
+from tests.support.cli import run_cli
+from tests.support.extracted.finish_merge_mode import merge_mode_finish_repo
 from tests.support.decisions import add_args, decisions_repo, run_decisions
 from tests.support.same.git_84c8ad8f55f9 import git
 from tests.support.profiles import make_profile_repo
@@ -394,3 +396,31 @@ def test_a_hook_cannot_change_the_published_proposal(tmp_path: Path, script: str
     assert run_decisions(add_args(repo)) == 1
     assert git(repo, "rev-parse", "dev") == base
     assert not (repo / "roadmap/decisions.yaml").exists()
+
+
+@pytest.mark.slow
+def test_strict_local_finish_refuses_push_before_bookkeeping(tmp_path: Path, monkeypatch) -> None:
+    repo, bare = merge_mode_finish_repo(tmp_path, monkeypatch)
+    branch = git(repo, "branch", "--show-current")
+    git(repo, "switch", "dev")
+    with (repo / "roadmap/git-workflow.yaml").open("a", encoding="utf-8") as config:
+        config.write("land: local\n")
+    git(repo, "commit", "-qm", "configure local landing", "--", "roadmap/git-workflow.yaml")
+    git(repo, "push", "-q", "origin", "dev")
+    git(repo, "switch", branch)
+    git(repo, "merge", "-q", "--no-edit", "dev")
+
+    local_before = git(repo, "show-ref", "--heads")
+    remote_before = git(bare, "show-ref", "--heads")
+    command = ["finish-this-task", "--repo-root", str(repo)]
+    refused = run_cli([*command, "--push"], cwd=repo)
+    assert refused.returncode != 0
+    assert "--push" in refused.stderr and "local" in refused.stderr
+    assert git(repo, "show-ref", "--heads") == local_before
+    assert git(repo, "status", "--porcelain", "--untracked-files=no") == ""
+    assert git(bare, "show-ref", "--heads") == remote_before
+
+    landed = run_cli(command, cwd=repo)
+    assert landed.returncode == 0, landed.stderr
+    git(repo, "merge-base", "--is-ancestor", branch, "dev")
+    assert git(bare, "show-ref", "--heads") == remote_before

@@ -122,7 +122,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.46` | Committed deferral and criterion answers | task | Agentic-led | Not Started |
 | `M16.8.47` | Confirm a policy batch | task | Agentic-led | Not Started |
 | `M16.8.48` | Quoted execution and audit | task | Agentic-led | Not Started |
-| `M16.8.49` | Publish feature after strict landing | task | Agentic-led | Not Started |
+| `M16.8.49` | Publish feature after strict landing | task | Agentic-led | Complete |
 | `M16.8.50` | One handoff and batch settlement | task | Agentic-led | Not Started |
 | `M16.8.51` | Compare the reviewed and integration contract | task | Agentic-led | Not Started |
 | `M16.8.52` | PM approval handoff | task | Agentic-led | Not Started |

@@ -122,7 +122,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.46` Committed deferral and criterion answers `committed-deferrals-and-criteria` — task — **Not Started**
     - `M16.8.47` Confirm a policy batch `confirm-displayed-policy-change` — task — **Not Started**
     - `M16.8.48` Quoted execution and audit `record-quoted-acceptance` — task — **Not Started**
-    - `M16.8.49` Publish feature after strict landing `finish-publish-after-land` — task — **Not Started**
+    - `M16.8.49` Publish feature after strict landing `finish-publish-after-land` — task — **Complete**
     - `M16.8.50` One handoff and batch settlement `one-operator-handoff` — task — **Not Started**
     - `M16.8.51` Compare the reviewed and integration contract `acceptance-at-reviewed-commit` — task — **Not Started**
     - `M16.8.52` PM approval handoff `pm-approval-handoff` — task — **Not Started**
@@ -417,7 +417,6 @@ Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.41` on `feature/rm-committed-leaf-decisions` since 2026-12-09
-- `M16.8.49` on `feature/rm-finish-publish-after-land` since 2026-12-09
 - `M16.8.53` on `feature/rm-agent-review-fixtures` since 2026-12-09
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
@@ -438,15 +437,15 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `CHANGELOG.md` **flagged** | 33 | 0 | 2.52 | 61% | 14 | 1 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 5 | 0 | 4.20 | 100% | 24 | 0 |
-| `docs` **flagged** | 26 | 0 | 2.85 | 65% | 18 | 1 |
+| `constraints` **flagged** | 4 | 0 | 4.75 | 100% | 21 | 0 |
+| `docs` **flagged** | 27 | 0 | 2.85 | 67% | 18 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `scripts` **flagged** | 3 | 0 | 4.00 | 100% | 8 | 0 |
-| `specy_road` **flagged** | 37 | 0 | 2.35 | 54% | 20 | 1 |
-| `tests` **flagged** | 41 | 0 | 2.54 | 56% | 44 | 1 |
+| `specy_road` **flagged** | 38 | 0 | 2.37 | 55% | 20 | 1 |
+| `tests` **flagged** | 41 | 0 | 2.56 | 56% | 41 | 1 |
 | `tools` **flagged** | 3 | 0 | 4.00 | 100% | 0 | 0 |
 | `suggested_prompts` | 2 | 0 | 1.50 | 50% | 0 | 0 |
 
