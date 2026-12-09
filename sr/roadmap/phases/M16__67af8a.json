@@ -475,7 +475,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.36_route-criterion-block-to-owner_0d5308a4-197b-469e-a6b5-a1f616de8e0a.md",
       "sibling_order": 32,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Surface an impossible A# at pickup or on its first counting review block",
       "touch_zones": [
         "specy_road/review_record_rules.py",
