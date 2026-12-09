@@ -51,6 +51,8 @@ if spec.get("write"):   # a file the turn writes, such as the executor's READY
     open(spec["write"]["path"], "w").write(spec["write"]["text"])
 for cmd in spec.get("run", []):
     subprocess.run(cmd, shell=True, check=True, capture_output=True)
+for line in spec.get("stderr", []):
+    print(line, file=sys.stderr, flush=True)
 for d in spec.get("lines", []):
     print(json.dumps(d), flush=True)
 time.sleep(spec.get("sleep", 0))
@@ -201,6 +203,26 @@ def test_retries_a_finished_turn_followed_are_a_finding_not_a_pause(tmp_path: Pa
 
 
 # --- A2: Codex and Cursor ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("suffix", ["", ". Run `codex exec --trust` to trust this project."])
+def test_codex_project_config_finding_is_scoped_to_startup_stderr(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suffix: str) -> None:
+    repo = make_review_repo(tmp_path)
+    diagnostic = "Untrusted project-local configuration is disabled" + suffix
+    quoted = [{"type": "item.completed", "item": {"type": "agent_message", "text": diagnostic}}]
+    spec = _harness(tmp_path, monkeypatch, "codex", stderr=[diagnostic, diagnostic], lines=quoted)
+    rec = ws.create_record(repo, "M1.1", "codex", "sol", repo)
+    launch = wa.Launch(["codex"])
+    assert wr.run(repo, rec.worker_id, launch) == 0
+    [finding] = _events(repo, rec.worker_id, "post_run_check")[-1].detail["findings"]
+    assert finding["kind"] == "project_config_disabled" and "hooks" in finding["summary"]
+    assert tc.FLAG_POST_RUN in ws.load_record(repo, rec.worker_id).flags
+
+    _respec(spec, lines=quoted)
+    assert wr.run(repo, rec.worker_id, launch) == 0
+    assert _events(repo, rec.worker_id, "post_run_check")[-1].detail["findings"] == []
+    assert tc.FLAG_POST_RUN not in ws.load_record(repo, rec.worker_id).flags
 
 
 def test_codex_runs_exec_json_workspace_write_memories_off_in_a_profile_codex_home(

@@ -261,7 +261,7 @@ def run(repo_root: Path, worker_id: str, launch: Launch, *, resumed: bool = Fals
         box = worker_sandbox.prepare(repo_root, rec, env)   # every harness argv runs under it
     except worker_sandbox.SandboxError as e:
         return _not_started(repo_root, rec, launch, watch, f"sandbox: {e}")
-    with log.open("a", encoding="utf-8") as raw:
+    with log.open("a+", encoding="utf-8", errors="replace") as raw:
         # this turn's part of the log starts here (the harness writes stderr into it)
         log_start = raw.tell()
         try:
@@ -299,6 +299,9 @@ def run(repo_root: Path, worker_id: str, launch: Launch, *, resumed: bool = Fals
             except Exception as e:  # noqa: BLE001 — one bad line must not kill the wrapper
                 raw.write(f"[wrapper] could not record a line: {e}\n")
         code = proc.wait()
+        if rec.harness == "codex":
+            raw.seek(log_start)
+            watch.read_codex_startup(raw)
     _close_box(repo_root, rec, box)   # READY leaves the outbox before the turn's READY check
     # A Claude result always carries usage, so none means no result line: a limit is then only in
     # the transcript.
