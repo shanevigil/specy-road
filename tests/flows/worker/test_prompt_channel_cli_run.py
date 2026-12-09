@@ -21,7 +21,8 @@ from specy_road.orchestration.model_profiles import load_profile
 from specy_road.bundled_scripts.review_cli import reviewer_eligibility
 from specy_road.review_gate import evaluate_gate
 from specy_road.orchestration.role_prompt_cli import bypass_problem
-from specy_road.review_model_check import MISMATCH_REASON, check, check_run, normalise, reported_models
+from specy_road.review_model_check import (MISMATCH_REASON, check, check_note, check_run, normalise,
+                                           reported_models)
 
 
 def _repo(tmp_path: Path, entry: str = "    harness: claude-code\n", api_id: str | None = None,
@@ -127,7 +128,8 @@ def test_a_cursor_reviewer_uses_its_read_only_command_with_the_entrys_model(tmp_
     repo, _ = _repo(tmp_path, "    harness: cursor\n")
     assert _prompt(repo, "--role", "reviewer", "--channel", "cli") == 0
     err = capsys.readouterr().err
-    assert "agent -p --output-format stream-json --mode ask --trust --model claude-opus-5-5" in err
+    # the cursor roster id, before the profile's concrete api_id
+    assert "agent -p --output-format stream-json --mode ask --trust --model opus" in err
     assert "--force" not in err
 
 
@@ -300,17 +302,35 @@ def test_reported_models_read_the_first_init_event_and_every_result() -> None:
     assert normalise("Claude Opus 5.5") == "claude-opus-5-5"
 
 
-@pytest.mark.parametrize("lines, want", [
-    (['{"type": "result", "model": "gpt-5.6-sol"}'], ("gpt-5.6-sol", "mismatch")),               # result only
-    (['{"type": "result", "modelUsage": {"Claude Opus 5.5": {}}}'], ("Claude Opus 5.5", "match")),
+OPUS_ENTRY = {"id": "opus"}
+CURSOR_OPUS = {"id": "opus", "harness": "cursor"}   # opus is not an alias of the profile's api_id
+CURSOR_CLI_OPUS = {**CURSOR_OPUS, "channels": {"cli": "agent -p --model claude-opus-5-5 {prompt}"}}
+
+
+@pytest.mark.parametrize("lines, entry, want", [
+    (['{"type": "result", "model": "gpt-5.6-sol"}'], OPUS_ENTRY,
+     ("gpt-5.6-sol", "mismatch")),   # result only
+    (['{"type": "result", "modelUsage": {"Claude Opus 5.5": {}}}'], OPUS_ENTRY,
+     ("Claude Opus 5.5", "match")),
     (['{"type": "system", "subtype": "init", "model": "claude-opus-5-5"}',
-      '{"type": "result", "model": "gpt-5.6-sol"}'], ("gpt-5.6-sol", "mismatch")),   # a matching init hides nothing
-    ([], (None, "unreported")),
-    ('{"type": "result", "model": "gpt-5.6-sol", "note": "a\u2028b"}\n', ("gpt-5.6-sol", "mismatch")),   # \n only
-    ([CURSOR_INIT], ("Grok 4.7 256K High", "mismatch")),   # a captured Cursor init line names its display name
+      '{"type": "result", "model": "gpt-5.6-sol"}'], OPUS_ENTRY,
+     ("gpt-5.6-sol", "mismatch")),   # a matching init hides nothing
+    ([], OPUS_ENTRY, (None, "unreported")),
+    ('{"type": "result", "model": "gpt-5.6-sol", "note": "a\u2028b"}\n', OPUS_ENTRY,
+     ("gpt-5.6-sol", "mismatch")),   # \n only
+    ([CURSOR_INIT], OPUS_ENTRY,
+     ("Grok 4.7 256K High", "mismatch")),   # a captured Cursor init line names its display name
+    # cursor's default command passes the roster id before a concrete api_id; a channels.cli runs as
+    # written, so its entry is checked against the api_id, as on every other harness
+    (['{"type": "result", "model": "opus"}'], CURSOR_OPUS, ("opus", "match")),
+    (['{"type": "result", "model": "claude-opus-5-5"}'], CURSOR_OPUS,
+     ("claude-opus-5-5", "mismatch")),
+    (['{"type": "result", "model": "claude-opus-5-5"}'], CURSOR_CLI_OPUS,
+     ("claude-opus-5-5", "match")),
 ])
-def test_check_run_flags_any_reported_model_that_is_not_the_rostered_one(lines: list[str], want: tuple) -> None:
-    assert check_run(lines, {"id": "opus"}, load_profile(OPUS)) == want
+def test_check_run_flags_any_reported_model_that_is_not_the_rostered_one(
+        lines: list[str] | str, entry: dict, want: tuple) -> None:
+    assert check_run(lines, entry, load_profile(OPUS)) == want
 
 
 TERRA = {"id": "terra", "harness_model": "gpt-6.1-terra"}
@@ -367,7 +387,12 @@ def test_a_mismatched_model_is_filed_flagged_and_excluded_from_the_gate(tmp_path
     lines = [line.replace("\\u2028", "\u2028") for line in _result(review_output(head, model="opus"), init, **result)]
     fake_reviewer_run(monkeypatch, lines)
     assert _prompt(repo, "--role", "reviewer", "--channel", "cli", "--run") == 0
-    assert f"warning: {MISMATCH_REASON}" in capsys.readouterr().err
+    err = capsys.readouterr().err   # the default command: the model passed and its field
+    assert f"warning: {MISMATCH_REASON}" in err and "'gpt-5.6-sol'" in err
+    assert "passed to the harness: 'claude-opus-5-5', from the profile api_id" in err
+    custom = {"id": "opus", "channels": {"cli": "agent -p --model gpt-5.6-sol {prompt}"}}
+    custom_note = check_note("mismatch", "gpt-5.6-sol", "opus", custom)   # channels.cli: as before
+    assert "passed to the harness" not in custom_note
     rec = rf.load_review(rf.review_path(repo, "M1.1", "opus"), ["A1", "A2"])
     assert rec.ok and rec.data["harness_model"] == "gpt-5.6-sol" and rec.data["model_mismatch"] is True
     gate = evaluate_gate(leaf, NODE, head)

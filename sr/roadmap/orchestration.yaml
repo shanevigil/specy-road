@@ -187,8 +187,11 @@ roster:
     profile: model-profiles/openai-gpt/gpt-6.2-astra.md
     harness: codex
     harness_model: gpt-6.2-astra
-    # Maintainer 2026-12-08: plans and executes the planner-criteria leaves. Default codex launch (no channels.cli);
-    # usable in a linked worktree only after the Codex executor launch fix lands.
+    # Maintainer 2026-12-08: plans and executes the planner-criteria leaves. The wrapper sources env.sh (project
+    # specy-road shim and interpreter on PATH) and grants the narrow writable roots on fresh and resumed turns.
+    channels:
+      cli: '"${SPECY_ROAD_TOOLS:-$(git rev-parse --git-common-dir)/../sr/tools}/codex-worker.sh" gpt-6.2-astra fresh - {prompt} {reviews_dir}'
+      cli_resume: '"${SPECY_ROAD_TOOLS:-$(git rev-parse --git-common-dir)/../sr/tools}/codex-worker.sh" gpt-6.2-astra resume {session} {prompt} {reviews_dir}'
 policy:
   reviewers_required: 2
   reviewers_distinct_families: true

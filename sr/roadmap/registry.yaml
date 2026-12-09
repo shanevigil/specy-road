@@ -95,24 +95,6 @@ entries:
     started: '2026-12-07'
     owner: savigil
     implementation_review: pending
-  - codename: cursor-roster-id-outranks-profile-api-id
-    node_id: M16.8.30
-    branch: feature/rm-cursor-roster-id-outranks-profile-api-id
-    touch_zones:
-      - specy_road/orchestration_routing.py
-      - specy_road/orchestration_config.py
-      - specy_road/review_model_check.py
-      - tests/flows/worker/test_roster_harness_model.py
-      - tests/flows/worker/test_dynamic_routing_reviewers.py
-      - docs/orchestration-models.md
-      - CHANGELOG.md
-      - specy_road/review_delegate.py
-      - specy_road/review_record_write.py
-      - tests/flows/review/test_review_delegate.py
-      - tests/flows/worker/test_prompt_channel_cli_run.py
-    started: '2026-12-08'
-    owner: savigil
-    implementation_review: pending
   - codename: two-repo-release-flow-runbook-policy-workflow
     node_id: M22.93
     branch: feature/rm-two-repo-release-flow-runbook-policy-workflow
@@ -129,29 +111,6 @@ entries:
       - tests/support/layout.csv
       - CHANGELOG.md
       - AGENTS.md
-    started: '2026-12-08'
-    owner: savigil
-    implementation_review: pending
-  - codename: accept-policy-all-open-skips-claims-in-other-clones
-    node_id: M16.8.32
-    branch: feature/rm-accept-policy-all-open-skips-claims-in-other-clones
-    touch_zones:
-      - specy_road/bundled_scripts/review_cli.py
-      - specy_road/review_policy_pin.py
-      - tests/flows/review/test_review_policy_pin.py
-      - docs/orchestration-review.md
-      - CHANGELOG.md
-    started: '2026-12-08'
-    owner: savigil
-    implementation_review: pending
-  - codename: criteria-follow-requested-outcomes
-    node_id: M16.8.34
-    branch: feature/rm-criteria-follow-requested-outcomes
-    touch_zones:
-      - docs/roadmap-authoring.md
-      - specy_road/templates/project/planning/README.md
-      - specy_road/templates/planning-node/feature-sheet.md.template
-      - suggested_prompts/bootstrap-roadmap.md
     started: '2026-12-08'
     owner: savigil
     implementation_review: pending

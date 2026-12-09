@@ -13,8 +13,9 @@ root-cause analysis for it is ``escalated`` (exit 1), with the trigger named (``
 With ``policy.max_fix_rounds`` set, a leaf that spent that many blocking rounds is
 ``fix_round_budget_spent`` (exit 1) with its next command; ``review defer`` applies an RCA's
 deferral (:mod:`review_defer_cli`, human-only). ``review accept-policy`` accepts a review policy
-change made since the claim (:mod:`review_policy_pin`, human-only); ``--all-open`` asks once for
-every open claim whose pin differs and writes one acceptance file per leaf. ``review
+change made since the claim (:mod:`review_policy_pin`, human-only); ``--all-open`` confirms the
+open claims this clone can read whose pins differ, names a branch with neither ref, and writes one
+acceptance file per confirmed leaf. Skips with nothing to accept exit 1. ``review
 operator-decision`` records an operator's review decision, or the coordinator's acceptance with
 limits under a standing operator rule (:mod:`specy_road.review_override`, coordinator only).
 ``review record`` validates one reviewer's notes, fills in the family from the roster, labels
@@ -649,22 +650,55 @@ def _user(root: Path) -> str:
     return f"{name} <{email}>" if name and email else name or email or getpass.getuser()
 
 
-def _open_policy_changes(root: Path) -> list[dict[str, Any]]:
-    """Open claims whose pinned review policy differs from the integration branch, in registry
-    order."""
+# ``default_ref``'s neither-ref failure. Any other ReviewTargetError still aborts the batch.
+_ABSENT_BRANCH_TAIL = "; run git fetch, or pass --ref"
+
+
+def _absent_registered_branch(error: ReviewTargetError) -> str | None:
+    """``default_ref`` when a registered branch has neither ref; ``None`` for any other error."""
+    text = str(error)
+    head = text.startswith("registered branch ") and text.endswith(_ABSENT_BRANCH_TAIL)
+    return text if head and " is neither a local branch nor " in text else None
+
+
+def _print_skipped(skipped: list[tuple[str, str]]) -> None:
+    """Each skipped id, both missing refs, and the two retries. No pin verdict."""
+    for node_id, diagnostic in skipped:
+        missing = diagnostic.removesuffix(_ABSENT_BRANCH_TAIL)
+        print(f"skipped {node_id}: {missing}.")
+        retry = f"`specy-road review accept-policy {node_id}` in a clone that has the branch"
+        print(f"  run `git fetch`, or {retry}")
+
+
+def _collect_claim(root: Path, node_id: str, nodes: list[dict[str, Any]],
+                   changes: list[dict[str, Any]], skipped: list[tuple[str, str]]) -> None:
+    """Record a differing pin, or a missing registered branch. Other errors propagate."""
+    try:
+        target = resolve_target(root, node_id, None, nodes=nodes)
+    except ReviewTargetError as error:
+        diagnostic = _absent_registered_branch(error)
+        if diagnostic is None:
+            raise
+        skipped.append((node_id, diagnostic))
+        return
+    state = _pin_state(root, target.node, target.commit or "HEAD")
+    if state is None:
+        return
+    ref, pinned, at, current, lines = state
+    changes.append({"node_id": node_id, "ref": ref, "pinned": pinned, "at": at,
+                    "current": current, "lines": tuple(lines)})
+
+
+def _open_policy_changes(root: Path) -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:
+    """Differing pins, plus claims whose registered branch has neither ref, in registry order."""
     nodes = load_roadmap(root)["nodes"]
-    changes = []
+    changes: list[dict[str, Any]] = []
+    skipped: list[tuple[str, str]] = []
     for entry in read_registry(registry_path(root)).get("entries") or []:
         if not isinstance(entry, dict) or not entry.get("node_id"):
             continue
-        target = resolve_target(root, str(entry["node_id"]), None, nodes=nodes)
-        state = _pin_state(root, target.node, target.commit or "HEAD")
-        if state is None:
-            continue
-        ref, pinned, at, current, lines = state
-        changes.append({"node_id": str(entry["node_id"]), "ref": ref, "pinned": pinned, "at": at,
-                        "current": current, "lines": tuple(lines)})
-    return changes
+        _collect_claim(root, str(entry["node_id"]), nodes, changes, skipped)
+    return changes, skipped
 
 
 def _change_groups(changes: list[dict[str, Any]]) -> list[tuple[tuple[str, ...], list[dict[str, Any]]]]:
@@ -745,12 +779,20 @@ def _print_groups(changes: list[dict[str, Any]]) -> None:
             print(f"  - {line}")
 
 
+def _no_accept_result(skipped: list[tuple[str, str]]) -> int:
+    """Exit 1 when any claim was skipped; otherwise there is nothing to accept."""
+    if skipped:
+        return 1
+    print("no open claim has a review policy that differs from its pin; nothing to accept")
+    return 0
+
+
 def _accept_all(root: Path) -> int:
-    """``--all-open``: one confirmation, then one acceptance file per leaf that differs."""
-    changes = _open_policy_changes(root)
+    """Name absent branches, then confirm only the readable claims whose pins differ."""
+    changes, skipped = _open_policy_changes(root)
+    _print_skipped(skipped)
     if not changes:
-        print("no open claim has a review policy that differs from its pin; nothing to accept")
-        return 0
+        return _no_accept_result(skipped)
     _print_groups(changes)
     token = " ".join(sorted(row["node_id"] for row in changes))
     if input(f"Type {token} to accept this policy for {token}: ").strip() != token:
@@ -770,8 +812,9 @@ def _usage_error(ns: argparse.Namespace) -> str | None:
 def cmd_accept_policy(ns: argparse.Namespace) -> int:
     """``review accept-policy``: a human, in a terminal, accepts the policy change since the claim.
 
-    One node id is that leaf. ``--all-open`` is every open claim whose pin differs: one
-    confirmation, then one acceptance file per leaf.
+    One node id is that leaf. ``--all-open`` confirms readable claims whose pins differ and names
+    each claim whose registered branch has neither ref (not confirmed, no file). Skips and nothing
+    to accept exit 1; matching or absent pins and no skip print that there is nothing to accept.
     """
     if not sys.stdin.isatty():
         print("error: a human accepts a review policy change in a terminal; nothing was written", file=sys.stderr)

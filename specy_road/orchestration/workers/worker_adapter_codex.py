@@ -12,8 +12,9 @@ from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
 
+from specy_road.git_subprocess import git_path, run_bytes
 from specy_road.orchestration.workers.worker_adapter_base import (CODEX_POLICY, CODEX_REVIEW_POLICY, Adapter, Capabilities, Launch,
-                                         Parsed, _model_flag)
+                                         Parsed, Unsupported, _model_flag)
 from specy_road.orchestration.workers.worker_adapter_parsers import (
     _json,
     _snip,
@@ -85,6 +86,70 @@ def thread_model(line: str, homes: Iterable[Path] = ()) -> str | None:
     return model
 
 
+#: The one extra writable-root override. Fresh ``exec`` and ``exec resume`` both take ``-c``.
+_WRITABLE_ROOTS = "sandbox_workspace_write.writable_roots"
+
+
+def _is_linked_admin(worktree: Path) -> bool:
+    """True when ``worktree``'s ``.git`` file names a linked-worktree admin directory.
+
+    Read from the file, not from a successful ``rev-parse``: a gitdir git cannot
+    resolve is still a linked worktree, and construction then refuses.
+    """
+    dot = worktree / ".git"
+    if not dot.is_file():
+        return False
+    line = dot.read_text(encoding="utf-8").strip()
+    if not line.startswith("gitdir:"):
+        return False
+    return Path(line.removeprefix("gitdir:").strip()).parent.name == "worktrees"
+
+
+def _resolved_git_path(worktree: Path, args: list[str]) -> Path:
+    """The absolute path git prints, or a refusal carrying git's own error."""
+    found = git_path(args, worktree)
+    if found is not None:
+        return found
+    detail = run_bytes(args, worktree).message
+    raise Unsupported(detail or f"{worktree}: git {' '.join(args)} failed")
+
+
+def _prepare_coordination(path: Path) -> None:
+    """Create a missing sessions or review directory. A symlink on the way is refused."""
+    from specy_road.review_files import project_of  # noqa: PLC0415 — keep the adapter graph small
+    from specy_road.safe_write import SafeWriteError, mkdirs  # noqa: PLC0415
+
+    try:
+        mkdirs(project_of(path), path)
+    except SafeWriteError as err:
+        raise Unsupported(str(err)) from err
+
+
+def _linked_roots(worktree: Path, repo_root: Path | None, node_id: str | None) -> list[str]:
+    """The one ``-c`` writable-root override for a linked-worktree leaf, or nothing.
+
+    Launch and resume both call this, so the review directory is not a separate
+    ``--add-dir``. A plain checkout, or a turn with no leaf id or project root,
+    keeps the executor's existing roots. The six paths are this worktree's git
+    directory, the common ``objects``, ``refs`` and ``logs``, the shared sessions
+    directory and that leaf's review directory.
+    """
+    if not repo_root or not node_id or not _is_linked_admin(worktree):
+        return []
+    gitdir = _resolved_git_path(worktree, ["rev-parse", "--absolute-git-dir"])
+    common_args = ["rev-parse", "--path-format=absolute", "--git-common-dir"]
+    common = _resolved_git_path(worktree, common_args)
+    from specy_road.orchestration.guard.session_presence import sessions_dir  # noqa: PLC0415
+    from specy_road.review_files import reviews_dir  # noqa: PLC0415
+
+    sessions, reviews = sessions_dir(repo_root), reviews_dir(repo_root, node_id)
+    _prepare_coordination(sessions)
+    _prepare_coordination(reviews)
+    roots = [gitdir, common / "objects", common / "refs", common / "logs", sessions, reviews]
+    encoded = json.dumps([str(path) for path in roots], ensure_ascii=False)
+    return ["-c", f"{_WRITABLE_ROOTS}={encoded}"]
+
+
 class Codex(Adapter):
     harness = "codex"
     caps = Capabilities(resume=True, interrupt=False, steer=False, handoff=True, events=True,
@@ -97,9 +162,10 @@ class Codex(Adapter):
         custom = self._custom(cli, prompt_path, effort=effort, node_id=node_id, repo_root=repo_root)
         if custom:
             return custom
-        return Launch([self._program(harness_bin), "exec", "--json", *_model_flag("-m", model), *self.effort_flag(effort), *CODEX_POLICY,
-                       *CODEX_MEMORY_OFF, "-C", str(worktree), *self._add_dir(worktree, repo_root, node_id), "-"],
-                      stdin=_text(prompt_path), env={"CODEX_HOME": str(profile_home(model))})
+        argv = [self._program(harness_bin), "exec", "--json", *_model_flag("-m", model),
+                *self.effort_flag(effort), *CODEX_POLICY, *CODEX_MEMORY_OFF, "-C", str(worktree),
+                *_linked_roots(worktree, repo_root, node_id), "-"]
+        return Launch(argv, stdin=_text(prompt_path), env={"CODEX_HOME": str(profile_home(model))})
 
     def resume(self, session_id: str, prompt_path: Path, worktree: Path, model: str, cli: str | None,
                *, node_id: str | None = None, repo_root: Path | None = None, launch_mode: str = "full",
@@ -107,12 +173,14 @@ class Codex(Adapter):
         custom = self._custom(cli, prompt_path, session_id, effort, node_id=node_id, repo_root=repo_root)
         if custom:
             return custom
-        # Same policy as the launch, prompt on stdin again (128 KiB argv cap). `exec resume` takes neither --sandbox,
-        # -C (the wrapper runs it in the worktree) nor a documented --add-dir, so the policy goes in as config overrides.
+        # Same policy as the launch, on stdin (128 KiB argv cap). `exec resume` takes no --sandbox,
+        # -C or --add-dir, so the policy and the narrow roots are the same -c values.
         home = session_home(session_id) or profile_home(model)   # where the launch left the thread
-        return Launch([self._program(harness_bin), "exec", "resume", "--json", *_model_flag("-m", model), *self.effort_flag(effort),
-                       *CODEX_POLICY, *CODEX_MEMORY_OFF, session_id, "-"],
-                      stdin=_text(prompt_path), session_id=session_id, env={"CODEX_HOME": str(home)})
+        argv = [self._program(harness_bin), "exec", "resume", "--json", *_model_flag("-m", model),
+                *self.effort_flag(effort), *CODEX_POLICY, *CODEX_MEMORY_OFF,
+                *_linked_roots(worktree, repo_root, node_id), session_id, "-"]
+        return Launch(argv, stdin=_text(prompt_path), session_id=session_id,
+                      env={"CODEX_HOME": str(home)})
 
     def reviewer_launch(self, prompt_path: Path, model: str | None, reviews: Path, effort: str | None = None,
                         session: tuple[str, bool] | None = None, *, schema: Path | None = None,
