@@ -134,7 +134,20 @@ def committed_blob(cwd: Path, tree: str, path: str) -> str | None:
 @lru_cache(maxsize=128)
 def _project_prefix_at(top: Path, oid: str) -> Path:
     manifest = committed_blob(top, oid, SPECYRD_MANIFEST.as_posix())
-    layout = json.loads(manifest) if manifest is not None else {}
+    if manifest is None:
+        # Legacy projects may have only a roadmap manifest. Resolve its directory
+        # from the commit so independent checkouts select the same project.
+        listing = run(["ls-tree", "-r", "--full-tree", "--name-only", "-z", oid], top)
+        if not listing.ok:
+            raise ValueError(f"{oid}: cannot read the legacy project layout")
+        roots = [Path(name).parent.parent for name in listing.out.split("\0")
+                 if Path(name).parts[-2:] == ("roadmap", "manifest.json")]
+        if Path(".") in roots or not roots:
+            return Path(".")
+        if len(roots) != 1:
+            raise ValueError(f"{oid}: multiple roadmap manifests without a recorded project_root")
+        return roots[0]
+    layout = json.loads(manifest)
     recorded = layout.get("project_root", ".") if isinstance(layout, dict) else None
     prefix = Path(recorded) if isinstance(recorded, str) and recorded.strip() else None
     if prefix is None or prefix.is_absolute() or ".." in prefix.parts:
