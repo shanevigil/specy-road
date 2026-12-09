@@ -167,6 +167,13 @@ def test_claude_print_config_has_on_failure_block() -> None:
     assert "orchestration guard" in hook["command"]
 
 
+def test_cursor_print_config_note_names_grok_build_and_keeps_the_cursor_paths() -> None:
+    r = run_cli(["orchestration", "guard", "--format", "cursor", "--print-config"], cwd=REPO)
+    assert r.returncode == 0
+    assert "Grok Build also merges .claude/settings.json hooks" in r.stderr
+    assert ".cursor/hooks.json" in r.stderr and "--format cursor" in r.stdout
+
+
 @pytest.mark.repo
 def test_codex_launch_template_pins_disable_flags() -> None:
     """Template and GPT access.cli disable memories; multi_agent and goals stay on."""

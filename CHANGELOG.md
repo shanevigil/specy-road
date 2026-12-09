@@ -14,10 +14,15 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ### Changed
 
+- Release flow is two repositories: the private development repository builds the snapshot commit and the public repository publishes it; the post-release README cleanup job is gone.
 - `specy_road/bundled_scripts/upgrade.py` is split below the 750-line alert: the shipped docs and
   work-template copy moves to `upgrade_templates.py`, and the `git-workflow.yaml` migrations, the
   file-limits notice and the line-cap report to `upgrade_reports.py`; `specy-road upgrade` behaves
   as before.
+- The warnings and notes specy-road prints for the `cursor` harness name the product Grok Build
+  (the `--force` warning, the context note, the session-guard, worker-hook and orchestration-guard
+  notes, and the skills messages); the commands, flags, paths and harness values they show are
+  unchanged.
 - Docs, adoption prompts and shipped templates name the editor and its agent Grok Build (formerly
   Cursor), after the vendor's rename; the `cursor` harness, roster and `--ai`/`--format` values,
   `.cursor/` paths, `CURSOR_*` variables and the `agent` binary are unchanged.
@@ -25,6 +30,18 @@ body. Keep section bodies focused; link to PRs for detail.
 ### Fixed
 
 - `abort-task-pickup` from a leaf worktree releases the claim without switching the main checkout, and `--park` renames `feature/rm-<codename>` to `parked/rm-<codename>` instead of deleting the branch.
+- `review accept-policy --all-open` no longer aborts the whole batch when one
+  registered branch is missing from this clone. It names that claim, with the
+  missing local and remote-tracking refs, and accepts the readable policy
+  changes after confirmation. A skipped claim is not in the prompt and gets no
+  `POLICY-ACCEPTED.yaml`. A batch that skips claims and has nothing to accept
+  exits 1 without writing; a batch whose readable pins all match or are absent
+  still prints that there is nothing to accept and exits 0. Any other target or
+  policy error still writes nothing.
+- A `cursor` roster entry with no `harness_model` or `channels.cli` and a profile with a concrete `api_id`
+  now launches with its roster `id` (the Cursor selector, effort suffix included) instead of the `api_id`,
+  and a default-command reviewer's `model_mismatch` warning names the model passed, the model reported and
+  the field it came from.
 - `prompt --channel cli --run` checks the parse-repair launch with the same per-argument
   size limit as the first launch, and a repair command over that limit is a rerun (exit 1)
   with no second launch. When text follows the last JSON object, the block kept is still

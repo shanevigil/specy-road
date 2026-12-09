@@ -152,7 +152,7 @@ _CURSOR = Adapter(
   }
 }""",
     "Put the snippet in .cursor/hooks.json. failClosed: true makes a crash or timeout block instead of "
-    "fail open. Cursor's CLI (`agent`) runs beforeShellExecution; whether it fires in `agent -p` and "
+    "fail open. Grok Build's CLI (`agent`) runs beforeShellExecution; whether it fires in `agent -p` and "
     "under auto-run is unverified (community reports say deny holds, ask is ignored).",
 )
 

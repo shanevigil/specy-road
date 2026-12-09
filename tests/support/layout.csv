@@ -223,7 +223,6 @@ tests/test_pm_gui_git_remote_verify.py,tests/gui/test_pm_gui_git_remote_verify.p
 tests/test_pm_integration_registry.py,tests/flows/pm/test_pm_integration_registry.py
 tests/test_pm_publish.py,tests/gui/test_pm_publish.py
 tests/test_pm_sync.py,tests/unit/test_pm_sync.py
-tests/test_post_release_readme_cleanup.py,tests/repo/test_post_release_readme_cleanup.py
 tests/test_prerelease_apps.py,tests/flows/release/test_prerelease_apps.py
 tests/test_prerelease_files.py,tests/flows/release/test_prerelease_files.py
 tests/test_prerelease_review.py,tests/flows/release/test_prerelease_review.py

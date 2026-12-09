@@ -317,7 +317,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.29_grok-build-rename-printed-messages_31c1cecb-bb99-4285-988c-1071eae093f8.md",
       "sibling_order": 25,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_adapters.py",
@@ -352,7 +352,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.30_cursor-roster-id-outranks-profile-api-id_2f4f89ac-3513-4235-b568-391c0dd01394.md",
       "sibling_order": 26,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from",
       "touch_zones": [
         "specy_road/orchestration_routing.py",
@@ -412,7 +412,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.32_accept-policy-all-open-skips-claims-in-other-clones_90d9e656-4fb6-4d96-ad66-cfa74dd565c2.md",
       "sibling_order": 28,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "review accept-policy --all-open names claims with unavailable branch refs and accepts readable policy changes after confirmation",
       "touch_zones": [
         "specy_road/bundled_scripts/review_cli.py",
@@ -450,27 +450,28 @@
     },
     {
       "acceptance": [
-        "A1: validate warns, one line per class like the existing acceptance warnings, for an open leaf whose acceptance names a repository path (a token with a slash or a known file suffix) that none of its touch zones covers",
-        "A2: validate warns for an open agentic leaf whose acceptance requires a person (the words a person, manually, by hand, the owner reads) and that has no human-gate dependency",
-        "A3: both are warnings, never errors; validate's exit code is unchanged; one parametrized test per class in tests/unit/test_validate_acceptance_coverage.py, including a clean leaf that prints nothing",
-        "A4: docs/roadmap-authoring.md names both warnings next to the acceptance checklist; one CHANGELOG line"
+        "A1: On a fresh Codex delegation, `worker delegate` returns immediately with the worker ID and a visible warning that the default Codex profile does not inherit the operator’s project trust, so the coordinator cannot rely on project hooks. The warning identifies where to find the turn’s post-run result. `--json` remains parseable. Other harnesses receive no Codex warning.",
+        "A2: When Codex emits the standalone startup diagnostic `Untrusted project-local configuration is disabled` on stderr, that turn’s `post_run_check.detail.findings` contains one `project_config_disabled` finding explaining that project-local hooks were disabled. This works on exit 0 and sets the existing `post_run_findings` flag. The documented suffix suggesting `codex exec --trust` may follow the diagnostic.",
+        "A3: A clean subsequent turn in the same worker log has no such finding. A Codex JSON tool or assistant message quoting the diagnostic likewise produces none. Silence supplies no positive “hooks loaded” status.",
+        "A4: `docs/orchestration-workers.md` gives a default executor and default delegated leaf-reviewer entry for each of the four registered harnesses, with the distinctions in the table below. A reader can tell which entries have field evidence, which follow from launch options, and which depend on local configuration."
       ],
-      "codename": "validate-flags-unsatisfiable-criteria",
+      "codename": "codex-worker-project-hooks-warning",
       "dependencies": [],
       "execution_milestone": "Agentic-led",
-      "id": "M16.8.35",
-      "node_key": "f2f96b7d-b3ee-4f97-97c3-124c930b6ffb",
+      "id": "M16.8.39",
+      "node_key": "2b8a9d12-425c-4e38-bc2d-fabaa6eb40da",
       "parent_id": "M16.8",
-      "planning_dir": "planning/M16.8.35_validate-flags-unsatisfiable-criteria_f2f96b7d-b3ee-4f97-97c3-124c930b6ffb.md",
-      "sibling_order": 31,
+      "planning_dir": "planning/M16.8.39_codex-worker-project-hooks-warning_2b8a9d12-425c-4e38-bc2d-fabaa6eb40da.md",
+      "sibling_order": 35,
       "status": "Not Started",
-      "title": "validate warns on acceptance criteria a leaf cannot satisfy",
+      "title": "Warn when a Codex worker runs without project-local hooks",
       "touch_zones": [
-        "specy_road/brief_acceptance.py",
-        "specy_road/bundled_scripts/validate_roadmap_checks.py",
-        "tests/unit/test_validate_acceptance_coverage.py",
-        "docs/roadmap-authoring.md",
-        "CHANGELOG.md"
+        "specy_road/bundled_scripts/worker_cli.py",
+        "specy_road/orchestration/workers/worker_runner.py",
+        "specy_road/orchestration/workers/worker_turn_check.py",
+        "tests/flows/worker/test_worker_cli.py",
+        "tests/flows/worker/test_worker_turn_check.py",
+        "docs/orchestration-workers.md"
       ],
       "type": "task"
     }

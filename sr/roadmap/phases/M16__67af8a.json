@@ -417,7 +417,12 @@
         "2f4f89ac-3513-4235-b568-391c0dd01394",
         "6bec8470-3653-4bc1-99c7-7fab5b436432",
         "90d9e656-4fb6-4d96-ad66-cfa74dd565c2",
-        "6ec3131b-e9bf-46a4-bb08-84d5353589e2"
+        "6ec3131b-e9bf-46a4-bb08-84d5353589e2",
+        "a50d3543-4791-4a5b-a1b9-89cb9ffe804e",
+        "0d5308a4-197b-469e-a6b5-a1f616de8e0a",
+        "0e0501e3-55b0-4636-9a02-a0c150ac3729",
+        "2b8a9d12-425c-4e38-bc2d-fabaa6eb40da",
+        "024fbea8-2eca-4fe4-be94-f4cbc1941458"
       ],
       "execution_milestone": "Human-led",
       "id": "M16.8.9",
@@ -432,53 +437,61 @@
     },
     {
       "acceptance": [
-        "A1: the acceptance-criteria checklist in docs/roadmap-authoring.md and specy_road/templates/project/planning/README.md gains one item: a criterion states what the output must be; never add a record, attribution or enumeration whose only purpose is to prove a rule was followed, and never a step a person must do inside an unattended leaf (use a human-gate dependency)",
-        "A2: the same item gains a short list of unsatisfiable shapes to avoid: a write outside the leaf's touch zones, a file not on the integration branch and not produced by a dependency, a fact no allowed tool can read, two criteria that cannot both hold",
-        "A3: suggested_prompts/bootstrap-roadmap.md carries the same rule in its acceptance guidance",
-        "A4: one CHANGELOG line under the unreleased section"
+        "A1: The tracked and installed checklists give a self-contained example. An owner requires newly drafted text of kind X to be produced by tool class A. The example preserves that restriction, limits it to the leaf’s own new text, and removes an invented requirement to list the author or checker of every file. It states when a real decision or contract does require such a record.",
+        "A2: The checklists instruct the planner to compare each numbered graph item with the current decision, sheet, and available means before delegation. The text gives a remedy for each of four cases: someone else owns the write, an input or tool is unavailable at pickup, two instructions demand competing outcomes, or verification needs a person. It directs the planner to bound “every” to owned outputs and to avoid a shared-checkout cleanliness check that another agent can invalidate.",
+        "A3: The feature-sheet template points to the installed checklist and identifies graph `acceptance` as the source of the numbered review items. The authoring guide explains that an authorized correction updates the graph list and reconciles the sheet; editing the sheet alone leaves the A# in the packet intact. The bootstrap prompt, above the `add-node` example, asks the planner to compare one representative criterion with its source before copying a pattern and then check ownership and dependencies for each copy."
       ],
-      "codename": "planner-criteria-state-the-output",
+      "codename": "criteria-follow-requested-outcomes",
       "dependencies": [],
       "execution_milestone": "Agentic-led",
       "id": "M16.8.34",
       "node_key": "a50d3543-4791-4a5b-a1b9-89cb9ffe804e",
       "parent_id": "M16.8",
-      "planning_dir": "planning/M16.8.34_planner-criteria-state-the-output_a50d3543-4791-4a5b-a1b9-89cb9ffe804e.md",
+      "planning_dir": "planning/M16.8.34_criteria-follow-requested-outcomes_a50d3543-4791-4a5b-a1b9-89cb9ffe804e.md",
       "sibling_order": 30,
-      "status": "Not Started",
-      "title": "Planning guidance: a criterion states the output, never a proof-of-process record",
+      "status": "Complete",
+      "title": "Check the requested outcome and its satisfiability before delegation",
       "touch_zones": [
         "docs/roadmap-authoring.md",
         "specy_road/templates/project/planning/README.md",
-        "suggested_prompts/bootstrap-roadmap.md",
-        "CHANGELOG.md"
+        "specy_road/templates/planning-node/feature-sheet.md.template",
+        "suggested_prompts/bootstrap-roadmap.md"
       ],
       "type": "task"
     },
     {
       "acceptance": [
-        "A1: a review record may mark a criterion unsatisfiable (next to pass and fail) with a reason on the same line; such a record counts as a block and never as an approval",
-        "A2: when any filed record marks a criterion unsatisfiable, review status names the criterion and the reason and says the next step is an operator decision on the criterion, not another fix round; the coordinator does not send a fix round for it",
-        "A3: the review-record template and docs/orchestration-review.md explain when to use it (the criterion as written cannot be met by any change inside the leaf's zones and tools) and that it never replaces fail for a defect",
-        "A4: tests through review record and review status: an unsatisfiable mark is accepted with a reason and refused without one, blocks the gate, and changes the next step text; one CHANGELOG line"
+        "A1: Filing. `review record` accepts a leaf `block` with `A2: fail` and a `required_changes` string `owner-decision A2: <reason>`, including beside an ordinary implementation finding. Reserve the case-sensitive leading token `owner-decision`. Refuse malformed reserved entries, unknown IDs, blank reasons, criteria marked `pass` or `n/a`, approvals, and milestone use. A refused submission leaves the previous record in place. Ordinary free text remains valid under existing rules.",
+        "A2: Visibility. At the first outstanding counting dispute, `review status` text names the leaf, reviewer, A#, reason, and owner as next actor. JSON adds `criterion_disputes` with `reviewer`, `acceptance`, `reason`, and `next_actor` on the leaf result. Preserve existing state precedence, including executor blockage, escalation, and a spent budget. Scoped `grind-session --status` places the leaf in `decisions.held` with a `criterion_dispute` reason. Test without a round budget, alongside another approval, and after closing an ordinary decision question. The dispute and gate hold persist in all three cases. Stale, non-counting, validly settled or deferred records contribute no live dispute. A hand-edited entry naming a passing A# supplies no dispute.",
+        "A3: Delivery. With a live dispute, both `worker message --fix-round` and `worker delegate --rework` stop before sending executor instructions and report the owner question. Exercise a dispute alone, a mixed record, and separate reviewers reporting a dispute and an implementation defect. Ordinary findings remain visible in the review records. After an authorized criterion correction and fresh review target, the stale reserved line supplies neither a hold nor an instruction to implement it. A current ordinary block still sends its concrete change. If the command cannot resolve the target or evaluate the gate, it reports the failure before dispatch.",
+        "A4: Pickup. Generated delegated-executor and interactive-pickup instructions ask the worker to check A#s against its zones, available inputs, and tools before starting. For an impossible item they direct it to hand-write `work/reviews/<NODE_ID>/READY-<model>.md` from the installed template with `blocked_on: [{acceptance: A2, reason: …}]`, including at the base commit. In a disposable fixture, `review status` text and JSON report `executor_blocked`, the A#, and reason from such a handoff without an implementation commit. The template and schema description cover this use.",
+        "A5: Resolution. The public reviewer instructions and record template show when to file the reserved entry. The coordinator-facing status or review instructions direct the coordinator to surface the specific question through the existing decision ledger. The review guide describes an owner-authorized graph correction, sheet reconciliation, integration into the leaf, rebuilt packet, and fresh review. It distinguishes a closed question from an operator settlement of the reviewed commit. The reviewer’s `human:` instruction points to a closed `kind: human-action` entry in `roadmap/decisions.yaml`."
       ],
-      "codename": "reviewer-criterion-is-the-problem",
+      "codename": "route-criterion-block-to-owner",
       "dependencies": [],
       "execution_milestone": "Agentic-led",
       "id": "M16.8.36",
       "node_key": "0d5308a4-197b-469e-a6b5-a1f616de8e0a",
       "parent_id": "M16.8",
-      "planning_dir": "planning/M16.8.36_reviewer-criterion-is-the-problem_0d5308a4-197b-469e-a6b5-a1f616de8e0a.md",
+      "planning_dir": "planning/M16.8.36_route-criterion-block-to-owner_0d5308a4-197b-469e-a6b5-a1f616de8e0a.md",
       "sibling_order": 32,
       "status": "Not Started",
-      "title": "A reviewer can mark a criterion unsatisfiable and route it to the operator in round one",
+      "title": "Surface an impossible A# at pickup or on its first counting review block",
       "touch_zones": [
-        "specy_road/templates/project/work/review-record.template.md",
         "specy_road/review_record_rules.py",
-        "specy_road/review_next_step.py",
-        "tests/flows/review/test_review_files.py",
+        "specy_road/bundled_scripts/review_cli.py",
+        "specy_road/bundled_scripts/do_next_prompt.py",
+        "specy_road/orchestration/role_prompt_rca.py",
+        "specy_road/orchestration/role_prompt_rework.py",
+        "specy_road/orchestration/workers/worker_ops.py",
+        "specy_road/grind_status.py",
+        "specy_road/schemas/handoff.schema.json",
+        "specy_road/templates/project/work/review-record.template.md",
+        "specy_road/templates/project/work/handoff-ready.template.md",
         "docs/orchestration-review.md",
-        "CHANGELOG.md"
+        "tests/flows/review/test_review_evidence.py",
+        "tests/flows/review/test_fix_round_class_audit.py",
+        "tests/flows/orchestrate/test_grind_status.py"
       ],
       "type": "task"
     }
