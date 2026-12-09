@@ -112,7 +112,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.34` Check the requested outcome and its satisfiability before delegation `criteria-follow-requested-outcomes` — task — **Complete**
     - `M16.8.36` Surface an impossible A# at pickup or on its first counting review block `route-criterion-block-to-owner` — task — **Complete**
     - `M16.8.38` Give a linked-worktree Codex executor the narrow handoff grant `codex-linked-worktree-handoff` — task — **Complete**
-    - `M16.8.39` Warn when a Codex worker runs without project-local hooks `codex-worker-project-hooks-warning` — task — **Not Started**
+    - `M16.8.39` Warn when a Codex worker runs without project-local hooks `codex-worker-project-hooks-warning` — task — **Complete**
     - `M16.8.40` Classify Cursor shell denials from direct refusal diagnostics `cursor-shell-denial-evidence` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
@@ -403,7 +403,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.39` on `feature/rm-codex-worker-project-hooks-warning` since 2026-12-09
 - `M16.8.40` on `feature/rm-cursor-shell-denial-evidence` since 2026-12-09
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
