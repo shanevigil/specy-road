@@ -136,7 +136,7 @@
       "acceptance": [
         "A1: Human ID or family contributes zero in filing, assignment, substitutions, strong selection, tally or close. Historical files remain readable; hand-filing an eligible agent’s evidence keeps its existing signature/counting rule. Executor, READY author and coordinator exclusions remain.",
         "A2: Direct terminal mark presents the actual change and exact named shortfall/findings. Plain solo needs one `accept`; team shortfall, block and trust judgment need words. Publish the decision, then independently stamp if eligible. Signed, strong, verifier, pin and fresh unnamed holds still refuse.",
-        "A3: After descendants land, both `validate` and `why-blocked` give the default human-only project the resolved administrative-close command. Authored Complete persists. A configured team keeps its full-review path. Update the default-roster notices and the three named process goldens to describe actual behavior.",
+        "A3: After descendants land, both `validate` and `why-blocked` give the default human-only project the resolved administrative-close command. Authored Complete persists. A configured team keeps its full-review path. Update the default-roster notices and these expected-output files to describe actual behavior: `tests/parity/process/golden/milestone_close.txt`, `tests/parity/process/golden/two_roots.txt`, `tests/parity/process/golden/repo_root_positions.txt`, `tests/parity/golden/help/specy-road.txt`, `tests/parity/golden/help/specy-road__mark-implementation-reviewed.txt`, `tests/parity/golden/help/specy-road__review.txt`, `tests/parity/command_map.yaml`. After this leaf, each listed file describes the person's act as a decision (decide, accept or close), never as a review or an approval vote, and only agents review.",
         "A4: A stamped but unlanded old human approval re-evaluates; a signed-human-only project needs a qualified signer or an explicit policy change; an uncommitted old decision remains pending until deliberately published or reconfirmed. Already-landed history stays readable.",
         "A5: Map root `specy-road → specy-road` for the two obsolete human-review claims and `mark-implementation-reviewed → mark-implementation-reviewed --expect`. Retain mark’s parser for `--sign-key` with an actionable pre-write deprecation refusal. Genuine `review record --sign-key` still works. Replace `defaults-one-human-approval` and `coordinator-human-counts` with zero-vote cases and add an explicit solo decision. An ignored legacy human roster produces no additional warning in rc3’s upgrade **validate section**.",
         "A6: Estimated −100 to +180 lines."
@@ -222,7 +222,10 @@
         "tests/parity/review_gate/cases/gate_rows.yaml",
         "tests/parity/review_gate/test_review_gate_decision_table.py",
         "tests/parity/command_map.yaml",
-        "tests/unit/test_orchestrate_plan.py"
+        "tests/unit/test_orchestrate_plan.py",
+        "tests/parity/golden/help/specy-road.txt",
+        "tests/parity/golden/help/specy-road__mark-implementation-reviewed.txt",
+        "tests/parity/golden/help/specy-road__review.txt"
       ],
       "type": "task"
     },
