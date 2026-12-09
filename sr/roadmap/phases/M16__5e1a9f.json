@@ -447,6 +447,33 @@
         "CHANGELOG.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: On a fresh Codex delegation, `worker delegate` returns immediately with the worker ID and a visible warning that the default Codex profile does not inherit the operator’s project trust, so the coordinator cannot rely on project hooks. The warning identifies where to find the turn’s post-run result. `--json` remains parseable. Other harnesses receive no Codex warning.",
+        "A2: When Codex emits the standalone startup diagnostic `Untrusted project-local configuration is disabled` on stderr, that turn’s `post_run_check.detail.findings` contains one `project_config_disabled` finding explaining that project-local hooks were disabled. This works on exit 0 and sets the existing `post_run_findings` flag. The documented suffix suggesting `codex exec --trust` may follow the diagnostic.",
+        "A3: A clean subsequent turn in the same worker log has no such finding. A Codex JSON tool or assistant message quoting the diagnostic likewise produces none. Silence supplies no positive “hooks loaded” status.",
+        "A4: `docs/orchestration-workers.md` gives a default executor and default delegated leaf-reviewer entry for each of the four registered harnesses, with the distinctions in the table below. A reader can tell which entries have field evidence, which follow from launch options, and which depend on local configuration."
+      ],
+      "codename": "codex-worker-project-hooks-warning",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.39",
+      "node_key": "2b8a9d12-425c-4e38-bc2d-fabaa6eb40da",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.39_codex-worker-project-hooks-warning_2b8a9d12-425c-4e38-bc2d-fabaa6eb40da.md",
+      "sibling_order": 35,
+      "status": "Not Started",
+      "title": "Warn when a Codex worker runs without project-local hooks",
+      "touch_zones": [
+        "specy_road/bundled_scripts/worker_cli.py",
+        "specy_road/orchestration/workers/worker_runner.py",
+        "specy_road/orchestration/workers/worker_turn_check.py",
+        "tests/flows/worker/test_worker_cli.py",
+        "tests/flows/worker/test_worker_turn_check.py",
+        "docs/orchestration-workers.md"
+      ],
+      "type": "task"
     }
   ]
 }

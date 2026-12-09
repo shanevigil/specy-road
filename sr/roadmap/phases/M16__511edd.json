@@ -453,6 +453,28 @@
         "tests/"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: Replaying the captured exit-0 shape through `Cursor.parse_events()` returns the ordinary `output` event only. The input has `result.success`, empty `stderr`, and the same documentation excerpt containing denial language in `stdout` and `interleavedOutput`.",
+        "A2: Replaying the captured exit-1 shape through the same interface also returns `output` only. The input has `result.failure`, the CLI warning and Python traceback in `stderr`, and the final errno-30 exception naming a temporary session file. The failure remains visible in the harness output.",
+        "A3: Both existing positive controls still yield `output` and exactly one `permission_denied`, preserving the shell command and exit code in event detail. They cover a direct `touch: … Permission denied` on exit 1 and a direct Git `… Operation not permitted` diagnostic carried in `result.success` on exit 0."
+      ],
+      "codename": "cursor-shell-denial-evidence",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.40",
+      "node_key": "024fbea8-2eca-4fe4-be94-f4cbc1941458",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.40_cursor-shell-denial-evidence_024fbea8-2eca-4fe4-be94-f4cbc1941458.md",
+      "sibling_order": 36,
+      "status": "Not Started",
+      "title": "Classify Cursor shell denials from direct refusal diagnostics",
+      "touch_zones": [
+        "specy_road/orchestration/workers/worker_adapters.py",
+        "tests/flows/worker/test_worker_adapters.py"
+      ],
+      "type": "task"
     }
   ]
 }
