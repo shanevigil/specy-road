@@ -35,6 +35,7 @@ from specy_road.bundled_scripts.role_prompt import build_prompt
 from specy_road.orchestration.workers.worker_cli_render import sync_event_lines
 from specy_road.orchestration.workers.worker_process import group_members
 from tests.support.bounded_wait import pause, wait_until
+from tests.support.line_breaks import BREAKS
 
 
 def test_delegate_returns_at_once_and_is_idempotent(tmp_path: Path, capsys) -> None:
@@ -662,6 +663,19 @@ def test_delegate_into_a_linked_worktree_carries_the_brief(tmp_path: Path) -> No
     text, _p, err = build_prompt(repo, "M1.1", role="executor", model="opus")
     assert err is None and str(reviews_root(repo) / "M1.1") in text
 
+
+
+def test_the_brief_carried_into_a_linked_worktree_keeps_each_line_break(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the brief (a title copied into it) reach
+    the worker tree's copy byte for byte."""
+    repo, _ = make_worker_repo(tmp_path)
+    (repo / "work").mkdir(exist_ok=True)
+    brief = f"# {BREAKS}\n".encode("utf-8")
+    (repo / "work" / "brief-M1.1.md").write_bytes(brief)
+    git_folded(repo, "checkout", "-q", "dev")
+    rec, _created = ops.delegate(repo, "M1.1", "opus")
+    assert (Path(rec.worktree) / "work" / "brief-M1.1.md").read_bytes() == brief
+    wait_for_worker(repo, rec.worker_id)
 
 
 def test_an_op_id_is_bound_to_its_target(tmp_path: Path) -> None:

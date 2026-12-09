@@ -14,14 +14,15 @@ from pathlib import Path
 def atomic_write_text(path: Path, text: str, *, tmp: Path | None = None) -> None:
     """Write ``text`` to a temporary file beside ``path``, then rename it over ``path``.
 
-    The text is UTF-8, with newlines translated as :meth:`Path.write_text` does. The
+    The text is UTF-8 and written as given: no newline is translated, so a ``\r\n``
+    kept by :func:`read_text_exact` is not doubled where ``os.linesep`` is ``\r\n``. The
     temporary file is ``tmp``, or ``.<name>.<pid>.tmp`` in ``path``'s directory; it is
     created with the process umask, so a new or replaced file gets that mode. A failed
     write leaves the temporary file where it is: a caller that rolls back passes its
     own ``tmp`` so it can remove it.
     """
     tmp = tmp or path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(text, encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8", newline="")
     os.replace(tmp, path)
 
 
@@ -35,12 +36,15 @@ def read_text_exact(path: Path) -> str:
         return f.read()
 
 
-def split_lines(text: str) -> list[str]:
+def split_lines(text: str, *, keepends: bool = False) -> list[str]:
     """``text`` split on ``\\n`` only, as :meth:`str.splitlines` splits a ``\\n``-only text.
 
     :meth:`str.splitlines` also breaks on ``\\r``, U+0085, U+2028, U+2029 and others,
     which a value written by specy-road may hold. As with it, a final ``\\n`` ends the
     last line rather than starting an empty one, and any ``\\r`` stays in its line.
+    With ``keepends`` each line keeps its ``\\n``, so ``"".join`` gives ``text`` back.
     """
     lines = text.split("\n")
+    if keepends:
+        lines = [line + "\n" for line in lines[:-1]] + [lines[-1]]
     return lines[:-1] if lines[-1] == "" else lines

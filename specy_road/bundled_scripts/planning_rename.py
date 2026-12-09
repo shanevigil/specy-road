@@ -12,6 +12,7 @@ import re
 import sys
 from pathlib import Path
 
+from specy_road.fs_atomic import read_text_exact
 from specy_road.planning_artifacts import normalize_planning_dir, resolve_planning_path
 from specy_road.bundled_scripts.roadmap_chunk_atomic import AtomicWritePlan
 
@@ -154,7 +155,7 @@ def _sheet_text(plan: AtomicWritePlan, path: Path) -> str | None:
         return plan.pending[path]
     if path in plan.deletions or not path.is_file():
         return None
-    return path.read_text(encoding="utf-8")
+    return read_text_exact(path)
 
 
 def stage_prose_refs(

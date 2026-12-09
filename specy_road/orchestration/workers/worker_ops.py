@@ -31,6 +31,7 @@ from specy_road.orchestration.records.chore_records import (
     open_chore,
 )
 from specy_road.clock import utc_now
+from specy_road.fs_atomic import read_text_exact
 from specy_road.git_subprocess import current_branch_name, git_root, head_sha, is_worktree_root, run
 from specy_road.nested_repos import (
     NestedRepoError, add_nested_worktrees, align_nested_checkouts, in_nested, nested_prefixes,
@@ -300,10 +301,10 @@ def _brief_into(wt: Path, repo_root: Path, node_id: str, t) -> None:
     src = repo_root / "work" / f"brief-{node_id}.md"
     dest.parent.mkdir(parents=True, exist_ok=True)
     if src.is_file():
-        dest.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+        dest.write_text(read_text_exact(src), encoding="utf-8", newline="")
     else:
         dest.write_text(render_brief(node_id, index(t.nodes), repo_root=repo_root,
-                                     include_history=False), encoding="utf-8")
+                                     include_history=False), encoding="utf-8", newline="")
 
 
 def worker_env(launch, leaf_root: Path):
@@ -454,7 +455,7 @@ def _launch_locked(repo_root: Path, node_id: str, model: str, harness: str, entr
     # written only once the tree is clean
     prompt = repo_root / "work" / f"prompt-{node_id}-executor-{model}.md"
     prompt.parent.mkdir(parents=True, exist_ok=True)
-    prompt.write_text(text, encoding="utf-8")
+    prompt.write_text(text, encoding="utf-8", newline="")
     if not t.node.get("chore"):   # a chore's task is in its prompt; it has no brief
         _brief_into(wt, repo_root, node_id, t)
     cli, api_id, mode, effort = _cli_for(repo_root, entry, harness)
@@ -765,7 +766,7 @@ def _turn_prompt(repo_root: Path, rec: WorkerRecord, kind: str, text: str) -> Pa
     n = rec.last_event_seq + 1
     prompt = repo_root / "work" / f"prompt-{rec.worker_id}-{kind}-{n}.md"
     prompt.parent.mkdir(parents=True, exist_ok=True)   # a linked worktree may have no work/ yet
-    prompt.write_text(text, encoding="utf-8")
+    prompt.write_text(text, encoding="utf-8", newline="")
     return prompt
 
 

@@ -16,6 +16,7 @@ from typing import Any
 import yaml
 
 from specy_road.errors import SpecyError, inherited_init
+from specy_road.fs_atomic import read_text_exact, split_lines
 from specy_road.orchestration.harness.harness_facts import load_facts
 from specy_road.orchestration.model_profiles import (
     Profile, bundled_profiles_root, list_profiles,
@@ -112,12 +113,12 @@ def write_entries(repo_root: Path, entries: list[dict[str, Any]]) -> tuple[list[
     if not path.is_file():
         raise RosterError(f"no {ORCHESTRATION_REL.as_posix()}; write the starter first with "
                           "`specy-road validate --generate-orchestration`")
-    text = path.read_text(encoding="utf-8")
+    text = read_text_exact(path)
     rostered = {e.get("id") for e in (yaml.safe_load(text) or {}).get("roster") or []}
     new = [e for e in entries if e["id"] not in rostered]
     if not new:
         return [], [e["id"] for e in entries]
-    lines = text.splitlines(keepends=True)
+    lines = split_lines(text, keepends=True)
     start, at, indent = _roster_span([ln.rstrip("\n") for ln in lines])
     if lines[start].split("#")[0].strip() == "roster: []":
         parts = lines[start].split("#", 1)
@@ -128,6 +129,6 @@ def write_entries(repo_root: Path, entries: list[dict[str, Any]]) -> tuple[list[
     ids = [e.get("id") for e in (yaml.safe_load(out) or {}).get("roster") or []]
     if any(e["id"] not in ids for e in new):
         raise RosterError(f"could not add the entries to {ORCHESTRATION_REL.as_posix()} safely; paste them by hand")
-    path.write_text(out, encoding="utf-8")
+    path.write_text(out, encoding="utf-8", newline="")
     return [e["id"] for e in new], [e["id"] for e in entries if e["id"] in rostered]
 

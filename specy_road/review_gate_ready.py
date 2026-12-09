@@ -202,7 +202,7 @@ def ready_body(red_green: list[tuple[str, int]], note: str | None) -> str:
 def _ready_errors(text: str, node_id: str, t: Any) -> list[str]:
     """The same checks ``handoff status`` makes, on ``text`` before anything is written."""
     with tempfile.TemporaryDirectory() as td:
-        (Path(td) / "READY.md").write_text(text, encoding="utf-8")
+        (Path(td) / "READY.md").write_text(text, encoding="utf-8", newline="")
         return load_ready(Path(td) / "READY.md", node_id, (t.entry or {}).get("branch"),
                           acceptance_ids(t.node)).errors
 

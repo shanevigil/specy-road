@@ -11,6 +11,7 @@ from pathlib import Path
 
 import yaml
 
+from specy_road.fs_atomic import read_text_exact
 from specy_road.planning_artifacts import resolve_planning_path
 from specy_road.bundled_scripts.planning_rename import stage_prose_refs
 from specy_road.bundled_scripts.roadmap_chunk_atomic import AtomicWritePlan
@@ -64,9 +65,7 @@ def _stage_planning_moves(
         src = resolve_planning_path(root, old_rel)
         if not src.is_file():
             continue
-        payloads[resolve_planning_path(root, new_rel)] = src.read_text(
-            encoding="utf-8"
-        )
+        payloads[resolve_planning_path(root, new_rel)] = read_text_exact(src)
         sources.append(src)
     for dst, text in payloads.items():
         plan.stage_text(dst, text)
@@ -148,7 +147,7 @@ def _stage_registry_ids(
     path = registry_path(root)
     if not (renamed or sheets) or not path.is_file():
         return
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = yaml.safe_load(read_text_exact(path))
     if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
         return
     entries = [
@@ -168,9 +167,7 @@ def _stage_registry_ids(
     if changed:
         plan.stage_text(
             path,
-            yaml.dump(
-                data, default_flow_style=False, allow_unicode=True, sort_keys=False
-            ),
+            dump_registry_text(data),
         )
 
 

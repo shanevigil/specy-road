@@ -32,7 +32,7 @@ def write_brief(work_dir: Path, node: dict, nodes: list[dict]) -> Path:
     work_dir.mkdir(parents=True, exist_ok=True)
     node_id = node["id"]
     path = work_dir / f"brief-{node_id}.md"
-    path.write_text(render_brief(node_id, make_index(nodes)), encoding="utf-8")
+    path.write_text(render_brief(node_id, make_index(nodes)), encoding="utf-8", newline="")
     return path
 
 

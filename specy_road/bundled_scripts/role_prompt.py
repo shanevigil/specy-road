@@ -66,6 +66,7 @@ from specy_road.cli_args import add_model_arg, add_ref_arg
 from specy_road.cli_entry import run_reporting
 from specy_road.bundled_scripts.do_next_prompt import SUBAGENT_LINE
 from specy_road.brief_generation import index, render_brief
+from specy_road.fs_atomic import read_text_exact
 from specy_road.checks_config import verify_cmd_lines
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.bundled_scripts.review_packet import _fence, build_packet
@@ -197,12 +198,12 @@ def reviewer_packet(root: Path, node_id: str, model: str, t: ReviewTarget,
     own.unlink(missing_ok=True)   # a stale delta packet never stands in for this round's
     if not packet.is_file():
         return None, f"no review packet at {packet}; run `specy-road review packet {node_id}` first"
-    text = packet.read_text(encoding="utf-8")
+    text = read_text_exact(packet)
     prior = delta_basis(root, t.node, model, t.commit)[0]   # None under `review packet --full`
     if prior is None:
         return text, ""
     text = build_packet(root, node_id, ref=ref, verify_cmds=[], max_diff_lines=0, max_diff_bytes=0, prior=prior)
-    own.write_text(text, encoding="utf-8")
+    own.write_text(text, encoding="utf-8", newline="")
     print(f"note: {model} reviews the change since its approval of {prior.data['commit']} from {own}",
           file=sys.stderr)
     return text, ""
@@ -473,7 +474,7 @@ def _write_prompt(root: Path, out: Path, text: str) -> None:
         safe_write.write(_spelled(root), dest, text)
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(text, encoding="utf-8")
+    dest.write_text(text, encoding="utf-8", newline="")
 
 
 def _launch_warning(ns: argparse.Namespace, config: dict, entry: dict, prof: Profile | None, root: Path) -> None:

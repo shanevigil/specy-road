@@ -36,9 +36,11 @@ from tests.support.same.cli_11f0555f0fa9 import cli
 from tests.support.same.prompt_26b6cb7fef04 import prompt
 from tests.support.same.session_9301503dde8a import session as session_fn
 from tests.support.same.start_f653667be42d import start as start_fn
-from specy_road.brainstorm_prompt import render_brainstorm_prompt, render_recommend_prompt
+from specy_road.brainstorm_prompt import render_brainstorm_prompt, render_recommend_prompt, write_prompt
 from tests.support.same.cli_4bb09fdf3883 import cli as cli_folded
 from tests.support.extracted.folded_review_brainstorm import ROOT
+
+from tests.support.line_breaks import BREAKS
 
 SLUG = "how-do-we-expand-payments"
 
@@ -77,6 +79,23 @@ def test_v2_fields_round_trip_and_stay_out_of_the_file_when_empty(tmp_path: Path
     assert b2.overlap == [{"node_id": "M1.1", "relation": "prerequisite"}]
     assert b2.critic == {"feasibility": "needs billing"} and b2.decision["reason"] == "later"
     assert back.by_id("B1").to_dict().keys() == plain.to_dict().keys()
+
+
+def test_session_values_keep_their_line_breaks(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 read back unchanged, each alone in a value as well."""
+    frame = {"all": BREAKS, **{f"k{i}": f"a{c}b" for i, c in enumerate(("\r\n", "\r", "\x85", "\u2028", "\u2029"))}}
+    write_session(tmp_path, BrainstormSession(slug="p", topic=BREAKS, frame=frame))
+    back = read_session(tmp_path, "p")
+    assert back.topic == BREAKS and back.frame == frame
+
+
+def test_a_written_prompt_keeps_the_session_line_breaks(tmp_path: Path) -> None:
+    """A topic holding CRLF, a lone CR, U+0085, U+2028 and U+2029 is in the prompt file unchanged."""
+    s = BrainstormSession(slug="p", topic=BREAKS)
+    text = render_brainstorm_prompt(tmp_path, s, count=3)
+    assert BREAKS in text
+    path = write_prompt(tmp_path, s, text, pass_name="diverge")
+    assert path.read_bytes().decode("utf-8") == text
 
 
 def test_v1_session_files_still_read(tmp_path: Path) -> None:

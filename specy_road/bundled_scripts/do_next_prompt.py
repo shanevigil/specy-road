@@ -339,5 +339,5 @@ def write_agent_prompt(
 
     work_dir.mkdir(parents=True, exist_ok=True)
     path = work_dir / f"prompt-{node_id}.md"
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="")
     return path

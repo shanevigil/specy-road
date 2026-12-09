@@ -6,6 +6,7 @@ from pathlib import Path
 
 from specy_road.bundled_scripts import do_next_prompt as dnp
 from specy_road.bundled_scripts import role_prompt
+from tests.support.line_breaks import BREAKS
 from tests.support.profiles import commit_profile, make_profile_repo
 
 
@@ -28,7 +29,7 @@ def test_write_agent_prompt_includes_leaf_execution_contract(
         {
             "id": "M1.1",
             "type": "milestone",
-            "title": "Leaf",
+            "title": BREAKS,   # CRLF, a lone CR, U+0085, U+2028 and U+2029, written unchanged
             "status": "Not Started",
             "parent_id": "M1",
             "codename": "leaf-node",
@@ -49,7 +50,8 @@ def test_write_agent_prompt_includes_leaf_execution_contract(
         work_dir=repo_root / "work",
         on_complete="pr",
     )
-    text = out.read_text(encoding="utf-8")
+    text = out.read_bytes().decode("utf-8")
+    assert f"# Task: M1.1 — {BREAKS}\n" in text
     assert "## Execution Target" in text
     assert "**Execution Target (leaf):** `M1.1`" in text
     assert "## Ancestor Context Chain" in text

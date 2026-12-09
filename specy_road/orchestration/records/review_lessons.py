@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from specy_road.fs_atomic import split_lines
 from specy_road.orchestration.records import read_text, write_text
 from specy_road.runtime_paths import project_template_root
 from specy_road.text_sections import LEVEL2_RE, find_section, normalize_heading
@@ -71,7 +72,7 @@ def _one_line(name: str, value: str | None) -> str:
 
 def _insert_entry(text: str, block: str) -> str:
     """``text`` with ``block`` at the end of its ``## Lessons`` section (a new one at the end if none)."""
-    lines = text.splitlines()
+    lines = split_lines(text)
     start = next((i for i, ln in enumerate(lines)
                   if (m := LEVEL2_RE.match(ln)) and normalize_heading(m.group("title")) == _SECTION), None)
     if start is None:
@@ -83,7 +84,7 @@ def _insert_entry(text: str, block: str) -> str:
         last -= 1
     gap = [""] if last == start + 1 else []   # a blank line between the heading and the first entry
     rest = ["", *lines[end:]] if end < len(lines) else []
-    return "\n".join(lines[:last] + gap + block.splitlines() + rest) + "\n"
+    return "\n".join(lines[:last] + gap + split_lines(block) + rest) + "\n"
 
 
 def add_lesson(root: Path, *, rule: str, example: str | None = None,

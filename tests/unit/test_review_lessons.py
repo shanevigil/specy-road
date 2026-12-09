@@ -10,6 +10,7 @@ from specy_road.bundled_scripts import decisions_cli, role_prompt
 from specy_road.init_project import run_init_project
 from specy_road.review_files import PACKET_NAME, reviews_dir
 from specy_road.orchestration.records.review_lessons import LESSONS_REL, read_lessons
+from tests.support.line_breaks import BREAKS
 from tests.support.review import make_review_repo
 from tests.support.profiles import ROSTER
 
@@ -85,6 +86,16 @@ def test_add_lands_in_the_lessons_section_when_another_section_follows(tmp_path:
     assert _add(tmp_path, "second") == 0
     assert path.read_text(encoding="utf-8") == (
         "# Review lessons\n\n## Lessons\n\n- first\n- second\n\n## Retired\n\n- old rule\n"
+    )
+
+
+def test_add_keeps_each_line_break_in_the_lessons_file(tmp_path: Path) -> None:
+    path = tmp_path / LESSONS_REL
+    path.parent.mkdir(parents=True)
+    path.write_bytes(f"# Review lessons\r\n{BREAKS}\n## Lessons\n\n- first\n\n## Retired\n\n{BREAKS}\n".encode())
+    assert _add(tmp_path, "second") == 0
+    assert path.read_bytes().decode("utf-8") == (
+        f"# Review lessons\r\n{BREAKS}\n## Lessons\n\n- first\n- second\n\n## Retired\n\n{BREAKS}\n"
     )
 
 

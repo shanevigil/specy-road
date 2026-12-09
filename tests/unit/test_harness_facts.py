@@ -16,6 +16,7 @@ from specy_road.orchestration.model_profiles import load_profile
 from specy_road.runtime_paths import project_template_root
 from specy_road.orchestration.workers.worker_state import HARNESSES
 from tests.support.extracted.harness_facts import run_main
+from tests.support.line_breaks import BREAKS
 OPUS = Path("model-profiles/anthropic-claude/claude-opus-5-5.md")
 SOL = Path("model-profiles/openai-gpt/gpt-6.1-sol.md")
 
@@ -152,6 +153,20 @@ def test_an_edit_inside_the_readme_block_is_drift_but_edits_outside_it_are_not(t
     assert "drift: model-profiles/README.md: the harness block differs" in capsys.readouterr().err
     assert run_main("--render", "--repo-root", str(repo)) == 0
     assert readme.read_text(encoding="utf-8") == text.replace("# Model profiles", "# Our model profiles")
+
+
+def test_render_keeps_line_breaks_outside_the_regions_it_rewrites(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in a profile body and outside the README block survive a render."""
+    repo = _repo(tmp_path)
+    prof, readme = repo / SOL, repo / "model-profiles" / hf.README_NAME
+    shipped, text = prof.read_text(encoding="utf-8"), readme.read_text(encoding="utf-8")
+    profile_after = shipped + BREAKS + "\r\n"
+    readme_after = text.replace("# Model profiles", "# Model profiles " + BREAKS, 1)
+    prof.write_bytes(profile_after.replace("approval_policy=never", "approval_policy=on-request").encode("utf-8"))
+    readme.write_bytes(readme_after.replace("#### Codex CLI", "#### Codex").encode("utf-8"))
+    assert run_main("--render", "--repo-root", str(repo)) == 0
+    assert prof.read_bytes() == profile_after.encode("utf-8")
+    assert readme.read_bytes() == readme_after.encode("utf-8")
 
 
 def test_a_readme_without_the_block_is_behind_not_drift(tmp_path: Path, capsys) -> None:
@@ -346,6 +361,13 @@ def test_the_accepted_captures_pass_against_an_empty_baseline() -> None:
         assert set(accepted) == set(hf.harness(facts, hid)["capture_commands"]), hid   # inventories included
         assert hf.classify_capture(facts, hid, {}, accepted).ok, hid
         assert hf.harness(facts, hid)["version"]["value"] in accepted[hf.VERSION_FILE], hid
+
+
+def test_a_capture_reads_back_its_line_breaks(tmp_path: Path) -> None:
+    """A captured file holding CRLF, a lone CR, U+0085, U+2028 and U+2029 reads back as written."""
+    capture = _capture("codex-cli 0.165.0\r", HELP + BREAKS + "\r\n")
+    hf.write_capture(tmp_path, capture)
+    assert hf.read_capture(tmp_path) == capture
 
 
 def test_capture_cli_fails_on_unassigned_and_accept_stores_a_passing_one(tmp_path: Path, monkeypatch, capsys) -> None:

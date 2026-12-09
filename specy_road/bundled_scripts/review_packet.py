@@ -372,7 +372,7 @@ def _capped_diff(
             kept, lines, size = kept + [c], lines + n, size + b
     patch = reviews_dir(root, t.node_id) / patch_name
     patch.parent.mkdir(parents=True, exist_ok=True)
-    patch.write_text(diff, encoding="utf-8")
+    patch.write_text(diff, encoding="utf-8", newline="")
     out = [
         f"{_budget(cap, max_bytes)} ({diff.count(chr(10))} lines, {len(diff.encode())} bytes in all): the first "
         f"{len(kept)} of {len(chunks)} changed file(s) are inlined whole below; the full diff is at `{patch}`.",
@@ -602,7 +602,7 @@ def _repo_lines(
     over = _over_budget(diff, max_diff_lines, max_diff_bytes)
     if over:
         patch.parent.mkdir(parents=True, exist_ok=True)
-        patch.write_text(diff, encoding="utf-8")
+        patch.write_text(diff, encoding="utf-8", newline="")
         return out + [
             "",
             f"**Diff capped at {' and '.join(over)}** ({diff.count(chr(10))} lines, "
@@ -973,7 +973,7 @@ def write_packet(args: argparse.Namespace) -> None:
         *([args.output] if args.output else []),
     ]:
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(text, encoding="utf-8")
+        out.write_text(text, encoding="utf-8", newline="")
         print(f"Wrote {out}")
 
 

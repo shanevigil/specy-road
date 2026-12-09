@@ -14,6 +14,7 @@ from specy_road.checks_config import Migration, _dump, _loads_to, _without_keys
 from specy_road.file_limits_engine import (
     build_overlay_match_sets, collect_tracked_files, line_count, resolve_limits,
 )
+from specy_road.fs_atomic import read_text_exact
 from specy_road.git_workflow_config import GIT_WORKFLOW_REL, GRIND_OLD_PREFIX, old_grind_keys
 from specy_road.runtime_paths import project_template_root, source_scan_root
 from specy_road.upgrade_report import FILES, NOTICES, Report
@@ -35,7 +36,7 @@ def _migrate_git_workflow(project: Path, verb: str, shown: str, out: Report,
     when the file's comments and layout could not be kept.
     """
     path = project / GIT_WORKFLOW_REL
-    if not path.is_file() or (done := migrate(path.read_text(encoding="utf-8"))) is None:
+    if not path.is_file() or (done := migrate(read_text_exact(path))) is None:
         return
     safe_write.write(project, GIT_WORKFLOW_REL, done.text)
     layout = "" if done.layout_kept else "; written again in block style, without its comments"

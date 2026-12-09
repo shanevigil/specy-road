@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.line_breaks import BREAKS
 from tests.support.review import diverge, make_review_repo, git
 from tests.support.profiles import make_profile_repo
 
@@ -47,7 +48,7 @@ def test_ready_writes_a_valid_hand_off_from_a_worktree(tmp_path: Path, capsys) -
     git(repo, "worktree", "add", "-q", str(wt), "feature/rm-thing")
     assert "ready" in registered_agent_command_names()["specy-road"]
     assert cli("ready", "M1.1", "--model", "opus", "--verify", 'pytest -k "a=b"=0', "--verify", "ruff .=0",
-                "--red-green", "pytest tests/test_a.py=1", "--repo-root", str(wt)) == 0
+                "--red-green", "pytest tests/test_a.py=1", "--note", BREAKS, "--repo-root", str(wt)) == 0
     path = reviews_dir(repo, "M1.1") / "READY-opus.md"   # the main checkout's directory
     r = load_ready(path, "M1.1", "feature/rm-thing")
     assert r.ok, r.errors
@@ -56,6 +57,7 @@ def test_ready_writes_a_valid_hand_off_from_a_worktree(tmp_path: Path, capsys) -
     assert r.data["changed_paths"] == ["docs/x.md", "src/a.py"]
     assert r.data["verify"] == [{"cmd": 'pytest -k "a=b"', "exit": 0}, {"cmd": "ruff .", "exit": 0}]
     assert "## Red-green evidence" in r.body and "- `pytest tests/test_a.py` exited 1" in r.body
+    assert BREAKS in r.body   # CRLF, a lone CR, U+0085, U+2028 and U+2029 validated and written unchanged
     st = status(wt, capsys)
     assert st["state"] == "in-review" and st["ready"][0]["errors"] == []
     assert not any("exited" in p or "verif" in p for p in st["problems"])   # red-green evidence does not gate

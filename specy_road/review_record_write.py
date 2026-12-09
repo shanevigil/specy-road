@@ -54,6 +54,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from specy_road.clock import utc_now_iso
+from specy_road.fs_atomic import read_text_exact
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.brief_generation import index, load_nodes
 from specy_road.review_answer import (FILLED_BY_SPECY_ROAD, UNREADABLE_ANSWER, Rerun, ToolkitFault, drop_nulls, events,
@@ -566,7 +567,7 @@ def _repair_launch(launch: Any, prompt_path: Path, reason: str) -> Any:
     section = repair_prompt(reason, "parse")
     if launch.stdin is not None:
         return replace(launch, stdin=launch.stdin.rstrip("\n") + "\n\n" + section)
-    original = prompt_path.read_text(encoding="utf-8") if prompt_path.is_file() else ""
+    original = read_text_exact(prompt_path) if prompt_path.is_file() else ""
     full = original.rstrip("\n") + "\n\n" + section
     argv, named = list(launch.argv), False
     for spelled in _prompt_spellings(prompt_path):

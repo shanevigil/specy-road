@@ -23,6 +23,7 @@ from specy_road.brainstorm_session import (
 )
 from specy_road.roadmap_load import load_roadmap
 from tests.helpers import DOGFOOD
+from tests.support.line_breaks import BREAKS
 from tests.support.same.cli_3c7fcb2cc75e import cli
 from tests.support.same.section_01bb84fed3e3 import section
 from tests.support.same.sheet_6e3ca8bf910b import sheet
@@ -111,6 +112,19 @@ def test_promote_writes_decided_ideas_into_the_anchor_sheet_not_as_nodes(repo: P
     assert f"- **Store card data?:** We never store card numbers (brainstorm `{SLUG}`, B1)" in policies
     assert "Stored payment vault" not in policies
     assert read_session(repo, SLUG).by_id("B1").promoted_node_key is None
+
+
+def test_promote_keeps_each_line_break_in_the_anchor_sheet(repo: Path) -> None:
+    node = next(n for n in load_roadmap(repo)["nodes"] if n["id"] == "M1")
+    path = repo / node["planning_dir"]
+    path.write_bytes(path.read_bytes() + f"\n{BREAKS}\n".encode())
+    _start(repo, "Store card data?")
+    cli(repo, "decide", "B1", "--decision", "Never")
+
+    assert cli(repo, "promote")[0] == 0
+
+    text = path.read_bytes().decode("utf-8")
+    assert f"\n{BREAKS}\n" in text and "Never (brainstorm" in section(text, "Decided policies")
 
 
 def test_promote_with_only_decided_ideas_writes_the_section(repo: Path) -> None:

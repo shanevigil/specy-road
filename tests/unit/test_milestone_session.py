@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from tests.support.line_breaks import BREAKS
+
 from specy_road.milestone_session import (
     read_milestone_session,
     rollup_branch_for_codename,
@@ -11,14 +15,16 @@ from specy_road.milestone_session import (
 )
 
 
-def test_write_read_roundtrip(tmp_path: Path) -> None:
+# BREAKS quotes the whole value; U+0085 alone is the value the default dump wrote raw (read back as a space).
+@pytest.mark.parametrize("remote", ["origin", BREAKS, "a\x85b", "a\u2028b", "a\u2029b"])
+def test_write_read_roundtrip(tmp_path: Path, remote: str) -> None:
     p = tmp_path / "work" / ".milestone-session.yaml"
     write_milestone_session(
         p,
         parent_node_id="M7",
         parent_codename="my-ms",
         integration_branch="dev",
-        remote="origin",
+        remote=remote,
     )
     ms = read_milestone_session(p)
     assert ms is not None
@@ -26,7 +32,7 @@ def test_write_read_roundtrip(tmp_path: Path) -> None:
     assert ms.parent_codename == "my-ms"
     assert ms.rollup_branch == "feature/rm-my-ms"
     assert ms.integration_branch == "dev"
-    assert ms.remote == "origin"
+    assert ms.remote == remote
 
 
 def test_read_rejects_rollup_mismatch(tmp_path: Path) -> None:

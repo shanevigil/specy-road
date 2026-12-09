@@ -18,6 +18,7 @@ from tests.support.review import (
     make_review_repo,
     git,
 )
+from tests.support.line_breaks import BREAKS
 from tests.support.extracted.nested_repo_worktrees import COVERED, add_nested_repo
 
 from specy_road.bundled_scripts import review_packet as rp
@@ -246,6 +247,18 @@ def test_main_passes_max_diff_lines_through(tmp_path: Path, capsys) -> None:
     assert "**Diff capped at 1 lines**" in text and "the first 0 of 2 changed file(s)" in text
     assert "- `docs/x.md` (+1 -0) — not inlined" in text and "- `src/a.py` (+1 -0) — not inlined" in text
     assert (reviews_dir(repo, "M1.1") / rp.DIFF_NAME).is_file()
+
+
+def test_the_packet_and_its_patch_keep_line_breaks(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the title are written to the packet unchanged, and
+    DIFF.patch is the diff text as git output reached it (the git runner's own decoding translates CR)."""
+    repo = make_review_repo(tmp_path)
+    commit_file(repo, "roadmap/phases/M1.json", json.dumps({"nodes": [{**NODE, "title": BREAKS}]}), "title")
+    commit_file(repo, "src/b.txt", BREAKS + "\n", "breaks")
+    rp.main(["M1.1", "--max-diff-lines", "1", "--repo-root", str(repo)])
+    packet = (reviews_dir(repo, "M1.1") / PACKET_NAME).read_bytes().decode("utf-8")
+    assert BREAKS in packet
+    assert "nel\x85ls\u2028ps\u2029end\n" in (reviews_dir(repo, "M1.1") / rp.DIFF_NAME).read_bytes().decode("utf-8")
 
 
 def test_a_few_long_minified_lines_past_the_byte_budget_are_listed_with_their_size(tmp_path: Path) -> None:

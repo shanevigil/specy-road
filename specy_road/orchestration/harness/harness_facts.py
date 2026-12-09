@@ -35,6 +35,7 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from specy_road.errors import SpecyError, inherited_init
+from specy_road.fs_atomic import read_text_exact
 from specy_road.runtime_paths import project_template_root
 from specy_road.orchestration.model_profiles import PROFILES_REL, list_profiles
 
@@ -269,7 +270,7 @@ def plan_render(repo_root: Path, facts: dict[str, Any]) -> RenderPlan:
         if have == want:
             continue
         plan.findings.append(Finding(rel, "drift", f"access.cli is {have!r}; the fixture renders {want!r}"))
-        text = prof.path.read_text(encoding="utf-8")
+        text = read_text_exact(prof.path)
         new = render_profile(text, want)
         if new != text:
             plan.updates[prof.path] = new
@@ -278,7 +279,7 @@ def plan_render(repo_root: Path, facts: dict[str, Any]) -> RenderPlan:
                                          "two-space keys) is rewritten")
     readme = pdir / README_NAME
     if readme.is_file():
-        text = readme.read_text(encoding="utf-8")
+        text = read_text_exact(readme)
         rel = readme.relative_to(repo_root).as_posix()
         if _markers_malformed(text):   # a hand edit to the markers: drift, and never guessed at
             plan.findings.append(Finding(rel, "drift", "the harness block markers are missing one, "
@@ -323,7 +324,7 @@ def read_capture(directory: Path) -> dict[str, str]:
     """``{file name: text}`` for every ``*.txt`` in a capture directory (empty when there is none)."""
     if not directory.is_dir():
         return {}
-    return {p.name: p.read_text(encoding="utf-8") for p in sorted(directory.glob("*.txt"))}
+    return {p.name: read_text_exact(p) for p in sorted(directory.glob("*.txt"))}
 
 
 @dataclass
@@ -384,4 +385,4 @@ def write_capture(directory: Path, capture: dict[str, str]) -> None:
     already refused a capture that lacks a file the accepted one has, so nothing is deleted."""
     directory.mkdir(parents=True, exist_ok=True)
     for name, text in capture.items():
-        (directory / name).write_text(text, encoding="utf-8")
+        (directory / name).write_text(text, encoding="utf-8", newline="")

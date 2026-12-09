@@ -19,11 +19,14 @@ import pytest
 from specy_road.bundled_scripts.export_roadmap_md import export_markdown
 from specy_road.roadmap_load import load_roadmap
 from specy_road.digest import DEFAULT_OUTPUT, render_digest
+from specy_road.finish_land_deterministic import reconcile_or_rollback
 from specy_road.finish_land_integration import land_merge_feature_into_integration
 from specy_road.registry_yaml import registry_path, write_registry
 from tests.helpers import DOGFOOD
 from tests.support.same.commit_553cf5f7a1bf import commit
 from tests.support.same.git_df16ee62bf81 import git
+from tests.support.extracted.history_walk import edit_node
+from tests.support.line_breaks import BREAKS
 
 CODENAME = "contracts-bootstrap"
 BRANCH = f"feature/rm-{CODENAME}"
@@ -150,3 +153,26 @@ def test_a_stale_generated_file_on_the_feature_branch_is_overwritten(
     git(repo, "checkout", "-q", "master")
     assert "STALE" not in (repo / "roadmap.md").read_text(encoding="utf-8")
     assert "STALE" not in (repo / DEFAULT_OUTPUT).read_text(encoding="utf-8")
+
+
+def _head(repo: Path) -> str:
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def test_a_current_digest_with_each_line_break_in_a_title_is_not_rewritten(
+    repo: Path, monkeypatch
+) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in a title: the committed digest is read
+    back as current, so reconciling leaves the commit as it was."""
+    edit_node(repo, "M0.2", title=BREAKS)
+    _regenerate(repo)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2001-01-01T00:00:00+0000")  # an amend gets a new id
+    commit(repo, "title")
+    monkeypatch.delenv("GIT_COMMITTER_DATE")
+    head = _head(repo)
+
+    assert reconcile_or_rollback(repo, head) is None
+    assert _head(repo) == head
+    assert BREAKS.encode("utf-8") in (repo / DEFAULT_OUTPUT).read_bytes()

@@ -26,7 +26,7 @@ from specy_road.roadmap_chunk_utils import (
     render_json_chunk,
     render_manifest,
 )
-from specy_road.fs_atomic import atomic_write_text
+from specy_road.fs_atomic import atomic_write_text, read_text_exact
 
 
 @dataclass
@@ -64,7 +64,7 @@ class AtomicWritePlan:
         """Stage a file move by reading ``src`` now and unlinking it on write."""
         if src == dst or not src.is_file():
             return
-        self.stage_text(dst, src.read_text(encoding="utf-8"))
+        self.stage_text(dst, read_text_exact(src))
         self.stage_delete(src)
 
     def _snapshot(self) -> None:

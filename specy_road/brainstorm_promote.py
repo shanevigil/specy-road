@@ -27,6 +27,7 @@ from specy_road.brainstorm_session import (
     session_path,
     write_session,
 )
+from specy_road.fs_atomic import read_text_exact, split_lines
 from specy_road.planning_artifacts import (
     normalize_planning_dir, planning_artifact_paths,
 )
@@ -97,11 +98,11 @@ def _section_span(lines: list[str], heading: str) -> tuple[int, int] | None:
 def _replace_section(text: str, heading: str, body: str, *, append: bool = False) -> str:
     """Swap the body under a ``## heading``, leaving the rest of the sheet alone;
     with ``append``, a missing heading is added at the end instead of skipped."""
-    lines, marker = text.splitlines(), f"## {heading}"
+    lines, marker = split_lines(text), f"## {heading}"
     span = _section_span(lines, heading)
     if span is None:
         return f"{text.rstrip(chr(10))}\n\n{marker}\n\n{body.strip()}\n" if append else text
-    return "\n".join([*lines[:span[0]], marker, "", *body.strip().splitlines(), "", *lines[span[1]:]])
+    return "\n".join([*lines[:span[0]], marker, "", *split_lines(body.strip()), "", *lines[span[1]:]])
 
 
 def _intent_body(idea: Idea) -> str:
@@ -138,7 +139,7 @@ def seed_planning_sheet(root: Path, node: dict, idea: Idea,
     sheet = _sheet_path(root, node)
     if sheet is None:
         return None
-    text = sheet.read_text(encoding="utf-8")
+    text = read_text_exact(sheet)
     text = _replace_section(text, "Intent", _intent_body(idea))
     constraints = constraint_lines(idea)
     approach = [*constraints, ""] if constraints else []
@@ -147,7 +148,7 @@ def seed_planning_sheet(root: Path, node: dict, idea: Idea,
     refs += [f"- Also promoted into this node: brainstorm idea {i.id} {i.title}" for i in also or []]
     if refs:
         text = _prepend_to_section(text, "References", "\n".join(refs) + "\n")
-    sheet.write_text(text, encoding="utf-8")
+    sheet.write_text(text, encoding="utf-8", newline="")
     return sheet
 
 
@@ -160,8 +161,8 @@ def seed_anchor_frame(root: Path, nodes: list[dict], parent_id: str | None,
         return None
     lead = f"Recorded by brainstorm session `{session.slug}` before its ideas were promoted under this node."
     body = "\n".join([lead, "", *(f"- **{k}:** {v}" for k, v in session.frame.items())])
-    text = _replace_section(sheet.read_text(encoding="utf-8"), "Brainstorm frame", body, append=True)
-    sheet.write_text(text, encoding="utf-8")
+    text = _replace_section(read_text_exact(sheet), "Brainstorm frame", body, append=True)
+    sheet.write_text(text, encoding="utf-8", newline="")
     return sheet
 
 
@@ -180,8 +181,8 @@ def decided_policies(root: Path, nodes: list[dict], anchor_id: str | None,
             print(f"warning: decided idea(s) {', '.join(i.id for i in decided)} not written: "
                   f"{anchor_id or 'the roadmap root'} has no planning sheet; pass --under NODE_ID", file=sys.stderr)
         return None
-    text, tag = sheet.read_text(encoding="utf-8"), f"(brainstorm `{session.slug}`"
-    span = _section_span(lines := text.splitlines(), "Decided policies")
+    text, tag = read_text_exact(sheet), f"(brainstorm `{session.slug}`"
+    span = _section_span(lines := split_lines(text), "Decided policies")
     old = [ln for ln in (lines[span[0] + 1:span[1]] if span else []) if ln.strip()]
     kept = [ln for ln in old if tag not in ln]
     ours = [f"- **{i.title}:** {' '.join(((i.decision or {}).get('decision') or i.title).split())} {tag}, {i.id})"
@@ -196,7 +197,7 @@ def _write_policies(root: Path, policies: tuple[Path, str] | None, count: int, d
     if policies is None:
         return
     if not dry_run:
-        policies[0].write_text(policies[1], encoding="utf-8")
+        policies[0].write_text(policies[1], encoding="utf-8", newline="")
     print(f"{'would write' if dry_run else 'wrote'} {count} decided idea(s) into "
           f"{policies[0].relative_to(root).as_posix()} ## Decided policies", file=sys.stderr)
 

@@ -126,7 +126,7 @@ def render_profiles(repo_root: Path, *, dry_run: bool = False) -> hf.RenderPlan:
     if not dry_run:
         for path, text in plan.updates.items():
             _contained(repo_root, path)
-            path.write_text(text, encoding="utf-8")
+            path.write_text(text, encoding="utf-8", newline="")
     return plan
 
 

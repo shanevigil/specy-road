@@ -29,6 +29,15 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ### Fixed
 
+- Text round-trips exactly on every other path that writes and reads back, or rewrites, a file (extending
+  rc5's front matter, registry and managed-block fix): CRLF, a lone CR, U+0085, U+2028 and U+2029 survive in
+  planning sheets rewritten by brainstorm promote, a move, `rename-refs`, archive deepen/undeepen and the PM
+  GUI save and rollback; in `constraints/review-lessons.md`, `roadmap/orchestration.yaml`,
+  `roadmap/git-workflow.yaml` (upgrade no longer cuts a line at a Unicode break), model profiles and harness
+  captures; and in briefs, prompts, review packets, PR bodies and brainstorm and work sessions. `digest --check`,
+  `export --check` and finish no longer report drift for a roadmap title holding CR or CRLF, and a
+  parse-repair launch keeps its prompt's line endings. Text is written with no newline translation, so a kept
+  CRLF is not doubled where the platform line separator is CRLF.
 - `abort-task-pickup` from a leaf worktree releases the claim without switching the main checkout, and `--park` renames `feature/rm-<codename>` to `parked/rm-<codename>` instead of deleting the branch.
 - `review accept-policy --all-open` no longer aborts the whole batch when one
   registered branch is missing from this clone. It names that claim, with the
