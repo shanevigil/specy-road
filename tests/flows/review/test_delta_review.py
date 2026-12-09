@@ -263,6 +263,16 @@ def test_the_trust_tier_is_read_from_the_integration_branch_not_the_branch(tmp_p
     assert not _carried(repo) and "names tier 'trust boundary'" in _refused(repo)
 
 
+def test_fix_uses_the_sheet_named_in_the_committed_graph(tmp_path: Path) -> None:
+    repo, _, _ = fix_round(tmp_path)
+    graph = "roadmap/phases/M1.json"
+    chunk = json.loads((repo / graph).read_text())
+    chunk["nodes"][0]["planning_dir"] = "planning/authority.md"
+    advance_dev(repo, "planning/authority.md", SHEET % "trust")
+    advance_dev(repo, graph, json.dumps(chunk))
+    assert not _carried(repo) and "planning/authority.md" in _refused(repo)
+
+
 def _no_sheet_on_dev(repo: Path) -> None:
     git(repo, "checkout", "-q", "dev")
     git(repo, "rm", "-q", NODE["planning_dir"])
@@ -272,6 +282,7 @@ def _no_sheet_on_dev(repo: Path) -> None:
 
 @pytest.mark.parametrize(("tier", "after", "why"), [
     (None, None, "has no ## Tier"),
+    ("plain-ish", None, "names tier 'plain-ish'"),
     ("medium", None, "names tier 'medium'"),
     ("plain", _no_sheet_on_dev, "no planning sheet"),
     ("plain", lambda r: git(r, "branch", "-m", "dev", "trunk"), "integration branch could not be resolved"),

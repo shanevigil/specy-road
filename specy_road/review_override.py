@@ -66,7 +66,7 @@ from specy_road.review_target import full_sha
 from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
 from specy_road.runtime_paths import project_prefix, rebase_to_project
 from specy_road.sibling_repos import Sibling, literal_pathspec, sibling_repos
-from specy_road.text_sections import find_section
+from specy_road.text_sections import find_section, review_tier
 
 if TYPE_CHECKING:   # review_gate imports this module
     from specy_road.review_gate import GateResult
@@ -75,7 +75,6 @@ OPERATOR_PREFIX = "OPERATOR-"
 OPERATOR, COORDINATOR = "operator", "coordinator"
 PM_GUI = "pm-gui"   # the ``channel`` of a decision recorded from the PM GUI's status modal
 APPROVE, ACCEPT_WITH_LIMITS = "approve", "accept-with-limits"
-TRUST_BOUNDARY = "trust boundary"
 _SHORTFALL = re.compile(r"approval shortfall: need (\d+), have (\d+)")
 _RULE = re.compile(r"under rule (\S+) by coordinator")
 
@@ -186,11 +185,8 @@ def apply_operator_decisions(repo_root: Path, result: GateResult, node: dict[str
 
 
 def sheet_tier(text: str | None) -> str | None:
-    """A planning sheet's ``## Tier`` value: the first line's words before any ``:`` or ``(``,
-    lower-cased; ``None`` when the section is missing or empty."""
-    body = find_section(text or "", {"tier"}) or ""
-    first = next((line for line in body.splitlines() if line.strip()), "")
-    return re.split(r"[:(]", first, maxsplit=1)[0].strip(" *_`").lower() or None
+    """Read the recognized review class from a planning sheet."""
+    return review_tier(find_section(text or "", {"tier"}) or "")
 
 
 def role_refusal() -> str | None:
@@ -221,20 +217,28 @@ def _rule_problem(root: Path, rule_id: str) -> str | None:
     return None if standing_rule_active(e) else f"--rule {rule_id} is closed or expired"
 
 
-def _tier_problem(root: Path, node: dict[str, Any]) -> str | None:
-    """The coordinator form needs a ``## Tier`` value other than trust boundary on the integration
-    branch's sheet."""
-    from specy_road.review_policy_pin import policy_source
-
-    ref = policy_source(root)[0]
-    rel = (node.get("planning_dir") or "").strip().strip("/")
-    tier = sheet_tier(git_stdout(["show", f"{ref}:./{rel}"], root) if ref else None)
-    if tier is None:
-        return (f"{rel} has no ## Tier value on the integration branch ({ref or 'unreadable'}); the coordinator "
-                "form needs one")
-    if tier == TRUST_BOUNDARY:
-        return f"{node['id']} is a trust-boundary leaf: only the operator's own words (--quote) may decide it"
-    return None
+def tier_permission_problem(root: Path, node: dict[str, Any], ref: str | None) -> str | None:
+    """Resolve identity and permission against one integration commit for both review privileges."""
+    commit = full_sha(root, ref)
+    if not commit:
+        return "the integration branch could not be resolved, so the sheet's tier cannot be read"
+    nodes = load_roadmap_nodes_at_ref(root, commit) or []
+    matches = [item for item in nodes if item.get("id") == node["id"]]
+    authoritative = _node_by_key(nodes, node)
+    if authoritative is None or matches != [authoritative]:
+        return f"{node['id']} has no unique matching identity on {ref}"
+    sheet = authoritative.get("planning_dir")
+    text = _sheet_text(root, commit, authoritative)
+    if text is None:
+        return f"no planning sheet {sheet!r} on {ref}, so its tier is unknown"
+    body = find_section(text, {"tier"})
+    if not body:
+        return f"{sheet} on {ref} has no ## Tier, so its tier is unknown"
+    tier = review_tier(body)
+    if tier in ("plain", "behavioural"):
+        return None
+    observed = body.splitlines()[0].split(":", 1)[0].strip()
+    return f"{sheet} on {ref} names tier {observed!r}; only plain or behavioural qualify"
 
 
 def _cited(root: Path, node_id: str, flag: str, raw: str) -> tuple[dict[str, str] | None, str | None]:
@@ -303,9 +307,10 @@ def blocks_to_settle(root: Path, gate: GateResult, sha: str) -> list[tuple[str, 
 def _coordinator_problem(root: Path, ns: argparse.Namespace, gate: GateResult, node: dict[str, Any],
                          blocks: list[tuple[str, ReviewFile]]) -> tuple[str | None, list[dict[str, str]]]:
     """``(why the coordinator form is refused, the cited evidence)``."""
+    from specy_road.review_policy_pin import policy_source
     from specy_road.review_rca import loop_state, rca_parties
 
-    why = _rule_problem(root, ns.rule) or _tier_problem(root, node) or (
+    why = _rule_problem(root, ns.rule) or tier_permission_problem(root, node, policy_source(root)[0]) or (
         None if blocks else "no block counts at the commit under review; the coordinator form accepts blocks")
     rcas: list[dict[str, str]] = []
     aligns: list[dict[str, str]] = []
@@ -693,13 +698,10 @@ def _commits_carry(repo_root: Path, approved: str, commit: str, node: dict[str, 
     return True
 
 
-def _node_by_key(repo_root: Path, commit: str, node: dict[str, Any]) -> dict[str, Any] | None:
-    """``node``'s ``node_key`` in the graph at ``commit``, across chunk moves."""
+def _node_by_key(nodes: list[dict[str, Any]], node: dict[str, Any]) -> dict[str, Any] | None:
+    """``node``'s ``node_key`` in a committed graph, across chunk moves."""
     key = node.get("node_key")
     if not isinstance(key, str) or not key:
-        return None
-    nodes = load_roadmap_nodes_at_ref(repo_root, commit)
-    if not nodes:
         return None
     found = [item for item in nodes if item.get("node_key") == key]
     return found[0] if len(found) == 1 else None
@@ -707,8 +709,8 @@ def _node_by_key(repo_root: Path, commit: str, node: dict[str, Any]) -> dict[str
 
 def _sheet_text(repo_root: Path, commit: str, node: dict[str, Any]) -> str | None:
     """The sheet ``node`` names at ``commit``, or ``None`` when it cannot be read."""
-    rel = str(node.get("planning_dir") or "").strip().strip("/")
-    if not rel:
+    rel = node.get("planning_dir")
+    if not isinstance(rel, str) or not rel.strip() or Path(rel).is_absolute() or ".." in Path(rel).parts:
         return None
     return git_stdout(["show", f"{commit}:./{rel}"], repo_root)
 
@@ -734,7 +736,9 @@ def _carry_tier_problem(old: str, new: str) -> str | None:
 def _evidence_problem(repo_root: Path, approved: str, commit: str,
                       node: dict[str, Any]) -> str | None:
     """Why this leaf's own contract refuses a carry the paths would allow."""
-    before, after = _node_by_key(repo_root, approved, node), _node_by_key(repo_root, commit, node)
+    before, after = (
+        _node_by_key(load_roadmap_nodes_at_ref(repo_root, ref) or [], node) for ref in (approved, commit)
+    )
     if before is None or after is None:
         return "this leaf's graph cannot be resolved"
     if problem := _contract_problem(before, after):

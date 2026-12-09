@@ -46,7 +46,6 @@ fix commit.
 
 from __future__ import annotations
 
-import re
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -57,7 +56,7 @@ from typing import Any
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.finish_implementation_check import in_zones, zone_matches
 from specy_road.git_changed_paths import diff_paths
-from specy_road.git_subprocess import git_code, git_stdout, git_text
+from specy_road.git_subprocess import git_code, git_text
 from specy_road.integrity import compare_integrity
 from specy_road.integrity_gate import integrity_gate_problems
 from specy_road.orchestration import (
@@ -84,6 +83,7 @@ from specy_road.review_gate_ready import (  # noqa: F401 — public names re-exp
 )
 from specy_road.review_model_check import model_mismatch_problem
 from specy_road.review_override import (  # noqa: F401 — only_planning_... re-exported
+    tier_permission_problem,
     CARRY_NOTE, apply_operator_decisions, count_at_later_commit,
     only_planning_or_review_bookkeeping_since, review_commit,
 )
@@ -104,13 +104,6 @@ _TEST_DIRS = frozenset({"tests", "test", "__tests__"})
 #: ``review packet --full`` stamps ``PACKET.md``; while that is the commit's packet, no delta
 #: counts.
 FULL_MARK = "- **Delta review:** off (`--full`): every reviewer reads this full packet"
-#: A planning sheet's ``## Tier`` word, read as ``sr/tools/tier.py`` reads it (``trust boundary`` is
-#: two words).
-_TIER = re.compile(r"^## Tier\s*\n+\s*([A-Za-z]+(?: boundary)?)", re.M)
-#: The tiers whose one-commit fix of a block may carry the other family's approval (``fix_of``).
-FIX_CARRY_TIERS = ("plain", "behavioural")
-
-
 @dataclass
 class CountedReview:
     review: ReviewFile
@@ -417,25 +410,6 @@ def _fix_range_problem(repo_root: Path, node: dict[str, Any], fix: FixOf) -> str
     return None
 
 
-def _tier_problem(repo_root: Path, node: dict[str, Any], ref: str | None) -> str | None:
-    """Why the integration branch's copy of the leaf's sheet does not name a tier that may carry,
-    else ``None``."""
-    if ref is None:
-        return "the integration branch could not be resolved, so the sheet's tier cannot be read"
-    sheet = (node.get("planning_dir") or "").strip().strip("/")
-    text = git_stdout(["show", f"{ref}:./{sheet}"], repo_root) if sheet else None
-    if not text:
-        return (f"no planning sheet {sheet or '(planning_dir unset)'} on {ref}, "
-                "so its tier is unknown")
-    m = _TIER.search(text)
-    if m is None:
-        return f"the planning sheet on {ref} has no ## Tier, so its tier is unknown"
-    if (tier := m.group(1).lower()) not in FIX_CARRY_TIERS:
-        return (f"the planning sheet on {ref} names tier {tier!r}; "
-                f"only {' or '.join(FIX_CARRY_TIERS)} carry")
-    return None
-
-
 def fix_carry_problem(repo_root: Path, node: dict[str, Any], fix: FixOf, ref: str | None,
                       policy: dict[str, Any]) -> str | None:
     """Why the fix commit does not carry another family's approvals of the blocked commit, else
@@ -452,7 +426,7 @@ def fix_carry_problem(repo_root: Path, node: dict[str, Any], fix: FixOf, ref: st
         return f"{fix.blocker}'s latest record at {short} is not a block"
     if len(fix.blocks) > 1:
         return f"{short} has {len(fix.blocks)} blocks ({', '.join(fix.blocks)}); a fix answers one"
-    if why := _fix_range_problem(repo_root, node, fix) or _tier_problem(repo_root, node, ref):
+    if why := _fix_range_problem(repo_root, node, fix) or tier_permission_problem(repo_root, node, ref):
         return why
     if not policy.get("delta_review", True):
         return "policy.delta_review is off"

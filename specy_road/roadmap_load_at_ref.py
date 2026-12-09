@@ -45,16 +45,13 @@ def load_roadmap_nodes_at_ref(
     if not isinstance(includes, list):
         return None
     all_nodes: list[dict[str, Any]] = []
-    base = (repo_root / "roadmap").resolve()
     for rel in includes:
         if not isinstance(rel, str) or not rel.strip():
             continue
-        chunk_path = (base / rel).resolve()
-        try:
-            chunk_path.relative_to(base)
-        except ValueError:
+        chunk_path = Path(rel)
+        if chunk_path.is_absolute() or ".." in chunk_path.parts:
             return None
-        rel_posix = chunk_path.relative_to(repo_root).as_posix()
+        rel_posix = (Path("roadmap") / chunk_path).as_posix()
         ok_c, chunk_blob = git_ok(
             ["show", f"{ref}:./{rel_posix}"],   # ./ = project-root relative (nested layout)
             repo_root,

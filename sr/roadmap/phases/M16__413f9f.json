@@ -187,7 +187,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.44_committed-review-tier_04256797-5d36-49ef-84ee-5c4f6d9fd97d.md",
       "sibling_order": 40,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Resolve trusted review tier",
       "touch_zones": [
         "specy_road/review_override.py",
