@@ -402,7 +402,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.49_finish-publish-after-land_f00c9bcc-8dca-43c9-a9b9-45dfbcdffa66.md",
       "sibling_order": 45,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Publish feature after strict landing",
       "touch_zones": [
         "specy_road/bundled_scripts/finish_task.py",
