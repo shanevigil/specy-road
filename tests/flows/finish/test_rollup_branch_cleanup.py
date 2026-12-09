@@ -17,7 +17,6 @@ import pytest
 from specy_road.bundled_scripts import finish_task
 from specy_road.milestone_session import milestone_session_path, write_milestone_session
 from tests.helpers import DOGFOOD, REPO
-from tests.support.cli import run_cli
 from tests.support.review import NODE, commit_file, make_review_repo, git
 
 BR = "feature/rm-thing"
@@ -183,6 +182,8 @@ def test_a_retried_rollup_landing_deletes_the_leaf(tmp_path: Path, monkeypatch, 
 
 @pytest.mark.slow
 def test_rollup_retry_publishes_to_the_requested_remote(tmp_path: Path, monkeypatch) -> None:
+    from tests.support.cli import run_cli
+
     repo, origin = _rollup_repo(tmp_path, monkeypatch)
     publication = tmp_path / "publication.git"
     git(tmp_path, "clone", "--bare", str(origin), str(publication))
