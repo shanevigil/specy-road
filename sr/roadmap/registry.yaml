@@ -114,6 +114,8 @@ entries:
       - tests/unit/test_role_prompt_reviewer.py
       - docs/orchestration.md
       - docs/orchestration-harness-launch.md
+      - tests/conftest.py
+      - tests/flows/review/test_review_override.py
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending
