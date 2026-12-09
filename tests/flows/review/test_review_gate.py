@@ -120,11 +120,12 @@ def test_invalid_record_is_reported(tmp_path: Path) -> None:
 
 
 def test_broken_orchestration_config_fails_closed(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path, orchestration=ONE_AI + "policy: {reviewers_required: 0}\n")
-    _review(repo, "opus")
+    repo = make_review_repo(tmp_path, orchestration="version: 1\npolicy: {reviewers_required: 0}\n")
+    _review(repo, "human")
     g = _gate(repo)
     assert not g.passed
     assert g.config_error
+    assert g.approval_count == 1
 
 
 @pytest.mark.parametrize(("rel", "blocks"), [
