@@ -352,7 +352,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.30_cursor-roster-id-outranks-profile-api-id_2f4f89ac-3513-4235-b568-391c0dd01394.md",
       "sibling_order": 26,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from",
       "touch_zones": [
         "specy_road/orchestration_routing.py",

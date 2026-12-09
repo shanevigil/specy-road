@@ -36,6 +36,10 @@ body. Keep section bodies focused; link to PRs for detail.
   exits 1 without writing; a batch whose readable pins all match or are absent
   still prints that there is nothing to accept and exits 0. Any other target or
   policy error still writes nothing.
+- A `cursor` roster entry with no `harness_model` or `channels.cli` and a profile with a concrete `api_id`
+  now launches with its roster `id` (the Cursor selector, effort suffix included) instead of the `api_id`,
+  and a default-command reviewer's `model_mismatch` warning names the model passed, the model reported and
+  the field it came from.
 - `prompt --channel cli --run` checks the parse-repair launch with the same per-argument
   size limit as the first launch, and a repair command over that limit is a rerun (exit 1)
   with no second launch. When text follows the last JSON object, the block kept is still

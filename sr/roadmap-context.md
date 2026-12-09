@@ -105,7 +105,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.27` rc6 trust cleanup: the --run repair turn launches through checked() and the answer parser keeps its block in linear time `rc6-trust-cleanup-repair-launch-checked-linear-kept-block` — task — **Complete**
     - `M16.8.28` Grok Build rename (docs and templates): adopter-facing prose names Grok Build (formerly Cursor); every cursor identifier, .cursor/ path and agent command is unchanged `grok-build-rename-docs-and-templates` — task — **Complete**
     - `M16.8.29` Grok Build rename (messages): the warnings and notes specy-road prints name Grok Build; the commands, flags and harness values they show are unchanged `grok-build-rename-printed-messages` — task — **Complete**
-    - `M16.8.30` Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from `cursor-roster-id-outranks-profile-api-id` — task — **Not Started**
+    - `M16.8.30` Cursor model resolution: a cursor roster entry launches its own id before the profile's api_id, and a model mismatch says what was requested, what ran and where the request came from `cursor-roster-id-outranks-profile-api-id` — task — **Complete**
     - `M16.8.31` abort-task-pickup releases a --worktree claim from the leaf's own worktree, never switching the shared main checkout, and can park the branch instead of deleting it `abort-worktree-claim-from-its-own-worktree` — task — **Not Started**
     - `M16.8.32` review accept-policy --all-open names claims with unavailable branch refs and accepts readable policy changes after confirmation `accept-policy-all-open-skips-claims-in-other-clones` — task — **Complete**
     - `M16.8.33` A sibling-only leaf keeps its approvals past mark-implementation-reviewed `sibling-only-leaf-keeps-approvals-past-mark` — task — **Not Started**
@@ -403,7 +403,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.30` on `feature/rm-cursor-roster-id-outranks-profile-api-id` since 2026-12-08
 - `M16.8.31` on `feature/rm-abort-worktree-claim-from-its-own-worktree` since 2026-12-07
 - `M16.8.36` on `feature/rm-route-criterion-block-to-owner` since 2026-12-08
 - `M16.8.38` on `feature/rm-codex-linked-worktree-handoff` since 2026-12-08
@@ -422,20 +421,20 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 1 | 0 | 7.00 | 100% | 1 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `CHANGELOG.md` **flagged** | 35 | 0 | 2.29 | 57% | 8 | 1 |
+| `CHANGELOG.md` **flagged** | 36 | 0 | 2.31 | 58% | 9 | 1 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 7 | 0 | 4.29 | 86% | 309 | 1 |
-| `docs` **flagged** | 20 | 0 | 3.05 | 65% | 289 | 1 |
+| `docs` **flagged** | 21 | 0 | 3.05 | 67% | 290 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
-| `scripts` **flagged** | 5 | 0 | 4.60 | 100% | 322 | 1 |
-| `specy_road` **flagged** | 34 | 0 | 2.32 | 53% | 13 | 1 |
-| `suggested_prompts` **flagged** | 3 | 0 | 2.67 | 67% | 2 | 0 |
-| `tests` **flagged** | 41 | 0 | 2.63 | 56% | 352 | 2 |
+| `scripts` **flagged** | 4 | 0 | 4.50 | 100% | 320 | 1 |
+| `specy_road` **flagged** | 35 | 0 | 2.34 | 54% | 14 | 1 |
+| `tests` **flagged** | 41 | 0 | 2.59 | 56% | 351 | 2 |
 | `tools` **flagged** | 2 | 0 | 5.00 | 100% | 0 | 0 |
+| `suggested_prompts` | 2 | 0 | 1.50 | 50% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

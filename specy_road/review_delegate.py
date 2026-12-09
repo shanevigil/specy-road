@@ -147,7 +147,7 @@ def _model_check(repo_root: Path, model: str, log: Path, attempt: dict[str, Any]
     text_out = _span_text(owned, log, attempt)
     rev_entry, prof = rostered(repo_root, model)
     reported, state = check_run(text_out, rev_entry, prof)
-    if note := check_note(state, reported, model):
+    if note := check_note(state, reported, model, rev_entry, prof):
         print(note, file=sys.stderr)
     return reported, (reported, state)
 
