@@ -403,6 +403,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
+- `M16.8.39` on `feature/rm-codex-worker-project-hooks-warning` since 2026-12-09
 - `M16.8.40` on `feature/rm-cursor-shell-denial-evidence` since 2026-12-09
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
