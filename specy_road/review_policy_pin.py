@@ -137,12 +137,14 @@ def _project_prefix_at(top: Path, oid: str) -> Path:
     if manifest is None:
         # Legacy projects may have only a roadmap manifest. Resolve its directory
         # from the commit so independent checkouts select the same project.
+        if committed_blob(top, oid, "roadmap/manifest.json") is not None:
+            return Path(".")
         listing = run(["ls-tree", "-r", "--full-tree", "--name-only", "-z", oid], top)
         if not listing.ok:
             raise ValueError(f"{oid}: cannot read the legacy project layout")
         roots = [Path(name).parent.parent for name in listing.out.split("\0")
                  if Path(name).parts[-2:] == ("roadmap", "manifest.json")]
-        if Path(".") in roots or not roots:
+        if not roots:
             return Path(".")
         if len(roots) != 1:
             raise ValueError(f"{oid}: multiple roadmap manifests without a recorded project_root")
