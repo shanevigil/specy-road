@@ -8,6 +8,7 @@ Mirrors tests/unit/test_specyrd_init_guide_block.py for `CLAUDE.md`.
 from __future__ import annotations
 
 from tests.support import REPO
+from tests.support.cli import run_cli
 import fnmatch
 import subprocess
 import tomllib
@@ -64,7 +65,8 @@ def test_fresh_init_project_writes_agents_md_with_the_block(tmp_path: Path) -> N
     assert "**Precedence.**" not in text   # the full rules live in the file specy-road owns
     rules = (tmp_path / RULES_MD).read_text(encoding="utf-8")
     assert rules == render_rules()
-    assert "**Precedence.**" in rules and "stop\nand ask a human" in rules
+    assert "**Precedence.**" in rules and "stop and ask a human" in rules
+    assert "3. `constraints/README.md`\n\nBy task:\n\n4. `roadmap/manifest.json`" in rules
     assert "**Shared checkouts and other agents.**" in rules
     assert (tmp_path / TEAM_MD).read_text(encoding="utf-8").startswith("# specy-road: this repository's additions")
     assert not (tmp_path / LOCAL_MD).exists()
@@ -172,6 +174,13 @@ def test_refresh_stubs_reapplies_the_block(tmp_path: Path) -> None:
     assert agents_md_block_state(tmp_path) == "stale"
     written, _orphans = refresh_stubs(tmp_path)
     assert any(w.startswith("AGENTS.md") for w in written)
+    rules = tmp_path / RULES_MD
+    rules.write_text(render_rules().replace("\n\nBy task:\n\n", "\nBy task:\n"))
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for _ in range(2):
+        result = run_cli(["upgrade", "--only", "stubs", "--repo-root", str(tmp_path)])
+        assert result.returncode == 0, result.stderr
+        assert rules.read_text() == render_rules()
     assert agents_md_block_state(tmp_path) == "current"
 
 

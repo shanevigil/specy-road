@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.support import REPO
+from tests.support.extracted.worker_repos import nested_project
 from tests.support.review import NODE, commit_file, make_review_repo, review_text, git
 from tests.support.same.run_review_cli_5df07e4aaa50 import run_review_cli
 from tests.review_delegate_helpers import handoff_status_node
@@ -16,6 +17,7 @@ from tests.support.extracted.review_override import ROSTER
 from tests.support.cli import run_cli
 
 from specy_road.bundled_scripts import validate_roadmap
+from specy_road.init_project import run_init_project
 from specy_road.review_override import policy_line
 from specy_road.review_files import load_ready, load_review, review_path, reviews_dir
 from specy_road.review_gate import evaluate_gate
@@ -98,21 +100,43 @@ def test_reported_case_sibling_code_and_root_summary_only_does_not_carry(tmp_pat
             "nested_repos does not configure them") in st["policy"]
 
 
-def test_recorded_sibling_heads_must_still_hold_at_the_same_root_commit(tmp_path: Path, capsys) -> None:
-    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
-    sib = _sibling(repo)
-    assert run_review_cli("review", "record", "M1.1", "--model", "opus", "--verdict", "approve",
-                "--file", str(notes_file(repo)), "--repo-root", str(repo)) == 0
-    rec = load_review(review_path(repo, "M1.1", "opus"))
-    assert rec.ok, rec.errors
-    assert rec.data["sibling_heads"] == {"app": git(sib, "rev-parse", "HEAD")}
-    assert gate(repo).passed
+def _record_sibling_evidence(repo: Path, expected: dict[str, str]) -> None:
+    assert _cli_code(repo, "ready", "M1.1", "--model", "executor", "--verify", "true=0") == 0
+    ready = load_ready(reviews_dir(repo, "M1.1") / "READY-executor.md", "M1.1")
+    assert ready.data["sibling_heads"] == expected
+    for model in ("opus", "gpt"):
+        assert _cli_code(repo, "review", "record", "M1.1", "--model", model, "--verdict", "approve",
+                         "--file", str(notes_file(repo, model))) == 0
+        rec = load_review(review_path(repo, "M1.1", model))
+        assert rec.ok, rec.errors
+        assert rec.data["sibling_heads"] == expected
+
+
+def test_recorded_sibling_heads_must_still_hold_at_the_same_root_commit(tmp_path: Path) -> None:
+    repo = make_review_repo(tmp_path, orchestration=THREE_AI)
+    sheet = NODE["planning_dir"]
+    commit_file(repo, sheet, (repo / sheet).read_text() + "\n## Tier\n\ntrust boundary: the gate\n", "tier")
+    head = git(repo, "rev-parse", "HEAD")
+    git(repo, "clone", "-q", ".", "app")
+    sib = repo / "app"
+    git(sib, "config", "user.name", "T")
+    git(sib, "config", "user.email", "t@example.org")
+    git(sib, "worktree", "add", "-q", "--detach", str(repo / "foreign"))
+    git(repo, "worktree", "add", "-q", "--detach", "own")
+    expected = {"app": head, "foreign": head}
+    _record_sibling_evidence(repo, expected)
+    assert _status_met(repo)
     (sib / "code.py").write_text("x = 'dirty'\n")
-    assert not gate(repo).passed                        # a sibling now dirty
+    assert not _status_met(repo)
     commit_file(sib, "code.py", "x = 'moved'\n", "sibling moves")
-    g = gate(repo)
-    assert not g.passed and len(g.stale) == 1
-    assert "sibling repositories changed since the review (app)" in policy_line(g)
+    assert not _status_met(repo)
+    result = gate(repo)
+    assert len(result.stale) == 2
+    assert "sibling repositories changed since the review (app)" in policy_line(result)
+    git(sib, "checkout", "-q", "--detach", head)
+    assert _status_met(repo)
+    commit_file(repo, "work/implementation-summary-M1.1.md", "# Summary\n", "summary only")
+    assert not _status_met(repo)
 
 
 def _change_siblings(repo: Path, change: str) -> None:
@@ -183,9 +207,25 @@ def test_ready_writes_sibling_heads(tmp_path: Path) -> None:
 
 
 def test_ready_without_siblings_writes_no_sibling_heads(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
-    assert run_review_cli("ready", "M1.1", "--model", "opus", "--verify", "true=0", "--repo-root", str(repo)) == 0
-    assert "sibling_heads" not in load_ready(reviews_dir(repo, "M1.1") / "READY-opus.md", "M1.1").data
+    repo = make_review_repo(tmp_path, orchestration=TWO_AI)
+    sheet = NODE["planning_dir"]
+    commit_file(repo, sheet, (repo / sheet).read_text() + "\n## Tier\n\ntrust boundary: the gate\n", "tier")
+    git(repo, "worktree", "add", "-q", "--detach", "own")
+    assert run_review_cli("ready", "M1.1", "--model", "executor", "--verify", "true=0", "--repo-root", str(repo)) == 0
+    assert "sibling_heads" not in load_ready(reviews_dir(repo, "M1.1") / "READY-executor.md", "M1.1").data
+    _approve(repo, "opus", sibling_heads={"own": git(repo, "rev-parse", "HEAD")})
+    historical = review_path(repo, "M1.1", "opus")
+    original = historical.read_bytes()
+    assert not _status_met(repo)
+    assert _cli_code(repo, "review", "record", "M1.1", "--model", "gpt", "--verdict", "approve",
+                     "--file", str(notes_file(repo, "gpt"))) == 0
+    assert "sibling_heads" not in load_review(review_path(repo, "M1.1", "gpt")).data
+    git(repo / "own", "checkout", "-q", "HEAD^")
+    (repo / "own" / "dirty").touch()
+    assert _status_met(repo)
+    commit_file(repo, "work/implementation-summary-M1.1.md", "# Summary\n", "summary only")
+    assert _status_met(repo) and gate(repo).bookkeeping_carry
+    assert historical.read_bytes() == original
 
 
 TWO_AI = """version: 1
@@ -224,6 +264,16 @@ def test_review_record_prints_the_same_policy_line(tmp_path: Path, capsys) -> No
     assert f"policy: 1/1 approvals (opus@{head[:12]}), 0 block(s): met" in capsys.readouterr().out
 
 
+def test_strict_validation_accepts_a_linked_project_worktree(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q", "-b", "dev")
+    assert run_init_project(tmp_path) == 0
+    git(tmp_path, "add", ".")
+    git(tmp_path, "-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "project")
+    git(tmp_path, "worktree", "add", "--detach", "own")
+    result = run_cli(["validate", "--strict", "--repo-root", str(tmp_path)], cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+
+
 @pytest.mark.parametrize("siblings", [0, 2])
 def test_validate_warns_once_naming_the_siblings(tmp_path: Path, capsys, siblings: int) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
@@ -237,6 +287,26 @@ def test_validate_warns_once_naming_the_siblings(tmp_path: Path, capsys, sibling
         assert "(app, libs/core)" in lines[0] and "docs/git-workflow.md" in lines[0] and "nested_repos" in lines[0]
     else:
         assert lines == []
+
+
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("mixed", [False, True])
+def test_ignored_container_only_hides_the_validation_warning(tmp_path: Path, nested: bool, mixed: bool) -> None:
+    repo = nested_project(tmp_path, THREE_AI)[1] if nested else make_review_repo(tmp_path, orchestration=THREE_AI)
+    sheet = NODE["planning_dir"]
+    commit_file(repo, sheet, (repo / sheet).read_text() + "\n## Tier\n\ntrust boundary: the gate\n", "tier")
+    commit_file(repo, ".gitignore", (repo / ".gitignore").read_text() + "cache/\nvisible/\n!visible/\nreference/\n",
+                "ignore containers and reference")
+    paths = ["cache/tool", "reference", "visible/api"] if mixed else ["cache/tool"]
+    heads = {rel: git(_sibling(repo, rel, ignore=False), "rev-parse", "HEAD") for rel in paths}
+    result = run_cli(["validate", "--repo-root", str(repo)], cwd=repo)
+    warnings = [line for line in result.stderr.splitlines() if "not configured in nested_repos" in line]
+    members = [line.split("(", 1)[1].split(")", 1)[0] for line in warnings]
+    assert members == (["reference, visible/api"] if mixed else [])
+    _record_sibling_evidence(repo, heads)
+    assert _status_met(repo)
+    commit_file(repo, "work/implementation-summary-M1.1.md", "# Summary\n", "summary only")
+    assert not _status_met(repo)
 
 
 @pytest.mark.parametrize("name, tracked", [("app[1]", "app1"), ("app*", "appx/kept.txt"), ("app?", "appz"),

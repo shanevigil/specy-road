@@ -16,6 +16,7 @@ from pathlib import Path
 from specy_road.git_subprocess import git_code, git_root, git_text, is_worktree_root
 from specy_road.nested_repos import in_nested, nested_prefixes
 from specy_road.runtime_paths import project_prefix
+from specy_road.worktree_delete_set import common_dir
 
 #: Directories never searched: git's own, specy-road's runtime state (worktrees live there), dependencies.
 _SKIP = frozenset({".git", "work", "node_modules"})
@@ -50,6 +51,7 @@ def sibling_repos(project_root: Path) -> list[Sibling]:
     if git_root(project_root) is None:
         return []
     prefix, configured = project_prefix(project_root), nested_prefixes(project_root)
+    project_common = common_dir(project_root)
     found: list[Sibling] = []
 
     def walk(d: Path, depth: int) -> None:
@@ -66,7 +68,8 @@ def sibling_repos(project_root: Path) -> list[Sibling]:
             except OSError:
                 continue   # a directory that cannot be searched holds nothing walk can read
             if has_git and is_worktree_root(c):
-                if _untracked_by_root(project_root, rel):
+                if (_untracked_by_root(project_root, rel)
+                        and (project_common is None or common_dir(c) != project_common)):
                     status = git_text(["status", "--porcelain"], c)
                     found.append(Sibling(rel, git_text(["rev-parse", "HEAD"], c), bool(status) or status is None))
                 continue   # another repository's inside is not the root's to search
@@ -88,8 +91,14 @@ def sibling_heads_field(project_root: Path) -> dict[str, dict[str, str]]:
 
 
 def warn_unconfigured_sibling_repos(root: Path) -> list[str]:
-    """One non-fatal stderr line naming the sibling repositories, when there are any; returns their paths."""
-    paths = [s.path for s in sibling_repos(root)]
+    """Warn once about siblings outside ignored containers and return the paths shown."""
+    paths = []
+    for sibling in sibling_repos(root):
+        parent = Path(sibling.path).parent
+        probe = ["check-ignore", "-q", "--no-index", "--", f"./{parent}/"]
+        if parent != Path(".") and git_code(probe, root)[0] == 0:
+            continue
+        paths.append(sibling.path)
     if paths:
         print(f"roadmap: warning — git repositories under the project root are not configured in nested_repos "
               f"({', '.join(paths)}): the review gate cannot see changes in them, so an approval never carries "
