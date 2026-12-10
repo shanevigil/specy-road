@@ -225,7 +225,7 @@ def summary_rule_notice(repo_root: Path, node_ids: list[str]) -> str | None:
     lines = ["implementation_summary is commit. Set implementation_summary: local to keep summaries local."]
     if any(not path.startswith("work/done/") for path in conflicts):
         lines.append("For ignored active summaries the ignore rule wins: executor prompts request a local summary.")
-    if any(path.startswith("work/done/") for path in conflicts):
+    else:
         lines.append("An archive-only conflict keeps the commit prompt. Normal finish cleanup can remove "
                      "the tracked active summary without archiving it.")
     advice = {}

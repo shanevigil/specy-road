@@ -280,6 +280,8 @@ def test_linked_leaf_worktree_setting_wins_over_main(tmp_path: Path) -> None:
     assert summary_rule_notice(repo, ["M1.1"]) is None
     stale = summary_rule_notice(wt, ["M1.1"])
     assert stale and "specy-road upgrade --only stubs" in stale
+    assert "executor prompts request a local summary" in stale
+    assert "keeps the commit prompt" not in stale
     assert ".gitignore:" in stale and ":work/*)" in stale
     assert implementation_summary_rule(repo, "M1.1") == "local"
     refreshed = run_cli(["upgrade", "--only", "stubs", "--repo-root", str(wt)], cwd=wt)

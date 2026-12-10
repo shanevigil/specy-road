@@ -343,9 +343,10 @@ def _tracked_work_notice(checkout: Path, project: Path, real: Path) -> str | Non
     counted = [name for name in names if name not in scaffold]
     n = len(counted)
     if configured_summary(project) == "commit":
-        evidence = [f"work/{name}" for name in counted if name.startswith("done/") or
-                    ("/" not in name and Path(name).match("implementation-summary-*.md"))]
-        n -= len(evidence) - len(ignored_paths(project, evidence))
+        active = sum("/" not in name and Path(name).match("implementation-summary-*.md")
+                     for name in counted)
+        archives = [f"work/{name}" for name in counted if name.startswith("done/")]
+        n -= active + len(archives) - len(ignored_paths(project, archives))
     if not n:
         return None
     noun = "file" if n == 1 else "files"

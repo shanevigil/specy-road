@@ -473,3 +473,22 @@ def test_upgrade_notices_tracked_files_under_work_besides_the_scaffold(
     capsys.readouterr()
     run_upgrade(project, dry_run=True)
     assert "will not show in git status" not in capsys.readouterr().out
+
+
+def test_upgrade_excludes_a_lone_ignored_active_summary_from_tracked_work(tmp_path, capsys):
+    git(tmp_path, "init", "-q")
+    assert run_init_project(tmp_path) == 0
+    config = tmp_path / GIT_WORKFLOW
+    config.write_text(config.read_text().replace("implementation_summary: local",
+                                                 "implementation_summary: commit"))
+    assert run_upgrade(tmp_path) == 0
+    active = "work/implementation-summary-M1.md"
+    (tmp_path / active).write_text("tracked evidence")
+    git(tmp_path, "add", "--", active)
+    with (tmp_path / ".gitignore").open("a") as rules:
+        rules.write(f"{active}\n")
+    commit(tmp_path, "scaffold and summary")
+    capsys.readouterr()
+    for dry in (True, False):
+        assert run_upgrade(tmp_path, dry_run=dry) == 0
+        assert "will not show in git status" not in capsys.readouterr().out
