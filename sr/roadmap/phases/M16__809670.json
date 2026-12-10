@@ -97,7 +97,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.51_acceptance-at-reviewed-commit_4693b999-ddce-4de9-b4e6-cde648199326.md",
       "sibling_order": 47,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Compare the reviewed and integration contract",
       "touch_zones": [
         "specy_road/review_target.py",
