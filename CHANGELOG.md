@@ -29,6 +29,10 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ### Fixed
 
+- `mark-implementation-reviewed` no longer voids the approvals it just checked on a leaf with no root commit
+  past its registration (code only in sibling repositories): the commit under review drops the leaf's own
+  trailing `chore(rm-<codename>): mark implementation reviewed` commits first, so `review status` and
+  `finish-this-task` keep the same target before and after the stamp.
 - `abort-task-pickup` from a leaf worktree releases the claim without switching the main checkout, and `--park` renames `feature/rm-<codename>` to `parked/rm-<codename>` instead of deleting the branch.
 - `review accept-policy --all-open` no longer aborts the whole batch when one
   registered branch is missing from this clone. It names that claim, with the
