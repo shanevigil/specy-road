@@ -243,10 +243,15 @@ def accept_policy(root: Path, ids: list[str], override: str | None, expect: str 
     if answer.strip() != "accept":
         raise ValueError("not accepted")
 
+    return _publish_offer(root, ref, offer, ids, override)
+
+
+def _publish_offer(root, ref, offer, ids, override):
+    """Hold all member locks while the integration publisher revalidates and commits."""
     def write(project):
         tip = full_sha(project, "HEAD")
         fresh = _scan(root, ref, tip, ids, override)
-        if fresh.digest != digest:
+        if fresh.digest != offer.digest:
             _display(root, fresh, ids, override)
             raise ValueError("the policy offer changed; review the replacement offer")
         if fresh.receipt:
