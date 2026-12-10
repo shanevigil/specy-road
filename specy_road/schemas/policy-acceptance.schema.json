@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://specy-road/schemas/policy-acceptance.schema.json",
   "title": "Review policy acceptance (work/reviews/<NODE_ID>/POLICY-ACCEPTED.yaml)",
-  "description": "A human's acceptance, with `specy-road review accept-policy`, of a review policy change made on the integration branch after the leaf was claimed. It counts only for the pinned and accepted digests it names.",
+  "description": "Legacy clone-local receipt. Reconfirm its claim and digests with review accept-policy to publish an acceptance on integration.",
   "type": "object",
   "additionalProperties": false,
   "required": ["node_id", "pinned_sha256", "accepted_sha256", "user", "at"],

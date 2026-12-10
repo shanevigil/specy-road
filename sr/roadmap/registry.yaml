@@ -81,29 +81,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: confirm-displayed-policy-change
-    node_id: M16.8.47
-    branch: feature/rm-confirm-displayed-policy-change
-    touch_zones:
-      - specy_road/operator_prompt.py
-      - specy_road/operator_decision.py
-      - specy_road/review_policy_pin.py
-      - specy_road/review_lock.py
-      - specy_road/bundled_scripts/review_cli.py
-      - specy_road/orchestration/records/decisions.py
-      - specy_road/schemas/policy-acceptance.schema.json
-      - tests/flows/review/test_review_policy_pin.py
-      - tests/flows/review/test_review_writers_refuse_links.py
-      - tests/flows/review/test_review_override.py
-      - tests/support/extracted/review_policy_pin.py
-      - tests/parity/review_gate/cases/gate_rows.yaml
-      - tests/parity/review_gate/test_review_gate_decision_table.py
-      - tests/parity/command_map.yaml
-      - docs/orchestration-review.md
-      - suggested_prompts/bootstrap-governance.md
-    started: '2026-12-09'
-    owner: savigil
-    implementation_review: pending
   - codename: acceptance-at-reviewed-commit
     node_id: M16.8.51
     branch: feature/rm-acceptance-at-reviewed-commit

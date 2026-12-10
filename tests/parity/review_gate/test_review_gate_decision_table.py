@@ -104,6 +104,15 @@ class Leaf:
         git(self.repo, "checkout", "-q", "feature/rm-thing")
         git(self.repo, "rebase", "-q", "dev")
 
+    def accept_policy(self) -> None:
+        """Confirm the claim change in a terminal and leave the clone free of local receipts."""
+        with pytest.MonkeyPatch.context() as mp, pytest.raises(SystemExit) as result:
+            mp.setattr("sys.stdin.isatty", lambda: True)
+            mp.setattr("builtins.input", lambda prompt: "accept")
+            review_cli.main(["review", "accept-policy", NODE_ID, "--repo-root", str(self.repo)])
+        assert result.value.code == 0
+        assert not (self.reviews() / "POLICY-ACCEPTED.yaml").exists()
+
     def record_data(self, model: str, verdict: str = "approve", at: str = "head", a1: str = "pass",
                     drop: str | None = None, fields: dict[str, Any] | None = None) -> dict[str, Any]:
         data = {"node_id": NODE_ID, "model": model, "date": "2026-10-26", "verdict": verdict, "commit": self.sha(at),

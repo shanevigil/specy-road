@@ -10,6 +10,9 @@
 #   new: the invocation after it ("specy-road doctor --prune"); empty for a removal
 #   allowed: the difference this row allows, in one line
 rows:
+  - old: specy-road review accept-policy
+    new: specy-road review accept-policy --expect
+    allowed: Select multiple claims and confirm their displayed digest.
   - old: specy-road finish-this-task
     new: specy-road finish-this-task --migrate-open-questions
     allowed: "Recover legacy feature-branch questions in a separate, non-landing mode."

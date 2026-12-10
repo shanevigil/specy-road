@@ -9,7 +9,7 @@ as in-progress`` commit: the digest of the review policy committed at the integr
 the claim is made on (:func:`policy_digest`). The gate and ``finish-this-task`` compare it with the
 policy at the integration branch (:func:`policy_source`) and refuse a change made after the claim
 until a human accepts it with ``specy-road review accept-policy <ID>``
-(``work/reviews/<ID>/POLICY-ACCEPTED.yaml``), or the leaf is re-claimed.
+on integration, or the leaf is re-claimed.
 
 What is hashed: ``roster``, ``substitutions`` and ``policy`` of ``roadmap/orchestration.yaml`` and
 ``require_implementation_review_before_finish`` of ``roadmap/git-workflow.yaml``, as committed (a
@@ -21,18 +21,10 @@ protection.
 A matching digest passes with no human: the rules that will judge the leaf are the ones it started
 under. A different digest means the review rules changed after the work started, so the gate asks a
 person. ``review accept-policy <ID>`` records an acceptance for that leaf and those two digests
-only. ``--all-open`` asks once for every open claim this clone can read whose pin differs, prints
-each distinct set of changes once with the leaves it affects, and writes each of those leaves the
-same per-leaf file. A claim whose registered branch is neither a local branch nor its
-remote-tracking ref is named and skipped: it is not confirmed and gets no file. Retry with
-``git fetch``, or ``review accept-policy <ID>`` in a clone that has the branch. A confirmed partial
-batch exits 0 and writes files only for the confirmed ids. Skips and nothing to accept name every
-skipped id, write nothing and exit 1; readable pins that all match or are absent print that there
-is nothing to accept and exit 0. Re-claiming the leaf declines and pins the policy then in force.
-The prompt and the gate refusal
-name this module, which is installed with the package. The ``review accept-policy`` command itself
-lives in :mod:`specy_road.bundled_scripts.review_cli`: it loads the roadmap through the public
-loader, and the gate imports this module, so the gate's imports never reach the loader.
+only. One confirmation publishes all selected changes in one integration ledger commit.
+Missing branches are listed as skips in the displayed request. A batch with only skips exits
+one; unchanged pins alone exit zero. Valid legacy acceptance files can be reconfirmed together.
+The prompt and gate refusal name this installed module.
 
 Unreadable input — one rule (:func:`_unreadable_as`). There are two input boundaries: the committed
 policy (every git read, decode, YAML load, shape check, digest and change line, in
@@ -441,6 +433,43 @@ def change_lines(root: Path, pinned_commit: str, ref: str) -> list[str]:
     return out
 
 
+def _policy_values(root: Path, oid: str) -> dict:
+    """Flatten the hashed parts into the keys shown to the operator."""
+    _, parts = policy_digest(root, oid)
+    values = {f"policy.{key}": value for key, value in (parts["policy"] or {}).items()}
+    for row in parts["roster"] or []:
+        values.update({f"roster {row.get('id')}.{k}": v for k, v in row.items()})
+    values.update({k: parts[k] for k in ("substitutions", SWITCH)})
+    return json.loads(_encode(values))
+
+
+def policy_changes(root: Path, pinned: str, oid: str) -> list[dict]:
+    """Attribute each final changed value to its introducing first-parent commit."""
+    before, after = _policy_values(root, pinned), _policy_values(root, oid)
+    missing = object()
+    pending = {key for key in before.keys() | after.keys()
+               if before.get(key, missing) != after.get(key, missing)}
+    if not pending:
+        before, after = ({"policy form or order": policy_digest(root, rev)[0]} for rev in (pinned, oid))
+        pending = set(before)
+    changes = []
+    revisions = git_text(["rev-list", "--first-parent", f"{pinned}..{oid}"], root) or ""
+    for commit in revisions.split():
+        parent = full_sha(root, f"{commit}^1")
+        previous = _policy_values(root, parent) if parent else {}
+        if "policy form or order" in pending and parent:
+            previous["policy form or order"] = policy_digest(root, parent)[0]
+        introduced = {key for key in pending if previous.get(key, missing) != after.get(key, missing)}
+        changes.extend({"key": key, "old": before.get(key), "new": after.get(key), "commit": commit}
+                       for key in introduced)
+        pending -= introduced
+        if not pending:
+            break
+    if pending:
+        raise PolicyUnreadable("cannot attribute the displayed change to integration history")
+    return sorted(changes, key=lambda change: change["key"])
+
+
 def acceptance_path(root: Path, node_id: str) -> Path:
     from specy_road.review_files import reviews_dir
 
@@ -489,6 +518,27 @@ def _pin_state(root: Path, node: dict[str, Any],
                                                change_lines(root, pin[1], oid or ref))
 
 
+def _published_pin(root, node, commit, snapshot, state):
+    """Match the active registration and digest pair against committed integration entries."""
+    from specy_road.operator_decision import committed_claim, offer_bound_here, request_item
+    from specy_road.orchestration.records.decisions import committed_decisions
+
+    ref, pinned, at, current, _ = state
+    effect = {"policy_source": at, "old_digest": pinned, "new_digest": current}
+    entries = committed_decisions(root, snapshot)["entries"]
+    matches = [e["approval"] for e in entries if e.get("approval", {}).get("action") == "policy-acceptance"
+               and e["node"] == node["id"] and e["approval"]["node_key"] == node.get("node_key")
+               and e["approval"]["effect"] == effect]
+    if not matches:
+        return False
+    _, claim, registration = committed_claim(root, snapshot, node)
+    if registration != newest_registration_commit(root, node["codename"], commit):
+        return False
+    return any(a["claim_branch"] == claim.get("branch") and a["registration_commit"] == registration
+               and offer_bound_here(root, ref, snapshot, a, request_item(entries, a)["material"])
+               for a in matches)
+
+
 def pin_problem(root: Path, node: dict[str, Any], commit: str, *,
                 source: str | None = None, oid: str | None = None) -> str | None:
     """Why the policy that judges ``node`` at ``commit`` is not the one pinned at its claim, else
@@ -496,10 +546,10 @@ def pin_problem(root: Path, node: dict[str, Any], commit: str, *,
 
     One rule for the acceptance file: when ``POLICY-ACCEPTED.yaml`` exists and is invalid it is a
     problem, whatever the pin and the policy say, so an invalid file is never silently ignored; a
-    valid one counts only for the pinned and current digests it names.
+    valid legacy receipt can be reconfirmed. The integration ledger records the active authority.
     """
     nid = node["id"]
-    accepted, invalid = read_acceptance(root, nid)
+    _, invalid = read_acceptance(root, nid)
     if invalid:
         return (f"{invalid}; an invalid acceptance never counts: delete "
                 f"work/reviews/{nid}/{ACCEPTANCE_NAME}, and a human re-runs "
@@ -511,8 +561,11 @@ def pin_problem(root: Path, node: dict[str, Any], commit: str, *,
     if state is None:
         return None
     ref, pinned, at, current, lines = state
-    if accepted and accepted["pinned_sha256"] == pinned and accepted["accepted_sha256"] == current:
-        return None
+    try:
+        if _published_pin(root, node, commit, oid or full_sha(root, ref), state):
+            return None
+    except ValueError as exc:
+        return f"review policy pin of {nid} cannot be checked: {exc}"
     return _policy_refusal(nid, ref, at, lines)
 
 
