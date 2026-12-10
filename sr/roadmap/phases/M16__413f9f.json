@@ -448,7 +448,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.56_nested-repo-warning-and-load-order_33cc959d-9159-400a-a3ac-3b4641e78602.md",
       "sibling_order": 54,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Review and validation recognize same-repository worktrees, and the agent load order renders correctly",
       "touch_zones": [
         "specy_road/sibling_repos.py",

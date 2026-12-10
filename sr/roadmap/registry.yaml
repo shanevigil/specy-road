@@ -165,17 +165,3 @@ entries:
     started: '2026-12-10'
     owner: savigil
     implementation_review: pending
-  - codename: nested-repo-warning-and-load-order
-    node_id: M16.8.56
-    branch: feature/rm-nested-repo-warning-and-load-order
-    touch_zones:
-      - specy_road/sibling_repos.py
-      - specy_road/templates/specyrd/agents-rules.md
-      - specy_road/agent_rule_provenance.md
-      - docs/git-workflow.md
-      - tests/flows/review/test_sibling_repo_approvals.py
-      - tests/flows/init/test_agents_md_block.py
-    started: '2026-12-10'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-10T20:53:08+00:00'
