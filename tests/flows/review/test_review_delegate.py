@@ -172,6 +172,9 @@ def test_resume_continues_the_recorded_session(tmp_path: Path, capsys) -> None:
     commit_file(repo, "docs/progress.md", "advanced", "advance integration")
     integrated = git(repo, "rev-parse", "dev")
     git(repo, "checkout", "-q", "feature/rm-thing")
+    # A freshly generated shared packet can still be new to this reviewer's session.
+    packet = reviews_dir(repo, "M1.1") / PACKET_NAME
+    packet.write_text(build_packet(repo, "M1.1", ref=None, verify_cmds=[]))
     assert _delegate(repo, "--resume") == 0
     assert f"integration at `{integrated}`" in fake_prompts(spec)[-1]
     assert any(c[c.index("--resume") + 1] == sid for c in launches(fake_calls(spec), "--resume"))
