@@ -183,7 +183,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.53_agent-review-fixtures_70a52963-f619-40a7-a500-6be78ca54ca9.md",
       "sibling_order": 49,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Re-roster incidental human fixtures",
       "touch_zones": [
         "tests/support/",
