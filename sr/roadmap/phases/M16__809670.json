@@ -307,7 +307,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.41_committed-leaf-decisions_413f9f57-e435-4f8e-9366-73d78d5361c4.md",
       "sibling_order": 37,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Committed authority and schema",
       "touch_zones": [
         "specy_road/operator_decision.py",
