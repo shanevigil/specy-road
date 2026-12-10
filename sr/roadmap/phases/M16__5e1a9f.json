@@ -450,7 +450,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.33_sibling-only-leaf-keeps-approvals-past-mark_6ec3131b-e9bf-46a4-bb08-84d5353589e2.md",
       "sibling_order": 29,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "A sibling-only leaf keeps its approvals past mark-implementation-reviewed",
       "touch_zones": [
         "specy_road/review_target.py",
