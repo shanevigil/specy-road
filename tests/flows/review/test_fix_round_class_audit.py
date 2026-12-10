@@ -104,6 +104,12 @@ def test_plain_message_is_sent_unchanged(tmp_path: Path, capsys) -> None:
 @pytest.mark.parametrize("ordinary", ["none", "mixed", "separate"])
 def test_rework_dispatch_waits_for_the_criterion_owner(tmp_path, capsys, ordinary):
     repo, _ = make_worker_repo(tmp_path)
+    roster = "roadmap/orchestration.yaml"
+    configured = (repo / roster).read_text().replace(
+        "policy:", "  - {id: sonnet, family: anthropic, roles: [reviewer]}\npolicy:"
+    )
+    advance_dev(repo, roster, configured)
+    git(repo, "merge", "-q", "--no-edit", "dev")
     root = ["--repo-root", str(repo)]
     assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus", *root) == 0
     wait_for_worker(repo, "w-0001")
@@ -112,7 +118,7 @@ def test_rework_dispatch_waits_for_the_criterion_owner(tmp_path, capsys, ordinar
     if ordinary == "mixed":
         changes.append("Fix the import")
     if ordinary == "separate":
-        file_review(repo, "human", tip, "block", ["Fix the import"])
+        file_review(repo, "sonnet", tip, "block", ["Fix the import"])
     directory = reviews_dir(repo, "M1.1")
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "REVIEW-sol.md").write_text(review_text(
@@ -129,7 +135,7 @@ def test_rework_dispatch_waits_for_the_criterion_owner(tmp_path, capsys, ordinar
         advance_dev(repo, graph, json.dumps(corrected))
         git(repo, "merge", "-q", "--no-edit", "dev")
         tip = git(repo, "rev-parse", "HEAD")
-        file_review(repo, "human", tip, "block", ["Handle the supplied input"])
+        file_review(repo, "sonnet", tip, "block", ["Handle the supplied input"])
         assert run_worker_cli("worker", "message", "w-0001", "--fix-round", *root) == 0
         wait_for_worker(repo, "w-0001")
         assert "Handle the supplied input" in _sent(repo) and "owner-decision" not in _sent(repo)

@@ -40,7 +40,7 @@ def _sibling(repo: Path, rel: str = "app", ignore: bool = True) -> Path:
     return sib
 
 
-def _approve(repo: Path, model: str = "human", **extra) -> str:
+def _approve(repo: Path, model: str, **extra) -> str:
     d = reviews_dir(repo, "M1.1")
     d.mkdir(parents=True, exist_ok=True)
     commit = git(repo, "rev-parse", "HEAD")
@@ -79,7 +79,7 @@ def test_reported_case_sibling_code_and_root_summary_only_does_not_carry(tmp_pat
     commit_file(repo, NODE["planning_dir"],
                 "# M1.1 Thing\n\n## Tier\n\ntrust boundary: the gate\n\n## Intent\n\nDo the thing.\n\n## References\n",
                 "tier")
-    approved = _approve(repo)
+    approved = _approve(repo, "opus")
     assert gate(repo).passed
     commit_file(sib, "code.py", "x = 'unreviewed'\n", "rework in sibling only")
     commit_file(repo, "work/implementation-summary-M1.1.md", "# Summary\n\nReworked.\n", "summary only")
@@ -89,7 +89,7 @@ def test_reported_case_sibling_code_and_root_summary_only_does_not_carry(tmp_pat
     assert not st["policy_met"]
     assert run_review_cli("handoff", "status", "M1.1", "--repo-root", str(repo)) == 1
     assert "still count" not in st["policy"]
-    assert (f"human's approve at {approved[:12]} is stale: sibling repositories app are present and "
+    assert (f"opus's approve at {approved[:12]} is stale: sibling repositories app are present and "
             "nested_repos does not configure them") in st["policy"]
 
 
@@ -151,7 +151,7 @@ def test_a_record_without_sibling_heads_carries_when_no_sibling_remains(tmp_path
     commit_file(repo, NODE["planning_dir"],
                 "# M1.1 Thing\n\n## Tier\n\ntrust boundary: the gate\n\n## Intent\n\nDo the thing.\n\n## References\n",
                 "tier")
-    _approve(repo)
+    _approve(repo, "opus")
     shutil.rmtree(repo / "app")
     commit_file(repo, "work/implementation-summary-M1.1.md", "# Summary\n", "summary only")
     g = gate(repo)
@@ -161,7 +161,7 @@ def test_a_record_without_sibling_heads_carries_when_no_sibling_remains(tmp_path
 def test_a_record_without_sibling_heads_counts_only_at_the_same_root_commit(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     sib = _sibling(repo)
-    _approve(repo)
+    _approve(repo, "opus")
     commit_file(sib, "code.py", "x = 'moved'\n", "sibling moves")
     assert gate(repo).passed                            # no recorded heads: same root commit counts, as before
     commit_file(repo, NODE["planning_dir"], "# M1.1 Thing\n\n## Intent\n\nNew.\n\n## References\n", "sheet")

@@ -43,6 +43,8 @@ branches:
   - {branch: shortfall_settled, reads: [shortfall_settled], can_pass: true}   # an operator decision (M22.51)
 
 rosters:
+  agent:
+    - {id: opus, family: anthropic, roles: [reviewer]}
   human:
     - {id: human, family: human, roles: [coordinator, reviewer]}
   team:
@@ -80,8 +82,8 @@ rows:
   - id: no-commit
     branch: no_commit
     target: unresolvable
-    roster: null
-    steps: [{review: {model: human}}]
+    roster: agent
+    steps: [{review: {model: opus}}]
     expect: {passed: false, approvals: 0, problems: 3}
 
   # --- a block ---
@@ -89,34 +91,34 @@ rows:
     branch: block
     roster: team
     policy: {reviewers_required: 2, reviewers_distinct_families: true}
-    steps: [{review: {model: opus}}, {review: {model: sol}}, {review: {model: human, verdict: block, a1: fail}}]
+    steps: [{review: {model: opus}}, {review: {model: sol}}, {review: {model: sonnet, verdict: block, a1: fail}}]
     expect: {passed: false, approvals: 2, problems: 1}
-    says: {"human blocks this commit": tests/flows/review/test_review_gate.py::test_block_at_head_fails_even_with_enough_approvals}
+    says: {"sonnet blocks this commit": tests/flows/review/test_review_gate.py::test_block_at_head_fails_even_with_enough_approvals}
 
   # --- a stale record; stale vs current commit ---
   - id: stale-only
     branch: stale
-    roster: null
-    steps: [{review: {model: human}}, {commit: {path: src/b.py}}]
+    roster: agent
+    steps: [{review: {model: opus}}, {commit: {path: src/b.py}}]
     expect: {passed: false, approvals: 0, problems: 2}
     says: {"re-review": tests/flows/review/test_review_gate.py::test_a_new_commit_makes_reviews_stale}
   - id: stale-beside-a-current-approval
     branch: stale
     roster: team
-    steps: [{review: {model: opus}}, {commit: {path: src/b.py}}, {review: {model: human}}]
+    steps: [{review: {model: opus}}, {commit: {path: src/b.py}}, {review: {model: sol}}]
     expect: {passed: true, approvals: 1, problems: 1}
 
   # --- an invalid record ---
   - id: invalid-only
     branch: invalid
-    roster: null
-    steps: [{review: {model: human, drop: A2}}]
+    roster: agent
+    steps: [{review: {model: opus, drop: A2}}]
     expect: {passed: false, approvals: 0, problems: 2}
     says: {"no result for A2": tests/flows/review/test_review_gate.py::test_invalid_record_is_reported}
   - id: invalid-beside-a-valid-approval
     branch: invalid
     roster: team
-    steps: [{review: {model: opus, drop: A2}}, {review: {model: human}}]
+    steps: [{review: {model: opus, drop: A2}}, {review: {model: sol}}]
     expect: {passed: true, approvals: 1, problems: 1}
 
   # --- an ineligible record ---
@@ -128,27 +130,27 @@ rows:
     says: {"not a rostered reviewer": tests/flows/review/test_review_gate.py::test_unrostered_model_does_not_count_under_default_roster}
   - id: ineligible-beside-a-valid-approval
     branch: ineligible
-    roster: null
-    steps: [{review: {model: opus}}, {review: {model: human}}]
+    roster: agent
+    steps: [{review: {model: sol}}, {review: {model: opus}}]
     expect: {passed: true, approvals: 1, problems: 1}
 
   # --- a verifier problem ---
   - id: verifier-failing
     branch: verifier
-    roster: null
-    steps: [{review: {model: human}}, {ready: {agent: exec, exit: 1}}]
+    roster: agent
+    steps: [{review: {model: opus}}, {ready: {agent: exec, exit: 1}}]
     expect: {passed: false, approvals: 1, problems: 1}
     says: {"verifier `false` exited 1": tests/flows/review/test_mark_implementation_reviewed_gate.py::test_yes_refuses_a_failing_ready_verifier}
   - id: verifier-blocked-on
     branch: verifier
-    roster: null
-    steps: [{review: {model: human}}, {ready: {agent: exec, exit: 0, blocked_on: A1}}]
+    roster: agent
+    steps: [{review: {model: opus}}, {ready: {agent: exec, exit: 0, blocked_on: A1}}]
     expect: {passed: false, approvals: 1, problems: 1}
     says: {"blocked on A1": tests/flows/review/test_mark_implementation_reviewed_gate.py::test_yes_refuses_while_ready_declares_blocked_on}
   - id: verifier-passing
     branch: verifier
-    roster: null
-    steps: [{review: {model: human}}, {ready: {agent: exec, exit: 0}}]
+    roster: agent
+    steps: [{review: {model: opus}}, {ready: {agent: exec, exit: 0}}]
     expect: {passed: true, approvals: 1, problems: 0}
 
   # --- an unmet strong-review item ---
@@ -168,16 +170,16 @@ rows:
   # --- the policy pinned at claim ---
   - id: pin-changed-after-claim
     branch: policy_pin
-    roster: human
+    roster: agent
     steps:
       - claim: {}
-      - dev: {path: roadmap/orchestration.yaml, text: "version: 1\nroster:\n  - {id: human, family: human, roles: [coordinator, reviewer]}\npolicy: {reviewers_required: 1}\n"}
-      - review: {model: human}
+      - dev: {path: roadmap/orchestration.yaml, text: "version: 1\nroster:\n  - {id: opus, family: anthropic, roles: [reviewer]}\npolicy: {reviewers_required: 1}\n"}
+      - review: {model: opus}
     expect: {passed: false, approvals: 1, problems: 1}
   - id: pin-holds
     branch: policy_pin
-    roster: human
-    steps: [{claim: {}}, {review: {model: human}}]
+    roster: agent
+    steps: [{claim: {}}, {review: {model: opus}}]
     expect: {passed: true, approvals: 1, problems: 0}
 
   # --- an approval shortfall an operator decision names (M22.51) ---
@@ -213,14 +215,14 @@ rows:
     expect: {passed: true, approvals: 1, problems: 0}
   - id: fresh-session-excluded
     branch: ineligible
-    roster: null
-    steps: [{review: {model: human, fields: {fresh_session: false}}}]
+    roster: agent
+    steps: [{review: {model: opus, fields: {fresh_session: false}}}]
     expect: {passed: false, approvals: 0, problems: 2}
   - id: fresh-session-off
     branch: ineligible
-    roster: human
+    roster: agent
     policy: {reviewer_fresh_session: false}
-    steps: [{review: {model: human, fields: {fresh_session: false}}}]
+    steps: [{review: {model: opus, fields: {fresh_session: false}}}]
     expect: {passed: true, approvals: 1, problems: 0}
 
   # --- signatures: missing, invalid, valid; hand-filed records ---
@@ -295,10 +297,10 @@ rows:
   # --- an approval carried across commits ---
   - id: approval-carried-over-bookkeeping
     branch: stale
-    roster: null
+    roster: agent
     steps:
       - commit: {path: planning/M1.1_thing_11111111-1111-5111-8111-111111111111.md, text: "# M1.1 Thing\n\n## Tier\n\ntrust boundary: the gate\n\n## Intent\n\nDo the thing.\n\n## References\n"}
-      - review: {model: human}
+      - review: {model: opus}
       - commit: {path: planning/M1.1_thing_11111111-1111-5111-8111-111111111111.md, text: "# M1.1 Thing\n\n## Tier\n\ntrust boundary: the gate\n\n## Intent\n\nDo the thing, said better.\n\n## References\n"}
     expect: {passed: true, approvals: 1, problems: 0, carry: true}
 
@@ -347,21 +349,21 @@ rows:
   # --- test integrity and ratchet paths ---
   - id: integrity-undeclared-finding
     branch: verifier
-    roster: human
+    roster: agent
     policy: {integrity_gate: true}
-    steps: [{commit: {path: src/c.py, text: "x = 1  # noqa\n"}}, {review: {model: human}}]
+    steps: [{commit: {path: src/c.py, text: "x = 1  # noqa\n"}}, {review: {model: opus}}]
     expect: {passed: false, approvals: 1, problems: 1}
   - id: integrity-clean
     branch: verifier
-    roster: human
+    roster: agent
     policy: {integrity_gate: true}
-    steps: [{review: {model: human}}]
+    steps: [{review: {model: opus}}]
     expect: {passed: true, approvals: 1, problems: 0}
   - id: ratchet-path-widened
     branch: verifier
-    roster: human
+    roster: agent
     policy: {integrity_gate: true, ratchet_paths: [src/baseline.txt]}
-    steps: [{commit: {path: src/baseline.txt, text: "one\ntwo\n"}}, {review: {model: human}}]
+    steps: [{commit: {path: src/baseline.txt, text: "one\ntwo\n"}}, {review: {model: opus}}]
     expect: {passed: false, approvals: 1, problems: 1}
 
   # --- deferral with strong review ---
@@ -375,7 +377,7 @@ rows:
       - commit: {path: src/r2.py}
       - record: {model: opus, verdict: block, a1: fail, boundary: [CRLF input still warns]}
       - defer: {finding: "round 2/opus: CRLF input still warns", category: boundary, acceptance_id: A1, input_class: CRLF line endings}
-      - review: {model: human}
+      - review: {model: sonnet}
     expect: {passed: false, approvals: 1, problems: 2}
   - id: deferral-strong-met
     branch: block

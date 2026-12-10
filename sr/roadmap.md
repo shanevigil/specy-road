@@ -126,7 +126,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.50` | One handoff and batch settlement | task | Agentic-led | Not Started |
 | `M16.8.51` | Compare the reviewed and integration contract | task | Agentic-led | Not Started |
 | `M16.8.52` | PM approval handoff | task | Agentic-led | Not Started |
-| `M16.8.53` | Re-roster incidental human fixtures | task | Agentic-led | Not Started |
+| `M16.8.53` | Re-roster incidental human fixtures | task | Agentic-led | Complete |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |

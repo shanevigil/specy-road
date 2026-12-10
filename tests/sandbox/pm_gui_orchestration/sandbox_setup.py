@@ -82,8 +82,14 @@ def git_fixture(work: Path) -> tuple[Path, dict[str, str], str, str]:
 
     Returns the repo, each leaf's branch, and the READY leaf's previous and tip commits.
     """
+    import yaml  # provided by the installed wheel
+
     repo = work / "repo"
     shutil.copytree(DOGFOOD, repo)
+    orchestration = repo / "roadmap" / "orchestration.yaml"
+    config = yaml.safe_load(orchestration.read_text(encoding="utf-8"))
+    config["roster"].append({"id": "sol", "family": "openai", "roles": ["reviewer"]})
+    orchestration.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
     git(repo, "init", "-q", "-b", "main")
     git(repo, "config", "user.name", "M17.9 seed")
     git(repo, "config", "user.email", "seed@example.invalid")
@@ -154,8 +160,8 @@ def seed(work: Path, procs: list) -> Seeded:
     (folder / f"READY-{MODEL}.md").write_text(
         f"---\nnode_id: {READY}\nagent: {MODEL}\nbranch: {branches[READY]}\ncommit: '{tip}'\n"
         f"base: '{base}'\nchanged_paths: [READY-NOTES.md]\n---\n", encoding="utf-8")
-    # The READY's author cannot approve its own work: the counted approval is the human's.
-    (folder / "REVIEW-human.md").write_text(_review(READY, "human", tip), encoding="utf-8")
+    # The READY author cannot approve its own work. Sol reviews the current tip.
+    (folder / "REVIEW-sol.md").write_text(_review(READY, "sol", tip), encoding="utf-8")
     (folder / f"REVIEW-{MODEL}.md").write_text(_review(READY, MODEL, old), encoding="utf-8")
     (repo / "work" / "grind-hold.txt").write_text(f"{HELD} # {HOLD_REASON}\n", encoding="utf-8")
 

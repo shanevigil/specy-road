@@ -10,6 +10,7 @@ import pytest
 
 from tests.support.review import (
     NODE,
+    advance_dev,
     commit_file,
     git_root_relative,
     make_layout_finish_repo,
@@ -28,7 +29,7 @@ def _review(repo: Path) -> str:
     d = reviews_dir(repo, "M1.1")
     d.mkdir(parents=True, exist_ok=True)
     commit = git(repo, "rev-parse", "HEAD")
-    (d / "REVIEW-human.md").write_text(review_text(commit, model="human"))
+    (d / "REVIEW-opus.md").write_text(review_text(commit, model="opus"))
     return commit
 
 
@@ -106,8 +107,15 @@ def test_unresolved_commit_leaves_approval_stale(tmp_path: Path) -> None:
     assert "still count" not in g.summary()
 
 
+def _nested_review_repo(tmp_path: Path) -> tuple[Path, Path]:
+    git_top, project = make_layout_finish_repo(tmp_path, "nested")
+    advance_dev(git_top, git_root_relative(git_top, project, "roadmap/orchestration.yaml"), ONE_AI)
+    git(git_top, "rebase", "-q", "dev")
+    return git_top, project
+
+
 def test_nested_sheet_carry_and_git_root_namesake_stales(tmp_path: Path) -> None:
-    git_top, project = make_layout_finish_repo(tmp_path / "keep", "nested")
+    git_top, project = _nested_review_repo(tmp_path / "keep")
     rel = git_root_relative(git_top, project, NODE["planning_dir"])
     commit_file(git_top, rel, _with_tier(), "tier")
     _review(project)
@@ -117,7 +125,7 @@ def test_nested_sheet_carry_and_git_root_namesake_stales(tmp_path: Path) -> None
     assert not g.stale
 
     for i, rel in enumerate((NODE["planning_dir"], "work/implementation-summary-M1.1.md")):
-        git_top, project = make_layout_finish_repo(tmp_path / f"stale-{i}", "nested")
+        git_top, project = _nested_review_repo(tmp_path / f"stale-{i}")
         _review(project)
         commit_file(git_top, rel, "git-root namesake\n", "git-root namesake")
         g = evaluate_gate(project, NODE, git(git_top, "rev-parse", "HEAD"))
@@ -146,7 +154,7 @@ def _with_tier(body: str = "Do the thing.", tier: str = "trust boundary: the gat
 
 def _prepare(tmp_path: Path, *, tier: bool) -> tuple[Path, Path]:
     """Nested project with a second node, and a tier on this leaf's sheet unless ``tier`` is false."""
-    git_top, project = make_layout_finish_repo(tmp_path, "nested")
+    git_top, project = _nested_review_repo(tmp_path)
     rel = _rel(git_top, project, "roadmap/phases/M1.json")
     doc = json.loads((git_top / rel).read_text())
     other = {**NODE, "id": "M1.2", "node_key": "22222222-2222-5222-8222-222222222222", "codename": "other",
