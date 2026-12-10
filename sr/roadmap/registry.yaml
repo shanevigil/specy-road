@@ -184,6 +184,9 @@ entries:
       - tests/parity/golden/help/specy-road__review.txt
       - tests/flows/orchestrate/test_orchestration_config.py
       - tests/unit/test_review_lessons.py
+      - tests/flows/worker/test_roster_generate.py
+      - tests/repo/test_enforced_rules_pointers.py
+      - tests/unit/test_specy_error.py
     started: '2026-12-10'
     owner: savigil
     implementation_review: pending
