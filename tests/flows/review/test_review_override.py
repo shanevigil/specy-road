@@ -328,12 +328,18 @@ def test_the_coordinator_form_accepts_with_limits_under_a_standing_rule(tmp_path
     code, st, text = _status(repo, capsys)
     assert (code, st["state"]) == (0, "approved")
     assert f"accepted with limits under rule R1 by coordinator, decision {entry['id']}" in text
+    assert _blockers(repo) == []
     # A rule settlement bound to a trust-boundary sheet settles nothing, even with matching digests.
+    plain_ledger = yaml.safe_dump({"version": 1, "entries": _ledger(repo)})
     trust = PLAIN.replace("plain: a small change.", "trust boundary: the gate.")
     ledger = [rebind(e, tier="trust boundary") if e["kind"] == "decision" else e for e in _ledger(repo)]
     _on_dev(repo, SHEET, trust)
     _on_dev(repo, str(LEDGER), yaml.safe_dump({"version": 1, "entries": ledger}))
     assert _blockers(repo) == ["opus"]
+    # Restored to the plain sheet and the published settlement, only withdrawing R1 reinstates the block.
+    _on_dev(repo, SHEET, PLAIN)
+    _on_dev(repo, str(LEDGER), plain_ledger)
+    assert _blockers(repo) == []
     assert _cli(decisions_cli, "decisions", "close", "R1", "--answer", "withdrawn", "--repo-root", str(repo)) == 0
     assert _blockers(repo) == ["opus"]
 
