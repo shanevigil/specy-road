@@ -430,6 +430,34 @@
         "specy_road/feature_rm_registry.py"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: Same-repository worktree. Create a branch or detached linked worktree inside the scan depth, outside the skipped `work/` tree. With no independent sibling or unrelated warning, `validate --strict` passes. Fresh READY and REVIEW omit `sibling_heads`. Moving or dirtying that checkout leaves an approval current at the reviewed commit and permits otherwise eligible bookkeeping carry. A historical review explicitly recording the old worktree path becomes stale under the exact-map comparison. A fresh review resolves it. Preserve historical and signed records.",
+        "A2: Independent repositories. In a mixed checkout, READY and REVIEW record the project-relative paths and HEADs of an eligible independent repo and its foreign linked worktree, even at the same commit SHA as the project. Exclude the project’s own linked checkout. Through `review status`, check current approval for clean, unchanged evidence, stale approval after dirt or movement, and refusal to carry over a bookkeeping commit while an independent sibling exists. Preserve configured-repo, literal-path, tracked/ignored and existing submodule-index behavior.",
+        "A3: Exact warning membership. Set up three independent, unconfigured repos. Ignore `cache/` containing `cache/tool`. Ignore `visible/`, then re-include it with `!visible/`, with `visible/api` underneath. Directly ignore a root-level clone `reference/`. Ordinary `validate` emits one stderr warning with exactly `(reference, visible/api)`, in that order. `visible/api` must appear. `cache/tool` must be absent. With only `cache/tool`, there is no sibling warning. Exercise the same result under `sr/`, with project-relative names. Probe the proper containing directory from the project root and honor Git’s final negation. Fresh evidence in the mixed case contains all three independent repos, and `cache/tool` alone still prevents otherwise eligible carry.",
+        "A4: Rendered load order. Fresh `init project` and `upgrade --only stubs` produce a blank line on both sides of `By task:`. The installed Markdown renders items 0–3, a separate paragraph, then items 4–6. Keep the blank after each heading, remove the spare blank between task-loop bullets and join the precedence paragraph’s existing soft wrap. Mirror the edit in provenance, update the assertion for `stop\\nand ask a human`, assert the list boundary and check repeat-upgrade idempotence. I measured the proposed edit in memory: the raw template goes from 9,334 to 9,335 bytes, the rendered file from 9,494 to 9,495 bytes, both at 68 lines. The enforced cap is 68 lines / 9,496 rendered bytes. The rc3 transcript records only the filename for this change.",
+        "A5: Estimated net change: +45–100 lines across discovery, tests and guidance. Informational."
+      ],
+      "codename": "nested-repo-warning-and-load-order",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.56",
+      "node_key": "33cc959d-9159-400a-a3ac-3b4641e78602",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.56_nested-repo-warning-and-load-order_33cc959d-9159-400a-a3ac-3b4641e78602.md",
+      "sibling_order": 54,
+      "status": "Not Started",
+      "title": "Review and validation recognize same-repository worktrees, and the agent load order renders correctly",
+      "touch_zones": [
+        "specy_road/sibling_repos.py",
+        "specy_road/templates/specyrd/agents-rules.md",
+        "specy_road/agent_rule_provenance.md",
+        "docs/git-workflow.md",
+        "tests/flows/review/test_sibling_repo_approvals.py",
+        "tests/flows/init/test_agents_md_block.py"
+      ],
+      "type": "task"
     }
   ]
 }
