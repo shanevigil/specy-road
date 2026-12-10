@@ -55,7 +55,8 @@ from specy_road.orchestration import (
     Landed, commit_ledger_entry, decision_by_id, integration_preflight, preview_ledger_entry, recorder, role_refusal,
 )
 from specy_road.operator_decision import (
-    build_approval, committed_claim, committed_project_tree, committed_root_commit, integration, request_item,
+    build_approval, committed_claim, committed_project_tree, committed_root_commit, integration, offer_bound_here,
+    request_item,
 )
 from specy_road.git_changed_paths import diff_paths
 from specy_road.review_files import REVIEWS_REL, ReviewFile, project_of, reviews_dir
@@ -115,6 +116,8 @@ def _outcome_applies(root: Path, entry: dict, entries: list[dict], node: dict, g
             root, node, at, gate.commit)):
         return False
     material = request_item(entries, approval)["material"]
+    if not offer_bound_here(root, policy_source(root)[0], oid, approval, material):
+        return False
     try:
         current, _, registration = committed_claim(root, oid, node, approval.get("claim_branch") or "")
         digest, _ = policy_digest(root, oid)
@@ -127,6 +130,8 @@ def _outcome_applies(root: Path, entry: dict, entries: list[dict], node: dict, g
         return False
     if entry["channel"] != "standing-rule":
         return True
+    if material.get("tier") not in ("plain", "behavioural"):
+        return False
     rule = decision_by_id(entries, approval["rule_id"]) or {}
     return (_applicable_rule(rule, node["id"]) and rule["why_now"] == approval["quote"]
             and rule == material.get("rule"))

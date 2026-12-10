@@ -25,7 +25,7 @@ from specy_road.review_gate import evaluate_gate
 from specy_road.review_override import block_item, shortfall_text
 from specy_road.review_policy_pin import pinned_message
 from tests.support.same.head_efa27b25c0a5 import head as head_fn
-from tests.support.extracted.review_override import ROSTER, STRONG
+from tests.support.extracted.review_override import ROSTER, STRONG, rebind
 
 LEDGER = Path("roadmap") / "decisions.yaml"
 SHEET = NODE["planning_dir"]
@@ -188,7 +188,8 @@ def test_a_later_block_still_counts_until_a_new_decision_names_it(tmp_path: Path
     assert (code, st["state"]) == (0, "approved") and _blockers(repo) == []
 
 
-@pytest.mark.parametrize("change", ["missing", "invalid", "unattributed", "private", "feature-only"])
+@pytest.mark.parametrize("change", ["missing", "invalid", "unattributed", "private", "feature-only",
+                                    "other-project", "other-source"])
 def test_only_an_attributed_integration_entry_settles_a_block(tmp_path: Path, change: str) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
     _block(repo)
@@ -203,6 +204,10 @@ def test_only_an_attributed_integration_entry_settles_a_block(tmp_path: Path, ch
         doc["entries"] = []
     elif change == "missing":
         doc["entries"] = []
+    elif change == "other-project":
+        doc["entries"][0] = rebind(doc["entries"][0], project="f" * 40)
+    elif change == "other-source":
+        doc["entries"][0] = rebind(doc["entries"][0], source_ref="refs/heads/other-branch")
     _on_dev(repo, LEDGER, "{" if change == "invalid" else yaml.safe_dump(doc))
     assert [b.model for b in evaluate_gate(repo, NODE, candidate).blocks] == ["opus"]
 
@@ -323,6 +328,12 @@ def test_the_coordinator_form_accepts_with_limits_under_a_standing_rule(tmp_path
     code, st, text = _status(repo, capsys)
     assert (code, st["state"]) == (0, "approved")
     assert f"accepted with limits under rule R1 by coordinator, decision {entry['id']}" in text
+    # A rule settlement bound to a trust-boundary sheet settles nothing, even with matching digests.
+    trust = PLAIN.replace("plain: a small change.", "trust boundary: the gate.")
+    ledger = [rebind(e, tier="trust boundary") if e["kind"] == "decision" else e for e in _ledger(repo)]
+    _on_dev(repo, SHEET, trust)
+    _on_dev(repo, str(LEDGER), yaml.safe_dump({"version": 1, "entries": ledger}))
+    assert _blockers(repo) == ["opus"]
     assert _cli(decisions_cli, "decisions", "close", "R1", "--answer", "withdrawn", "--repo-root", str(repo)) == 0
     assert _blockers(repo) == ["opus"]
 

@@ -211,6 +211,16 @@ def committed_root_commit(root: Path, oid: str) -> str:
     return min(roots.splitlines())
 
 
+def offer_bound_here(root: Path, source: str | None, oid: str, approval: dict, material: dict) -> bool:
+    """Whether an offer read at ``oid`` names this repository and the integration branch ``source``."""
+    try:
+        project = committed_root_commit(root, oid)
+    except ValueError:
+        return False
+    return (bool(source) and material.get("project") == project
+            and approval.get("source_ref") == f"refs/heads/{integration(source)[1]}")
+
+
 def committed_claim(root: Path, oid: str, expected: dict | None = None,
                     branch: str | None = None) -> tuple[dict, dict, str | None]:
     """Resolve a committed node, its registry row, and its registration at one object.

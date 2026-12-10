@@ -20,6 +20,7 @@ from specy_road.orchestration.role_prompt_rca import reviewer_preamble
 from specy_road.bundled_scripts.finish_task import human_acceptance_ids, undecided_human_items
 from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
 from tests.support.review import NODE, commit_file, make_review_repo, git
+from tests.support.extracted.review_override import rebind
 from tests.support.extracted.gui_app_pm_decisions import (
     answer,
     client,
@@ -261,6 +262,21 @@ def test_a_person_at_a_terminal_closes_the_criterion(
     assert e["approval"]["request"]["items"][0]["material"]["proposed_answer"] == "approved"
     assert not (repo / LEDGER).exists()
     assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == []
+
+
+@pytest.mark.parametrize("scope", [{"project": "f" * 40}, {"source_ref": "refs/heads/other-branch"}],
+                         ids=["other-project", "other-source"])
+def test_an_answer_bound_elsewhere_decides_nothing(tmp_path: Path, monkeypatch, scope: dict) -> None:
+    repo = _criterion_repo(tmp_path)
+    monkeypatch.delenv(ROLE_ENV, raising=False)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _p="": "y")
+    assert _close(repo) == 0 and undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == []
+    entry = yaml.safe_load(git(repo, "show", f"dev:{LEDGER}"))["entries"][0]
+    git(repo, "checkout", "-q", "dev")
+    commit_file(repo, LEDGER, _ledger(rebind(entry, **scope)), "rebind the answer")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == ["A2"]
 
 
 def test_criterion_changed_during_confirmation_stays_open(tmp_path: Path, monkeypatch) -> None:

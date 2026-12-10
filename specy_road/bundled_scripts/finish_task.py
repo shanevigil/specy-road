@@ -12,7 +12,8 @@ from functools import partial
 from pathlib import Path
 
 from specy_road.operator_decision import (
-    canonical_digest, committed_claim, human_criteria, is_human_item as is_human_item, request_item,
+    canonical_digest, committed_claim, human_criteria, is_human_item as is_human_item, offer_bound_here,
+    request_item,
 )
 from specy_road.cli_args import add_remote_arg
 from specy_road.cli_entry import run_reporting
@@ -328,6 +329,8 @@ def undecided_human_items(root: Path, node: dict, integration_ref: str | None, h
             continue
         item = request_item(entries, approval)
         aid = entry["criterion"]
+        if not offer_bound_here(root, ref, oid, approval, item["material"]):
+            continue
         if entry["node"] == node["id"] and item["material"]["criterion_text"] == human.get(aid) == contract.get(aid):
             decided.add(aid)
     return [aid for aid in human if aid not in decided]

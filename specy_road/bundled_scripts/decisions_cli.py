@@ -26,7 +26,7 @@ from specy_road.orchestration import (
     read_lessons,
 )
 from specy_road.review_caller import direct_person_refusal
-from specy_road.review_override import OPERATOR, commit_ledger_entry, free_decision_id, recorder
+from specy_road.review_override import OPERATOR, commit_ledger_entry, free_decision_id, recorder, role_refusal
 from specy_road.review_target import full_sha
 from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
@@ -126,6 +126,10 @@ def list_lessons(root: Path) -> int:
     return 0
 
 
+# Shared entries that steer later runs: only the coordinator adds or closes them on integration.
+_AUTHORIZING = (PREFERENCE, STANDING_RULE)
+
+
 def cmd_add(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
     if err := _kind_flag_error(ns):
@@ -157,7 +161,7 @@ def cmd_add(ns: argparse.Namespace) -> int:
             entry = write(root)
             where = decisions_path(root, ns.local)
         else:
-            ref = integration_destination(root, coordinator=False)
+            ref = integration_destination(root, coordinator=ns.kind in _AUTHORIZING)
             landed = commit_ledger_entry(root, ref, write, lambda e: f"roadmap: open {ns.kind} {e['id']}")
             if landed.error:
                 raise ValueError(landed.error)
@@ -240,6 +244,8 @@ def cmd_close(ns: argparse.Namespace) -> int:
         target = decision_by_id(doc["entries"], ns.decision_id)
         if not target or target["status"] != "open":
             raise ValueError(f"no open decision {ns.decision_id!r} on integration")
+        if target["kind"] in _AUTHORIZING and (why := role_refusal()):
+            raise ValueError(why)
         return _close_target(root, ns, target, ref=ref, oid=oid)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)

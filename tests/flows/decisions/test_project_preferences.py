@@ -287,23 +287,37 @@ def test_root_land_local_needs_a_local_integration_branch(tmp_path: Path) -> Non
 
 @pytest.mark.parametrize("role", ["executor", "reviewer", "rca"])
 def test_shared_questions_get_integration_ids_and_any_role_can_close_them(
-        tmp_path: Path, monkeypatch, role: str) -> None:
+        tmp_path: Path, monkeypatch, capsys, role: str) -> None:
     repo = decisions_repo(tmp_path)
     git(repo, "branch", "feature/rm-question")
     assert run_decisions(add_args(repo, "--summary", "Earlier integration question")) == 0
+    assert run_decisions(prefer(repo, "--summary", "Docs go to sol")) == 0
+    assert run_decisions(["decisions", "add", "--kind", "standing-rule", "--summary", "accept limits",
+                          "--why", '"accept those" (2026-12-09)', "--repo-root", str(repo)]) == 0
     git(repo, "checkout", "-q", "feature/rm-question")
     monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", role)
     (repo / "schemas/decisions.schema.json").write_text('{"required": ["obsolete"]}')
-    head = git(repo, "rev-parse", "HEAD")
+    head, before = git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "dev")
+    # Only the coordinator adds or withdraws a shared preference or standing rule.
+    capsys.readouterr()
+    for argv in (prefer(repo, "--summary", "Docs go to flash"),
+                 ["decisions", "add", "--kind", "standing-rule", "--summary", "s", "--why", '"w"',
+                  "--repo-root", str(repo)],
+                 *(["decisions", "close", eid, "--answer", "withdrawn", "--repo-root", str(repo)]
+                   for eid in ("P1", "R1"))):
+        assert run_decisions(argv) == 1
+        assert "only the coordinator" in capsys.readouterr().err
+    assert git(repo, "rev-parse", "dev") == before
     assert run_decisions(add_args(repo, "--summary", "Question from the leaf")) == 0
-    shared = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"]
+    shared = [e for e in yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"]
+              if e["kind"] == "decision"]
     assert [(e["id"], e["summary"]) for e in shared] == [
         ("D1", "Earlier integration question"), ("D2", "Question from the leaf")]
     assert all(e["status"] == "open" and "approval" not in e for e in shared)
     assert run_decisions(["decisions", "close", "D2", "--answer", "answered", "--repo-root", str(repo)]) == 0
     assert git(repo, "rev-parse", "HEAD") == head and not (repo / "roadmap/decisions.yaml").exists()
-    closed = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"][1]
-    assert closed["answer"] == "answered" and "approval" not in closed
+    closed = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"][-1]
+    assert closed["id"] == "D2" and closed["answer"] == "answered" and "approval" not in closed
 
 
 @pytest.mark.parametrize("races,success", [(2, True), (3, False)])
