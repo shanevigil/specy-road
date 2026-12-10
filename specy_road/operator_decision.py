@@ -9,13 +9,11 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from jsonschema import Draft202012Validator
-from jsonschema.exceptions import SchemaError
 
 from specy_road.clock import utc_now_iso
-from specy_road.git_subprocess import git_text
-from specy_road.review_policy_pin import committed_blob, committed_project_tree
-from specy_road.runtime_paths import project_template_root
+from specy_road.git_subprocess import git_root, git_stdout, git_text, run
+from specy_road.review_target import REGISTER_SUBJECT, full_sha
+from specy_road.runtime_paths import SPECYRD_MANIFEST
 
 
 def canonical_digest(value: Any) -> str:
@@ -56,7 +54,7 @@ def build_approval(*, action: str, node_key: str, claim_branch: str | None,
     }
 
 
-def _request_errors(entries: list[dict]) -> list[str]:
+def approval_request_errors(entries: list[dict]) -> list[str]:
     """Check relationships between records which JSON Schema cannot express."""
     groups: dict[str, list[dict]] = {}
     for entry in entries:
@@ -99,92 +97,152 @@ def request_item(entries: list[dict], approval: dict) -> dict:
     return next(item for item in request["items"] if item["item_key"] == approval["item_key"])
 
 
-@lru_cache(maxsize=32)
-def decision_validator(schema_text: str) -> Draft202012Validator:
-    """Compile a schema by content so refreshing a copied schema takes effect immediately."""
-    from referencing import Registry
-
-    schema = json.loads(schema_text)
-    Draft202012Validator.check_schema(schema)
-    return Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER,
-                                registry=Registry())
+class PolicyUnreadable(ValueError):
+    """A policy input (committed policy, pin trailer, acceptance file) is present but cannot be
+    read."""
 
 
-def ledger_errors(doc: Any, schema_text: str) -> list[str]:
-    """Validate schema shape, action attribution, and request digests."""
-    from referencing.exceptions import Unresolvable
+#: Every failure a read, decode, parse or shape step can raise on bad input.
+UNREADABLE = (OSError, ValueError, TypeError, AttributeError, RecursionError, yaml.YAMLError)
 
-    validator = decision_validator(schema_text)
-    errors = []
+
+def committed_blob(cwd: Path, tree: str, path: str) -> str | None:
+    """Read a regular file from an immutable tree, distinguishing absence from read failure."""
+    listed = run(["ls-tree", tree, "--", path], cwd)
+    if not listed.ok:
+        raise ValueError(f"{tree}:{path}: {listed.message}")
+    if not listed.out:
+        return None
+    if listed.out.split()[0] not in ("100644", "100755"):
+        raise ValueError(f"{tree}:{path}: expected a regular file")
+    blob = run(["cat-file", "blob", f"{tree}:./{path}"], cwd)
+    if not blob.ok:
+        raise ValueError(f"{tree}:{path}: {blob.message}")
+    return blob.out
+
+
+@lru_cache(maxsize=128)
+def _project_prefix_at(top: Path, oid: str) -> Path:
+    manifest = committed_blob(top, oid, SPECYRD_MANIFEST.as_posix())
+    if manifest is None:
+        # Legacy projects may have only a roadmap manifest. Resolve its directory
+        # from the commit so independent checkouts select the same project.
+        if committed_blob(top, oid, "roadmap/manifest.json") is not None:
+            return Path(".")
+        listing = run(["ls-tree", "-r", "--full-tree", "--name-only", "-z", oid], top)
+        if not listing.ok:
+            raise ValueError(f"{oid}: cannot read the legacy project layout")
+        roots = [Path(name).parent.parent for name in listing.out.split("\0")
+                 if Path(name).parts[-2:] == ("roadmap", "manifest.json")]
+        if not roots:
+            return Path(".")
+        if len(roots) != 1:
+            raise ValueError(f"{oid}: multiple roadmap manifests without a recorded project_root")
+        return roots[0]
+    layout = json.loads(manifest)
+    recorded = layout.get("project_root", ".") if isinstance(layout, dict) else None
+    prefix = Path(recorded) if isinstance(recorded, str) and recorded.strip() else None
+    if prefix is None or prefix.is_absolute() or ".." in prefix.parts:
+        raise ValueError(f"{oid}: invalid project_root in {SPECYRD_MANIFEST}")
+    return prefix
+
+
+def committed_project_tree(root: Path, rev: str) -> tuple[Path, str]:
+    """Git cwd and tree for project-relative reads of the layout recorded at one commit.
+
+    A project directory absent from this checkout still has a subtree object. Reading that
+    tree from the Git root lets the ordinary graph and policy readers serve either layout.
+    """
+    oid = full_sha(root, rev)
+    top = git_root(root)
+    if not oid or top is None:
+        raise ValueError(f"cannot resolve integration commit {rev!r}")
+    prefix = _project_prefix_at(top, oid)
+    if root.resolve() == top / prefix:
+        return root, oid
+    if prefix == Path("."):
+        return top, oid
+    tree = git_text(["rev-parse", "--verify", f"{oid}:{prefix.as_posix()}"], top)
+    if not tree or git_text(["cat-file", "-t", tree], top) != "tree":
+        raise ValueError(f"{oid}: project_root {prefix} has no project tree")
+    return top, tree
+
+
+def committed_yaml(repo_root: Path, rev: str, rel: str) -> dict[str, Any]:
     try:
-        failures = sorted(validator.iter_errors(doc), key=lambda e: list(e.path))
-    except Unresolvable as exc:
-        raise ValueError(f"unresolved decisions schema reference: {exc}") from exc
-    for error in failures:
-        location = "/".join(str(x) for x in error.path) or "(root)"
-        errors.append(f"{location}: {error.message}")
-    if errors:
-        return errors
-    # A valid JSON Schema can still be the wrong schema (for example {} accepts every value).
-    match validator.schema:
-        case {
-            "$id": "https://specy-road.local/schemas/decisions.schema.json",
-            "additionalProperties": False,
-            "properties": {"version": {"const": 1}, "entries": {"items": {"$ref": "#/$defs/entry"}}},
-            "$defs": {"entry": {"additionalProperties": False}},
-        }:
-            pass
-        case _:
-            return ["expected the strict version-1 decisions ledger schema"]
-    entries = doc["entries"]
-    seen = {}
-    for entry in entries:
-        eid = entry["id"]
-        if eid in seen:
-            # Legacy YAML may list the same ordinary mapping twice through an anchor.
-            if (seen[eid] is not entry or entry["kind"] == "standing-rule"
-                    or "approval" in entry or "migration_source" in entry):
-                return ["duplicate decision id in the ledger"]
-        seen[eid] = entry
-    return _request_errors(entries)
+        cwd, tree = committed_project_tree(repo_root, rev)
+        text = git_stdout(["show", f"{tree}:./{rel}"], cwd)
+        data = yaml.safe_load(text) if text else None
+    except UNREADABLE:   # an unreadable file is never a traceback
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
-def committed_decisions(root: Path, ref: str) -> dict:
-    """Read the project layout, ledger and copied schema from the same integration object."""
-    cwd, tree = committed_project_tree(root, ref)
-    ledger_path = "roadmap/decisions.yaml"
-    schema_path = "schemas/decisions.schema.json"
-    try:
-        schema = committed_blob(cwd, tree, schema_path)
-        if schema is None:
-            schema = (project_template_root() / "schemas/decisions.schema.json").read_text("utf-8")
-        ledger = committed_blob(cwd, tree, ledger_path)
-        doc = yaml.safe_load(ledger) if ledger is not None else {"version": 1, "entries": []}
-        errors = ledger_errors(doc, schema)
-    except (yaml.YAMLError, SchemaError, ValueError, TypeError, KeyError) as exc:
-        raise ValueError(f"{ref}:{ledger_path} and {schema_path}: {exc}") from exc
-    if errors:
-        raise ValueError(f"{ref}:{ledger_path}: " + "; ".join(errors))
-    return doc
+def policy_git_read(root: Path, args: list[str]) -> str | None:
+    """git's output; ``None`` only when git ran and exited non-zero (a path or commit that is not
+    there). Output git could not deliver or decode (``GitResult.failure``) raises
+    :class:`PolicyUnreadable`: never read as absent."""
+    r = run(args, root)
+    if r.failure:
+        raise PolicyUnreadable(
+            f"`git {' '.join(args)}` output cannot be read ({r.failure}: {r.message})")
+    return r.out if r.ok else None
 
 
-def committed_claim(root: Path, oid: str, expected: dict, branch: str | None) -> tuple[dict, dict, str | None]:
-    """Read one stable leaf and its unique registration from the authority object."""
-    from specy_road.review_policy_pin import committed_yaml, newest_registration_commit
+def newest_registration_commit(root: Path, codename: str, tip: str) -> str | None:
+    """The newest registration commit of ``codename`` reachable from ``tip``, or ``None``.
+
+    ``chore(rm-<codename>): register as in-progress``, the first hit of the ``git log``
+    walk :func:`pin_of` uses. This is that commit, not the policy commit named in its
+    trailer, so a claim with no trailer still has a commit to find.
+    """
+    subject = f"chore(rm-{codename}): {REGISTER_SUBJECT}"
+    log = policy_git_read(root, ["log", "--format=%H %s", f"--grep={REGISTER_SUBJECT}",
+                           "--fixed-strings", tip]) or ""
+    return next((sha for sha, _, subj in (line.partition(" ") for line in log.splitlines())
+                 if subj.startswith(subject)), None)
+
+
+def committed_root_commit(root: Path, oid: str) -> str:
+    """Stable project identity, including histories joined from multiple roots."""
+    roots = git_text(["rev-list", "--max-parents=0", oid], root)
+    if not roots:
+        raise ValueError(f"cannot determine the root commit of {oid}")
+    return min(roots.splitlines())
+
+
+def committed_claim(root: Path, oid: str, expected: dict | None = None,
+                    branch: str | None = None) -> tuple[dict, dict, str | None]:
+    """Resolve a committed node, its registry row, and its registration at one object.
+
+    A branch requires one matching active claim. A question may precede pickup.
+    Migration identifies the expected node from its branch's unique claim.
+    """
     from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
 
+    claims = committed_yaml(root, oid, "roadmap/registry.yaml").get("entries") or []
+    if expected is None:
+        rows = [row for row in claims if row.get("branch") == branch]
+        if len(rows) != 1:
+            raise ValueError(f"{oid}: {branch} has no unique active claim")
+        expected = {"id": rows[0]["node_id"]}
+    identity = {key: expected[key] for key in ("id", "node_key") if key in expected}
     nodes = load_roadmap_nodes_at_ref(*committed_project_tree(root, oid)) or []
-    matching = [n for n in nodes if n["id"] == expected["id"] or n["node_key"] == expected["node_key"]]
-    if (len(matching) != 1 or matching[0]["node_key"] != expected["node_key"]
-            or matching[0]["id"] != expected["id"]
-            or any(n.get("parent_id") == expected["id"] for n in nodes)):
-        raise ValueError(f"{expected['id']} has no unique matching leaf at {oid}")
-    node = matching[0]
-    claims = committed_yaml(root, oid, "roadmap/registry.yaml").get("entries", [])
-    rows = [r for r in claims if r.get("node_id") == node["id"]]
-    if len(rows) != 1 or not branch or rows[0].get("branch") != branch:
-        raise ValueError(f"{node['id']} is no longer claimed on {branch} at {oid}")
-    return node, rows[0], newest_registration_commit(root, node["codename"], oid)
+    matches = [n for n in nodes if any(n.get(k) == v for k, v in identity.items())]
+    if (len(matches) != 1 or not matches[0].get("node_key")
+            or any(matches[0].get(k) != v for k, v in identity.items())):
+        raise ValueError(f"{expected.get('id', expected.get('node_key'))} has no unique matching identity at {oid}")
+    node = matches[0]
+    if branch is None:
+        claim = next((row for row in claims if row.get("node_id") == node["id"]), {})
+    else:
+        rows = [row for row in claims if row.get("node_id") == node["id"]]
+        if (not branch or len(rows) != 1 or rows[0].get("branch") != branch
+                or any(n.get("parent_id") == node["id"] for n in nodes)):
+            raise ValueError(f"{node['id']} has no unique active claim on {branch} at {oid}")
+        claim = rows[0]
+    codename = node.get("codename")
+    return node, claim, newest_registration_commit(root, codename, oid) if codename else None
 
 
 def settlement_claim(root: Path, oid: str, source: str, expected: dict, branch: str | None,
@@ -192,7 +250,7 @@ def settlement_claim(root: Path, oid: str, source: str, expected: dict, branch: 
     """Verify the current review candidate before publishing an approval."""
     from specy_road.review_target import ReviewTargetError, default_ref, reviewed_commit
 
-    node, claim, registration = committed_claim(root, oid, expected, branch)
+    node, claim, registration = committed_claim(root, oid, expected, branch or "")
     try:
         target = default_ref(root, claim, integration(source)[0] or "origin")
     except ReviewTargetError as exc:
@@ -218,42 +276,12 @@ def human_criteria(node: dict) -> dict[str, str]:
 
 def criterion_material(project: Path, entry: dict, oid: str) -> dict:
     """The open question and its contract at the observed integration commit."""
-    from specy_road.review_policy_pin import committed_yaml, newest_registration_commit
-    from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
-
-    nodes = load_roadmap_nodes_at_ref(*committed_project_tree(project, oid)) or []
-    matches = [node for node in nodes if node.get("id") == entry["node"]]
-    if len(matches) != 1:
-        raise ValueError(f"{entry['node']} has no unique criterion owner at {oid}")
-    node = matches[0]
+    node, claim, registration = committed_claim(project, oid, {"id": entry["node"]})
     text = human_criteria(node).get(entry["criterion"])
-    if not text or not node.get("node_key"):
+    if not text:
         raise ValueError(f"{entry['node']} {entry['criterion']} has no human criterion at {oid}")
-    claim = next((r for r in committed_yaml(project, oid, "roadmap/registry.yaml").get("entries", [])
-                  if r.get("node_id") == node["id"]), {})
     return {"node_key": node["node_key"], "node": node["id"], "title": node["title"],
-            "project": min(git_text(["rev-list", "--max-parents=0", oid], project).splitlines()),
+            "project": committed_root_commit(project, oid),
             "claim_branch": claim.get("branch"),
-            "registration_commit": newest_registration_commit(project, node["codename"], oid),
+            "registration_commit": registration,
             "criterion_text": text, "question": entry}
-
-
-def decision_publication(root: Path, oid: str, entry: dict) -> str | None:
-    """The first integration commit in the uninterrupted history of this exact receipt.
-
-    A layout change can select an existing ledger without changing its bytes. Check layout
-    and ledger changes on the integration line, using the project and schema at each commit.
-    """
-    revisions = git_text(["log", "--first-parent", "--format=%H", oid, "--",
-                          ":(top,literal).specyrd/manifest.json", ":(top,glob)**/roadmap/decisions.yaml",
-                          ":(top,glob)**/schemas/decisions.schema.json"], root)
-    publication = None
-    for revision in (revisions or "").split():
-        try:
-            historical = committed_decisions(root, revision)
-        except ValueError:
-            return None  # an unreadable predecessor cannot establish where the entry first appeared
-        if entry not in historical["entries"]:
-            break
-        publication = revision
-    return publication

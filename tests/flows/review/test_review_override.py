@@ -152,13 +152,13 @@ def test_publication_reports_the_receipt_even_when_an_earlier_question_quotes_it
     (receipt,) = _status(repo, capsys)[1]["operator_decisions"]
     assert receipt["publication"] == published
 
-    from specy_road.operator_decision import decision_publication
+    from specy_road.orchestration.records.decisions import decision_publication_commit
 
     git(repo, "checkout", "-q", "publication-history")
     (repo / "project").mkdir()
     git(repo, "mv", "roadmap", "schemas", "project/")
     moved = commit_file(repo, ".specyrd/manifest.json", '{"project_root":"project"}', "relocate project")
-    assert decision_publication(repo / "project", moved, entry) == published
+    assert decision_publication_commit(repo / "project", moved, entry) == published
 
 
 @pytest.mark.slow

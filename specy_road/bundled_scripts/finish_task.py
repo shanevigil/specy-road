@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 
 from specy_road.operator_decision import (
-    canonical_digest, committed_decisions, human_criteria, is_human_item as is_human_item, request_item,
+    canonical_digest, committed_claim, human_criteria, is_human_item as is_human_item, request_item,
 )
 from specy_road.cli_args import add_remote_arg
 from specy_road.cli_entry import run_reporting
@@ -49,9 +49,9 @@ from specy_road.generated_files import (
 )
 from specy_road.git_subprocess import git_code, git_run, git_stdout, git_text, working_tree_clean
 from specy_road.errors import SpecyError
-from specy_road.orchestration import DECISIONS_REL, next_decision_id, write_decisions
-from specy_road.nested_repos_land import in_temp_worktree, move_ref
-from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
+from specy_road.orchestration import DECISIONS_REL, committed_decisions, integration_destination, next_decision_id, write_decisions
+from specy_road.merged_branch import merged_into
+from specy_road.nested_repos import in_temp_worktree, move_ref
 from specy_road.git_workflow_config import (
     ON_COMPLETE_MODES,
     merge_request_requires_manual_approval,
@@ -70,10 +70,9 @@ from specy_road.registry_yaml import dump_registry_text, registry_path, write_re
 from specy_road.repo_lock import pickup_finish_lock
 from specy_road.repo_ops import current_branch
 from specy_road.review_gate import gate_holds_at_head_or_exit, review_required, trial_merge_or_exit
-from specy_road.review_override import commit_ledger_entry, integration_preflight
-from specy_road.review_policy_pin import (
-    committed_project_tree, committed_yaml, newest_registration_commit, pin_holds_or_exit, policy_source,
-)
+from specy_road.review_override import commit_ledger_entry
+from specy_road.review_policy_pin import pin_holds_or_exit, policy_source
+from specy_road.review_target import full_sha
 from specy_road.roadmap_chunk_utils import find_chunk_path, load_json_chunk, write_json_chunk
 from specy_road.runtime_paths import add_repo_root_arg, project_prefix, resolve_repo_root
 from specy_road.steering_gate import zones_or_exit
@@ -313,15 +312,14 @@ def undecided_human_items(root: Path, node: dict, integration_ref: str | None, h
     if not human or not integration_ref:
         return list(human)
     ref, _ = policy_source(root)
-    oid = git_text(["rev-parse", "--verify", f"{ref}^{{commit}}"], root) if ref else None
+    oid = full_sha(root, ref)
     if not oid:
         return list(human)
     try:
         entries = committed_decisions(root, oid)["entries"]
+        authoritative, _, _ = committed_claim(root, oid, {"node_key": node.get("node_key")})
     except ValueError:
         return list(human)
-    nodes = load_roadmap_nodes_at_ref(*committed_project_tree(root, oid)) or []
-    authoritative = next((n for n in nodes if n.get("node_key") == node.get("node_key")), {})
     contract = human_criteria(authoritative)
     decided = set()
     for entry in entries:
@@ -556,19 +554,13 @@ def main(argv: list[str] | None = None) -> None:
 
 def _migration_claim(root: Path, ref: str, branch: str) -> tuple:
     """Identify the unique claimed leaf in the registry and graph at one commit."""
-    rows = committed_yaml(root, ref, "roadmap/registry.yaml").get("entries") or []
-    claims = [r for r in rows if r.get("branch") == branch]
+    node, claim, registration = committed_claim(root, ref, branch=branch)
     codename = branch.removeprefix("feature/rm-")
-    if len(claims) != 1 or claims[0].get("codename") != codename:
+    if claim.get("codename") != codename:
         raise ValueError(f"{ref}: {branch} has no unique active claim")
-    nid = claims[0]["node_id"]
-    nodes = load_roadmap_nodes_at_ref(*committed_project_tree(root, ref)) or []
-    keys = [n.get("node_key") for n in nodes if n.get("id") == nid
-            and n.get("codename") == codename]
-    if len(keys) != 1 or not keys[0] or claims[0].get("node_key", keys[0]) != keys[0]:
-        raise ValueError(f"{ref}: cannot identify stable key for {nid}")
-    return (nid, keys[0], newest_registration_commit(root, codename, ref),
-            claims[0].get("started"), claims[0].get("owner"))
+    if node.get("codename") != codename or claim.get("node_key", node["node_key"]) != node["node_key"]:
+        raise ValueError(f"{ref}: cannot identify stable key for {node['id']}")
+    return node["id"], node["node_key"], registration, claim.get("started"), claim.get("owner")
 
 
 def _expected_leaf(root: Path, tip: str, branch: str) -> None:
@@ -713,21 +705,14 @@ def _question_references(root: Path, base: str, tip: str, questions: list[dict])
     return references + repr(contents)
 
 
-def _migration_destination(root: Path) -> str:
-    ref, why = integration_preflight(root, coordinator=False)
-    if why or not ref:
-        raise ValueError(why or "cannot resolve the integration destination")
-    return ref
-
-
 def _verify_migration(
     root: Path, ref: str, branch: str, claim: tuple, questions: list[dict], receipt: str,
 ) -> None:
     """Only correct the leaf after re-reading the destination claim and every mapping."""
-    if _migration_destination(root) != ref:
+    if integration_destination(root, coordinator=False) != ref:
         raise ValueError(f"{branch}: integration destination changed; cleanup pending")
     oid = git_text(["rev-parse", "--verify", ref], root)
-    if git_code(["merge-base", "--is-ancestor", receipt, oid], root)[0]:
+    if not oid or not merged_into(root, receipt, oid):
         raise ValueError(f"{ref}: original publication {receipt} is unreachable; cleanup pending")
     recorded = committed_decisions(root, receipt)["entries"]
     published = committed_decisions(root, oid)["entries"]
@@ -745,7 +730,7 @@ def migrate_open_questions(root: Path) -> None:
     branch = current_branch(root)
     if not branch.startswith("feature/rm-"):
         raise ValueError(f"expected a claimed feature/rm- branch; found {branch}")
-    ref = _migration_destination(root)
+    ref = integration_destination(root, coordinator=False)
     tip = git_text(["rev-parse", "HEAD"], root)
     _expected_leaf(root, tip, branch)
     target = git_text(["rev-parse", ref], root)

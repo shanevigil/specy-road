@@ -19,13 +19,16 @@ schema.
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
+from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
 from specy_road.runtime_paths import project_template_root
@@ -39,7 +42,7 @@ PREFERENCE = "preference"
 STANDING_RULE = "standing-rule"
 LOCAL = "local"
 SHARED = "shared"
-_SCHEMA_NAME = "decisions.schema.json"
+_SCHEMA_REL = Path("schemas/decisions.schema.json")
 _DECISION_HEADINGS = {"decisions and notes", "decisions"}
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _DECISION_LINE = re.compile(
@@ -68,19 +71,113 @@ def write_decisions(path: Path, doc: dict[str, Any]) -> None:
 
 
 def bundled_schema_path() -> Path:
-    return project_template_root() / "schemas" / _SCHEMA_NAME
+    return project_template_root() / _SCHEMA_REL
 
 
 def schema_path_for_write(project_root: Path) -> Path:
-    consumer = project_root / "schemas" / _SCHEMA_NAME
+    consumer = project_root / _SCHEMA_REL
     if consumer.is_file():
         return consumer
     return bundled_schema_path()
 
 
-def schema_errors(doc: Any, schema_path: Path | None = None) -> list[str]:
-    from specy_road.operator_decision import ledger_errors
+@lru_cache(maxsize=32)
+def decision_validator(schema_text: str) -> Draft202012Validator:
+    """Compile a schema by content so refreshing a copied schema takes effect immediately."""
+    from referencing import Registry
 
+    schema = json.loads(schema_text)
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER,
+                                registry=Registry())
+
+
+def ledger_errors(doc: Any, schema_text: str) -> list[str]:
+    """Validate schema shape, action attribution, and request digests."""
+    from referencing.exceptions import Unresolvable
+
+    from specy_road.operator_decision import approval_request_errors
+
+    validator = decision_validator(schema_text)
+    errors = []
+    try:
+        failures = sorted(validator.iter_errors(doc), key=lambda e: list(e.path))
+    except Unresolvable as exc:
+        raise ValueError(f"unresolved decisions schema reference: {exc}") from exc
+    for error in failures:
+        location = "/".join(str(x) for x in error.path) or "(root)"
+        errors.append(f"{location}: {error.message}")
+    if errors:
+        return errors
+    # A valid JSON Schema can still be the wrong schema (for example {} accepts every value).
+    match validator.schema:
+        case {
+            "$id": "https://specy-road.local/schemas/decisions.schema.json",
+            "additionalProperties": False,
+            "properties": {"version": {"const": 1}, "entries": {"items": {"$ref": "#/$defs/entry"}}},
+            "$defs": {"entry": {"additionalProperties": False}},
+        }:
+            pass
+        case _:
+            return ["expected the strict version-1 decisions ledger schema"]
+    entries = doc["entries"]
+    seen = {}
+    for entry in entries:
+        eid = entry["id"]
+        if eid in seen:
+            # Legacy YAML may list the same ordinary mapping twice through an anchor.
+            if (seen[eid] is not entry or entry["kind"] == "standing-rule"
+                    or "approval" in entry or "migration_source" in entry):
+                return ["duplicate decision id in the ledger"]
+        seen[eid] = entry
+    return approval_request_errors(entries)
+
+
+def committed_decisions(root: Path, ref: str) -> dict:
+    """Read the project layout, ledger and copied schema from the same integration object."""
+    from specy_road.operator_decision import committed_blob, committed_project_tree
+
+    cwd, tree = committed_project_tree(root, ref)
+    ledger_path = DECISIONS_REL.as_posix()
+    schema_path = _SCHEMA_REL.as_posix()
+    try:
+        schema = committed_blob(cwd, tree, schema_path)
+        if schema is None:
+            schema = bundled_schema_path().read_text("utf-8")
+        ledger = committed_blob(cwd, tree, ledger_path)
+        doc = yaml.safe_load(ledger) if ledger is not None else {"version": 1, "entries": []}
+        errors = ledger_errors(doc, schema)
+    except (yaml.YAMLError, SchemaError, ValueError, TypeError, KeyError) as exc:
+        raise ValueError(f"{ref}:{ledger_path} and {schema_path}: {exc}") from exc
+    if errors:
+        raise ValueError(f"{ref}:{ledger_path}: " + "; ".join(errors))
+    return doc
+
+
+def decision_publication_commit(root: Path, oid: str, entry: dict) -> str | None:
+    """The first integration commit in the uninterrupted history of this exact receipt.
+
+    A layout change can select an existing ledger without changing its bytes. Check layout
+    and ledger changes on the integration line, using the project and schema at each commit.
+    """
+    from specy_road.git_subprocess import git_text
+
+    revisions = git_text(["log", "--first-parent", "--format=%H", oid, "--",
+                          ":(top,literal).specyrd/manifest.json", f":(top,glob)**/{DECISIONS_REL.as_posix()}",
+                          f":(top,glob)**/{_SCHEMA_REL.as_posix()}"], root)
+    publication = None
+    for revision in (revisions or "").split():
+        try:
+            historical = committed_decisions(root, revision)
+        except ValueError:
+            return None  # an unreadable predecessor cannot establish where the entry first appeared
+        if entry not in historical["entries"]:
+            break
+        publication = revision
+    return publication
+
+
+def schema_errors(doc: Any, schema_path: Path | None = None) -> list[str]:
     path = schema_path or bundled_schema_path()
     if not path.is_file():
         return [f"missing schema at {path}"]
@@ -506,7 +603,7 @@ def merge_ledgers(shared: dict[str, Any], local: dict[str, Any]) -> tuple[dict[s
 def _listed_shared(root: Path) -> tuple[dict, list[str]]:
     """Use integration when displayed from a different branch or an outdated checkout."""
     from specy_road.git_subprocess import current_branch_name
-    from specy_road.operator_decision import committed_decisions, integration
+    from specy_road.operator_decision import integration
     from specy_road.review_policy_pin import policy_source
     from specy_road.review_target import full_sha
 

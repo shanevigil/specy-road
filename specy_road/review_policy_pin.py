@@ -56,19 +56,20 @@ import json
 import re
 import sys
 from collections.abc import Iterator
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
 from jsonschema import Draft202012Validator
 
-from specy_road.git_subprocess import git_root, git_stdout, git_text, run
+from specy_road.git_subprocess import git_stdout, git_text
 from specy_road.git_workflow_config import require_implementation_review_before_finish
 from specy_road.orchestration_config import DEFAULT_CONFIG, DEFAULT_POLICY, effective_config, load_orchestration_config
-from specy_road.review_files import check_handoff_read, reviews_dir
-from specy_road.review_target import REGISTER_SUBJECT, full_sha
-from specy_road.runtime_paths import SPECYRD_MANIFEST
+from specy_road.review_target import full_sha
+from specy_road.operator_decision import (
+    UNREADABLE, PolicyUnreadable, committed_project_tree, committed_yaml, newest_registration_commit,
+    policy_git_read,
+)
 
 ORCHESTRATION_REL = "roadmap/orchestration.yaml"
 WORKFLOW_REL = "roadmap/git-workflow.yaml"
@@ -80,15 +81,6 @@ INSTALLED_REFERENCE = "specy_road.review_policy_pin"
 TRAILER_KEY = "Review-policy:"
 _TRAILER = re.compile(r"^Review-policy: sha256:([0-9a-f]{64}) at ([0-9a-f]{40})$")
 _SCHEMA = Path(__file__).resolve().parent / "schemas" / "policy-acceptance.schema.json"
-
-
-class PolicyUnreadable(ValueError):
-    """A policy input (committed policy, pin trailer, acceptance file) is present but cannot be
-    read."""
-
-
-#: Every failure a read, decode, parse or shape step can raise on bad input (module docstring).
-UNREADABLE = (OSError, ValueError, TypeError, AttributeError, RecursionError, yaml.YAMLError)
 
 
 # --- Which git ref the review policy and roster are read from (:func:`policy_source`) ---
@@ -116,68 +108,6 @@ UNREADABLE = (OSError, ValueError, TypeError, AttributeError, RecursionError, ya
 # path); the gate does not read policy from it.
 
 
-def committed_blob(cwd: Path, tree: str, path: str) -> str | None:
-    """Read a regular file from an immutable tree, distinguishing absence from read failure."""
-    listed = run(["ls-tree", tree, "--", path], cwd)
-    if not listed.ok:
-        raise ValueError(f"{tree}:{path}: {listed.message}")
-    if not listed.out:
-        return None
-    if listed.out.split()[0] not in ("100644", "100755"):
-        raise ValueError(f"{tree}:{path}: expected a regular file")
-    blob = run(["cat-file", "blob", f"{tree}:./{path}"], cwd)
-    if not blob.ok:
-        raise ValueError(f"{tree}:{path}: {blob.message}")
-    return blob.out
-
-
-@lru_cache(maxsize=128)
-def _project_prefix_at(top: Path, oid: str) -> Path:
-    manifest = committed_blob(top, oid, SPECYRD_MANIFEST.as_posix())
-    if manifest is None:
-        # Legacy projects may have only a roadmap manifest. Resolve its directory
-        # from the commit so independent checkouts select the same project.
-        if committed_blob(top, oid, "roadmap/manifest.json") is not None:
-            return Path(".")
-        listing = run(["ls-tree", "-r", "--full-tree", "--name-only", "-z", oid], top)
-        if not listing.ok:
-            raise ValueError(f"{oid}: cannot read the legacy project layout")
-        roots = [Path(name).parent.parent for name in listing.out.split("\0")
-                 if Path(name).parts[-2:] == ("roadmap", "manifest.json")]
-        if not roots:
-            return Path(".")
-        if len(roots) != 1:
-            raise ValueError(f"{oid}: multiple roadmap manifests without a recorded project_root")
-        return roots[0]
-    layout = json.loads(manifest)
-    recorded = layout.get("project_root", ".") if isinstance(layout, dict) else None
-    prefix = Path(recorded) if isinstance(recorded, str) and recorded.strip() else None
-    if prefix is None or prefix.is_absolute() or ".." in prefix.parts:
-        raise ValueError(f"{oid}: invalid project_root in {SPECYRD_MANIFEST}")
-    return prefix
-
-
-def committed_project_tree(root: Path, rev: str) -> tuple[Path, str]:
-    """Git cwd and tree for project-relative reads of the layout recorded at one commit.
-
-    A project directory absent from this checkout still has a subtree object. Reading that
-    tree from the Git root lets the ordinary graph and policy readers serve either layout.
-    """
-    oid = full_sha(root, rev)
-    top = git_root(root)
-    if not oid or top is None:
-        raise ValueError(f"cannot resolve integration commit {rev!r}")
-    prefix = _project_prefix_at(top, oid)
-    if root.resolve() == top / prefix:
-        return root, oid
-    if prefix == Path("."):
-        return top, oid
-    tree = git_text(["rev-parse", "--verify", f"{oid}:{prefix.as_posix()}"], top)
-    if not tree or git_text(["cat-file", "-t", tree], top) != "tree":
-        raise ValueError(f"{oid}: project_root {prefix} has no project tree")
-    return top, tree
-
-
 def project_config(root: Path, ref: str | None) -> tuple[dict, str | None]:
     """The effective review configuration read from the project recorded by the integration ref."""
     try:
@@ -185,16 +115,6 @@ def project_config(root: Path, ref: str | None) -> tuple[dict, str | None]:
     except ValueError as exc:
         return DEFAULT_CONFIG, str(exc)
     return effective_config(cwd, tree)
-
-
-def committed_yaml(repo_root: Path, rev: str, rel: str) -> dict[str, Any]:
-    try:
-        cwd, tree = committed_project_tree(repo_root, rev)
-        text = git_stdout(["show", f"{tree}:./{rel}"], cwd)
-        data = yaml.safe_load(text) if text else None
-    except UNREADABLE:   # an unreadable file is never a traceback
-        return {}
-    return data if isinstance(data, dict) else {}
 
 
 def _hint_branch(repo_root: Path, remote: str) -> str | None:
@@ -409,19 +329,8 @@ def _unreadable_as(what: str) -> Iterator[None]:
         raise PolicyUnreadable(f"{what} cannot be read ({type(e).__name__}: {first})") from e
 
 
-def _git_read(root: Path, args: list[str]) -> str | None:
-    """git's output; ``None`` only when git ran and exited non-zero (a path or commit that is not
-    there). Output git could not deliver or decode (``GitResult.failure``) raises
-    :class:`PolicyUnreadable`: never read as absent."""
-    r = run(args, root)
-    if r.failure:
-        raise PolicyUnreadable(
-            f"`git {' '.join(args)}` output cannot be read ({r.failure}: {r.message})")
-    return r.out if r.ok else None
-
-
 def _yaml_at(root: Path, ref: str, rel: str) -> dict[str, Any]:
-    text = _git_read(root, ["show", f"{ref}:./{rel}"])
+    text = policy_git_read(root, ["show", f"{ref}:./{rel}"])
     if text is None:
         return {}   # not committed there: every key is null
     with _unreadable_as(f"{rel} at {ref}"):
@@ -485,20 +394,6 @@ def pinned_message(root: Path, message: str) -> str:
     return with_policy_trailer(message, digest, head)
 
 
-def newest_registration_commit(root: Path, codename: str, tip: str) -> str | None:
-    """The newest registration commit of ``codename`` reachable from ``tip``, or ``None``.
-
-    ``chore(rm-<codename>): register as in-progress``, the first hit of the ``git log``
-    walk :func:`pin_of` uses. This is that commit, not the policy commit named in its
-    trailer, so a claim with no trailer still has a commit to find.
-    """
-    subject = f"chore(rm-{codename}): {REGISTER_SUBJECT}"
-    log = _git_read(root, ["log", "--format=%H %s", f"--grep={REGISTER_SUBJECT}",
-                           "--fixed-strings", tip]) or ""
-    return next((sha for sha, _, subj in (line.partition(" ") for line in log.splitlines())
-                 if subj.startswith(subject)), None)
-
-
 def pin_of(root: Path, codename: str, tip: str) -> tuple[str, str] | None:
     """``(sha256, commit)`` from the newest registration commit of ``codename`` reachable from
     ``tip``.
@@ -507,7 +402,7 @@ def pin_of(root: Path, codename: str, tip: str) -> tuple[str, str] | None:
     trailer is present but does not parse.
     """
     sha = newest_registration_commit(root, codename, tip)
-    body = sha and _git_read(root, ["log", "-1", "--format=%B", sha]) or ""
+    body = sha and policy_git_read(root, ["log", "-1", "--format=%B", sha]) or ""
     lines = [ln.strip() for ln in body.splitlines() if ln.strip().startswith(TRAILER_KEY)]
     if not lines:
         return None
@@ -547,6 +442,8 @@ def change_lines(root: Path, pinned_commit: str, ref: str) -> list[str]:
 
 
 def acceptance_path(root: Path, node_id: str) -> Path:
+    from specy_road.review_files import reviews_dir
+
     return reviews_dir(root, node_id) / ACCEPTANCE_NAME
 
 
@@ -555,6 +452,8 @@ def read_acceptance(root: Path, node_id: str) -> tuple[dict[str, Any] | None, st
     present but unreadable or invalid (the module's one rule; a directory or a symlink in its place,
     dangling or not, counts as present). The presence check is inside the boundary: an unreadable
     parent is invalid, never absent."""
+    from specy_road.review_files import check_handoff_read
+
     path = acceptance_path(root, node_id)
     try:
         with _unreadable_as(ACCEPTANCE_NAME):

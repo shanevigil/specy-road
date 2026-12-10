@@ -65,11 +65,12 @@ _SOURCES: dict[str, tuple[str, ...]] = {
         "open_chore",
     ),
     "records.decision_publication": (
-        "Landed", "commit_ledger_entry", "decision_lock", "integration_preflight", "recorder", "role_refusal",
+        "Landed", "commit_ledger_entry", "decision_lock", "integration_destination", "integration_preflight",
+        "preview_ledger_entry", "recorder", "role_refusal",
     ),
     "records.decisions": (
         "DECISIONS_REL", "LOCAL", "PREFERENCE", "SHARED", "STANDING_RULE", "active_preferences",
-        "add_entry", "add_preference", "close_entry", "close_shared_criterion",
+        "add_entry", "add_preference", "close_entry", "close_shared_criterion", "committed_decisions",
         "load_checked_decisions", "load_local_decisions", "coordinator_decision_lines",
         "decision_by_id", "decisions_path", "format_open_entry", "format_preference", "load_merged", "next_free_id",
         "open_questions", "read_decisions", "next_decision_id", "write_decisions",
@@ -121,7 +122,7 @@ __all__ = [
     "SHARED", "STANDING_RULE", "Session", "Unsupported", "WorkerError", "active_preferences",
     "add_entry", "add_lesson", "add_preference", "add_sync_parser", "add_terminate", "begin_op",
     "build_orchestration_plan", "chore_node", "chore_prompt", "chore_target", "chores_dir",
-    "claimed_worktree", "close_entry", "close_shared_criterion", "cmd_sync", "complete_op", "conflicts",
+    "claimed_worktree", "close_entry", "close_shared_criterion", "cmd_sync", "committed_decisions", "complete_op", "conflicts",
     "coordinator_decision_lines", "coordinator_preamble", "current_user", "decide",
     "decision_by_id", "decisions_path", "default_agent_id", "display_rel", "end_finished_workers", "end_session",
     "entry_may_process", "env_agent_id", "events_since", "executor_preamble", "fix_check_lines",
@@ -143,7 +144,8 @@ __all__ = [
     "unavailable_prompt_error", "unmatched_roster_ids", "usage", "usage_json_payload",
     "usage_lines", "warn_garden_due", "warn_lines", "worker_ops", "workers_dir", "write_entries",
     "next_decision_id", "write_decisions", "zone_overlaps",
-    "Landed", "commit_ledger_entry", "decision_lock", "integration_preflight", "recorder", "role_refusal",
+    "Landed", "commit_ledger_entry", "decision_lock", "integration_destination", "integration_preflight",
+    "preview_ledger_entry", "recorder", "role_refusal",
 ]
 
 

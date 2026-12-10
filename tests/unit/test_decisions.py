@@ -346,7 +346,7 @@ def test_typed_approval_binds_effect_channel_and_request(action, channel, effect
 
 
 def test_ledger_and_copied_schema_are_read_at_one_integration_object(tmp_path: Path) -> None:
-    from specy_road.operator_decision import committed_decisions
+    from specy_road.orchestration.records.decisions import committed_decisions
     from tests.support.review import commit_file, git
 
     repo = decisions_repo(tmp_path)

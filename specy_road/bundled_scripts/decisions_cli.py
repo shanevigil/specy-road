@@ -11,43 +11,24 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from functools import partial
 from pathlib import Path
 
+from specy_road.bundled_scripts.finish_task import TERMINAL
 from specy_road.cli_args import add_json_arg, add_model_arg
-from specy_road.bundled_scripts.finish_task import TERMINAL, human_criteria
-from specy_road.review_caller import direct_person_refusal
-from specy_road.review_override import (
-    OPERATOR, commit_ledger_entry, decision_lock, integration_preflight, recorder,
-)
-from specy_road.review_target import full_sha
-from specy_road.operator_decision import committed_decisions, criterion_material
+from specy_road.operator_decision import criterion_material, human_criteria
 from specy_road.orchestration import (
-    close_shared_criterion, load_checked_decisions, load_local_decisions, load_merged,
-    next_decision_id, read_decisions,
-)
-from specy_road.roadmap_load import load_roadmap
-from specy_road.orchestration import (
-    PREFERENCE,
-    STANDING_RULE,
-    active_preferences,
-    add_entry,
-    add_preference,
-    close_entry,
-    decision_by_id,
-    decisions_path,
-    format_open_entry,
-    format_preference,
-    open_questions,
-)
-from specy_road.orchestration import LOCAL, SHARED
-from specy_road.orchestration import ROLES
-from specy_road.orchestration import (
-    LESSONS_REL,
-    add_lesson,
-    format_lesson,
-    lessons_path,
+    LESSONS_REL, LOCAL, PREFERENCE, ROLES, SHARED, STANDING_RULE,
+    active_preferences, add_entry, add_lesson, add_preference, close_entry, close_shared_criterion,
+    committed_decisions, decision_by_id, decisions_path, format_lesson, format_open_entry,
+    format_preference, integration_destination, lessons_path, load_checked_decisions,
+    load_local_decisions, load_merged, open_questions, preview_ledger_entry, read_decisions,
     read_lessons,
 )
+from specy_road.review_caller import direct_person_refusal
+from specy_road.review_override import OPERATOR, commit_ledger_entry, free_decision_id, recorder
+from specy_road.review_target import full_sha
+from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
 
 
@@ -145,19 +126,6 @@ def list_lessons(root: Path) -> int:
     return 0
 
 
-def _reserved_entries(root: Path, project: Path, private: bool) -> dict:
-    """IDs already taken in integration or this clone's private overlay."""
-    if private:
-        doc, _ids, errors = load_merged(root, listed=True)
-    else:
-        local, errors = load_local_decisions(root)
-        shared = read_decisions(decisions_path(project))
-        doc = {"entries": shared["entries"] + local.get("entries", [])}
-    if errors:
-        raise ValueError(errors[0])
-    return doc
-
-
 def cmd_add(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
     if err := _kind_flag_error(ns):
@@ -165,11 +133,11 @@ def cmd_add(ns: argparse.Namespace) -> int:
         return 1
 
     def write(project: Path) -> dict:
-        doc = _reserved_entries(root, project, ns.local)
-        if ns.criterion and (problem := _criterion_error(project, ns, doc)):
-            raise ValueError(problem)
+        shared_project = None if ns.local else project
         prefix = {PREFERENCE: "P", STANDING_RULE: "R"}.get(ns.kind, "D")
-        entry_id = ns.id or next_decision_id(doc, prefix)
+        check = partial(_criterion_error, project, ns) if ns.criterion else None
+        entry_id = free_decision_id(shared_project, root, prefix, requested=ns.id,
+                                    check=check, validate_overlay=True)
         if ns.kind in (PREFERENCE, STANDING_RULE):
             return add_preference(
                 project, summary=ns.summary, role=ns.role, models=ns.model, applies_to=ns.applies_to,
@@ -189,9 +157,7 @@ def cmd_add(ns: argparse.Namespace) -> int:
             entry = write(root)
             where = decisions_path(root, ns.local)
         else:
-            ref, error = integration_preflight(root, coordinator=False)
-            if error:
-                raise ValueError(error)
+            ref = integration_destination(root, coordinator=False)
             landed = commit_ledger_entry(root, ref, write, lambda e: f"roadmap: open {ns.kind} {e['id']}")
             if landed.error:
                 raise ValueError(landed.error)
@@ -266,9 +232,7 @@ def cmd_close(ns: argparse.Namespace) -> int:
             return _close_target(root, ns, target, local=True)
         ref = oid = None
         if full_sha(root, "HEAD"):
-            ref, error = integration_preflight(root, coordinator=False)
-            if error:
-                raise ValueError(error)
+            ref = integration_destination(root, coordinator=False)
             oid = full_sha(root, ref)
             doc = committed_decisions(root, oid)
         else:
@@ -285,9 +249,6 @@ def cmd_close(ns: argparse.Namespace) -> int:
 def _confirm_criterion(root: Path, target: dict, answer: str, local: bool,
                        ref: str | None, oid: str | None) -> tuple[dict | None, str]:
     """Check caller and schema before showing the person's criterion and proposed answer."""
-    from specy_road.nested_repos_land import in_temp_worktree
-    from specy_road.runtime_paths import recorded_project_root
-
     if not sys.stdin.isatty() or direct_person_refusal(root):
         raise ValueError(f"{target['id']} is a person's decision: use your interactive terminal "
                          "or the PM GUI's Status window")
@@ -301,17 +262,11 @@ def _confirm_criterion(root: Path, target: dict, answer: str, local: bool,
         material = criterion_material(root, target, oid)
         text = material["criterion_text"]
 
-        def preview(tree: Path) -> None:
-            close_shared_criterion(recorded_project_root(tree) or tree, target, f"{answer} (recorded by {who})",
+        def preview(_tree: Path, project: Path) -> None:
+            close_shared_criterion(project, target, f"{answer} (recorded by {who})",
                                    channel=TERMINAL, recorder=who, ref=ref, expected_material=material, quote=answer)
 
-        with decision_lock(root):
-            try:
-                problem = in_temp_worktree(root, oid, preview)
-            except ValueError as e:
-                raise ValueError(f"{e}; review and publish `specy-road upgrade --only schemas` on integration") from e
-        if problem:
-            raise ValueError(problem)
+        preview_ledger_entry(root, oid, preview)
     print(f"node: {target['node']}\n{target['criterion']}: {text}\nanswer: {answer}")
     where = "private" if local else "shared integration"
     if input(f"Record your words in the {where} ledger? [y/N] ").strip().lower() != "y":

@@ -40,15 +40,14 @@ from specy_road.orchestration import sync_marks
 from specy_road.orchestration import WorkerError, events_since, list_records, load_record
 from specy_road.clock import utc_now_iso
 from specy_road.orchestration import close_entry, decision_by_id, decisions_path, read_decisions
-from specy_road.orchestration import close_shared_criterion, load_local_decisions
-from specy_road.operator_decision import committed_decisions, criterion_material
+from specy_road.orchestration import close_shared_criterion, committed_decisions, integration_destination, load_local_decisions
+from specy_road.operator_decision import criterion_material
 from specy_road.review_target import full_sha
 from specy_road.review_override import (
     OPERATOR,
     PM_GUI,
     blocks_to_settle,
     commit_ledger_entry,
-    integration_preflight,
     over_block_preflight,
     record_over_block, recorder,
     settle_lines,
@@ -224,9 +223,7 @@ def _question_at_destination(root: Path, eid: str) -> tuple[dict | None, str | N
     entry = decision_by_id(local["entries"], eid)
     if entry:
         return entry, None, None
-    ref, why = integration_preflight(root)
-    if why:
-        raise ValueError(why)
+    ref = integration_destination(root)
     oid = full_sha(root, ref)
     doc = committed_decisions(root, oid)
     return decision_by_id(doc["entries"], eid), ref, oid

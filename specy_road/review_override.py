@@ -42,25 +42,24 @@ import os
 import sys
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from specy_road.clock import utc_now_iso
-from specy_road.orchestration.records.decisions import (DECISIONS_REL, STANDING_RULE, decisions_path, next_decision_id, read_decisions,
-                                  standing_rule_active, write_decisions)
-from specy_road.git_subprocess import git_code, git_stdout, git_text
-from specy_road.nested_repos_land import in_temp_worktree
+from specy_road.orchestration.records.decisions import (
+    DECISIONS_REL, STANDING_RULE, committed_decisions, decision_publication_commit, decisions_path,
+    next_decision_id, read_decisions, standing_rule_active, write_decisions,
+)
+from specy_road.git_subprocess import git_stdout, git_text
+from specy_road.merged_branch import merged_into
 from specy_road.orchestration import (
-    Landed, commit_ledger_entry, decision_by_id, decision_lock, integration_preflight, recorder, role_refusal,
+    Landed, commit_ledger_entry, decision_by_id, integration_preflight, preview_ledger_entry, recorder, role_refusal,
 )
 from specy_road.operator_decision import (
-    build_approval, committed_claim, committed_decisions, decision_publication, integration,
-    request_item,
+    build_approval, committed_claim, committed_project_tree, committed_root_commit, integration, request_item,
 )
 from specy_road.git_changed_paths import diff_paths
 from specy_road.review_files import REVIEWS_REL, ReviewFile, project_of, reviews_dir
-from specy_road.review_policy_pin import (
-    committed_project_tree, committed_yaml, newest_registration_commit, policy_digest, policy_source,
-)
+from specy_road.review_policy_pin import policy_digest, policy_source
 from specy_road.review_target import full_sha
 from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
 from specy_road.runtime_paths import project_prefix, rebase_to_project
@@ -117,7 +116,7 @@ def _outcome_applies(root: Path, entry: dict, entries: list[dict], node: dict, g
         return False
     material = request_item(entries, approval)["material"]
     try:
-        current, _, registration = committed_claim(root, oid, node, approval.get("claim_branch"))
+        current, _, registration = committed_claim(root, oid, node, approval.get("claim_branch") or "")
         digest, _ = policy_digest(root, oid)
     except ValueError:
         return False
@@ -161,7 +160,7 @@ def apply_operator_decisions(repo_root: Path, result: GateResult, node: dict[str
             result.settlements.append({"id": entry["id"], "channel": entry["channel"], **approval,
                                        "attestation": "recorder-attested; independent message unavailable",
                                        "offer": request_item(entries, approval),
-                                       "publication": decision_publication(repo_root, ref, entry)})
+                                       "publication": decision_publication_commit(repo_root, ref, entry)})
 
 
 def sheet_tier(text: str | None) -> str | None:
@@ -188,10 +187,9 @@ def tier_permission_problem(root: Path, node: dict[str, Any], ref: str | None) -
     commit = full_sha(root, ref)
     if not commit:
         return "the integration branch could not be resolved, so the sheet's tier cannot be read"
-    nodes = load_roadmap_nodes_at_ref(*committed_project_tree(root, commit)) or []
-    matches = [item for item in nodes if item.get("id") == node["id"]]
-    authoritative = _node_by_key(nodes, node)
-    if authoritative is None or matches != [authoritative]:
+    try:
+        authoritative, _, _ = committed_claim(root, commit, {"id": node["id"], "node_key": node.get("node_key")})
+    except ValueError:
         return f"{node['id']} has no unique matching identity on {ref}"
     sheet = authoritative.get("planning_dir")
     text = _sheet_text(root, commit, authoritative)
@@ -300,16 +298,33 @@ def _answer(ns: argparse.Namespace, sha: str, who: str, settles: list[str], cite
     return text + f" Operator's words: {json.dumps(ns.quote.strip(), ensure_ascii=False)}"
 
 
-def free_decision_id(root: Path, clone: Path) -> str:
-    """The next ``D#`` used in neither ledger under ``root`` nor ``clone``'s
-    ``decisions.local.yaml``. One rule for every new decision entry: ``root`` may be a temporary
-    worktree of the integration branch, which has no local ledger, and the clone's local overlay
-    would hide a shared entry with the same id (``load_merged``). A local id in another clone is not
-    visible here; that clone's overlay can still hide the entry (a documented limit)."""
-    entries = [*(read_decisions(decisions_path(root)).get("entries") or []),
-               *(read_decisions(decisions_path(root, True)).get("entries") or []),
-               *(read_decisions(decisions_path(clone, True)).get("entries") or [])]
-    return next_decision_id({"entries": entries}, "D")
+def free_decision_id(project: Path | None, clone: Path, prefix: str = "D", *,
+                     requested: str | None = None, check: Callable[[dict], str | None] | None = None,
+                     validate_overlay: bool = False) -> str:
+    """Choose a supplied or available ID after checking the entries that share its namespace.
+
+    A shared writer checks its detached integration tree, including questions shadowed
+    in this clone. A private writer checks the same merged view as decisions list.
+    """
+    from specy_road.orchestration import load_local_decisions, load_merged
+
+    if project is None:
+        doc, _, errors = load_merged(clone, listed=True)
+    else:
+        shared = read_decisions(decisions_path(project))
+        if validate_overlay:
+            local, errors = load_local_decisions(clone)
+        else:
+            # Settlement only reserves occupied IDs, including a detached tree's own overlay.
+            local = {"entries": [entry for tree in {project, clone}
+                                 for entry in read_decisions(decisions_path(tree, True)).get("entries") or []]}
+            errors = []
+        doc = {"entries": (shared.get("entries") or []) + (local.get("entries") or [])}
+    if errors:
+        raise ValueError(errors[0])
+    if check and (problem := check(doc)):
+        raise ValueError(problem)
+    return requested or next_decision_id(doc, prefix)
 
 
 def _entry(root: Path, ns: argparse.Namespace, sha: str, answer: str, channel: str | None,
@@ -358,7 +373,7 @@ def settlement_approval(root: Path, ns: argparse.Namespace, gate: GateResult, ex
                 "sheet": node.get("planning_dir"), "tier": sheet_tier(_sheet_text(root, oid, node)),
                 "eligible": sorted([e["id"], e.get("family") or e["id"]] for e, why in
                                    reviewer_reasons(root, node, gate, branch) if why is None),
-                "project": min(git_text(["rev-list", "--max-parents=0", oid], root).splitlines()),
+                "project": committed_root_commit(root, oid),
                 "approvals": sorted([r.model, r.family] for r in gate.approvals),
                 "signed": gate.config["policy"].get("signed_reviews", False),
                 "verifier": gate.verifier_problems, "strong": [list(item) for item in gate.strong_unmet],
@@ -433,7 +448,6 @@ def over_block_preflight(
     (re-read at the fetched tip with a remote). The caller's own checks (the CLI's clean leaf
     checkout) come first."""
     from specy_road.review_gate import evaluate_gate
-    from specy_road.runtime_paths import recorded_project_root
 
     ref, why = integration_preflight(root)
     if why or ref is None:
@@ -449,17 +463,12 @@ def over_block_preflight(
     try:
         pending = settlement_approval(root, ns, gate, node, branch, blocks, who, [])
 
-        def preview(tree: Path) -> None:
-            project = recorded_project_root(tree) or tree
-            try:
-                append_decision(project, root, ns, pending, who, settle_lines(root, gate, blocks), [], "terminal")
-            except ValueError as exc:
-                raise ValueError(f"{exc}; review and publish `specy-road upgrade --only schemas` on integration") from exc
+        def preview(_tree: Path, project: Path) -> None:
+            append_decision(project, root, ns, pending, who, settle_lines(root, gate, blocks), [], "terminal")
 
-        with decision_lock(root):
-            problem = in_temp_worktree(root, gate.integration_oid, preview)
+        preview_ledger_entry(root, gate.integration_oid, preview)
         gate.settlement_digest = pending["request_digest"]
-        return gate, ref, problem
+        return gate, ref, None
     except ValueError as exc:
         return gate, ref, str(exc)
 
@@ -556,7 +565,7 @@ def _narrow_since(repo_root: Path, node: dict[str, Any], approved: str, commit: 
     """
     if not commit:
         return False
-    if git_code(["merge-base", "--is-ancestor", approved, commit], repo_root)[0] != 0:
+    if not merged_into(repo_root, approved, commit):
         return False
     if git_text(["rev-list", "--merges", f"{approved}..{commit}"], repo_root):
         return False
@@ -588,7 +597,7 @@ def _on_integration(repo_root: Path, sha: str) -> bool:
     ref, err = policy_source(repo_root)
     if err or not ref:
         return False
-    return git_code(["merge-base", "--is-ancestor", sha, ref], repo_root)[0] == 0
+    return merged_into(repo_root, sha, ref)
 
 
 def _diff_spec(path: str, prefix: str, node: dict[str, Any]) -> str | None:
@@ -729,7 +738,7 @@ def only_planning_or_review_bookkeeping_since(
     """
     if not records:
         return _narrow_since(repo_root, node, approved, commit)
-    if not commit or git_code(["merge-base", "--is-ancestor", approved, commit], repo_root)[0] != 0:
+    if not commit or not merged_into(repo_root, approved, commit):
         return False
     if not _commits_carry(repo_root, approved, commit, node):
         return False

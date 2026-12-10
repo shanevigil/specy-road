@@ -56,7 +56,8 @@ from typing import Any
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.finish_implementation_check import in_zones, zone_matches
 from specy_road.git_changed_paths import diff_paths
-from specy_road.git_subprocess import git_code, git_text
+from specy_road.git_subprocess import git_text
+from specy_road.merged_branch import merged_into
 from specy_road.integrity import compare_integrity
 from specy_road.integrity_gate import integrity_gate_problems
 from specy_road.orchestration import (
@@ -266,8 +267,7 @@ def delta_problem(repo_root: Path, node: dict[str, Any], approved: str, commit: 
     """Why ``approved..commit`` needs a full review, else ``None``: the delta review rule."""
     if not policy.get("delta_review", True):
         return "policy.delta_review is off"
-    if not commit or same_commit(repo_root, approved, commit) or \
-            git_code(["merge-base", "--is-ancestor", approved, commit], repo_root)[0] != 0:
+    if not commit or same_commit(repo_root, approved, commit) or not merged_into(repo_root, approved, commit):
         return f"{approved} is not an earlier commit of {commit}"
     # commit-bound: a new commit lifts it
     packet = reviews_dir(repo_root, node["id"]) / PACKET_NAME

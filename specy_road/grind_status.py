@@ -22,7 +22,7 @@ from specy_road.brainstorm_session import SESSION_PREFIX, SESSION_SUFFIX, list_s
 from specy_road.review_record_rules import criterion_disputes, owner_question
 from specy_road.bundled_scripts.review_cli import rca_command, review_state
 from specy_road.orchestration.records.decisions import open_questions, recorded_on_sheet
-from specy_road.orchestration.records.decisions import LOCAL, SHARED, load_merged
+from specy_road.orchestration.records.decisions import LOCAL, SHARED, committed_decisions, load_merged
 from specy_road.git_subprocess import git_ok, git_stdout, head_sha
 from specy_road.git_workflow_config import grind_setting, load_git_workflow_config
 from specy_road.history_events import STATUS
@@ -31,7 +31,6 @@ from specy_road.milestone_session import milestone_session_path, read_milestone_
 from specy_road.milestone_subtree import leaf_ids_under_parent, subtree_node_ids
 from specy_road.node_kinds import is_gate
 from specy_road.registry_remote_overlay_merge import read_registry_at_ref
-from specy_road.operator_decision import committed_decisions
 from specy_road.review_override import PM_GUI, integration, over_block_offer
 from specy_road.review_policy_pin import policy_source
 from specy_road.review_target import ReviewTargetError
