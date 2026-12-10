@@ -126,11 +126,14 @@ def test_upgrade_moves_the_keys_once_and_dry_run_writes_nothing(tmp_path: Path, 
 
 def test_upgrade_keeps_each_line_ending_and_blank_line_of_the_file(tmp_path: Path) -> None:
     """A CRLF file keeps every line it had, blank lines included, with its CRLF, and a lone CR, U+0085,
-    U+2028 and U+2029 in a kept comment; the moved key's lines end in ``\\n``. A second run writes nothing."""
+    U+2028 and U+2029 in a kept comment, also inside the ``grind:`` block where each is followed by unindented
+    text: the moved key goes after that whole line, not after one of those breaks. The moved key's lines end in
+    ``\\n``. A second run writes nothing."""
     root = old_repo(tmp_path / "repo")
     gw = root / "roadmap" / "git-workflow.yaml"
     comment = "# " + re.sub("(\r\n|\r|\x85|\u2028|\u2029)", r"\1# ", BREAKS)
-    kept = gw.read_bytes().decode("utf-8").replace("\n", "\r\n") + "\r\ngrind:\r\n  max_empty_retries: 4\r\n"
+    inline = comment.split("\r\n", 1)[1]   # one line holding the four breaks a line can hold
+    kept = gw.read_bytes().decode("utf-8").replace("\n", "\r\n") + "\r\ngrind:\r\n  max_empty_retries: 4\r\n  " + inline + "\r\n"
     tail = f"\r\n{comment}\r\n"
     gw.write_bytes((kept + "\r\ngrind_session_max_limit_waits: 5\r\n" + tail).encode())
     assert run_upgrade(root) == 0
