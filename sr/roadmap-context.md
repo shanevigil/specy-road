@@ -421,6 +421,7 @@ Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.42` on `feature/rm-reviewed-roadmap-merge` since 2026-12-10
+- `M16.8.45` on `feature/rm-operator-decides-leaf-outcome` since 2026-12-10
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
