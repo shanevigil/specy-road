@@ -73,7 +73,7 @@ def _human(f: Facts, reason: str, effect: str) -> Step:
                      "--option", shlex.quote("decline|keep the current review loop"),
                      "--recommendation apply --recommendation-reason", shlex.quote("no agent command would succeed"),
                      "--default decline"])
-    return Step("blocked", cmd, f"blocked: {reason}")
+    return Step("blocked", cmd, f"blocked: {reason}; publish the open question on integration")
 
 
 def _rca_why(f: Facts) -> str:

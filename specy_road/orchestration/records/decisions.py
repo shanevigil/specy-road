@@ -23,12 +23,13 @@ import json
 import re
 import sys
 from datetime import date, datetime
-from functools import cache
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
 from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
 
 from specy_road.runtime_paths import project_template_root
 from specy_road.orchestration.records import write_text
@@ -41,7 +42,7 @@ PREFERENCE = "preference"
 STANDING_RULE = "standing-rule"
 LOCAL = "local"
 SHARED = "shared"
-_SCHEMA_NAME = "decisions.schema.json"
+_SCHEMA_REL = Path("schemas/decisions.schema.json")
 _DECISION_HEADINGS = {"decisions and notes", "decisions"}
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _DECISION_LINE = re.compile(
@@ -70,31 +71,120 @@ def write_decisions(path: Path, doc: dict[str, Any]) -> None:
 
 
 def bundled_schema_path() -> Path:
-    return project_template_root() / "schemas" / _SCHEMA_NAME
+    return project_template_root() / _SCHEMA_REL
 
 
 def schema_path_for_write(project_root: Path) -> Path:
-    consumer = project_root / "schemas" / _SCHEMA_NAME
+    consumer = project_root / _SCHEMA_REL
     if consumer.is_file():
         return consumer
     return bundled_schema_path()
 
 
-@cache
-def _validator(schema_path: Path) -> Draft202012Validator:
-    schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    return Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+@lru_cache(maxsize=32)
+def decision_validator(schema_text: str) -> Draft202012Validator:
+    """Compile a schema by content so refreshing a copied schema takes effect immediately."""
+    from referencing import Registry
+
+    schema = json.loads(schema_text)
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER,
+                                registry=Registry())
+
+
+def ledger_errors(doc: Any, schema_text: str) -> list[str]:
+    """Validate schema shape, action attribution, and request digests."""
+    from referencing.exceptions import Unresolvable
+
+    from specy_road.operator_decision import approval_request_errors
+
+    validator = decision_validator(schema_text)
+    errors = []
+    try:
+        failures = sorted(validator.iter_errors(doc), key=lambda e: list(e.path))
+    except Unresolvable as exc:
+        raise ValueError(f"unresolved decisions schema reference: {exc}") from exc
+    for error in failures:
+        location = "/".join(str(x) for x in error.path) or "(root)"
+        errors.append(f"{location}: {error.message}")
+    if errors:
+        return errors
+    # A valid JSON Schema can still be the wrong schema (for example {} accepts every value).
+    match validator.schema:
+        case {
+            "$id": "https://specy-road.local/schemas/decisions.schema.json",
+            "additionalProperties": False,
+            "properties": {"version": {"const": 1}, "entries": {"items": {"$ref": "#/$defs/entry"}}},
+            "$defs": {"entry": {"additionalProperties": False}},
+        }:
+            pass
+        case _:
+            return ["expected the strict version-1 decisions ledger schema"]
+    entries = doc["entries"]
+    seen = {}
+    for entry in entries:
+        eid = entry["id"]
+        if eid in seen:
+            # Legacy YAML may list the same ordinary mapping twice through an anchor.
+            if (seen[eid] is not entry or entry["kind"] == "standing-rule"
+                    or "approval" in entry or "migration_source" in entry):
+                return ["duplicate decision id in the ledger"]
+        seen[eid] = entry
+    return approval_request_errors(entries)
+
+
+def committed_decisions(root: Path, ref: str) -> dict:
+    """Read the project layout, ledger and copied schema from the same integration object."""
+    from specy_road.operator_decision import committed_blob, committed_project_tree
+
+    cwd, tree = committed_project_tree(root, ref)
+    ledger_path = DECISIONS_REL.as_posix()
+    schema_path = _SCHEMA_REL.as_posix()
+    try:
+        schema = committed_blob(cwd, tree, schema_path)
+        if schema is None:
+            schema = bundled_schema_path().read_text("utf-8")
+        ledger = committed_blob(cwd, tree, ledger_path)
+        doc = yaml.safe_load(ledger) if ledger is not None else {"version": 1, "entries": []}
+        errors = ledger_errors(doc, schema)
+    except (yaml.YAMLError, SchemaError, ValueError, TypeError, KeyError) as exc:
+        raise ValueError(f"{ref}:{ledger_path} and {schema_path}: {exc}") from exc
+    if errors:
+        raise ValueError(f"{ref}:{ledger_path}: " + "; ".join(errors))
+    return doc
+
+
+def decision_publication_commit(root: Path, oid: str, entry: dict) -> str | None:
+    """The first integration commit in the uninterrupted history of this exact receipt.
+
+    A layout change can select an existing ledger without changing its bytes. Check layout
+    and ledger changes on the integration line, using the project and schema at each commit.
+    """
+    from specy_road.git_subprocess import git_text
+
+    revisions = git_text(["log", "--first-parent", "--format=%H", oid, "--",
+                          ":(top,literal).specyrd/manifest.json", f":(top,glob)**/{DECISIONS_REL.as_posix()}",
+                          f":(top,glob)**/{_SCHEMA_REL.as_posix()}"], root)
+    publication = None
+    for revision in (revisions or "").split():
+        try:
+            historical = committed_decisions(root, revision)
+        except ValueError:
+            return None  # an unreadable predecessor cannot establish where the entry first appeared
+        if entry not in historical["entries"]:
+            break
+        publication = revision
+    return publication
 
 
 def schema_errors(doc: Any, schema_path: Path | None = None) -> list[str]:
     path = schema_path or bundled_schema_path()
     if not path.is_file():
         return [f"missing schema at {path}"]
-    out: list[str] = []
-    for err in sorted(_validator(path).iter_errors(doc), key=lambda e: list(e.path)):
-        loc = "/".join(str(x) for x in err.path) if err.path else "(root)"
-        out.append(f"{loc}: {err.message}")
-    return out
+    try:
+        return ledger_errors(doc, path.read_text(encoding="utf-8"))
+    except (SchemaError, OSError, ValueError, TypeError, KeyError) as exc:
+        return [f"{path}: {exc}"]
 
 
 def _asked(asked: str | None) -> str:
@@ -238,9 +328,9 @@ def next_decision_id(doc: dict[str, Any], prefix: str = "D") -> str:
         n += 1
 
 
-def _entry_by_id(doc: dict[str, Any], entry_id: str) -> dict[str, Any] | None:
-    """The first entry of ``doc`` with id ``entry_id``, or ``None``."""
-    return next((e for e in doc.get("entries") or []
+def decision_by_id(entries: list[dict], entry_id: str) -> dict[str, Any] | None:
+    """Return the first entry with the requested ID in this ledger."""
+    return next((e for e in entries
                  if isinstance(e, dict) and e.get("id") == entry_id), None)
 
 
@@ -390,7 +480,7 @@ def add_entry(
     path = decisions_path(root, local)
     doc = read_decisions(path)
     entry_id = decision_id or next_decision_id(doc)
-    if _entry_by_id(doc, entry_id) is not None:
+    if decision_by_id(doc.get("entries") or [], entry_id) is not None:
         raise ValueError(f"decision id {entry_id!r} already exists")
     entry: dict[str, Any] = {
         "id": entry_id,
@@ -436,7 +526,7 @@ def add_preference(
     doc = read_decisions(path)
     entries = doc.setdefault("entries", [])
     entry_id = preference_id or next_decision_id(doc, "P")
-    if _entry_by_id(doc, entry_id) is not None:
+    if decision_by_id(entries, entry_id) is not None:
         raise ValueError(f"decision id {entry_id!r} already exists")
     if expires and (err := _paused_until_error("expires", expires.strip())):
         raise ValueError(err)
@@ -449,7 +539,7 @@ def add_preference(
     entry["asked"] = _asked(asked)
     entry["status"] = "open"
     if supersedes:
-        old = _entry_by_id(doc, supersedes)
+        old = decision_by_id(entries, supersedes)
         if not old or old.get("kind") != PREFERENCE or old.get("status") != "open":
             raise ValueError(f"--supersedes {supersedes!r} is not an open preference")
         _close(old, f"superseded by {entry_id}")
@@ -466,7 +556,7 @@ def close_entry(root: Path, decision_id: str, answer: str, *, sheet_text: str | 
     ``decided_by`` and ``channel`` are recorded when given."""
     path = decisions_path(root, local)
     doc = read_decisions(path)
-    e = _entry_by_id(doc, decision_id)
+    e = decision_by_id(doc.get("entries") or [], decision_id)
     if e is None:
         print(f"error: no decision {decision_id!r} in {path.relative_to(root).as_posix()}",
               file=sys.stderr)
@@ -492,6 +582,13 @@ def _load(root: Path, *, local: bool) -> tuple[dict[str, Any], list[str]]:
     return (doc, []) if not errs else ({}, [f"{rel} fails its schema ({e})" for e in errs])
 
 
+def load_local_decisions(root: Path) -> tuple[dict[str, Any], list[str]]:
+    """Read only this clone's overlay when the shared ledger comes from an integration commit."""
+    if not decisions_path(root, True).exists():
+        return {"version": 1, "entries": []}, []
+    return _load(root, local=True)
+
+
 def merge_ledgers(shared: dict[str, Any], local: dict[str, Any]) -> tuple[dict[str, Any], set[str]]:
     """``shared`` with ``local``'s entries over it by id (local wins), and the ids that came from
     ``local``.
@@ -503,11 +600,29 @@ def merge_ledgers(shared: dict[str, Any], local: dict[str, Any]) -> tuple[dict[s
     return {"version": shared.get("version", 1), "entries": kept + mine}, ids
 
 
-def load_merged(root: Path) -> tuple[dict[str, Any], set[str], list[str]]:
+def _listed_shared(root: Path) -> tuple[dict, list[str]]:
+    """Use integration when displayed from a different branch or an outdated checkout."""
+    from specy_road.git_subprocess import current_branch_name
+    from specy_road.operator_decision import integration
+    from specy_road.review_policy_pin import policy_source
+    from specy_road.review_target import full_sha
+
+    ref, error = policy_source(root)
+    if error:
+        return {}, [error]
+    if not ref or (current_branch_name(root) == integration(ref)[1] and full_sha(root, "HEAD") == full_sha(root, ref)):
+        return _load(root, local=False)
+    try:
+        return committed_decisions(root, ref), []
+    except ValueError as exc:
+        return {}, [str(exc)]
+
+
+def load_merged(root: Path, *, listed: bool = False) -> tuple[dict[str, Any], set[str], list[str]]:
     """The ledger this clone reads: ``(merged doc, local ids, problems)``; with problems the doc is
-    empty."""
-    shared, errs = _load(root, local=False)
-    local, local_errs = _load(root, local=True)
+    empty. With ``listed``, feature checkouts display the committed integration questions."""
+    shared, errs = _listed_shared(root) if listed else _load(root, local=False)
+    local, local_errs = load_local_decisions(root)
     if errs or local_errs:
         return {"version": 1, "entries": []}, set(), errs + local_errs
     doc, ids = merge_ledgers(shared, local)
@@ -520,3 +635,35 @@ def next_free_id(root: Path, prefix: str) -> str:
     both = [*(read_decisions(decisions_path(root)).get("entries") or []),
             *(read_decisions(decisions_path(root, True)).get("entries") or [])]
     return next_decision_id({"entries": both}, prefix)
+
+
+def close_shared_criterion(project: Path, target: dict, answer: str, *, channel: str,
+                           recorder: str, ref: str, expected_material: dict, quote: str) -> dict:
+    """Bind a person's answer to the same question and criterion shown before confirmation."""
+    from specy_road.git_subprocess import git_text
+    from specy_road.operator_decision import build_approval, criterion_material
+
+    oid = git_text(["rev-parse", "HEAD"], project)
+    path = decisions_path(project)
+    doc = read_decisions(path)
+    entry = decision_by_id(doc.get("entries") or [], target["id"])
+    if not entry or entry.get("status") != "open":
+        raise ValueError(f"{target['id']} is no longer open on integration")
+    material = criterion_material(project, entry, oid)
+    if material != expected_material:
+        raise ValueError(f"{target['id']} or its criterion changed; review the new question")
+    # Keep the original open question as shown, independent of the mutable ledger entry.
+    material["question"] = dict(entry)
+    if channel == "terminal":
+        material["proposed_answer"] = quote
+    _close(entry, answer)
+    entry.update(decided_by="operator", channel=channel)
+    entry["approval"] = build_approval(
+        action="criterion-answer", node_key=material["node_key"], claim_branch=material.pop("claim_branch"),
+        registration_commit=material.pop("registration_commit"), source_ref=ref, observed_oid=oid,
+        item_key=entry["id"],
+        material=material, effect={"criterion": entry["criterion"], "answer": answer},
+        recorder=recorder, quote=quote, locator=channel,
+    )
+    write_decisions(path, doc)
+    return entry

@@ -5,8 +5,7 @@
 decision`` entry in ``roadmap/decisions.yaml`` with ``decided_by: operator`` whose answer names the
 commit under review, each counted block it settles (:func:`block_item`: reviewer, commit, findings,
 correctness findings included), any approval shortfall (:func:`shortfall_text`), the operator's
-words and the recorder's git identity; and ``work/reviews/<NODE_ID>/OPERATOR-<commit>.yaml`` holding
-the session. The coordinator form (``--rule``) accepts with limits under an open ``kind:
+words, session and the recorder's git identity. The coordinator form (``--rule``) accepts with limits under an open ``kind:
 standing-rule`` entry instead of the operator's words: it cites two root-cause analyses and two
 alignment reviews by model, path and sha256 (:func:`evidence_problem`), names every counted finding
 in exactly one ``--limit``, never applies to a trust-boundary leaf (:func:`sheet_tier` on the
@@ -15,13 +14,9 @@ the command reads ``SPECY_ROAD_ORCHESTRATION_ROLE`` itself before anything else
 (:func:`role_refusal`; unset is the manual coordinator, and any set value but exactly
 ``coordinator`` is refused).
 
-The entry is the authority and the marker a cache, as ``review defer``'s are
-(:mod:`specy_road.review_defer_rules`). The gate (:func:`apply_operator_decisions`) reads a decision
-only through a marker, and honours it only while the entry is a closed decision of this node with
-``decided_by`` whose answer names the marker's commit, and that commit is the one under review or
-only this leaf's sheet or review bookkeeping changed since
-(:func:`only_planning_or_review_bookkeeping_since`). It then settles only the blocks and the
-shortfall the answer names; every other gate condition applies unchanged.
+The gate reads typed settlements from the ledger and schema at the same integration
+object. Operator words are preserved for audit. The structured effect identifies each
+settled finding and shortfall independently of prose in the entry.
 
 The bookkeeping carry (section below) decides whether a later commit leaves an approval in force.
 Operator decisions call :func:`only_planning_or_review_bookkeeping_since` without ``records`` and
@@ -44,24 +39,28 @@ import dataclasses
 import hashlib
 import json
 import os
-import re
 import sys
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
-import yaml
-
 from specy_road.clock import utc_now_iso
-from specy_road.orchestration.records.decisions import (DECISIONS_REL, STANDING_RULE, decisions_path, next_decision_id, read_decisions,
-                                  standing_rule_active, write_decisions)
-from specy_road.git_subprocess import git_code, git_stdout, git_text
-from specy_road.nested_repos_land import checked_out_in, in_temp_worktree, move_ref
-from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
-from specy_road.review_defer_rules import write_marker
+from specy_road.orchestration.records.decisions import (
+    DECISIONS_REL, STANDING_RULE, committed_decisions, decision_publication_commit, decisions_path,
+    next_decision_id, read_decisions, standing_rule_active, write_decisions,
+)
+from specy_road.git_subprocess import git_stdout, git_text
+from specy_road.merged_branch import merged_into
+from specy_road.orchestration import (
+    Landed, commit_ledger_entry, decision_by_id, integration_preflight, preview_ledger_entry, recorder, role_refusal,
+)
+from specy_road.operator_decision import (
+    build_approval, committed_claim, committed_project_tree, committed_root_commit, integration, offer_bound_here,
+    request_item,
+)
 from specy_road.git_changed_paths import diff_paths
 from specy_road.review_files import REVIEWS_REL, ReviewFile, project_of, reviews_dir
-from specy_road.review_policy_pin import committed_yaml, policy_source
+from specy_road.review_policy_pin import policy_digest, policy_source
 from specy_road.review_target import full_sha
 from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
 from specy_road.runtime_paths import project_prefix, rebase_to_project
@@ -71,14 +70,9 @@ from specy_road.text_sections import find_section, review_tier
 if TYPE_CHECKING:   # review_gate imports this module
     from specy_road.review_gate import GateResult
 
-OPERATOR_PREFIX = "OPERATOR-"
 OPERATOR, COORDINATOR = "operator", "coordinator"
 PM_GUI = "pm-gui"   # the ``channel`` of a decision recorded from the PM GUI's status modal
 APPROVE, ACCEPT_WITH_LIMITS = "approve", "accept-with-limits"
-_SHORTFALL = re.compile(r"approval shortfall: need (\d+), have (\d+)")
-_RULE = re.compile(r"under rule (\S+) by coordinator")
-
-
 def finding_texts(findings: Any) -> list[str]:
     """A record's findings as ``<category>: <text>`` strings, whitespace collapsed, in record
     order."""
@@ -100,88 +94,78 @@ def accepted_line(entry: dict[str, Any]) -> str:
     """What the gate summary, ``handoff status`` and ``review list`` print for an honoured
     decision."""
     if entry["decided_by"] == COORDINATOR:
-        rule = _RULE.search(entry["answer"])[1]   # honoured() requires it
+        rule = entry["approval"]["rule_id"]
         return f"accepted with limits under rule {rule} by coordinator, decision {entry['id']}"
     return f"accepted by operator decision {entry['id']}"
 
 
-def marker_path(repo_root: Path, node_id: str, commit: str) -> Path:
-    """``OPERATOR-<full commit>.yaml`` in the hand-off directory (gitignored, like the reviews)."""
-    return reviews_dir(repo_root, node_id) / f"{OPERATOR_PREFIX}{commit}.yaml"
+def _block_effect(root: Path, gate: GateResult, model: str, review: ReviewFile) -> dict:
+    return {"reviewer": model, "commit": review_commit(gate, root, review),
+            "findings": sorted(finding_texts(review.data.get("findings")))}
 
 
-def _markers(repo_root: Path, node_id: str) -> list[dict[str, Any]]:
-    """The node's readable markers; an unreadable one, or one not shaped as the command writes it,
-    settles nothing."""
-    d = reviews_dir(repo_root, node_id)
-    out = []
-    for p in sorted(d.glob(f"{OPERATOR_PREFIX}*.yaml")) if d.is_dir() else []:
-        try:
-            data = yaml.safe_load(p.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, yaml.YAMLError):
-            continue
-        if isinstance(data, dict) and data.get("node_id") == node_id and \
-                isinstance(data.get("decision"), str) and isinstance(data.get("commit"), str):
-            out.append(data)
-    return out
+def _applicable_rule(entry: dict, node_id: str) -> bool:
+    return (standing_rule_active(entry) and bool(str(entry.get("why_now", "")).strip())
+            and entry.get("node") in (None, node_id))
 
 
-def _ledgers(repo_root: Path, ref: str | None) -> list[dict[str, Any]]:
-    """The working-tree ledger, then the one committed on the integration branch ``ref``: the
-    coordinator commits the entry there, and ``mark-implementation-reviewed`` reads the gate on the
-    leaf branch."""
-    docs: list[Any] = []
+def _outcome_applies(root: Path, entry: dict, entries: list[dict], node: dict, gate: GateResult, oid: str) -> bool:
+    approval = entry["approval"]
+    at = approval["effect"]["candidate"]
+    if entry["node"] != node["id"] or (at != gate.commit and not only_planning_or_review_bookkeeping_since(
+            root, node, at, gate.commit)):
+        return False
+    material = request_item(entries, approval)["material"]
+    if not offer_bound_here(root, policy_source(root)[0], oid, approval, material):
+        return False
     try:
-        docs.append(read_decisions(decisions_path(repo_root)))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError):
-        pass   # an unreadable working-tree ledger honours nothing; the committed one may still
-    if ref:
-        docs.append(committed_yaml(repo_root, ref, DECISIONS_REL.as_posix()))
-    return [d for d in docs if isinstance(d, dict)]
-
-
-def honoured(repo_root: Path, node: dict[str, Any], marker: dict[str, Any], commit: str,
-             ledgers: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """The entry ``marker`` names when the gate honours it at ``commit``, else ``None``: a closed
-    decision of this node with ``decided_by`` whose answer names the marker's commit, which is
-    ``commit`` or only bookkeeping since."""
-    at = marker["commit"]
-    if at != commit and not only_planning_or_review_bookkeeping_since(repo_root, node, at, commit):
-        return None
-    for doc in ledgers:
-        e = next((e for e in doc.get("entries") or [] if isinstance(e, dict) and e.get("id") == marker["decision"]),
-                 None)
-        answer = str((e or {}).get("answer") or "")
-        if e and e.get("status") == "closed" and e.get("kind") == "decision" and e.get("node") == node["id"] \
-                and e.get("decided_by") in (OPERATOR, COORDINATOR) and f"for commit {at}," in answer \
-                and (e["decided_by"] == OPERATOR or _RULE.search(answer)):
-            return e
-    return None
+        current, _, registration = committed_claim(root, oid, node, approval.get("claim_branch") or "")
+        digest, _ = policy_digest(root, oid)
+    except ValueError:
+        return False
+    if (registration != approval.get("registration_commit") or digest != material["policy_digest"]
+            or current.get("acceptance", []) != material["contract"] or current["title"] != material["title"]
+            or current.get("planning_dir") != material.get("sheet")
+            or sheet_tier(_sheet_text(root, oid, current)) != material.get("tier")):
+        return False
+    if entry["channel"] != "standing-rule":
+        return True
+    if material.get("tier") not in ("plain", "behavioural"):
+        return False
+    rule = decision_by_id(entries, approval["rule_id"]) or {}
+    return (_applicable_rule(rule, node["id"]) and rule["why_now"] == approval["quote"]
+            and rule == material.get("rule"))
 
 
 def apply_operator_decisions(repo_root: Path, result: GateResult, node: dict[str, Any], ref: str | None) -> None:
-    """Settle what each honoured decision names (:func:`honoured`): a counted block whose reviewer,
-    commit and findings it names moves to ``ineligible``, and the shortfall it names is settled
-    while the current one is no larger, unless ``policy.signed_reviews`` is on. Without a marker, no
-    ledger is read."""
-    markers = _markers(repo_root, result.node_id) if result.commit else []
-    ledgers = _ledgers(repo_root, ref) if markers else []
-    for marker in markers:
-        entry = honoured(repo_root, node, marker, result.commit, ledgers)
-        if entry is None:
+    """Apply only the enumerated effects of valid settlements at the integration object."""
+    if not ref or not result.commit:
+        return
+    try:
+        entries = committed_decisions(repo_root, ref)["entries"]
+    except ValueError:
+        return
+    for entry in entries:
+        approval = entry.get("approval", {})
+        if approval.get("action") != "leaf-outcome" or approval["node_key"] != node.get("node_key"):
             continue
-        line, answer = accepted_line(entry), entry["answer"]
-        named = [b for b in result.blocks if block_item(b.model, review_commit(result, repo_root, b.review) or "",
-                                                        b.review.data.get("findings")) in answer]
-        for b in named:
-            result.blocks.remove(b)
-            result.ineligible.append((b.review, line))
-        need = _SHORTFALL.search(answer)
-        settles = bool(need and result.approval_count < result.required <= int(need[1])
-                       and result.approval_count >= int(need[2]) and not result.config["policy"].get("signed_reviews"))
-        result.shortfall_settled = result.shortfall_settled or settles
-        if named or settles:
+        effect = approval["effect"]
+        if not _outcome_applies(repo_root, entry, entries, node, result, ref):
+            continue
+        line = accepted_line(entry)
+        named = [b for b in result.blocks if _block_effect(repo_root, result, b.model, b.review) in effect["blocks"]]
+        for block in named:
+            result.blocks.remove(block)
+            result.ineligible.append((block.review, line))
+        settles = (effect["have"] < effect["need"] and result.approval_count < result.required <= effect["need"]
+                   and result.approval_count >= effect["have"] and not result.config["policy"].get("signed_reviews"))
+        if settles or named:
+            result.shortfall_settled |= settles
             result.accepted.append(line)
+            result.settlements.append({"id": entry["id"], "channel": entry["channel"], **approval,
+                                       "attestation": "recorder-attested; independent message unavailable",
+                                       "offer": request_item(entries, approval),
+                                       "publication": decision_publication_commit(repo_root, ref, entry)})
 
 
 def sheet_tier(text: str | None) -> str | None:
@@ -189,32 +173,18 @@ def sheet_tier(text: str | None) -> str | None:
     return review_tier(find_section(text or "", {"tier"}) or "")
 
 
-def role_refusal() -> str | None:
-    """Why the launch role may not record a decision. One rule: unset is the manual coordinator, and
-    the only set value accepted is exactly ``coordinator``; any other, including empty, padded or
-    differently cased, is refused."""
-    raw = os.environ.get(ROLE_ENV)
-    if raw is not None and raw != COORDINATOR:
-        return (f"{ROLE_ENV} is {raw!r}: only the coordinator records an operator decision (unset is the manual "
-                "coordinator); an executor, reviewer or root-cause analyst may not")
-    return None
-
-
-def recorder(root: Path) -> str | None:
-    """``<user.name> <<user.email>>`` from git config, or ``None`` when either is unset."""
-    name, email = (git_text(["config", f"user.{k}"], root) for k in ("name", "email"))
-    return f"{name} <{email}>" if name and email else None
-
-
-def _rule_problem(root: Path, rule_id: str) -> str | None:
-    entries = read_decisions(decisions_path(root)).get("entries") or []
-    e = next((e for e in entries if isinstance(e, dict) and e.get("id") == rule_id), None)
+def _rule_problem(root: Path, rule_id: str, node_id: str, oid: str) -> str | None:
+    try:
+        entries = committed_decisions(root, oid)["entries"]
+    except ValueError as exc:
+        return str(exc)
+    e = decision_by_id(entries, rule_id)
     if e is None:
         return f"--rule {rule_id}: no such entry in {DECISIONS_REL.as_posix()}"
     if e.get("kind") != STANDING_RULE:
         return (f"--rule {rule_id} is a {e.get('kind')} entry, not a standing-rule: only a standing operator rule "
                 "(`decisions add --kind standing-rule`) authorises the coordinator form")
-    return None if standing_rule_active(e) else f"--rule {rule_id} is closed or expired"
+    return None if _applicable_rule(e, node_id) else f"--rule {rule_id} is closed, expired or inapplicable"
 
 
 def tier_permission_problem(root: Path, node: dict[str, Any], ref: str | None) -> str | None:
@@ -222,10 +192,9 @@ def tier_permission_problem(root: Path, node: dict[str, Any], ref: str | None) -
     commit = full_sha(root, ref)
     if not commit:
         return "the integration branch could not be resolved, so the sheet's tier cannot be read"
-    nodes = load_roadmap_nodes_at_ref(root, commit) or []
-    matches = [item for item in nodes if item.get("id") == node["id"]]
-    authoritative = _node_by_key(nodes, node)
-    if authoritative is None or matches != [authoritative]:
+    try:
+        authoritative, _, _ = committed_claim(root, commit, {"id": node["id"], "node_key": node.get("node_key")})
+    except ValueError:
         return f"{node['id']} has no unique matching identity on {ref}"
     sheet = authoritative.get("planning_dir")
     text = _sheet_text(root, commit, authoritative)
@@ -298,19 +267,16 @@ def _fail(msg: str) -> int:
 def blocks_to_settle(root: Path, gate: GateResult, sha: str) -> list[tuple[str, ReviewFile]]:
     """The counted blocks, and those the decision already recorded for ``sha`` settles: a new
     decision replaces its marker, so it names them again."""
-    prior = next((m["decision"] for m in _markers(root, gate.node_id) if m["commit"] == sha), None)
-    again = [(r.data["model"], r) for r, why in gate.ineligible
-             if prior and why.startswith("accepted ") and why.endswith(f"decision {prior}")]
+    again = [(r.data["model"], r) for r, why in gate.ineligible if why in gate.accepted]
     return [(b.model, b.review) for b in gate.blocks] + again
 
 
 def _coordinator_problem(root: Path, ns: argparse.Namespace, gate: GateResult, node: dict[str, Any],
                          blocks: list[tuple[str, ReviewFile]]) -> tuple[str | None, list[dict[str, str]]]:
     """``(why the coordinator form is refused, the cited evidence)``."""
-    from specy_road.review_policy_pin import policy_source
     from specy_road.review_rca import loop_state, rca_parties
 
-    why = _rule_problem(root, ns.rule) or tier_permission_problem(root, node, policy_source(root)[0]) or (
+    why = _rule_problem(root, ns.rule, node["id"], gate.integration_oid) or tier_permission_problem(root, node, gate.integration_oid) or (
         None if blocks else "no block counts at the commit under review; the coordinator form accepts blocks")
     rcas: list[dict[str, str]] = []
     aligns: list[dict[str, str]] = []
@@ -337,16 +303,33 @@ def _answer(ns: argparse.Namespace, sha: str, who: str, settles: list[str], cite
     return text + f" Operator's words: {json.dumps(ns.quote.strip(), ensure_ascii=False)}"
 
 
-def free_decision_id(root: Path, clone: Path) -> str:
-    """The next ``D#`` used in neither ledger under ``root`` nor ``clone``'s
-    ``decisions.local.yaml``. One rule for every new decision entry: ``root`` may be a temporary
-    worktree of the integration branch, which has no local ledger, and the clone's local overlay
-    would hide a shared entry with the same id (``load_merged``). A local id in another clone is not
-    visible here; that clone's overlay can still hide the entry (a documented limit)."""
-    entries = [*(read_decisions(decisions_path(root)).get("entries") or []),
-               *(read_decisions(decisions_path(root, True)).get("entries") or []),
-               *(read_decisions(decisions_path(clone, True)).get("entries") or [])]
-    return next_decision_id({"entries": entries}, "D")
+def free_decision_id(project: Path | None, clone: Path, prefix: str = "D", *,
+                     requested: str | None = None, check: Callable[[dict], str | None] | None = None,
+                     validate_overlay: bool = False) -> str:
+    """Choose a supplied or available ID after checking the entries that share its namespace.
+
+    A shared writer checks its detached integration tree, including questions shadowed
+    in this clone. A private writer checks the same merged view as decisions list.
+    """
+    from specy_road.orchestration import load_local_decisions, load_merged
+
+    if project is None:
+        doc, _, errors = load_merged(clone, listed=True)
+    else:
+        shared = read_decisions(decisions_path(project))
+        if validate_overlay:
+            local, errors = load_local_decisions(clone)
+        else:
+            # Settlement only reserves occupied IDs, including a detached tree's own overlay.
+            local = {"entries": [entry for tree in {project, clone}
+                                 for entry in read_decisions(decisions_path(tree, True)).get("entries") or []]}
+            errors = []
+        doc = {"entries": (shared.get("entries") or []) + (local.get("entries") or [])}
+    if errors:
+        raise ValueError(errors[0])
+    if check and (problem := check(doc)):
+        raise ValueError(problem)
+    return requested or next_decision_id(doc, prefix)
 
 
 def _entry(root: Path, ns: argparse.Namespace, sha: str, answer: str, channel: str | None,
@@ -377,32 +360,65 @@ def settle_lines(root: Path, gate: GateResult, blocks: list[tuple[str, ReviewFil
     return settles
 
 
-def append_decision(root: Path, ns: argparse.Namespace, gate: GateResult, blocks: list[tuple[str, ReviewFile]],
-                    who: str, cited: list[dict[str, str]] | None = None,
-                    channel: str | None = None, clone: Path | None = None) -> tuple[dict[str, Any], list[str]]:
-    """Append the closed decision entry settling ``blocks`` and any shortfall of ``gate`` to the
-    ledger under ``root`` (its id from :func:`free_decision_id`, ``clone`` the checkout whose local
-    ledger is reserved too, ``root`` by default); ``(entry, what it settles)``. ``channel``
-    (:data:`PM_GUI`) says where it was decided. No marker is written: the caller writes it
-    (:func:`write_operator_marker`). Raises ``ValueError`` when ``root``'s copied schema refuses the
-    entry."""
-    sha = str(gate.commit)
-    settles = settle_lines(root, gate, blocks)
-    entry = _entry(root, ns, sha, _answer(ns, sha, who, settles, cited or []), channel, clone or root)
+def settlement_approval(root: Path, ns: argparse.Namespace, gate: GateResult, expected_node: dict,
+                        branch: str | None, blocks: list, who: str, cited: list | None) -> dict:
+    """Reconstruct the offer from its integration object and the evidence in the reviewing clone."""
+    from specy_road.review_caller import harness_markers
+    from specy_road.review_gate import reviewer_reasons
+    from specy_road.operator_decision import settlement_claim
+
+    oid, sha = gate.integration_oid, gate.commit
+    node, claim, registration = settlement_claim(root, oid, ns.source_ref, expected_node, branch, sha)
+    effect = {"candidate": sha, "disposition": ns.decision, "limits": sorted(ns.limit),
+              "blocks": sorted((_block_effect(root, gate, m, r) for m, r in blocks),
+                               key=lambda item: item["reviewer"]),
+              "need": gate.required, "have": gate.approval_count}
+    material = {"node": ns.node_id, "title": node["title"], "contract": node.get("acceptance", []),
+                "policy_digest": policy_digest(root, oid)[0], "evidence": cited or [],
+                "sheet": node.get("planning_dir"), "tier": sheet_tier(_sheet_text(root, oid, node)),
+                "eligible": sorted([e["id"], e.get("family") or e["id"]] for e, why in
+                                   reviewer_reasons(root, node, gate, branch) if why is None),
+                "project": committed_root_commit(root, oid),
+                "approvals": sorted([r.model, r.family] for r in gate.approvals),
+                "signed": gate.config["policy"].get("signed_reviews", False),
+                "verifier": gate.verifier_problems, "strong": [list(item) for item in gate.strong_unmet],
+                "policy_pin": gate.policy_pin, "would_pass": as_if_decided(gate).passed}
+    provenance = {}
+    observed = harness_markers(os.environ)
+    if observed:
+        provenance["observed_harness"] = ", ".join(observed)
+    if "codex" in observed:
+        provenance["observed_thread"] = os.environ["CODEX_THREAD_ID"]
+    quote = ns.quote
+    if ns.rule:
+        rule = decision_by_id(committed_decisions(root, oid)["entries"], ns.rule) or {}
+        if not _applicable_rule(rule, ns.node_id):
+            raise ValueError(f"standing rule {ns.rule} is no longer applicable at {oid}")
+        quote = rule["why_now"]
+        provenance.update(rule_id=ns.rule, rule_oid=oid)
+        material["rule"] = rule
+    return build_approval(
+        action="leaf-outcome", node_key=node["node_key"], claim_branch=claim.get("branch"),
+        registration_commit=registration, source_ref=ns.source_ref, observed_oid=oid, item_key=node["node_key"],
+        material=material, effect=effect, recorder=who, quote=quote, locator=ns.session, **provenance)
+
+
+def append_decision(root: Path, clone: Path, ns: argparse.Namespace, approval: dict, who: str,
+                    settles: list[str], cited: list | None, channel: str | None) -> dict:
+    """Append or reuse the validated, fully rechecked settlement."""
+    sha = approval["effect"]["candidate"]
+    channel = channel or ("standing-rule" if ns.rule else "coordinator-transcription")
+    entry = _entry(root, ns, sha, _answer(ns, sha, who, settles, cited or []), channel, clone)
+    entry["approval"] = approval
     path = decisions_path(root)
     doc = read_decisions(path)
+    prior = next((e for e in doc.get("entries", []) if e.get("approval", {}).get("request_digest")
+                  == entry["approval"]["request_digest"]), None)
+    if prior:
+        return prior
     doc.setdefault("entries", []).append(entry)
     write_decisions(path, doc)
-    return entry, settles
-
-
-def write_operator_marker(repo_root: Path, entry: dict[str, Any], sha: str, session: str) -> Path:
-    """Write ``OPERATOR-<sha>.yaml`` naming ``entry`` in ``repo_root``'s hand-off directory; its
-    path."""
-    marker = marker_path(repo_root, entry["node"], sha)
-    write_marker(marker, {"node_id": entry["node"], "decision": entry["id"], "commit": sha,
-                          "decided_by": entry["decided_by"], "session": session.strip()})
-    return marker
+    return entry
 
 
 def as_if_decided(gate: GateResult) -> GateResult:
@@ -426,38 +442,6 @@ def over_block_offer(root: Path, gate: GateResult) -> dict[str, Any]:
 # --- recording on the integration branch (shared with the PM GUI) ---
 
 
-def integration(ref: str) -> tuple[str | None, str]:
-    """``(remote or None, branch)`` of the ref the gate reads policy from."""
-    if ref.startswith("refs/remotes/"):
-        remote, ib = ref.removeprefix("refs/remotes/").split("/", 1)
-        return remote, ib
-    return None, ref.removeprefix("refs/heads/")
-
-
-def integration_preflight(root: Path) -> tuple[str | None, str | None]:
-    """``(the integration ref, why a decision may not be recorded on it)``: the role rule, git
-    identity, the policy source, then with a remote a fetch of the integration branch, or with none
-    a clean holder of it."""
-    if why := role_refusal():
-        return None, why
-    if not recorder(root):
-        return None, "git identity: set git user.name and user.email; the decision entry names who recorded it"
-    ref, err = policy_source(root)
-    if ref is None:
-        return None, err or "no integration branch to record the decision on"
-    remote, ib = integration(ref)
-    if remote:   # the gate reads only the remote-tracking ref: read the policy at the fetched tip
-        code, out = git_code(["fetch", remote, ib], root)
-        if code != 0:
-            return ref, f"git fetch {remote} {ib} failed: {out}"
-    elif (holder := checked_out_in(root, ib)) is not None:
-        status = git_text(["status", "--porcelain", "--untracked-files=no"], holder)
-        if status is None or status:
-            return ref, (f"{ib} is checked out in {holder} with uncommitted changes (or an unreadable "
-                         "status); commit or stash them there first")
-    return ref, None
-
-
 def over_block_preflight(
     root: Path, node: dict[str, Any], gate: GateResult, branch: str
 ) -> tuple[GateResult, str | None, str | None]:
@@ -473,57 +457,25 @@ def over_block_preflight(
     ref, why = integration_preflight(root)
     if why or ref is None:
         return gate, ref, why
-    if integration(ref)[0]:
-        gate = evaluate_gate(root, node, gate.commit, branch=branch)
+    gate = evaluate_gate(root, node, gate.commit, branch=branch)
     after = as_if_decided(gate)
     if not after.passed:
         return gate, ref, "settling the block(s) would not pass the gate: " + "; ".join(after.problems())
-    return gate, ref, None
+    ns = argparse.Namespace(node_id=node["id"], decision=APPROVE, rule=None, limit=[],
+                            quote="pending confirmation", session="terminal", source_ref=ref)
+    blocks = blocks_to_settle(root, gate, gate.commit)
+    who = recorder(root)
+    try:
+        pending = settlement_approval(root, ns, gate, node, branch, blocks, who, [])
 
+        def preview(_tree: Path, project: Path) -> None:
+            append_decision(project, root, ns, pending, who, settle_lines(root, gate, blocks), [], "terminal")
 
-@dataclasses.dataclass
-class Landed:
-    """A ledger commit on the integration branch: the entry written, the commit and where it went,
-    or why not (``error``: nothing was recorded)."""
-    where: str
-    entry: dict[str, Any] | None = None
-    commit: str | None = None
-    error: str | None = None
-
-
-def commit_ledger_entry(root: Path, ref: str, write: Callable[[Path], dict[str, Any]],
-                        message: Callable[[dict[str, Any]], str]) -> Landed:
-    """Run ``write(project root)`` in a detached temporary worktree of ``ref``'s tip, commit only
-    the project's ledger there with ``message(entry)``, then push it fast-forward only, or with no
-    remote move the local branch by compare-and-swap (a worktree holding it follows). No checkout of
-    the repository is touched otherwise. A ``ValueError`` from ``write`` (a copied schema refusing
-    the entry) is an error naming refresh-schemas."""
-    remote, ib = integration(ref)
-    out = Landed(where=f"{remote}/{ib}" if remote else f"local {ib}")
-    tip, prefix = git_text(["rev-parse", ref], root) or "", project_prefix(root)
-    rel = f"{prefix}{DECISIONS_REL.as_posix()}"
-
-    def commit(tree: Path) -> str | None:
-        try:
-            entry = write(tree / prefix)
-        except ValueError as e:   # a copied schema from before decided_by or channel
-            return f"{e}; run `specy-road upgrade --only schemas`"
-        git_code(["add", "--", rel], tree)
-        code, text = git_code(["commit", "-q", "-m", message(entry), "--", rel], tree)
-        if code != 0:
-            return f"the decision commit failed: {text}"
-        new = git_text(["rev-parse", "HEAD"], tree) or ""
-        if remote:
-            code, text = git_code(["push", remote, f"HEAD:refs/heads/{ib}"], tree)
-            if code != 0:
-                return f"git push {remote} HEAD:refs/heads/{ib} was refused: {text}"
-        elif err := move_ref(root, f"refs/heads/{ib}", tip, new, checked_out_in(root, ib), "the decision commit"):
-            return err
-        out.entry, out.commit = entry, new
-        return None
-
-    out.error = in_temp_worktree(root, tip, commit)
-    return out
+        preview_ledger_entry(root, gate.integration_oid, preview)
+        gate.settlement_digest = pending["request_digest"]
+        return gate, ref, None
+    except ValueError as exc:
+        return gate, ref, str(exc)
 
 
 @dataclasses.dataclass
@@ -535,24 +487,51 @@ class OverBlockRecord:
     gate: GateResult | None = None
 
 
+def publish_settlement(root: Path, ns: argparse.Namespace, gate: GateResult, node: dict, branch: str | None,
+                       who: str, cited: list[dict] | None = None, channel: str | None = None) -> tuple[Landed, list]:
+    """Revalidate the evidence and branch for each publication attempt."""
+    from specy_road.review_gate import evaluate_gate
+
+    blocks = blocks_to_settle(root, gate, gate.commit)
+    settles = settle_lines(root, gate, blocks)
+    try:
+        expected = gate.settlement_digest or settlement_approval(
+            root, ns, gate, node, branch, blocks, who, cited)["request_digest"]
+    except ValueError as exc:
+        return Landed(ns.source_ref, error=str(exc)), settles
+
+    def publish(project: Path) -> dict:
+        oid = full_sha(project, "HEAD")
+        current = evaluate_gate(root, node, gate.commit, branch=branch, integration_oid=oid)
+        fresh = blocks_to_settle(root, current, current.commit)
+        if ns.rule:
+            why, evidence = _coordinator_problem(root, ns, current, node, fresh)
+            if why or evidence != cited:
+                raise ValueError(why or "the cited evidence changed")
+        approval = settlement_approval(root, ns, current, node, branch, fresh, who, cited)
+        if approval["request_digest"] != expected:
+            raise ValueError("the decision material changed; inspect the current decision offer")
+        return append_decision(project, root, ns, approval, who, settles, cited, channel)
+
+    landed = commit_ledger_entry(root, ns.source_ref, publish,
+                                 lambda entry: f"roadmap: publish {entry['id']} for {ns.node_id}")
+    return landed, settles
+
+
 def record_over_block(root: Path, node: dict[str, Any], gate: GateResult, ref: str, reason: str, branch: str, *,
                       session: str, channel: str | None = None) -> OverBlockRecord:
     """Commit the operator decision settling ``gate``'s blocks on the integration branch from a
-    temporary worktree of the tip the gate read (:func:`commit_ledger_entry`), then write the marker
-    here with ``session`` and re-evaluate the gate. Nothing is written here when the commit does not
+    temporary worktree of the tip the gate read (:func:`commit_ledger_entry`), then re-evaluate
+    the gate against the published decision. Nothing is written here when the commit does not
     land."""
     from specy_road.review_gate import evaluate_gate
 
     sha = str(gate.commit)
-    ns = argparse.Namespace(node_id=node["id"], decision=APPROVE, quote=reason, rule=None, limit=[], session=session)
-    blocks, who = blocks_to_settle(root, gate, sha), str(recorder(root))
-    landed = commit_ledger_entry(
-        root, ref, lambda project: append_decision(project, ns, gate, blocks, who, channel=channel, clone=root)[0],
-        lambda entry: f"roadmap: operator decision {entry['id']} approves {node['id']} over the block")
+    ns = argparse.Namespace(node_id=node["id"], decision=APPROVE, quote=reason, rule=None, limit=[], session=session, source_ref=ref)
+    landed, _ = publish_settlement(root, ns, gate, node, branch, str(recorder(root)), channel=channel or "terminal")
     if landed.error or landed.entry is None:
         return OverBlockRecord(landed)
-    marker = write_operator_marker(root, landed.entry, sha, session)
-    return OverBlockRecord(landed, marker, evaluate_gate(root, node, sha, branch=branch))
+    return OverBlockRecord(landed, DECISIONS_REL, evaluate_gate(root, node, sha, branch=branch))
 
 
 # --- The bookkeeping carry: whether a later commit leaves an approval in force ---
@@ -561,7 +540,7 @@ CARRY_NOTE = ("; approvals still count (only roadmap, planning or review bookkee
               "the reviewed commit)")
 
 # Review policy a reviewer must see. Under roadmap/, but not bookkeeping.
-_POLICY = ("roadmap/orchestration.yaml", "roadmap/git-workflow.yaml")
+_POLICY = ("roadmap/orchestration.yaml", "roadmap/git-workflow.yaml", DECISIONS_REL.as_posix())
 
 
 def _leaf_files(node: dict[str, Any]) -> tuple[str, str]:
@@ -591,7 +570,7 @@ def _narrow_since(repo_root: Path, node: dict[str, Any], approved: str, commit: 
     """
     if not commit:
         return False
-    if git_code(["merge-base", "--is-ancestor", approved, commit], repo_root)[0] != 0:
+    if not merged_into(repo_root, approved, commit):
         return False
     if git_text(["rev-list", "--merges", f"{approved}..{commit}"], repo_root):
         return False
@@ -623,7 +602,7 @@ def _on_integration(repo_root: Path, sha: str) -> bool:
     ref, err = policy_source(repo_root)
     if err or not ref:
         return False
-    return git_code(["merge-base", "--is-ancestor", sha, ref], repo_root)[0] == 0
+    return merged_into(repo_root, sha, ref)
 
 
 def _diff_spec(path: str, prefix: str, node: dict[str, Any]) -> str | None:
@@ -712,7 +691,8 @@ def _sheet_text(repo_root: Path, commit: str, node: dict[str, Any]) -> str | Non
     rel = node.get("planning_dir")
     if not isinstance(rel, str) or not rel.strip() or Path(rel).is_absolute() or ".." in Path(rel).parts:
         return None
-    return git_stdout(["show", f"{commit}:./{rel}"], repo_root)
+    cwd, tree = committed_project_tree(repo_root, commit)
+    return git_stdout(["show", f"{tree}:./{rel}"], cwd)
 
 
 def _contract_problem(before: dict[str, Any], after: dict[str, Any]) -> str | None:
@@ -737,7 +717,7 @@ def _evidence_problem(repo_root: Path, approved: str, commit: str,
                       node: dict[str, Any]) -> str | None:
     """Why this leaf's own contract refuses a carry the paths would allow."""
     before, after = (
-        _node_by_key(load_roadmap_nodes_at_ref(repo_root, ref) or [], node) for ref in (approved, commit)
+        _node_by_key(load_roadmap_nodes_at_ref(*committed_project_tree(repo_root, ref)) or [], node) for ref in (approved, commit)
     )
     if before is None or after is None:
         return "this leaf's graph cannot be resolved"
@@ -763,7 +743,7 @@ def only_planning_or_review_bookkeeping_since(
     """
     if not records:
         return _narrow_since(repo_root, node, approved, commit)
-    if not commit or git_code(["merge-base", "--is-ancestor", approved, commit], repo_root)[0] != 0:
+    if not commit or not merged_into(repo_root, approved, commit):
         return False
     if not _commits_carry(repo_root, approved, commit, node):
         return False

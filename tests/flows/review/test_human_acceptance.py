@@ -3,7 +3,7 @@
 An item a person must satisfy (approve wording, supply a link) made both
 reviewers spend full runs and then block. Marked ``human:`` it is ``n/a`` for a
 review, and the leaf finishes only once a person has closed its
-``decisions.yaml`` entry, committed on the leaf or integration branch (M22.69);
+``decisions.yaml`` entry, published on the integration branch;
 a planning-sheet ``A#:`` line no longer counts, since any agent can write it.
 """
 
@@ -17,10 +17,10 @@ import yaml
 
 from specy_road.bundled_scripts import decisions_cli, finish_task, review_cli
 from specy_road.orchestration.role_prompt_rca import reviewer_preamble
-from specy_road.orchestration.records.decisions import read_decisions
 from specy_road.bundled_scripts.finish_task import human_acceptance_ids, undecided_human_items
 from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
 from tests.support.review import NODE, commit_file, make_review_repo, git
+from tests.support.extracted.review_override import rebind
 from tests.support.extracted.gui_app_pm_decisions import (
     answer,
     client,
@@ -38,7 +38,10 @@ CHUNK = "roadmap/phases/M1.json"
 
 def _human_repo(tmp_path: Path) -> Path:
     repo = make_review_repo(tmp_path)
+    git(repo, "checkout", "-q", "dev")
     commit_file(repo, CHUNK, json.dumps({"nodes": [HUMAN_NODE]}), "mark A2 human")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    git(repo, "merge", "-q", "--no-edit", "dev")
     return repo
 
 
@@ -84,7 +87,7 @@ def test_reviewer_is_told_to_skip_a_human_item() -> None:
     assert "`human:`" in text and "mark it `n/a`" in text and "write `human` as its reason" in text
 
 
-def test_finish_refuses_until_a_person_closes_the_ledger_entry(tmp_path: Path, capsys) -> None:
+def test_finish_refuses_until_a_person_closes_the_ledger_entry(tmp_path: Path, capsys, monkeypatch) -> None:
     repo = _human_repo(tmp_path)
     before = git(repo, "rev-parse", "HEAD")
     code, undecided, text = _status(repo, capsys)
@@ -98,7 +101,13 @@ def test_finish_refuses_until_a_person_closes_the_ledger_entry(tmp_path: Path, c
     assert "implementation review is required" not in err
     assert git(repo, "rev-parse", "HEAD") == before
 
-    commit_file(repo, LEDGER, _ledger(_closed()), "a person decides A2")   # F8: on the leaf branch
+    commit_file(repo, LEDGER, _ledger(_closed()), "feature-only answer")
+    assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == ["A2"]
+    assert _add(repo, "--id", "H1") == 0
+    monkeypatch.delenv(ROLE_ENV, raising=False)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _p="": "y")
+    assert _close(repo) == 0
     assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == []
     err = _finish_err(repo, capsys)
     assert "no person's decision" not in err
@@ -128,20 +137,21 @@ def test_only_a_committed_person_closed_entry_decides(tmp_path: Path, capsys, se
     assert "no person's decision: A2." in _finish_err(repo, capsys)
 
 
-def test_an_entry_committed_on_the_integration_branch_counts(tmp_path: Path) -> None:
+def test_an_untyped_closure_on_the_integration_branch_cannot_decide_a_criterion(tmp_path: Path) -> None:
     repo = _human_repo(tmp_path)
     git(repo, "checkout", "-q", "dev")
     commit_file(repo, LEDGER, _ledger(_closed()), "decided on dev")
     git(repo, "checkout", "-q", "feature/rm-thing")
     assert undecided_human_items(repo, HUMAN_NODE, None) == ["A2"]   # no integration ref: the leaf HEAD alone
-    assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == []
+    assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == ["A2"]
 
 
 def test_the_pm_gui_answer_decides_the_criterion(tmp_path: Path, monkeypatch, capsys) -> None:
     """F9: the GUI's own close path, committed and pushed on the integration branch only."""
     monkeypatch.delenv(ROLE_ENV, raising=False)   # the manual coordinator
     lay = layout(tmp_path, monkeypatch)
-    commit_file(lay.leaf, CHUNK, json.dumps({"nodes": [HUMAN_NODE]}), "mark A2 human")
+    lay.on_dev(CHUNK, json.dumps({"nodes": [HUMAN_NODE]}), "mark A2 human")
+    git(lay.leaf, "merge", "-q", "--no-edit", "dev")
     with_questions(lay, _entry())
     assert answer(client(), "H1", "A", "wording approved").status_code == 200
     entry = ledger_at(lay, "origin/dev")["H1"]
@@ -169,7 +179,7 @@ def _add(repo: Path, *extra: str, kind: str = "human-action", criterion: str = "
 def _criterion_repo(tmp_path: Path) -> Path:
     repo = _human_repo(tmp_path)
     assert _add(repo, "--id", "H1") == 0
-    assert read_decisions(repo / LEDGER)["entries"][0]["criterion"] == "A2"
+    assert yaml.safe_load(git(repo, "show", f"dev:{LEDGER}"))["entries"][0]["criterion"] == "A2"
     return repo
 
 
@@ -184,9 +194,9 @@ def test_add_criterion_refusals_write_nothing(tmp_path: Path, capsys, kind: str,
     repo = _criterion_repo(tmp_path)   # an open A2 entry already
     if local:
         (repo / "roadmap" / "decisions.local.yaml").write_text(local)
-    before = (repo / LEDGER).read_bytes()
+    before = git(repo, "rev-parse", "dev")
     assert _add(repo, kind=kind, criterion=criterion) == 1
-    assert (repo / LEDGER).read_bytes() == before
+    assert git(repo, "rev-parse", "dev") == before
 
 
 def _close(repo: Path) -> int:
@@ -211,7 +221,7 @@ def _unset_identity(repo: Path, monkeypatch) -> None:
 def test_a_criterion_close_refused_writes_nothing(tmp_path: Path, monkeypatch, capsys, tty, role, reply,
                                                   identity) -> None:
     repo = _criterion_repo(tmp_path)
-    before = (repo / LEDGER).read_bytes()
+    before = git(repo, "rev-parse", "dev")
     monkeypatch.setattr("sys.stdin.isatty", lambda: tty)
     monkeypatch.setattr("builtins.input", lambda _p="": reply)
     if role is None:
@@ -221,11 +231,23 @@ def test_a_criterion_close_refused_writes_nothing(tmp_path: Path, monkeypatch, c
     if not identity:
         _unset_identity(repo, monkeypatch)
     assert _close(repo) == 1
-    assert (repo / LEDGER).read_bytes() == before
+    assert git(repo, "rev-parse", "dev") == before
 
 
-def test_a_person_at_a_terminal_closes_the_criterion(tmp_path: Path, monkeypatch, capsys) -> None:
+@pytest.mark.parametrize("integration_prefix", ["", "moved/"])
+def test_a_person_at_a_terminal_closes_the_criterion(
+    tmp_path: Path, monkeypatch, capsys, integration_prefix: str,
+) -> None:
     repo = _criterion_repo(tmp_path)
+    if integration_prefix:
+        git(repo, "checkout", "-q", "dev")
+        moved = integration_prefix.rstrip("/")
+        (repo / moved).mkdir()
+        git(repo, "mv", "roadmap", "planning", "schemas", moved)
+        commit_file(repo, ".specyrd/manifest.json", json.dumps({"project_root": moved}),
+                    "move the authoritative project")
+        git(repo, "checkout", "-q", "feature/rm-thing")
+        assert not (repo / moved).exists()
     monkeypatch.delenv(ROLE_ENV, raising=False)
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _p="": "y")
@@ -233,9 +255,73 @@ def test_a_person_at_a_terminal_closes_the_criterion(tmp_path: Path, monkeypatch
     assert _close(repo) == 0
     shown = capsys.readouterr().out
     assert "M1.1" in shown and "A2: human: the maintainer approves the wording" in shown and "approved" in shown
-    e = read_decisions(repo / LEDGER)["entries"][0]
+    e = yaml.safe_load(git(repo, "show", f"dev:{integration_prefix}{LEDGER}"))["entries"][0]
     assert (e["status"], e["decided_by"], e["channel"]) == ("closed", "operator", "terminal")
     assert e["answer"] == "approved (recorded by T <t@e.com>)"
-    git(repo, "add", LEDGER)
-    git(repo, "commit", "-qm", "a person decides A2")
-    assert undecided_human_items(repo, HUMAN_NODE, None) == []
+    assert e["approval"]["action"] == "criterion-answer"
+    assert e["approval"]["request"]["items"][0]["material"]["proposed_answer"] == "approved"
+    assert not (repo / LEDGER).exists()
+    assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == []
+
+
+@pytest.mark.parametrize("scope", [{"project": "f" * 40}, {"source_ref": "refs/heads/other-branch"}],
+                         ids=["other-project", "other-source"])
+def test_an_answer_bound_elsewhere_decides_nothing(tmp_path: Path, monkeypatch, scope: dict) -> None:
+    repo = _criterion_repo(tmp_path)
+    monkeypatch.delenv(ROLE_ENV, raising=False)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _p="": "y")
+    assert _close(repo) == 0 and undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == []
+    entry = yaml.safe_load(git(repo, "show", f"dev:{LEDGER}"))["entries"][0]
+    git(repo, "checkout", "-q", "dev")
+    commit_file(repo, LEDGER, _ledger(rebind(entry, **scope)), "rebind the answer")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == ["A2"]
+
+
+def test_criterion_changed_during_confirmation_stays_open(tmp_path: Path, monkeypatch) -> None:
+    repo = _criterion_repo(tmp_path)
+    monkeypatch.delenv(ROLE_ENV, raising=False)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+
+    def confirm(_prompt):
+        git(repo, "checkout", "-q", "dev")
+        node = {**HUMAN_NODE, "acceptance": ["a.py exists", "human: approve a different release"]}
+        commit_file(repo, CHUNK, json.dumps({"nodes": [node]}), "Change the criterion")
+        git(repo, "checkout", "-q", "feature/rm-thing")
+        return "y"
+
+    monkeypatch.setattr("builtins.input", confirm)
+    assert _close(repo) == 1
+    entry = yaml.safe_load(git(repo, "show", f"dev:{LEDGER}"))["entries"][0]
+    assert entry["status"] == "open" and "approval" not in entry
+
+
+def test_an_old_integration_schema_refuses_a_criterion_before_confirmation(tmp_path: Path, monkeypatch, capsys) -> None:
+    from specy_road.runtime_paths import project_template_root
+
+    repo = _criterion_repo(tmp_path)
+    git(repo, "checkout", "-q", "dev")
+    schema = json.loads((project_template_root() / "schemas/decisions.schema.json").read_text())
+    del schema["$defs"]["entry"]["properties"]["approval"]
+    commit_file(repo, "schemas/decisions.schema.json", json.dumps(schema), "Older strict schema")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    head = git(repo, "rev-parse", "dev")
+    monkeypatch.delenv(ROLE_ENV, raising=False)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    assert _close(repo) == 1
+    captured = capsys.readouterr()
+    assert "specy-road upgrade --only schemas" in captured.err and "publish" in captured.err
+    assert "Record your words" not in captured.out and git(repo, "rev-parse", "dev") == head
+
+
+def test_busy_repository_refuses_before_criterion_confirmation(tmp_path: Path, monkeypatch) -> None:
+    from specy_road.repo_lock import pickup_finish_lock
+
+    repo = _criterion_repo(tmp_path)
+    before = git(repo, "rev-parse", "dev")
+    monkeypatch.delenv(ROLE_ENV, raising=False)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    with pickup_finish_lock(repo, operation="other writer"):
+        assert _close(repo) == 1
+    assert git(repo, "rev-parse", "dev") == before

@@ -50,11 +50,7 @@ from specy_road.cli_args import add_json_arg, add_model_arg, add_ref_arg
 from specy_road.cli import ALIASES_REMOVED_IN, warn_deprecated
 from specy_road.cli_entry import run_cli
 from specy_road.clock import utc_now_iso
-from specy_road.orchestration import (
-    DECISIONS_REL, entry_may_process, guidance_problem, is_available, may_handle, node_sensitivity,
-    unavailability_reason,
-)
-from specy_road.orchestration_config import is_rostered_reviewer, substitute_for
+from specy_road.orchestration import is_available
 from specy_road.git_subprocess import git_text
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.roadmap_load import load_roadmap
@@ -66,7 +62,7 @@ from specy_road.review_files import (
     review_path, reviews_dir, reviews_root, round_span, write_review,
 )
 from specy_road.review_gate_ready import add_ready_parser, empty_ready_error
-from specy_road.review_gate import GateResult, Identity, evaluate_gate, item_label, trial_merge, writers
+from specy_road.review_gate import GateResult, evaluate_gate, item_label, reviewer_reasons, trial_merge
 from specy_road import review_caller, review_lock, safe_write
 from specy_road.review_lock import ReviewRunBusy, filing_busy
 from specy_road.review_rejected import run_review_record
@@ -85,12 +81,12 @@ from specy_road.review_override import (
     ACCEPT_WITH_LIMITS,
     APPROVE,
     _coordinator_problem,
-    append_decision,
+    publish_settlement,
     as_if_decided,
     blocks_to_settle,
     recorder,
     role_refusal,
-    write_operator_marker,
+    integration_preflight,
 )
 from specy_road.orphaned_claims import orphaned_claims, report_lines
 from specy_road.review_run_status import (extend_handoff_refused, print_refused_list, refused_by_model,
@@ -135,52 +131,6 @@ from specy_road.orchestration import list_records
 # approval would satisfy it.
 
 
-def _rejected(repo_root: Path, gate: Any) -> dict[str, str]:
-    """Model -> why its record at the commit under review does not count (invalid or ineligible)."""
-    counted = {c.model for c in gate.approvals + gate.blocks}
-    out: dict[str, str] = {}
-    for r in gate.invalid:
-        if r.data.get("model") and (not r.data.get("commit")
-                                    or same_commit(repo_root, r.data["commit"], gate.commit)):
-            out.setdefault(str(r.data["model"]),
-                           f"rejected record {r.path.name}: {'; '.join(r.errors)}")
-    for r, why in gate.ineligible:
-        if r.data["model"] not in counted:
-            out.setdefault(r.data["model"], f"rejected record {r.path.name}: {why}")
-    return out
-
-
-def _roster_reason(repo_root: Path, config: dict[str, Any], node: dict[str, Any], model: str,
-                   counting: set[str] | frozenset[str] = frozenset()) -> str | None:
-    """Why the roster itself keeps ``model`` from reviewing ``node``, else ``None``."""
-    entry = next(e for e in config["roster"] if e.get("id") == model)
-    if not is_rostered_reviewer(config, model) and \
-            substitute_for(config, node["id"], model) is None:
-        return (f"not a reviewer role (roles: {', '.join(entry.get('roles') or []) or 'none'}) "
-                "and no active substitution")
-    if not may_handle(entry, node_sensitivity(node)):
-        return (f"{node['id']} is {node_sensitivity(node)!r}; it may process only "
-                f"{entry_may_process(entry)}")
-    no_key = config["policy"].get("signed_reviews") and not entry.get("public_key")
-    if why := ("policy requires signed reviews and its roster entry has no public_key" if no_key
-               else guidance_problem(repo_root, config, entry)):
-        return why
-    if model not in counting and not is_available(entry):
-        return f"unavailable ({unavailability_reason(entry) or 'availability'})"
-    return None
-
-
-def _same_family(gate: Any, model: str, family: str | None) -> str | None:
-    """A counted approval of the family from another model; for a counted model, only an earlier
-    one, since the gate counts the family once."""
-    if not gate.distinct_families:
-        return None
-    mine = next((i for i, a in enumerate(gate.approvals) if a.model == model), len(gate.approvals))
-    other = next((a for a in gate.approvals[:mine] if a.family == family), None)
-    return (f"same family ({family}) as {other.model}'s approval, which already counts"
-            if other else None)
-
-
 def _human_text(gate: Any, node_id: str, branch: str | None, key: str) -> str:
     """The human row: a milestone's id form; for a leaf (``branch``), the id-less command run on its
     branch, and whether it approves over the counted blocks
@@ -215,16 +165,10 @@ def reviewer_eligibility(repo_root: Path, node: dict[str, Any], gate: Any,
     ``reason``."""
     if gate.passed or gate.config_error or gate.commit is None:
         return []
-    config, rejected = gate.config, _rejected(repo_root, gate)
-    authors = writers(repo_root, node["id"], branch, Identity(repo_root, config))
     counting = {a.model for a in gate.approvals}
     rows = []
-    for entry in config["roster"]:
+    for entry, why in reviewer_reasons(repo_root, node, gate, branch):
         model, family = entry["id"], entry.get("family")
-        # Every exclusion first: an author or a second same-family approval never reads as counting.
-        why = (_roster_reason(repo_root, config, node, model, counting=counting)
-               or authors.get(model, ("", None))[1] or rejected.get(model)
-               or (None if _meets_strong(gate, model) else _same_family(gate, model, family)))
         ok = ("its approval counts" if model in counting
               else _eligible_text(gate, node["id"], model, branch))
         if why is None and model in counting and not is_available(entry):
@@ -234,10 +178,6 @@ def reviewer_eligibility(repo_root: Path, node: dict[str, Any], gate: Any,
         rows.append({"model": model, "family": family, "eligible": why is None,
                      "reason": why or ok})
     return rows
-
-
-def _meets_strong(gate: Any, model: str) -> bool:
-    return any(model in item["require_one_of"] for _, item in gate.strong_unmet)
 
 
 def _strong_text(gate: Any, model: str) -> str:
@@ -338,6 +278,7 @@ def node_status(root: Path, node_id: str, ref: str | None = None) -> dict[str, A
         "commit": gate.commit,
         "executor_blocked": blocked_lines,
         "criterion_disputes": criterion_disputes(t, gate.blocks),
+        "operator_decisions": gate.settlements,
         "ready": [
             {"file": r.path.name, "commit": r.data.get("commit"), "errors": r.errors}
             for r in files
@@ -864,9 +805,10 @@ def cmd_operator_decision(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
     if why := _form_problem(ns):
         return _fail(why)
+    ns.source_ref, why = integration_preflight(root)
+    if why:
+        return _fail(why)
     who = recorder(root)
-    if not who:
-        return _fail("set git user.name and user.email: the decision entry names who recorded it")
     nodes = load_roadmap(root)["nodes"]
     if any(n.get("parent_id") == ns.node_id for n in nodes):
         return _fail(f"{ns.node_id} has children: an operator decision is for one leaf and one commit")
@@ -882,25 +824,21 @@ def cmd_operator_decision(ns: argparse.Namespace) -> int:
         why, cited = _coordinator_problem(root, ns, gate, t.node, blocks)
         if why:
             return _fail(why)
-    try:
-        entry, settles = append_decision(root, ns, gate, blocks, who, cited)
-    except ValueError as e:   # a copied schema from before decided_by
-        return _fail(f"{e}; nothing was written. Run `specy-road upgrade --only schemas` and try again")
-    marker = write_operator_marker(root, entry, sha, ns.session)
-    print(f"[ok] decision {entry['id']} closed (decided_by: {entry['decided_by']}) for {ns.node_id} at {sha[:12]}: "
-          f"{'; '.join(settles) or 'nothing to settle'}; wrote {marker}")
-    print(f"  Commit {DECISIONS_REL.as_posix()} on the integration branch, then `specy-road review status "
-          f"{ns.node_id}`. A later commit on the leaf beyond its sheet or review bookkeeping ends the decision.")
+    landed, settles = publish_settlement(root, ns, gate, t.node, (t.entry or {}).get("branch"), who, cited)
+    if landed.error:
+        return _fail(landed.error)
+    print(f"[ok] decision {landed.entry['id']} published on {landed.where} at {landed.commit}: "
+          f"{'; '.join(settles) or 'nothing to settle'}")
     return 0
 
 
 def add_operator_decision_parser(rsub: Any) -> None:
-    sp = rsub.add_parser("operator-decision", help="Coordinator: record the operator's review decision for the "
+    sp = rsub.add_parser("operator-decision", help="Coordinator: publish the operator's review decision for the "
                                                    "commit under review, or accept with limits under a standing rule")
     sp.add_argument("node_id")
     sp.add_argument("--decision", required=True, choices=[APPROVE, ACCEPT_WITH_LIMITS])
     sp.add_argument("--quote", help="The operator's words, as they said them (operator form)")
-    sp.add_argument("--session", required=True, help="The session the operator decided in; kept in the marker")
+    sp.add_argument("--session", required=True, help="The session the operator decided in, recorded with the published quote")
     sp.add_argument("--rule", metavar="ID", help="Coordinator form: an open standing-rule entry in "
                                                  "roadmap/decisions.yaml; only --decision accept-with-limits")
     sp.add_argument("--rca", action="append", default=[], metavar="MODEL=PATH",
@@ -953,7 +891,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_status_parser(hsub, f"Deprecated: use review status (removed in {ALIASES_REMOVED_IN}). Report "
                              "hand-offs, reviews, and whether review policy is met", cmd_handoff_status)
 
-    review = sub.add_parser("review", help="Review records")
+    review = sub.add_parser("review", help="Review records and publish operator decisions")
     rsub = review.add_subparsers(dest="review_cmd", required=True)
     _add_status_parser(rsub, "Report hand-offs, review records (verdict, commit, family), and whether review "
                              "policy is met; reads only", cmd_review_status)

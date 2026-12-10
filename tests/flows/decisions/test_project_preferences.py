@@ -285,6 +285,133 @@ def test_root_land_local_needs_a_local_integration_branch(tmp_path: Path) -> Non
     assert not ok and "no local master to merge into (land: local)" in err
 
 
+@pytest.mark.parametrize("role", ["executor", "reviewer", "rca"])
+def test_shared_questions_get_integration_ids_and_any_role_can_close_them(
+        tmp_path: Path, monkeypatch, capsys, role: str) -> None:
+    repo = decisions_repo(tmp_path)
+    git(repo, "branch", "feature/rm-question")
+    assert run_decisions(add_args(repo, "--summary", "Earlier integration question")) == 0
+    assert run_decisions(prefer(repo, "--summary", "Docs go to sol")) == 0
+    assert run_decisions(["decisions", "add", "--kind", "standing-rule", "--summary", "accept limits",
+                          "--why", '"accept those" (2026-12-09)', "--repo-root", str(repo)]) == 0
+    git(repo, "checkout", "-q", "feature/rm-question")
+    monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", role)
+    (repo / "schemas/decisions.schema.json").write_text('{"required": ["obsolete"]}')
+    head, before = git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "dev")
+    # Only the coordinator adds or withdraws a shared preference or standing rule.
+    capsys.readouterr()
+    for argv in (prefer(repo, "--summary", "Docs go to flash"),
+                 ["decisions", "add", "--kind", "standing-rule", "--summary", "s", "--why", '"w"',
+                  "--repo-root", str(repo)],
+                 *(["decisions", "close", eid, "--answer", "withdrawn", "--repo-root", str(repo)]
+                   for eid in ("P1", "R1"))):
+        assert run_decisions(argv) == 1
+        assert "only the coordinator" in capsys.readouterr().err
+    assert git(repo, "rev-parse", "dev") == before
+    assert run_decisions(add_args(repo, "--summary", "Question from the leaf")) == 0
+    shared = [e for e in yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"]
+              if e["kind"] == "decision"]
+    assert [(e["id"], e["summary"]) for e in shared] == [
+        ("D1", "Earlier integration question"), ("D2", "Question from the leaf")]
+    assert all(e["status"] == "open" and "approval" not in e for e in shared)
+    assert run_decisions(["decisions", "close", "D2", "--answer", "answered", "--repo-root", str(repo)]) == 0
+    assert git(repo, "rev-parse", "HEAD") == head and not (repo / "roadmap/decisions.yaml").exists()
+    closed = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"][-1]
+    assert closed["id"] == "D2" and closed["answer"] == "answered" and "approval" not in closed
+
+
+@pytest.mark.parametrize("races,success", [(2, True), (3, False)])
+def test_local_publication_revalidates_at_most_three_tips(tmp_path: Path, races: int, success: bool) -> None:
+    from specy_road.orchestration.records.decisions import add_preference
+    from specy_road.review_override import commit_ledger_entry
+
+    repo = decisions_repo(tmp_path)
+    git(repo, "checkout", "-qb", "feature/rm-question")
+    current = git(repo, "rev-parse", "dev")
+    advances = []
+    for n in range(races):
+        current = git(repo, "commit-tree", "dev^{tree}", "-p", current, "-m", f"Concurrent edit {n}")
+        advances.append(current)
+
+    def write(project: Path) -> dict:
+        if advances:
+            git(repo, "update-ref", "refs/heads/dev", advances.pop(0))
+        return add_preference(project, summary="route docs to a reviewer")
+
+    landed = commit_ledger_entry(repo, "refs/heads/dev", write, lambda e: f"Publish {e['id']}")
+    if success:
+        assert landed.error is None and landed.commit == git(repo, "rev-parse", "dev")
+        assert git(repo, "rev-parse", "dev^") == current
+        assert len(yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"]) == 1
+    else:
+        assert "three" in landed.error and landed.entry is None and landed.commit is None
+        assert git(repo, "rev-parse", "dev") == current
+
+
+@pytest.mark.parametrize("receipt", ["present", "never delivered", "subsequently removed"])
+def test_uncertain_push_reads_the_destination_before_reporting_success(tmp_path: Path, monkeypatch, receipt) -> None:
+    from specy_road.git_subprocess import git_code
+
+    repo = decisions_repo(tmp_path)
+    remote = tmp_path / "origin.git"
+    git(tmp_path, "clone", "-q", "--bare", str(repo), str(remote))
+    git(repo, "remote", "add", "origin", str(remote))
+    git(repo, "fetch", "-q", "origin")
+    git(repo, "remote", "set-head", "origin", "dev")
+    git(repo, "checkout", "-qb", "feature/rm-question")
+    base = git(remote, "rev-parse", "dev")
+
+    def interrupted(args, root):
+        if args[0] != "push":
+            return git_code(args, root)
+        if receipt != "never delivered":
+            assert git_code(args, root)[0] == 0
+        if receipt == "subsequently removed":
+            head = git(remote, "rev-parse", "dev")
+            restored = git(repo, "commit-tree", f"{base}^{{tree}}", "-p", head, "-m", "Remove question")
+            git(repo, "push", "origin", f"{restored}:refs/heads/dev")
+        return 1, "connection lost"
+
+    monkeypatch.setattr("specy_road.orchestration.records.decision_publication.git_code", interrupted)
+    assert run_decisions(add_args(repo)) == (0 if receipt == "present" else 1)
+    if receipt == "present":
+        entries = yaml.safe_load(git(remote, "show", "dev:roadmap/decisions.yaml"))["entries"]
+        assert [e["id"] for e in entries] == ["D1"] and git(remote, "rev-parse", "dev^") == base
+    elif receipt == "never delivered":
+        assert git(remote, "rev-parse", "dev") == base
+    else:
+        assert git(remote, "rev-parse", "dev^^") == base
+
+@pytest.mark.parametrize("unborn", [True, False])
+def test_ordinary_decisions_close_before_the_projects_first_commit(tmp_path: Path, unborn: bool) -> None:
+    import shutil
+
+    seed = decisions_repo(tmp_path)
+    project = tmp_path / "uncommitted-project"
+    shutil.copytree(seed / "roadmap", project / "roadmap")
+    if unborn:
+        git(project, "init", "-q")
+    assert run_decisions(add_args(project)) == 0
+    assert run_decisions(["decisions", "close", "D1", "--answer", "chosen", "--repo-root", str(project)]) == 0
+    entry = read_decisions(project / "roadmap/decisions.yaml")["entries"][0]
+    assert entry["status"] == "closed" and entry["answer"] == "chosen" and "approval" not in entry
+
+
+@pytest.mark.parametrize("script", [
+    "echo tampered > roadmap/decisions.yaml\ngit add -- roadmap/decisions.yaml",
+    "echo extra > unexpected.txt\ngit add -- unexpected.txt",
+])
+def test_a_hook_cannot_change_the_published_proposal(tmp_path: Path, script: str) -> None:
+    repo = decisions_repo(tmp_path)
+    base = git(repo, "rev-parse", "dev")
+    hook = repo / ".git/hooks/pre-commit"
+    hook.write_text(f"#!/bin/sh\n{script}\n")
+    hook.chmod(0o755)
+    assert run_decisions(add_args(repo)) == 1
+    assert git(repo, "rev-parse", "dev") == base
+    assert not (repo / "roadmap/decisions.yaml").exists()
+
+
 @pytest.mark.slow
 def test_strict_local_finish_refuses_push_before_bookkeeping(tmp_path: Path, monkeypatch) -> None:
     repo, bare = merge_mode_finish_repo(tmp_path, monkeypatch)

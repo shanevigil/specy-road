@@ -39,16 +39,17 @@ from specy_road.orchestration import timeline, usage
 from specy_road.orchestration import sync_marks
 from specy_road.orchestration import WorkerError, events_since, list_records, load_record
 from specy_road.clock import utc_now_iso
-from specy_road.orchestration import close_entry, decisions_path, read_decisions
-from specy_road.orchestration import load_merged
+from specy_road.orchestration import close_entry, decision_by_id, decisions_path, read_decisions
+from specy_road.orchestration import close_shared_criterion, committed_decisions, integration_destination, load_local_decisions
+from specy_road.operator_decision import criterion_material
+from specy_road.review_target import full_sha
 from specy_road.review_override import (
     OPERATOR,
     PM_GUI,
     blocks_to_settle,
     commit_ledger_entry,
-    integration_preflight,
     over_block_preflight,
-    record_over_block,
+    record_over_block, recorder,
     settle_lines,
 )
 
@@ -210,9 +211,22 @@ def _refuse_option_at(project: Path, eid: str, option: Any) -> None:
     An entry missing or closed there is left to :func:`close_entry` (409).
     """
     entries = read_decisions(decisions_path(project)).get("entries") or []
-    entry = next((e for e in entries if isinstance(e, dict) and e.get("id") == eid), None)
+    entry = decision_by_id(entries, eid)
     if entry and entry.get("status") == "open" and (why := _option_problem(eid, option, entry)):
         raise _OptionRefused(why)
+
+
+def _question_at_destination(root: Path, eid: str) -> tuple[dict | None, str | None, str | None]:
+    local, errors = load_local_decisions(root)
+    if errors:
+        raise ValueError(errors[0])
+    entry = decision_by_id(local["entries"], eid)
+    if entry:
+        return entry, None, None
+    ref = integration_destination(root)
+    oid = full_sha(root, ref)
+    doc = committed_decisions(root, oid)
+    return decision_by_id(doc["entries"], eid), ref, oid
 
 
 def _answer(root: Path, payload: dict[str, Any], words: str) -> tuple[int, dict[str, Any]]:
@@ -224,10 +238,11 @@ def _answer(root: Path, payload: dict[str, Any], words: str) -> tuple[int, dict[
     branch's entry; a ``decisions.local.yaml`` one in place.
     """
     eid, option = payload.get("id"), payload.get("option")
-    # an unreadable ledger is empty here: the id is unknown
-    doc, local_ids, _problems = load_merged(root)
-    entry = next((e for e in doc.get("entries") or []
-                  if isinstance(e, dict) and e.get("id") == eid), None)
+    try:
+        entry, ref, oid = _question_at_destination(root, eid)
+    except ValueError as exc:
+        return 400, {"detail": str(exc)}
+    local = ref is None
     if entry is None or entry.get("kind") not in _ANSWERABLE:
         return 400, {"detail": f"{eid!r} is not a decision or human-action entry in the ledger"}
     if entry.get("status") != "open":
@@ -237,18 +252,12 @@ def _answer(root: Path, payload: dict[str, Any], words: str) -> tuple[int, dict[
         return 400, {"detail": why}
     answer = words if option is None else f"{option}: {words}"
 
-    def close(project: Path, local: bool = False) -> dict[str, Any]:
-        # the integration branch's entry, which the coordinator may have changed since the GUI read
-        if not local:
-            _refuse_option_at(project, eid, option)
-        return close_entry(project, eid, answer, sheet_text=None, ledger_only=True, local=local,
-                           decided_by=OPERATOR, channel=PM_GUI)
-
     try:
-        if eid in local_ids:
-            close(root, local=True)
+        if local:
+            close_entry(root, eid, answer, sheet_text=None, ledger_only=True, local=True,
+                        decided_by=OPERATOR, channel=PM_GUI)
             return 200, {"id": eid, "integration_commit": None, "destination": "local ledger"}
-        return _commit_answer(root, eid, close)
+        return _commit_answer(root, entry, option, words, answer, ref, oid)
     except _OptionRefused as e:
         return 400, {"detail": f"{e} on the integration branch; nothing was recorded"}
     except ValueError as e:   # the local ledger's copied schema refuses channel
@@ -259,13 +268,23 @@ def _answer(root: Path, payload: dict[str, Any], words: str) -> tuple[int, dict[
 
 
 def _commit_answer(
-    root: Path, eid: str, close: Callable[[Path], dict[str, Any]]
+    root: Path, entry: dict, option: str | None, words: str, answer: str, ref: str, oid: str
 ) -> tuple[int, dict[str, Any]]:
-    """The shared answer: preflight, then ``close`` in a temporary worktree of the integration
-    branch, committed."""
-    ref, why = integration_preflight(root)
-    if why or ref is None:
-        return 400, {"detail": why}
+    """Publish the same question and option the PM answered."""
+    eid = entry["id"]
+    material = criterion_material(root, entry, oid) if entry.get("criterion") else None
+
+    def close(project: Path) -> dict:
+        _refuse_option_at(project, eid, option)
+        if material:
+            return close_shared_criterion(project, entry, answer, channel=PM_GUI, recorder=recorder(root),
+                                          ref=ref, expected_material=material, quote=words)
+        current = decision_by_id(read_decisions(decisions_path(project))["entries"], eid)
+        if current != entry:
+            raise ValueError(f"{eid} changed on integration; reload the question")
+        return close_entry(project, eid, answer, sheet_text=None, ledger_only=True, local=False,
+                           decided_by=OPERATOR, channel=PM_GUI)
+
     landed = commit_ledger_entry(root, ref, close,
                                  lambda _e: f"roadmap: PM GUI answer closes {eid}")
     if landed.error:

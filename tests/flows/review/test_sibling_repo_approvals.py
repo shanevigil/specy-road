@@ -469,10 +469,11 @@ def test_an_operator_decision_at_the_registration_survives_the_stamp(tmp_path: P
     monkeypatch.setenv("PYTHONPATH", str(REPO))
     repo = _registered_leaf(tmp_path, ROSTER, siblings=False)
     git(repo, "checkout", "-q", "dev")
+    before = git(repo, "rev-parse", "dev")
     assert _cli_code(repo, "review", "operator-decision", "M1.1", "--decision", "approve",
                      "--session", "chat-7", "--quote", "approved") == 0
-    git(repo, "add", "roadmap/decisions.yaml")
-    git(repo, "commit", "-qm", "roadmap: operator decision")
+    # the decision is published on dev by the command itself
+    assert git(repo, "rev-parse", "dev^") == before and "approved" in git(repo, "show", "dev:roadmap/decisions.yaml")
     git(repo, "checkout", "-q", "feature/rm-thing")
     if source_commit:
         commit_file(repo, "src/b.py", "print('b')\n", "unreviewed source")

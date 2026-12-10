@@ -376,6 +376,10 @@ def pending(root: Path) -> dict:
 def test_gui_decisions_stay_pending_until_the_coordinator_processes_them(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv(ROLE_ENV, raising=False)   # the manual coordinator
     lay = layout(tmp_path, monkeypatch)
+    chunk = "roadmap/phases/M1.json"
+    graph = json.loads((lay.run / chunk).read_text())
+    graph["nodes"][0]["acceptance"][1] = "human: approve wording"
+    lay.on_dev(chunk, json.dumps(graph), "clarify the human criterion")
     with_questions(lay, question("D1"), question("D4", kind="human-action", criterion="A2"))
     git(lay.leaf, "merge", "-q", "--no-edit", "dev")
     block(lay)
@@ -416,12 +420,12 @@ def test_another_clone_lists_the_approval_without_a_marker(tmp_path: Path, monke
     assert approve(c, leaf_offer(c)).status_code == 200
     other = tmp_path / "other"
     git(tmp_path, "clone", "-q", "-b", "dev", str(lay.bare), str(other))
-    assert pending(other)["D1"]["next"] == [gst.NO_MARKER]
+    assert pending(other)["D1"]["next"] == pending(lay.run)["D1"]["next"]
     d = reviews_dir(other, "M1.1")
     d.mkdir(parents=True)
     (d / "REVIEW-opus.md").write_bytes((reviews_dir(lay.run, "M1.1") / "REVIEW-opus.md").read_bytes())
     head = git(lay.leaf, "rev-parse", "HEAD")
-    assert [b.model for b in evaluate_gate(other, NODE, head, branch="origin/feature/rm-thing").blocks] == ["opus"]
+    assert evaluate_gate(other, NODE, head, branch="origin/feature/rm-thing").passed
     phases = other / "roadmap" / "phases" / "M1.json"
     doc = json.loads(phases.read_text())
     doc["nodes"][0]["status"] = "Complete"
