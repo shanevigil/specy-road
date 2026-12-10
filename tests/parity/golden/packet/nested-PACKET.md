@@ -3,7 +3,7 @@
 - **Commit under review:** `eb92e263b920e3ca785ef857d5c3fe93449b16cd` (`feature/rm-thing`)
 - **Base:** `e9d750fc895710837681be71cb3405beea8861c8` (merge base with `refs/remotes/origin/dev`)
 - **Touch zones:** `src`
-- **Policy source:** _refs/remotes/origin/HEAD (the remote's default branch) is missing, and with a remote configured the integration branch is named only there; run `git remote set-head origin dev` (`git remote set-head origin --auto` fails when the remote's HEAD is unborn)_ (the gate fails closed)
+- **Policy source:** `refs/remotes/origin/dev` @ `e9d750fc895710837681be71cb3405beea8861c8`
 - **Generated:** 2020-01-15 by review-packet at HEAD `eb92e263b920e3ca785ef857d5c3fe93449b16cd`
 - **Trial merge:** up to date with `refs/remotes/origin/dev`
 
@@ -13,11 +13,11 @@ Record your verdict with `specy-road review record M1.1 --model <id> --verdict a
 
 # Work-packet brief: `M1.1` — Thing `thing`
 
-_Rendered from the roadmap at the working tree._
+_Acceptance comes from the named commits. Other brief context comes from the working tree._
 
 _This is a deterministic compilation of every artifact the implementer needs. Read top to bottom._
 
-_Size: 2875 bytes. Largest sections: `## 7. Touch zones — implementing agent instruction` 861 B; `## 6. Dependency context (intent of upstream work)` 573 B; `## 1. Execution target` 367 B._
+_Size: 2991 bytes. Largest sections: `## 7. Touch zones — implementing agent instruction` 861 B; `## 6. Dependency context (intent of upstream work)` 573 B; `## 1. Execution target` 483 B._
 
 ## 1. Execution target
 
@@ -35,6 +35,8 @@ _Size: 2875 bytes. Largest sections: `## 7. Touch zones — implementing agent i
 Do the thing.
 
 ### Acceptance criteria
+
+Reviewed at `eb92e263b920e3ca785ef857d5c3fe93449b16cd`; integration at `e9d750fc895710837681be71cb3405beea8861c8`.
 
 - **A1:** a.py exists
 - **A2:** nothing else breaks

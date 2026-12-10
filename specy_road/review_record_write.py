@@ -56,12 +56,11 @@ from typing import Any, Literal
 from specy_road.clock import utc_now_iso
 from specy_road.fs_atomic import read_text_exact
 from specy_road.brief_acceptance import acceptance_ids
-from specy_road.brief_generation import index, load_nodes
 from specy_road.review_answer import (FILLED_BY_SPECY_ROAD, UNREADABLE_ANSWER, Rerun, ToolkitFault, drop_nulls, events,
                                       final_answer, output_schema, stream_lines)
 from specy_road.review_files import render_front_matter, review_path
 from specy_road.review_model_check import Check, check_note, check_run, rostered
-from specy_road.review_record_rules import NOTES_RULES_LINES
+from specy_road.review_record_rules import NOTES_RULES_LINES, selected_contract
 from specy_road.integrity_removals import target_unplanned_removals
 from specy_road.review_lock import ReviewRunBusy, review_run_lock  # re-exported: the per-leaf lock (file limit)
 from specy_road.review_target import ReviewTarget, ReviewTargetError, resolve_target
@@ -153,8 +152,9 @@ def acceptance_keys(root: Path, node_id: str, ref: str | None) -> tuple[list[str
     try:
         t = resolve_target(root, node_id, ref)
     except ReviewTargetError:
-        return acceptance_ids(index(load_nodes(root))[node_id]), []
-    return acceptance_ids(t.node), target_unplanned_removals(root, t)
+        return [], []
+    ids = acceptance_ids(selected_contract(root, t).reviewed or {})
+    return ids, target_unplanned_removals(root, t)
 
 
 def write_schema(root: Path, reviews: Path, ref: str | None = None) -> Path:

@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.support.review import commit_file, make_review_repo, review_output, git
+from tests.support.review import NODE, commit_file, make_review_repo, review_output, git
 from tests.support.extracted.review_defer import bound_ledger
 
 from specy_road.bundled_scripts import review_cli
@@ -97,6 +97,12 @@ class Leaf:
         commit_file(self.repo, path, text, f"dev edits {path}")
         git(self.repo, "checkout", "-q", "feature/rm-thing")
 
+    def contract(self, nodes: list[dict], side: str = "integration") -> None:
+        """Replace one committed graph, using the fixture node as each row's starting point."""
+        write = self.dev if side == "integration" else self.commit
+        graph = {"nodes": [NODE | overrides for overrides in nodes]}
+        write("roadmap/phases/M1.json", json.dumps(graph))
+
     def claim(self) -> None:
         git(self.repo, "checkout", "-q", "dev")
         message = pinned_message(self.repo, registration_commit_message("thing", include_ci_skip=True))
@@ -138,7 +144,8 @@ class Leaf:
         if history:
             archive_review(self.repo, NODE_ID, model, text)
 
-    def record(self, model: str, verdict: str, a1: str = "pass", boundary: list[str] | None = None) -> None:
+    def record(self, model: str, verdict: str, a1: str = "pass", boundary: list[str] | None = None,
+               refused: bool = False) -> None:
         data = self.record_data(model, verdict, a1=a1)
         data["findings"]["boundary"] = boundary or []
         notes = self.repo.parent / f"notes-{model}.md"
@@ -146,7 +153,8 @@ class Leaf:
         with pytest.raises(SystemExit) as e:
             review_cli.main(["review", "record", NODE_ID, "--model", model, "--verdict", verdict,
                              "--file", str(notes), "--repo-root", str(self.repo)])
-        assert e.value.code == 0
+        assert e.value.code == int(refused)
+        assert (self.reviews() / f"REVIEW-{model}.md").exists() != refused
 
     def ready(self, agent: str, exit: int = 0, blocked_on: str | None = None) -> None:
         data = {"node_id": NODE_ID, "agent": agent, "branch": "feature/rm-thing", "commit": self.sha(),

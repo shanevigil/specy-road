@@ -124,7 +124,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.48` Quoted execution and audit `record-quoted-acceptance` — task — **Not Started**
     - `M16.8.49` Publish feature after strict landing `finish-publish-after-land` — task — **Complete**
     - `M16.8.50` One handoff and batch settlement `one-operator-handoff` — task — **Not Started**
-    - `M16.8.51` Compare the reviewed and integration contract `acceptance-at-reviewed-commit` — task — **Not Started**
+    - `M16.8.51` Compare the reviewed and integration contract `acceptance-at-reviewed-commit` — task — **Complete**
     - `M16.8.52` PM approval handoff `pm-approval-handoff` — task — **Not Started**
     - `M16.8.53` Re-roster incidental human fixtures `agent-review-fixtures` — task — **Complete**
     - `M16.8.54` Identify hand-filed agent evidence and reserve review for agents `hand-filed-agent-evidence` — task — **Not Started**
@@ -420,7 +420,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.51` on `feature/rm-acceptance-at-reviewed-commit` since 2026-12-09
 - `M16.8.55` on `feature/rm-preserve-committed-summaries` since 2026-12-10
 - `M16.8.56` on `feature/rm-nested-repo-warning-and-load-order` since 2026-12-10
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
@@ -438,11 +437,11 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `.github` **flagged** | 2 | 0 | 6.50 | 100% | 7 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `AGENTS.md` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 32 | 0 | 2.66 | 59% | 14 | 2 |
+| `CHANGELOG.md` **flagged** | 31 | 0 | 2.71 | 61% | 14 | 2 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 2 | 0 | 5.00 | 100% | 4 | 0 |
-| `docs` **flagged** | 28 | 0 | 2.79 | 68% | 21 | 1 |
+| `docs` **flagged** | 29 | 0 | 2.72 | 66% | 21 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |

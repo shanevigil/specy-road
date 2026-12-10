@@ -35,21 +35,31 @@ SIZE_WARN_BYTES = 65536
 _SECTION = re.compile(r"^## \d+\. ", re.MULTILINE)   # the brief's own numbered sections, not inlined sheets
 
 
-def _acceptance(node: dict) -> list[str]:
+def acceptance_text(node: dict) -> list[str]:
+    """Ordered nonblank A# text used in the brief and review contract."""
     raw = node.get("acceptance") or []
     return [a for a in raw if isinstance(a, str) and a.strip()]
 
 
 def acceptance_ids(node: dict) -> list[str]:
     """Stable ids for the node's acceptance criteria, in list order."""
-    return [f"A{i}" for i in range(1, len(_acceptance(node)) + 1)]
+    return [f"A{i}" for i in range(1, len(acceptance_text(node)) + 1)]
 
 
-def render_goal_and_acceptance(node: dict) -> list[str]:
+def render_goal_and_acceptance(node: dict, criteria: list[str] | None = None) -> list[str]:
     goal = (node.get("goal") or "").strip()
     out = ["### Goal", "", goal if goal else "_(no `goal` set on this node)_", ""]
-    out += ["### Acceptance criteria", ""]
-    items = _acceptance(node)
+    if criteria is None:
+        criteria = ["### Acceptance criteria", "", *criterion_lines(node)]
+    return out + criteria
+
+
+def criterion_lines(node: dict | None) -> list[str]:
+    """Render the ordered A# text, distinguishing a missing committed node from an empty list."""
+    if node is None:
+        return ["_(node unavailable at this object)_", ""]
+    out: list[str] = []
+    items = acceptance_text(node)
     if not items:
         out.append(
             "_(no `acceptance` set on this node — reviewers judge against the "
@@ -59,6 +69,18 @@ def render_goal_and_acceptance(node: dict) -> list[str]:
         out.append(f"- **{aid}:** {text.strip()}")
     out.append("")
     return out
+
+
+def render_review_acceptance(reviewed: dict | None, integration: dict | None, problem: str | None,
+                            reviewed_oid: str | None, integration_oid: str | None) -> list[str]:
+    """Label the reviewed criteria with both source objects and expose any disagreement."""
+    source = (f"Reviewed at `{reviewed_oid or 'unknown'}`; "
+              f"integration at `{integration_oid or 'unavailable'}`.")
+    lines = ["### Acceptance criteria", "", source, "", *criterion_lines(reviewed)]
+    if problem:
+        lines += [problem, "", "Integration criteria:", "",
+                  *criterion_lines(integration)]
+    return lines
 
 
 def warn_acceptance_missing(nodes: list[dict], gate_on: bool, *, skip: Collection[str] = ()) -> None:
@@ -74,7 +96,7 @@ def warn_acceptance_missing(nodes: list[dict], gate_on: bool, *, skip: Collectio
     leaves = structural_leaf_ids(nodes)
     bare = [n["id"] for n in nodes
             if n.get("id") in leaves and is_pickable(n) and n["id"] not in skip
-            and n.get("status") != "Complete" and not _acceptance(n)]
+            and n.get("status") != "Complete" and not acceptance_text(n)]
     if not bare:
         return
     print(f"warning: each of {len(bare)} open leaf/leaves ({', '.join(bare)}) has no acceptance criteria; with "
@@ -92,7 +114,7 @@ def warn_acceptance_merged(nodes: list[dict]) -> None:
     nothing said otherwise.
     """
     merged = [n["id"] for n in nodes
-              if n.get("status") != "Complete" and any("|" in a for a in _acceptance(n))]
+              if n.get("status") != "Complete" and any("|" in a for a in acceptance_text(n))]
     if not merged:
         return
     print(f"warning: {len(merged)} open node(s) have an acceptance criterion containing '|' "

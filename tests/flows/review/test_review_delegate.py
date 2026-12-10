@@ -19,6 +19,7 @@ from tests.support.review import NODE, commit_file, make_review_repo, review_out
 from tests.support.cli import run_main, run_module
 
 from specy_road.bundled_scripts import review_cli, role_prompt
+from specy_road.bundled_scripts.review_packet import build_packet
 from specy_road.orchestration import role_prompt_cli
 from specy_road.review_delegate import DelegateError, capacity_error, delegate, load_run
 from specy_road.review_gate import evaluate_gate
@@ -167,7 +168,15 @@ def test_resume_continues_the_recorded_session(tmp_path: Path, capsys) -> None:
     assert [a.get("repair", False) for a in first["attempts"]] == [False, True]
     assert first["refusal_kind"] == "parse" and first["refusal"] in fake_prompts(spec)[1]
     sid = first["session_id"]
+    git(repo, "checkout", "-q", "dev")
+    commit_file(repo, "docs/progress.md", "advanced", "advance integration")
+    integrated = git(repo, "rev-parse", "dev")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    # A freshly generated shared packet can still be new to this reviewer's session.
+    packet = reviews_dir(repo, "M1.1") / PACKET_NAME
+    packet.write_text(build_packet(repo, "M1.1", ref=None, verify_cmds=[]))
     assert _delegate(repo, "--resume") == 0
+    assert f"integration at `{integrated}`" in fake_prompts(spec)[-1]
     assert any(c[c.index("--resume") + 1] == sid for c in launches(fake_calls(spec), "--resume"))
     commit_file(repo, "src/a.py", "print('moved')\n", "moved")
     capsys.readouterr()
@@ -431,14 +440,19 @@ def test_delegate_rebuilds_a_packet_built_for_another_commit(tmp_path: Path, cap
 
 
 
-def test_delegate_keeps_a_packet_for_the_commit_under_review(tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize("tampered", [False, True])
+def test_delegate_keeps_a_packet_for_the_commit_under_review(tmp_path: Path, capsys, tampered) -> None:
     repo, spec = delegate_repo(tmp_path)
     packet = reviews_dir(repo, "M1.1") / PACKET_NAME
-    text = f"# Review packet\n\n- **Commit under review:** `{git(repo, 'rev-parse', 'HEAD')}` (`x`)\n"
-    packet.write_text(text)
+    text = build_packet(repo, "M1.1", ref=None, verify_cmds=["echo cached-evidence"])
+    packet.write_text(text.replace("a.py exists", "cached substitution") if tampered else text)
     set_steps(repo, spec, verdict_step(repo))
     assert _delegate_folded(repo) == 0
-    assert packet.read_text() == text and "review packet" not in capsys.readouterr().err
+    if tampered:
+        assert "- **A1:** a.py exists" in fake_prompts(spec)[-1]
+        assert "cached substitution" not in packet.read_text()
+    else:
+        assert packet.read_text() == text and "review packet" not in capsys.readouterr().err
 
 
 

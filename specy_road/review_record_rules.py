@@ -13,13 +13,16 @@ from __future__ import annotations
 
 import argparse
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.integrity_removals import REQUIRED_HEADING, missing_removal_entries, target_unplanned_removals
+from specy_road.operator_decision import ReviewContract, compare_contract
+from specy_road.review_policy_pin import policy_source
 from specy_road.review_files import HUMAN, load_review
-from specy_road.review_target import ReviewTarget, milestone_open_problem, same_commit
+from specy_road.review_target import ReviewTarget, full_sha, milestone_open_problem, same_commit
 
 NOT_A_DEFECT = "not a defect because"
 PROBE_RULES_LINES = [
@@ -325,10 +328,20 @@ def review_status_problem_lines(status: dict[str, Any]) -> list[str]:
     return lines
 
 
+def selected_contract(root: Path, target: ReviewTarget) -> ReviewContract:
+    """Read a target's contract at the same integration authority used by the gate."""
+    source, _ = policy_source(root)
+    return compare_contract(root, target.node, target.commit, full_sha(root, source))
+
+
 def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[dict | None, str | None]:
     if ns.model == HUMAN or milestone_open_problem(t):   # a milestone with an open leaf takes no record yet
         return None, milestone_open_problem(t) or ("a human review is filed only by the interactive approve in "
                                                    "specy-road mark-implementation-reviewed, so an agent cannot file one")
+    contract = selected_contract(root, t)
+    if why := contract.hold(root):
+        return None, why
+    t = replace(t, node={**t.node, "acceptance": (contract.reviewed or {}).get("acceptance", [])})
     rec = load_review(Path(ns.file), acceptance_ids(t.node))
     if not rec.ok:
         return None, f"{ns.file}: " + "; ".join(rec.errors)

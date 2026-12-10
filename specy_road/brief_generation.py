@@ -110,7 +110,8 @@ def _project_root_line(nid: str, prefix: str) -> list[str]:
             f"hand-offs go in `{prefix}work/reviews/{nid}/` of the main checkout — never in the git root's `work/`."]
 
 
-def _section_metadata(node: dict, prefix: str = "", claim: dict | None = None) -> list[str]:
+def _section_metadata(node: dict, prefix: str = "", claim: dict | None = None,
+                      criteria: list[str] | None = None) -> list[str]:
     nid = node["id"]
     rollup = node.get("rollup_status") or node.get("status")
     tz = node.get("touch_zones") or []
@@ -128,7 +129,7 @@ def _section_metadata(node: dict, prefix: str = "", claim: dict | None = None) -
         f"- **Touch zones:** {tz_str}",
         *_project_root_line(nid, prefix),
         "",
-    ] + render_goal_and_acceptance(node)
+    ] + render_goal_and_acceptance(node, criteria)
 
 
 def _section_ancestor_chain(chain: list[dict]) -> list[str]:
@@ -350,6 +351,7 @@ def render_brief(
     repo_root: Path | None = None,
     include_history: bool = True,
     all_contracts: bool = False,
+    criteria: list[str] | None = None,
 ) -> str:
     root = repo_root or default_user_repo_root()
     n = by_id[node_id]
@@ -365,7 +367,7 @@ def render_brief(
 
     parts: list[list[str]] = [
         _section_header(node_id, n.get("title", ""), n.get("codename")),
-        _section_metadata(n, project_prefix(root), claim),
+        _section_metadata(n, project_prefix(root), claim, criteria),
         _section_ancestor_chain(chain),
         _inline_planning(n, root, by_id),
         _inline_shared_contracts(root, cited, inline_all=all_contracts),
