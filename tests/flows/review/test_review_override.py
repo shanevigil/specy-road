@@ -234,6 +234,11 @@ def _branch_gone(repo: Path, _mp) -> None:
     reg.write_text(reg.read_text().replace("feature/rm-thing", "feature/rm-gone"))
 
 
+def _changed_contract(repo: Path, _mp) -> None:
+    node = {**NODE, "acceptance": list(reversed(NODE["acceptance"]))}
+    _on_dev(repo, "roadmap/phases/M1.json", json.dumps({"nodes": [node]}))
+
+
 def _old_schema(repo: Path, _mp) -> None:
     schema = REPO / "tests/parity/fixtures/rc3_consumer/schemas/decisions.schema.json"
     _on_dev(repo, "schemas/decisions.schema.json", schema.read_text())
@@ -262,6 +267,7 @@ REFUSED = {   # setup, operator-decision arguments
     "rule_and_quote": (NONE, {"extra": ("--rule", "R1")}),
     "rule_with_approve": (NONE, {"quote": None, "extra": ("--rule", "R1")}),
     "node_with_children": (_with_child, {}),
+    "contract_problem": (_changed_contract, {}),
     "commit_does_not_resolve": (_branch_gone, {}),
     "schema_copied_before_decided_by": (_old_schema, {}),
 }
@@ -269,13 +275,16 @@ REFUSED = {   # setup, operator-decision arguments
 
 @pytest.mark.slow
 @pytest.mark.parametrize("case", sorted(REFUSED))
-def test_refusals_write_nothing(tmp_path: Path, monkeypatch, case: str) -> None:
+def test_refusals_write_nothing(tmp_path: Path, monkeypatch, capsys, case: str) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
     _block(repo)
     setup, kw = REFUSED[case]
     setup(repo, monkeypatch)
     before = sorted(p.name for p in reviews_dir(repo, "M1.1").iterdir())
     assert _decide(repo, *kw.get("extra", ()), quote=kw.get("quote", "approved")) == 1
+    if case == "contract_problem":
+        assert case in capsys.readouterr().err
+        assert not git(repo, "ls-tree", "dev", "--", str(LEDGER))
     assert not (repo / LEDGER).exists()
     assert sorted(p.name for p in reviews_dir(repo, "M1.1").iterdir()) == before
 

@@ -42,6 +42,8 @@ from pathlib import Path
 
 from specy_road.cli_args import add_base_arg, add_ref_arg
 from specy_road.cli_entry import run_reporting
+from specy_road.brief_acceptance import render_review_acceptance
+from specy_road.review_record_rules import selected_contract
 from specy_road.brief_generation import _chain_sheet_paths, index, render_brief
 from specy_road.finish_implementation_check import in_zones
 from specy_road.git_changed_paths import diff_paths
@@ -117,7 +119,7 @@ NO_INVENTORY = (
     "listed; inventory the diff's additions yourself._"
 )
 _INVENTORY = re.compile(r"(?im)^(?:#+\s*added\b|\*\*added\b|added:)")
-RENDERED = "_Rendered from the roadmap at the working tree._"
+RENDERED = "_Acceptance comes from the named commits. Other brief context comes from the working tree._"
 # The registry stays in the diff: only this node's claim row and approval stamp are bookkeeping.
 BOOKKEEPING_MARK = (
     "  _← toolkit bookkeeping; any edit beyond this node's claim and approval is under review_"
@@ -853,6 +855,13 @@ def uncommitted_refs_section(
     return out + [""]
 
 
+def packet_acceptance(root: Path, t: ReviewTarget) -> list[str]:
+    """The acceptance section shared by packet rendering and delegated packet validation."""
+    contract = selected_contract(root, t)
+    return render_review_acceptance(contract.reviewed, contract.integration, contract.problem,
+                                   t.commit, contract.integration_oid)
+
+
 def build_packet(
     root: Path,
     node_id: str,
@@ -873,7 +882,8 @@ def build_packet(
         t = _with_base(root, t, prior.data["commit"] if prior else str(base))
     milestone_packet_or_exit(t)
     by_id = index(t.nodes)
-    brief = render_brief(node_id, by_id, repo_root=root, include_history=False)
+    brief = render_brief(node_id, by_id, repo_root=root, include_history=False,
+                         criteria=packet_acceptance(root, t))
     paths, changed = changed_paths_section(root, t)
     brief_lines = split_lines(brief.rstrip())   # on \n only: a title's or sheet's other breaks stay
     parts = [

@@ -70,6 +70,7 @@ from specy_road.orchestration_config import (
     family_of, is_rostered_reviewer, roster_entry, routing_problem,
     substitute_for,
 )
+from specy_road.operator_decision import compare_contract
 from specy_road.orchestration_pinned import pinned_config, pinned_profile_for_entry
 from specy_road.registry_yaml import read_registry, registry_path
 from specy_road.review_defer_rules import apply_deferrals
@@ -133,6 +134,7 @@ class GateResult:
     ineligible: list[tuple[ReviewFile, str]] = field(default_factory=list)
     verifier_problems: list[str] = field(default_factory=list)
     config_error: str | None = None
+    contract_problem: str | None = None
     bookkeeping_carry: bool = False; config: dict[str, Any] = field(default_factory=dict)
     # why an older approval did not carry (policy_line)
     carry_refused: list[str] = field(default_factory=list)
@@ -157,7 +159,8 @@ class GateResult:
     @property
     def passed(self) -> bool:
         return (self.config_error is None and self.commit is not None and not self.blocks
-                and not self.policy_pin and not self.verifier_problems and not self.strong_unmet
+                and not self.contract_problem and not self.policy_pin
+                and not self.verifier_problems and not self.strong_unmet
                 and (self.approval_count >= self.required or self.shortfall_settled))
 
     def summary(self) -> str:
@@ -188,7 +191,7 @@ class GateResult:
             out.append(f"need {self.required} {unit} at this commit, have {self.approval_count}")
         out.extend(self.verifier_problems
                    + [strong_problem(i, item) for i, item in self.strong_unmet])
-        return out + ([self.policy_pin] if self.policy_pin else [])
+        return out + [why for why in (self.policy_pin, self.contract_problem) if why]
 
 
 def _signature_problem(config: dict[str, Any], model: str, review: ReviewFile) -> str | None:
@@ -429,7 +432,9 @@ def fix_carry_problem(repo_root: Path, node: dict[str, Any], fix: FixOf, ref: st
         return f"{fix.blocker}'s latest record at {short} is not a block"
     if len(fix.blocks) > 1:
         return f"{short} has {len(fix.blocks)} blocks ({', '.join(fix.blocks)}); a fix answers one"
-    if why := _fix_range_problem(repo_root, node, fix) or tier_permission_problem(repo_root, node, ref):
+    if why := (_fix_range_problem(repo_root, node, fix)
+               or tier_permission_problem(repo_root, node, ref)
+               or compare_contract(repo_root, node, fix.blocked, ref).hold(repo_root)):
         return why
     if not policy.get("delta_review", True):
         return "policy.delta_review is off"
@@ -515,13 +520,16 @@ def evaluate_gate(repo_root: Path, node: dict[str, Any], commit: str | None, *,
                         required=int(policy["reviewers_required"]),
                         distinct_families=bool(policy["reviewers_distinct_families"]),
                         config_error=err, config=config, integration_oid=ref)
+    contract = compare_contract(repo_root, node, result.commit, ref)
+    result.contract_problem = contract.hold(repo_root)
+    node = {**node, "acceptance": (contract.reviewed or {}).get("acceptance", [])}
     # a record name spanning families, or an unreadable READY: gate closed
     authorship: list[str] = []
     ready = latest_ready(repo_root, node["id"], branch, acceptance_ids(node))
     fix = fix_of_for(repo_root, node, ready, result.commit)
     fix_why = fix and fix_carry_problem(repo_root, node, fix, ref, policy)
     for review in reviews_to_judge(repo_root, node, branch, result.ineligible, config, authorship,
-                                   integration_oid=ref):
+                                   integration_oid=ref, criteria_known=contract.reviewed is not None):
         if review.ok and review.data.get("node_id") != node["id"]:
             review.errors.append(f"node_id is {review.data.get('node_id')!r}, not {node['id']!r}")
         if not review.ok:
@@ -542,7 +550,8 @@ def evaluate_gate(repo_root: Path, node: dict[str, Any], commit: str | None, *,
             _count(result, counted)
     apply_deferrals(repo_root, result)   # a human-applied deferral resolves only the block it names
     # likewise: only the blocks and shortfall it names
-    apply_operator_decisions(repo_root, result, node, ref)
+    if not result.contract_problem:
+        apply_operator_decisions(repo_root, result, node, ref)
     result.verifier_problems = (authorship + verifier_gate_problems(ready, result.approvals)
                                 + _blocker_must_approve(result, fix))
     if ready is not None and same_commit(repo_root, ready.data["commit"], result.commit):
@@ -625,7 +634,7 @@ def human_approval_completes(repo_root: Path, gate: GateResult, node: dict[str, 
     the roster has its public key. An unmet ``strong_review`` item must list the human.
     """
     if gate.config_error or gate.commit is None or gate.blocks or gate.verifier_problems or \
-            gate.policy_pin or not human_closes_strong(gate):
+            gate.policy_pin or gate.contract_problem or not human_closes_strong(gate):
         return False
     config = gate.config
     if not is_rostered_reviewer(config, HUMAN) or \
@@ -758,7 +767,8 @@ def writers(repo_root: Path, node_id: str, branch: str | None,
 
 def reviews_to_judge(repo_root: Path, node: dict[str, Any], branch: str | None,
                      ineligible: list[tuple[ReviewFile, str]], config: dict[str, Any] | None = None,
-                     problems: list[str] | None = None, *, integration_oid: str | None = None
+                     problems: list[str] | None = None, *, integration_oid: str | None = None,
+                     criteria_known: bool = True,
                      ) -> list[ReviewFile]:
     """The node's review records the gate judges: a record whose model may be one of :func:`writers`
     goes to ``ineligible`` instead, whatever its validity, ``authored_fix``, verdict or signature.
@@ -766,7 +776,9 @@ def reviews_to_judge(repo_root: Path, node: dict[str, Any], branch: str | None,
     families, and the identity's other problems, are added to ``problems``."""
     ident = Identity(repo_root, config, integration_oid=integration_oid)
     authors, out = writers(repo_root, node["id"], branch, ident), []
-    for r in list_reviews(repo_root, node["id"], acceptance_ids(node)):
+    # Unavailable criteria cannot invalidate an otherwise well-formed stale record.
+    criteria = acceptance_ids(node) if criteria_known else None
+    for r in list_reviews(repo_root, node["id"], criteria):
         ids = ident(model := str(r.data.get("model")))
         if hit := sorted(ids & authors.keys()):
             ineligible.append((r, f"{model} wrote {authors[hit[0]][0]} on this leaf; "

@@ -616,6 +616,13 @@ question records the answer. The gate still
 holds until fresh review or an applicable settlement. An operator decision settles only
 the named blocks or shortfall at the reviewed commit.
 
+The review packet identifies the reviewed and integration commits and shows the ordered
+A# criteria from the reviewed commit. If the contracts differ, it also shows the integration
+criteria. For a leaf requiring implementation review, a missing or ambiguous stable key at
+either commit, or a difference in the ordered text, raises `contract_problem` and holds
+record filing, gate approval and operator settlement. Matching text establishes agreement
+between the two Git objects. Authorization for an amendment comes from the owner.
+
 When the owner authorizes a criterion correction, update the roadmap graph on the integration
 branch, reconcile the planning sheet, and merge that change into the leaf. Rebuild the review
 packet and request fresh review at the new commit, including any remaining implementation defects.

@@ -10,13 +10,14 @@
 # Step vocabulary (implemented in test_review_gate_decision_table.py):
 #   commit: {path, text?, label?}     commit on the feature branch; `label` names the new commit
 #   dev: {path, text}                 commit on the integration branch (dev); the feature branch stays put
+#   contract: {nodes, side?}          write node overrides to the integration (default) or reviewed graph
 #   claim: {}                         pickup's registration commit on dev with the Review-policy pin, then rebase
 #   review: {model, verdict?, at?, a1?, drop?, history?, sign?, fields?}
 #                                     a REVIEW-<model>.md written with review_files.render_front_matter;
 #                                     `at` a label (default HEAD), `drop` leaves out an acceptance result,
 #                                     `history` also archives it, `sign` signs it with that key,
 #                                     `fields` adds record fields (a `delta_from` value is a label)
-#   record: {model, verdict, a1?, boundary?}
+#   record: {model, verdict, a1?, boundary?, refused?}
 #                                     filed with `specy-road review record` (it keeps the history copy)
 #   ready: {agent, exit?, blocked_on?}
 #                                     a READY-<agent>.md at HEAD written with render_front_matter
@@ -37,6 +38,7 @@ branches:
   - {branch: invalid, reads: [invalid], can_pass: true}
   - {branch: ineligible, reads: [ineligible], can_pass: true}
   - {branch: too_few_approvals, reads: [approval_count, required, distinct_families], can_pass: true}
+  - {branch: contract_agreement, reads: [contract_problem], can_pass: true}
   - {branch: verifier, reads: [verifier_problems], can_pass: true}
   - {branch: strong_unmet, reads: [strong_unmet], can_pass: true}
   - {branch: policy_pin, reads: [policy_pin], can_pass: true}
@@ -58,6 +60,71 @@ rosters:
     - {id: sol, family: openai, roles: [reviewer]}
 
 rows:
+  - id: contract-equal
+    branch: contract_agreement
+    roster: agent
+    steps: [{review: {model: opus}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+
+  - id: contract-renumbered-on-integration
+    branch: contract_agreement
+    roster: agent
+    steps:
+      - contract: {nodes: [{id: M2.1}]}
+      - review: {model: opus}
+    expect: {passed: true, approvals: 1, problems: 0}
+
+  - id: contract-changed
+    branch: contract_agreement
+    roster: agent
+    steps:
+      - contract: {side: reviewed, nodes: [{acceptance: [relaxed, nothing else breaks]}]}
+      - record: {model: opus, verdict: approve, refused: true}
+      - review: {model: opus}
+    expect: {passed: false, approvals: 1, problems: 1}
+    says: [contract_problem, relaxed, a.py exists]
+
+  - id: contract-reordered
+    branch: contract_agreement
+    roster: agent
+    steps:
+      - contract: {nodes: [{acceptance: [nothing else breaks, a.py exists]}]}
+      - review: {model: opus}
+    expect: {passed: false, approvals: 1, problems: 1}
+    says: [contract_problem, A1]
+
+  - id: contract-missing-on-integration
+    branch: contract_agreement
+    roster: agent
+    steps: [{contract: {nodes: []}}, {review: {model: opus}}]
+    expect: {passed: false, approvals: 1, problems: 1}
+    says: [contract_problem]
+
+  - id: contract-key-without-display-id
+    branch: contract_agreement
+    roster: agent
+    steps: [{contract: {nodes: [{id: null}]}}, {review: {model: opus}}]
+    expect: {passed: false, approvals: 1, problems: 1}
+    says: [contract_problem, "identity on integration"]
+
+  - id: contract-ambiguous-on-integration
+    branch: contract_agreement
+    roster: agent
+    steps: [{contract: {nodes: [{}, {id: M1.2}]}}, {review: {model: opus}}]
+    expect: {passed: false, approvals: 1, problems: 1}
+    says: [contract_problem]
+
+  - id: reconciled-implementation-needs-fresh-evidence
+    branch: contract_agreement
+    roster: agent
+    steps:
+      - review: {model: opus}
+      - contract: {nodes: [{acceptance: [revised, nothing else breaks]}]}
+      - contract: {side: reviewed, nodes: [{acceptance: [revised, nothing else breaks]}]}
+      - commit: {path: src/a.py, text: "print('revised')"}
+    expect: {passed: false, approvals: 0, problems: 2}
+    says: [re-review]
+
   # --- defaults (no roadmap/orchestration.yaml) and too few approvals ---
   - id: defaults-no-review
     branch: too_few_approvals
@@ -84,7 +151,8 @@ rows:
     target: unresolvable
     roster: agent
     steps: [{review: {model: opus}}]
-    expect: {passed: false, approvals: 0, problems: 3}
+    expect: {passed: false, approvals: 0, problems: 4}
+    says: [contract_problem]
 
   # --- a block ---
   - id: block-at-head

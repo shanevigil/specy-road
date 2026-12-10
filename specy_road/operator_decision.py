@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass
 from functools import lru_cache
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any
 
@@ -221,6 +223,79 @@ def offer_bound_here(root: Path, source: str | None, oid: str, approval: dict, m
             and approval.get("source_ref") == f"refs/heads/{integration(source)[1]}")
 
 
+def _unique_node(nodes: list[dict], expected: dict, oid: str) -> dict:
+    """Require all supplied identifiers to select the same single keyed node."""
+    identity = {key: expected[key] for key in ("id", "node_key") if key in expected}
+    matches = [n for n in nodes if any(n.get(k) == v for k, v in identity.items())]
+    if (len(matches) != 1 or not matches[0].get("node_key")
+            or any(matches[0].get(k) != v for k, v in identity.items())):
+        raise ValueError(f"{expected.get('id', expected.get('node_key'))} has no unique matching identity at {oid}")
+    return matches[0]
+
+
+@dataclass
+class ReviewContract:
+    """The two committed contract inputs and the reason they cannot be used together."""
+
+    reviewed: dict | None
+    integration: dict | None
+    problem: str | None
+    milestone: bool
+    integration_oid: str | None
+
+    def hold(self, root: Path) -> str | None:
+        """Enforce agreement for leaves subject to implementation review."""
+        from specy_road.git_workflow_config import GIT_WORKFLOW_REL, require_implementation_review_before_finish
+
+        if self.milestone or not self.problem:
+            return None
+        if self.integration_oid is None or require_implementation_review_before_finish(root):
+            return self.problem
+        policy = committed_yaml(root, self.integration_oid, GIT_WORKFLOW_REL.as_posix())
+        return self.problem if policy.get("require_implementation_review_before_finish") else None
+
+
+def _contract_side(root: Path, oid: str | None, expected: dict) -> tuple[dict | None, bool]:
+    from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
+
+    try:
+        cwd, tree = committed_project_tree(root, oid or "")
+        nodes = load_roadmap_nodes_at_ref(cwd, tree) or []
+        node = _unique_node(nodes, {"node_key": expected.get("node_key")}, oid or "")
+        if not isinstance(node.get("id"), str) or not node["id"]:
+            return None, False
+    except ValueError:
+        return None, False
+    return node, any(n.get("parent_id") == node["id"] for n in nodes)
+
+
+def compare_contract(root: Path, node: dict, reviewed_oid: str | None,
+                     integration_oid: str | None) -> ReviewContract:
+    """Compare the ordered acceptance of one stable identity at two Git objects."""
+    from specy_road.brief_acceptance import acceptance_text
+
+    reviewed, _ = _contract_side(root, reviewed_oid, node)
+    integrated, milestone = _contract_side(root, integration_oid, node)
+    objects = (f"contract_problem for {node.get('node_key')}: reviewed {reviewed_oid or '(missing)'}, "
+               f"integration {integration_oid or '(missing)'}")
+    problem = None
+    if reviewed is None or integrated is None:
+        milestone = bool(milestone and integrated and integrated.get("id") == node["id"])
+        unresolved = [side for side, item in (("reviewed", reviewed), ("integration", integrated))
+                      if item is None]
+        problem = f"{objects}: missing or ambiguous node identity on {', '.join(unresolved)}"
+    elif node.get("id") not in (reviewed["id"], integrated["id"]):
+        milestone = False
+        problem = f"{objects}: stable key does not identify {node.get('id')} at either commit"
+    else:
+        pairs = zip_longest(acceptance_text(reviewed), acceptance_text(integrated))
+        for number, (left, right) in enumerate(pairs, 1):
+            if left != right:
+                problem = f"{objects}: A{number} differs: reviewed {left!r}, integration {right!r}"
+                break
+    return ReviewContract(reviewed, integrated, problem, milestone, integration_oid)
+
+
 def committed_claim(root: Path, oid: str, expected: dict | None = None,
                     branch: str | None = None) -> tuple[dict, dict, str | None]:
     """Resolve a committed node, its registry row, and its registration at one object.
@@ -236,13 +311,8 @@ def committed_claim(root: Path, oid: str, expected: dict | None = None,
         if len(rows) != 1:
             raise ValueError(f"{oid}: {branch} has no unique active claim")
         expected = {"id": rows[0]["node_id"]}
-    identity = {key: expected[key] for key in ("id", "node_key") if key in expected}
     nodes = load_roadmap_nodes_at_ref(*committed_project_tree(root, oid)) or []
-    matches = [n for n in nodes if any(n.get(k) == v for k, v in identity.items())]
-    if (len(matches) != 1 or not matches[0].get("node_key")
-            or any(matches[0].get(k) != v for k, v in identity.items())):
-        raise ValueError(f"{expected.get('id', expected.get('node_key'))} has no unique matching identity at {oid}")
-    node = matches[0]
+    node = _unique_node(nodes, expected, oid)
     if branch is None:
         claim = next((row for row in claims if row.get("node_id") == node["id"]), {})
     else:
@@ -260,6 +330,8 @@ def settlement_claim(root: Path, oid: str, source: str, expected: dict, branch: 
     """Verify the current review candidate before publishing an approval."""
     from specy_road.review_target import ReviewTargetError, default_ref, reviewed_commit
 
+    if why := compare_contract(root, expected, candidate, oid).hold(root):
+        raise ValueError(why)
     node, claim, registration = committed_claim(root, oid, expected, branch or "")
     try:
         target = default_ref(root, claim, integration(source)[0] or "origin")

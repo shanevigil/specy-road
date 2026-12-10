@@ -185,7 +185,7 @@ def _start(repo_root: Path, t: ReviewTarget, model: str, ref: str | None, h: _Ha
     if prev.get("state") == "incomplete" and isinstance(refusal, str):
         kind = "parse" if prev.get("refusal_kind") == "parse" else "record"
         return _reviewer_prompt(repo_root, t, model, ref), session, (refusal, kind)
-    return RESUME_PROMPT, session, None
+    return (RESUME_PROMPT if t.node.get("chore") else _reviewer_prompt(repo_root, t, model, ref)), session, None
 
 
 def _attempts(h: _Harness, run: dict[str, Any], path: Path, prompts: tuple[Path, Path], session: str | None,
@@ -325,7 +325,7 @@ def _delegate_locked(repo_root: Path, t: ReviewTarget, node_id: str, model: str,
                      retries: int, backoff: float, sleep: Callable[[float], None], sign_key: Path | None,
                      answer: Path) -> dict[str, Any]:
     h.output = None if chore else answer
-    if not chore and not resume:   # M15.17: a missing or other-commit packet is built, not refused
+    if not chore:
         ensure_packet(repo_root, t, ref)
     text, session, stored = _start(repo_root, t, model, ref, h, resume)
     _preflight(entry, cwd)   # M8.3: after the lock, before the RUN record is saved
@@ -336,6 +336,8 @@ def _delegate_locked(repo_root: Path, t: ReviewTarget, node_id: str, model: str,
     resume_text = CHORE_RESUME_PROMPT if chore else RESUME_PROMPT
     prompts = (_repair_prompts(repo_root, node_id, model, text, *stored) if stored is not None else
                _prompt_pair(repo_root, node_id, model, ("", text), ("-resume", resume_text)))
+    if resume and not chore:
+        prompts = (prompts[0], prompts[0])   # the existing session needs the current packet too
     archive_round(repo_root, node_id, model)   # M14.6: the previous round's RUN json, log and notes, kept in history/
     run = {"node_id": node_id, "model": model, "harness": h.harness, "ref": t.ref, "commit": t.commit,
            "state": "running", "session_id": session, "resumed": resume, "source": "review-delegate",
