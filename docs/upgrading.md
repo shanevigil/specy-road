@@ -1,5 +1,22 @@
 # Upgrading specy-road
 
+## Recover implementation summaries after rc6
+
+With omitted or explicit `implementation_summary: commit`, rc6 could hide both
+the active summary and its archive. Run `specy-road upgrade --dry-run` to preview
+the repair, then `specy-road upgrade` and commit the repaired rules. Run
+`specy-road validate` for any remaining user rule. Use the Git-root-relative
+path, including the project prefix (for example `sr/`). A preview probes exact
+paths even when the ignored files are absent from its temporary copy.
+
+- If `git ls-files -- <exact-path>` lists the summary, it needs no re-add.
+- For an existing untracked copy you want to retain, run `git add -- <exact-path>`
+  after repairing the rules, then commit it before review.
+- For an already-finished leaf, look for a never-committed copy in the main checkout's
+  `work/reviews/<ID>/implementation-summary-<ID>.md` under the project root.
+  For a formerly tracked copy, read it with `git show <feature-commit>:<exact-path>`.
+  Restore the selected bytes to the intended active or archived path, then add and commit it.
+
 ## Agent quickstart
 
 **Use this doc when:** you upgrade a consumer repo and need to know where your own `AGENTS.md` text goes now that specy-road's rules live in `.specyrd/AGENTS.md`, want to try a version before installing it, or cannot tell which install you have.

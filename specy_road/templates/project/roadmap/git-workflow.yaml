@@ -18,8 +18,8 @@ cleanup_work_artifacts_on_finish: true
 # Optional: merge_request_requires_manual_approval: true
 # Whether executor prompts say to commit work/implementation-summary-<NODE_ID>.md
 # (commit) or leave it in the leaf's worktree for the review packet (local).
-# The managed .gitignore block ignores work/*, so local is the scaffold's
-# setting: a reviewer in another clone does not see the summary.
+# Omitted or explicit commit makes active summaries and work/done/ visible.
+# A fresh project keeps the summary in the executor's checkout.
 implementation_summary: local
 # Whether worker logs travel with the leaf: "off" (default; work/.workers/ stays
 # local), "events" (each worker's event log is mirrored to work/worker-logs/<NODE_ID>/

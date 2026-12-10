@@ -1,5 +1,7 @@
 # Prompt: Build specy-road roadmap, registry, and planning from existing project notes
 
+Fresh projects explicitly select `implementation_summary: local`, while omitted or explicit `commit` keeps active summaries and the archive visible to Git.
+
 Copy everything below the line into your agentic coding tool. Replace `[REPO_ROOT]` with your git root if you use absolute paths.
 
 ---

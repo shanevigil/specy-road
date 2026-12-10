@@ -52,11 +52,9 @@ schema, so `validate` reports it; it is never read as "no footer". Likewise an
 - `local`: the prompts say to leave the summary uncommitted. `review packet`
   reads it from the worktree and labels it as working-tree text.
 
-New projects set `local`: the managed `.gitignore` block ignores `work/*`,
-so implementation summaries are not committed by default. **A reviewer in
-another clone does not see the summary**: the review packet reads it from the
-leaf's worktree. A project that wants summaries in git re-includes
-`!work/implementation-summary-*.md` after the block and sets `commit`.
+New projects explicitly select `local`. With the field omitted or set to `commit`,
+the managed block re-includes active summaries and the entire `work/done/` archive.
+Run `specy-road upgrade --only stubs` after changing the setting in a checkout.
 
 The prompts never tell a worker to force-add (`git add -f`) an ignored path.
 Git is asked about each leaf's own summary path
@@ -64,7 +62,10 @@ Git is asked about each leaf's own summary path
 others decides per leaf, and a negated rule (`!pattern`) un-ignores. If
 `.gitignore` ignores a leaf's summary, the ignore rule wins over `commit` for
 that leaf: its prompts use the `local` wording, and `specy-road validate` prints
-a notice naming each ignored leaf summary and its rule (`source:line:pattern`).
+a bounded notice naming affected paths and their deciding rules (`source:line:pattern`).
+If only the archive is ignored, the executor still commits the active summary.
+Repair the archive rule before review so normal finish cleanup can retain the
+summary in the bookkeeping commit.
 
 A leaf's `implementation_summary` and `pr_body_footer` are read in the checkout
 that has its branch checked out, usually its linked worktree under

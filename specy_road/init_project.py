@@ -246,7 +246,9 @@ def _scaffold(
     written, skipped = _copy_templates(src, dst, prefix, selection, dry_run=dry_run, force=force)
     _apply_agents_md(dst, prefix, written, dry_run=dry_run)
     seed = "" if prefix else (src / _GITIGNORE).read_text(encoding="utf-8")
-    apply_and_report(root, prefix, written, dry_run=dry_run, gitignore_seed=seed)
+    settings = src if dry_run and f"{prefix}roadmap/git-workflow.yaml" in written else dst
+    apply_and_report(root, prefix, written, dry_run=dry_run, gitignore_seed=seed,
+                     settings_root=settings)
     raise_rule_refusal(written)   # an ignore file linked after the preflight, refused right before replace
     if top is not None:
         _record_layout(top, prefix, written, dry_run=dry_run)

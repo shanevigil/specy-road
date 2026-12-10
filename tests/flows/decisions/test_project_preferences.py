@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from specy_road.agent_ignores import GITIGNORE_LINES
+from specy_road.agent_ignores import GITIGNORE_LINES, apply_agent_ignores
 from specy_road.bundled_scripts import do_next_prompt as dnp
 from specy_road.bundled_scripts import role_prompt
 from specy_road.orchestration.records.decisions import plan_preferences, read_decisions
@@ -171,7 +171,7 @@ def test_ignored_summary_wins_over_commit_and_validate_says_so(tmp_path: Path) -
     assert "leave it uncommitted" in text and "add -f" not in text
     notice = summary_rule_notice(tmp_path, ["M1.1"])
     assert notice and ".gitignore:1:work/implementation-summary-*.md" in notice and "the ignore rule wins" in notice
-    (tmp_path / ".gitignore").write_text("work/*\n!work/implementation-summary-*.md\n", encoding="utf-8")
+    (tmp_path / ".gitignore").write_text("work/*\n!work/implementation-summary-*.md\n!work/done/\n", encoding="utf-8")
     assert summary_rule_notice(tmp_path, ["M1.1"]) is None   # a negated rule un-ignores it
 
 
@@ -180,7 +180,7 @@ def test_ignored_summary_wins_over_commit_and_validate_says_so(tmp_path: Path) -
     ("work/implementation-summary-M1.*.md\n", {"M1.1", "M1.2"}),
     ("work/implementation-summary-M2*.md\n", {"M2.10"}),
     ("work/implementation-summary-*.md\n!work/implementation-summary-M1.2.md\n", {"M1.1", "M2.10"}),   # negation
-    ("work/*\n!work/implementation-summary-M1.1.md\n", {"M1.2", "M2.10"}),
+    ("work/*\n!work/implementation-summary-M1.1.md\n!work/done/\n", {"M1.2", "M2.10"}),
     ("work/brief-*.md\n", set()),
 ])
 def test_each_leaf_asks_git_about_its_own_summary_path(tmp_path: Path, capsys, ignore: str, ignored: set[str]) -> None:
@@ -202,6 +202,63 @@ def test_each_leaf_asks_git_about_its_own_summary_path(tmp_path: Path, capsys, i
         assert (f"work/implementation-summary-{node_id}.md (" in out) is (node_id in ignored), node_id
 
 
+@pytest.mark.parametrize("prefix", ["", "sr/"])
+@pytest.mark.parametrize("source,pattern,managed", [
+    (".gitignore", "{work}/", False),
+    (".gitignore", "{work}/", True),
+    (".gitignore", "{work}/implementation-summary-*.md", True),
+    (".gitignore", "{work}/done/", True),
+    (".gitignore", "{work}/done/*", True),
+    ("work/.gitignore", "/implementation-summary-*.md", True),
+    ("work/.gitignore", "done/", True),
+    ("work/.gitignore", "done/*", True),
+    ("work/done/.gitignore", "/implementation-summary-*.md", True),
+])
+def test_validate_prints_rules_that_restore_ordinary_git_add(
+    tmp_path: Path, capsys, prefix: str, source: str, pattern: str, managed: bool,
+) -> None:
+    git(tmp_path, "init", "-q")
+    project = tmp_path / prefix
+    work = f"{prefix}work"
+    (project / "work/done").mkdir(parents=True)
+    (project / "work/reviews").mkdir()
+    active = "work/implementation-summary-M1.1.md"
+    archive = "work/done/implementation-summary-M1.1.md"
+    addable = [active, archive, "work/README.md"]
+    private = ["work/brief-M1.1.md", "work/reviews/result.md"]
+    for name in [*addable, *private]:
+        (project / name).touch()
+    if managed:
+        apply_agent_ignores(tmp_path, prefix)
+    ignore = (tmp_path if source == ".gitignore" else project) / source
+    culprit = pattern.format(work=work)
+    with ignore.open("a", encoding="utf-8") as stream:
+        stream.write(culprit + "\n")
+
+    warn_summary_rule(project, [{"id": "M1.1"}])
+    notice = capsys.readouterr().out
+    source_name = ignore.relative_to(tmp_path).as_posix()
+    line = len(ignore.read_text().splitlines())
+    assert f"{source_name}:{line}:{culprit}" in notice
+    assert "implementation_summary: local" in notice
+    assert "specy-road upgrade --only stubs" not in notice
+    rule_lines = [ln for ln in notice.splitlines() if ln.startswith("!") or ln == f"{work}/*"]
+    if culprit == f"{work}/":
+        expected = [f"!{work}/", f"{work}/*", f"!{work}/README.md", f"!{work}/.gitkeep",
+                    f"!{work}/*.template.md", f"!{work}/implementation-summary-*.md", f"!{work}/done/"]
+        assert rule_lines[:len(expected)] == expected
+    elif "done" in source or "done" in culprit:
+        assert archive in notice and "commit" in notice and "tracked active summary" in notice
+        assert implementation_summary_rule(project, "M1.1") == "commit"
+    else:
+        assert active in notice and implementation_summary_rule(project, "M1.1") == "local"
+    with ignore.open("a", encoding="utf-8") as stream:
+        stream.write("\n".join(rule_lines) + "\n")
+    git(project, "add", "--", *addable)
+    assert git(project, "check-ignore", "--", *private).splitlines() == private
+    assert summary_rule_notice(project, ["M1.1"]) is None
+
+
 def test_linked_leaf_worktree_setting_wins_over_main(tmp_path: Path) -> None:
     """R2: a leaf's preferences are read in the checkout holding its branch, from main or the worktree."""
     repo = make_profile_repo(tmp_path)
@@ -217,6 +274,20 @@ def test_linked_leaf_worktree_setting_wins_over_main(tmp_path: Path) -> None:
     for root in (repo, wt):
         text, _, err = role_prompt.build_prompt(root, "M1.1", role="executor", model="opus")
         assert err is None and "leave it uncommitted" in text and "commit it by explicit path" not in text, root
+    apply_agent_ignores(wt)
+    gw.write_text(gw.read_text().replace("implementation_summary: local", "implementation_summary: commit"))
+    apply_agent_ignores(repo)
+    assert summary_rule_notice(repo, ["M1.1"]) is None
+    stale = summary_rule_notice(wt, ["M1.1"])
+    assert stale and "specy-road upgrade --only stubs" in stale
+    assert "executor prompts request a local summary" in stale
+    assert "keeps the commit prompt" not in stale
+    assert ".gitignore:" in stale and ":work/*)" in stale
+    assert implementation_summary_rule(repo, "M1.1") == "local"
+    refreshed = run_cli(["upgrade", "--only", "stubs", "--repo-root", str(wt)], cwd=wt)
+    assert refreshed.returncode == 0, refreshed.stderr
+    assert summary_rule_notice(wt, ["M1.1"]) is None
+    assert implementation_summary_rule(repo, "M1.1") == "commit"
     git(repo, "worktree", "remove", "--force", str(wt))   # branch checked out nowhere: the asking checkout decides
     assert implementation_summary_rule(repo, "M1.1") == "commit" and pr_body_footer(repo, "M1.1") is None
 

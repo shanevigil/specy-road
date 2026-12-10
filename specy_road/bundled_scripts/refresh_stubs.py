@@ -327,7 +327,7 @@ def _block_previews(repo_root: Path, prefix: str, tmp: Path) -> dict[str, tuple[
     (tmp / prefix).mkdir(parents=True, exist_ok=True)
     if _claude_md_block(repo_root, _load_manifest(repo_root)) != CLAUDE_MD_NONE:
         apply_agent_guide_block(tmp, prefix)
-    apply_agent_ignores(tmp, prefix)
+    apply_agent_ignores(tmp, prefix, settings_root=repo_root / prefix)
     # the setting is not copied to tmp
     apply_agents_files(tmp / prefix, mode=agents_block_mode(repo_root / prefix))
     return {f"{rel} ({o})": (rel, (tmp / rel).read_text(encoding="utf-8"))
