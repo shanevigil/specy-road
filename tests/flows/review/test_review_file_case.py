@@ -17,18 +17,19 @@ from tests.support.extracted.review_cli import ONE_AI
 
 from specy_road.bundled_scripts import finish_task, mark_implementation_reviewed, review_cli
 from specy_road.review_files import list_reviews, review_path, reviews_dir, write_review
-from specy_road.review_gate import evaluate_gate, write_human_approval
+from specy_road.review_gate import evaluate_gate
 from specy_road.review_rejected import rejected_state, unreadable_rejected_lines, write_rejected
 from tests.support.same.run_651387813ee4 import run
 
 
 
 
-def _lowercase_record(repo: Path, name: str = "review-opus.md", commit: str | None = None) -> Path:
+def _lowercase_record(repo: Path, name: str = "review-opus.md", commit: str | None = None,
+                      model: str = "opus") -> Path:
     d = reviews_dir(repo, "M1.1")
     d.mkdir(parents=True, exist_ok=True)
     p = d / name
-    p.write_text(review_text(commit or git(repo, "rev-parse", "HEAD"), model="opus"), encoding="utf-8")
+    p.write_text(review_text(commit or git(repo, "rev-parse", "HEAD"), model=model), encoding="utf-8")
     return p
 
 
@@ -54,13 +55,17 @@ def test_review_record_writes_the_canonical_name_over_a_lowercase_file(tmp_path:
     assert "family: anthropic" in review_path(repo, "M1.1", "opus").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("name", ["Review-OPUS.md", "review-opus.MD"])
-def test_list_reviews_reports_a_lowercase_record_under_the_canonical_name(tmp_path: Path, name: str) -> None:
+@pytest.mark.parametrize(("name", "model"), [
+    ("Review-OPUS.md", "opus"), ("review-opus.MD", "opus"), ("review-human.md", "human"),
+])
+def test_list_reviews_reports_a_lowercase_record_under_the_canonical_name(
+    tmp_path: Path, name: str, model: str,
+) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
-    real = _lowercase_record(repo, name)
+    real = _lowercase_record(repo, name, model=model)
     (r,) = list_reviews(repo, "M1.1")
     assert r.ok, r.errors
-    assert r.path.name == "REVIEW-opus.md" and r.on_disk == real
+    assert r.path.name == f"REVIEW-{model}.md" and r.on_disk == real
 
 
 @pytest.mark.parametrize("name", ["review-opus.md", "review-opus.MD"])
@@ -90,22 +95,15 @@ def test_handoff_status_and_review_list_report_a_lowercase_record(tmp_path: Path
     assert "1/1 approvals, 0 block(s): met" in out
 
 
-@pytest.mark.parametrize(("old", "canonical"), [("rejected-opus.md", "REJECTED-opus.md"),
-                                                ("review-human.md", "REVIEW-human.md")])
-def test_rejected_marker_and_human_approval_replace_a_case_variant(tmp_path: Path, old: str, canonical: str) -> None:
-    """M22.19: both writers share write_review's case-variant unlink, so the stored name is canonical."""
+def test_rejected_marker_replaces_a_case_variant(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
-    d = reviews_dir(repo, "M1.1")
-    d.mkdir(parents=True)
-    (d / old).write_text("---\nnot: a marker\n", encoding="utf-8")
+    directory = reviews_dir(repo, "M1.1")
+    directory.mkdir(parents=True)
+    (directory / "rejected-opus.md").write_text("---\nnot: a marker\n", encoding="utf-8")
     head = git(repo, "rev-parse", "HEAD")
-    if canonical.startswith("REJECTED"):
-        write_rejected(d, "opus", head, "refused")
-        assert rejected_state(d, "opus", head, repo) is not None
-    else:
-        write_human_approval(repo, NODE, head)
-        assert [r.path.name for r in list_reviews(repo, "M1.1")] == [canonical]
-    assert [p.name for p in d.iterdir() if p.is_file() and not p.name.startswith(".")] == [canonical]
+    write_rejected(directory, "opus", head, "refused")
+    assert rejected_state(directory, "opus", head, repo) is not None
+    assert [p.name for p in directory.iterdir() if p.is_file() and not p.name.startswith(".")] == ["REJECTED-opus.md"]
 
 
 def test_an_unreadable_rejected_marker_is_listed_whatever_its_case(tmp_path: Path) -> None:

@@ -5,7 +5,7 @@ the same ``HEAD``:
 
 * **Tally.** ``mark-implementation-reviewed`` writes one ``Review-tally:`` trailer beside the ``Reviewed-by`` lines
   (:func:`tally_trailers`). Its rounds, blocks, findings and approvals come from the review history merged with the
-  very records the passing gate counted (so an interactive human approval with no history copy is a round), plus
+  very records the passing gate counted (so an agent record with no history copy is a round), plus
   test-integrity findings and RCA escalations.
 * **Population.** A completed leaf is a **finish merge**: a ``Merge branch 'feature/rm-<codename>' into
   <integration branch>`` commit (as ``finish-this-task`` writes it, the branch named by ``roadmap/git-workflow.yaml``
@@ -56,7 +56,7 @@ def _counted_rounds(repo_root: Path, gate: Any, history: list[Any]) -> dict[str,
     no history copy is still a round and one with a copy is not counted twice."""
     from specy_road.review_target import full_sha
 
-    rounds = {rnd.commit: {r.data["model"]: r for r in rnd.records} for rnd in history}
+    rounds = {rnd.commit: {r.data["model"]: r for r in rnd.records} for rnd in history if rnd.records}
     for counted in gate.approvals + gate.blocks:
         raw = counted.review.data["commit"]
         rounds.setdefault(full_sha(repo_root, raw) or raw, {})[counted.model] = counted.review
@@ -68,10 +68,17 @@ def leaf_tally(repo_root: Path, gate: Any) -> dict[str, Any]:
     per category, integrity findings and RCA escalations."""
     from specy_road.integrity import compare_integrity
     from specy_road.review_policy_pin import policy_source
-    from specy_road.review_rca import loop_state
+    from specy_road.orchestration_config import family_of
+    from specy_road.review_files import agent_record
+    from specy_road.review_rca import Round, escalation, loop_state
 
     loop = loop_state(repo_root, gate.node_id)
-    rounds = list(_counted_rounds(repo_root, gate, loop.rounds).values())
+    # RCA round numbers index the original history, including legacy records.
+    history = [Round(rnd.commit, [r for r in rnd.records if agent_record(gate.config, r)])
+               for rnd in loop.rounds]
+    rounds = list(_counted_rounds(repo_root, gate, history).values())
+    window = [rnd for rnd in history[loop.resolved:] if rnd.records]
+    active = escalation(window, gate.config["policy"], family=lambda m: family_of(gate.config, m) or m)
     findings: Counter[str] = Counter()
     for records in rounds:
         for r in records.values():
@@ -84,7 +91,7 @@ def leaf_tally(repo_root: Path, gate: Any) -> dict[str, Any]:
         "blocks": sum(1 for recs in rounds if any(r.data["verdict"] == "block" for r in recs.values())),
         "approvals": len(gate.approvals),
         "integrity": len(compare_integrity(repo_root, base, gate.commit)) if base else 0,
-        "rca": sum(1 for r in loop.rcas if r.ok) + (loop.escalation is not None),
+        "rca": sum(1 for r in loop.rcas if r.ok) + (active is not None),
         "findings": {k: v for k, v in sorted(findings.items()) if v},
     }
 

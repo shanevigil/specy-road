@@ -16,7 +16,7 @@ import yaml
 from specy_road import safe_write
 from specy_road.clock import utc_now, utc_now_iso
 from specy_road.orphaned_claims import relative_age
-from specy_road.orchestration_config import substitute_for
+from specy_road.orchestration_config import OPERATOR_ROLE_MESSAGE, human_identity, substitute_for
 from specy_road.review_files import (
     HISTORY_DIRNAME, archive_review, list_reviews, project_of, render_front_matter, review_path, reviews_dir,
     write_review,
@@ -203,6 +203,8 @@ def _notes_body_problem(root: Path, node_id: str, model: str, commit: str | None
 
 def _review_record_validate(ns: Any, root: Path, t: Any, gate: Any, entry: dict, trace: ReviewRecordTrace,
                             fail: Any) -> dict | int:
+    if human_identity(ns.model, entry.get("family")):
+        return trace.refuse(OPERATOR_ROLE_MESSAGE, fail)
     rec, err = check_record(ns, root, t)
     if err:
         return trace.refuse(err, fail)

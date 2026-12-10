@@ -14,7 +14,7 @@ from tests.support.plan import only_assignment, plan_repo, ROSTER
 from specy_road.orchestration import orchestrate_plan as op
 from specy_road.bundled_scripts import mark_implementation_reviewed as mir
 from specy_road.review_files import reviews_dir
-from specy_road.review_gate import evaluate_gate, write_human_approval
+from specy_road.review_gate import evaluate_gate
 from specy_road.review_tally import UNREADABLE, leaf_areas, parse_tally, tally_trailers
 
 
@@ -64,16 +64,18 @@ def test_mark_implementation_reviewed_writes_the_tally_after_the_reviewed_by_lin
     assert _mark_reviewed(repo) == [f"Reviewed-by: opus (anthropic) approve {head}", TALLY]
 
 
-def test_a_human_approval_with_no_history_copy_is_one_round(tmp_path: Path) -> None:
-    """write_human_approval files only REVIEW-human.md, as the interactive approval does: the gate counts it, so
-    the tally does too."""
-    repo = _gate_repo(tmp_path)
+def test_old_human_records_contribute_no_rounds_or_approvals(tmp_path: Path) -> None:
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI + "policy: {escalate_review_rounds: 1}\n")
     head = git(repo, "rev-parse", "HEAD")
-    write_human_approval(repo, NODE, head, None)
-    assert not (reviews_dir(repo, "M1.1") / "history").exists()
-    assert _mark_reviewed(repo) == [
-        f"Reviewed-by: human (human) approve {head}",
-        "Review-tally: M1.1 rounds=1 blocks=0 approvals=1 integrity=0 rca=0 findings=none",
+    directory = reviews_dir(repo, "M1.1")
+    (directory / "history").mkdir(parents=True)
+    record = review_text(head, model="human")
+    (directory / "REVIEW-human.md").write_text(record)
+    (directory / "history" / "001.md").write_text(record)
+    gate = evaluate_gate(repo, NODE, head)
+    assert not gate.passed
+    assert tally_trailers(repo, gate) == [
+        "Review-tally: M1.1 rounds=0 blocks=0 approvals=0 integrity=0 rca=0 findings=none",
     ]
 
 
@@ -122,7 +124,7 @@ def test_leaf_areas_take_the_first_components_relative_to_the_project() -> None:
 def _routing_repo(tmp_path: Path, routing: bool) -> Path:
     policy = ("policy:\n  reviewers_required: 2\n  reviewers_distinct_families: true\n"
               f"  quality_routing: {'true' if routing else 'false'}\n"
-              "  strong_review:\n    - {zones: [lib/], require_one_of: [human]}\n")
+              "  strong_review:\n    - {zones: [lib/], require_one_of: [opus]}\n")
     repo = plan_repo(tmp_path, roster=ROSTER.replace(
         "policy: {reviewers_required: 2, reviewers_distinct_families: true}\n", policy))
     # M1.1 (zone src) landed once before with a blocking round: the src area is flagged.
@@ -148,7 +150,7 @@ def test_quality_routing_off_leaves_the_plan_unchanged(tmp_path: Path) -> None:
 def test_quality_routing_on_routes_a_strong_reviewer_to_a_flagged_area(tmp_path: Path) -> None:
     a = only_assignment(op.build_orchestration_plan(_routing_repo(tmp_path, True), today=date(2026, 11, 1))[0])
     assert a.ok, a.problems
-    assert a.strong_review == [{"item": "quality_routing (area: src)", "require_one_of": ["human"],
-                                "can_satisfy": ["human"]}]
-    assert a.reviewers[0] == "human"
+    assert a.strong_review == [{"item": "quality_routing (area: src)", "require_one_of": ["opus"],
+                                "can_satisfy": ["opus"]}]
+    assert a.reviewers[0] == "opus"
     assert any(n.endswith("[strong review: quality_routing (area: src)]") for n in a.notes)

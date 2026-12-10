@@ -1,13 +1,13 @@
 $ specy-road mark-implementation-reviewed --help
 exit: 0
 --- stdout ---
-usage: specy-road mark-implementation-reviewed [-h] [--yes] [--sign-key PATH]
+usage: specy-road mark-implementation-reviewed [-h] [--yes] [--sign-key PATH] [--expect HASH]
                                                [--allow-missing-summary] [--repo-root DIR]
                                                [node_id]
 
 Close the implementation review gate: require review records under work/reviews/<NODE_ID>/ that
-satisfy roadmap/orchestration.yaml at the commit under review, then record approval in
-roadmap/registry.yaml.
+satisfy roadmap/orchestration.yaml at the commit under review, or publish a decision and stamp the
+passing gate in roadmap/registry.yaml.
 
 positional arguments:
   node_id               A milestone id: close its full review at the integration tip and set it
@@ -16,12 +16,12 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
-  --yes                 Never prompt: commit the approval only when recorded reviews already
-                        satisfy roadmap/orchestration.yaml. Does not create a review.
-  --sign-key PATH       Sign the interactive human approval with this OpenSSH private key
-                        (policy.signed_reviews).
+  --yes                 Never prompt: stamp only when agent reviews or published decisions already
+                        satisfy roadmap/orchestration.yaml.
+  --sign-key PATH       Deprecated. Sign an agent review with review record --sign-key PATH.
+  --expect HASH         Require this exact leaf decision offer.
   --allow-missing-summary
-                        Allow approving when the implementation summary file is missing (loud
+                        Allow stamping when the implementation summary file is missing (loud
                         warning).
   --repo-root DIR       Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
                         .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git

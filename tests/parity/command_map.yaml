@@ -217,3 +217,12 @@ rows:
   - old: specy-road finish-this-task
     new: specy-road finish-this-task
     allowed: "M16.8.49: --push help explains that strict merge publishes the feature after integration lands and refuses an explicit push with local landing"
+  - old: specy-road
+    new: specy-road
+    allowed: "Only agents file reviews. An operator can decide whether to accept a leaf."
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road mark-implementation-reviewed --expect
+    allowed: "Pin a terminal leaf decision to the offer shown. Signing belongs to review record."
+  - old: specy-road review
+    new: specy-road review
+    allowed: "Describe the operator decision as a published leaf outcome."

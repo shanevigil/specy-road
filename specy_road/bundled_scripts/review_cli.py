@@ -47,11 +47,12 @@ from specy_road.cli_args import add_json_arg, add_model_arg, add_ref_arg
 from specy_road.cli import ALIASES_REMOVED_IN, warn_deprecated
 from specy_road.cli_entry import run_cli
 from specy_road.orchestration import is_available
+from specy_road.orchestration_pinned import pinned_config
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.roadmap_load import load_roadmap
 from specy_road.red_green import cmd_red_green
 from specy_road.review_files import (
-    HUMAN, REVIEW_LAUNCH_MODES, executor_blocked_display_lines, list_ready, list_reviews, node_ids_with_reviews, non_gating_verify_problems, render_front_matter,
+    REVIEW_LAUNCH_MODES, executor_blocked_display_lines, list_ready, list_reviews, node_ids_with_reviews, non_gating_verify_problems, render_front_matter,
     reviews_dir, reviews_root, round_span, write_review,
 )
 from specy_road.review_gate_ready import add_ready_parser, empty_ready_error
@@ -70,7 +71,6 @@ from specy_road.review_override import (
     APPROVE,
     _coordinator_problem,
     publish_settlement,
-    as_if_decided,
     blocks_to_settle,
     recorder,
     role_refusal,
@@ -91,7 +91,7 @@ from specy_road.orchestration import list_records
 # The lines ``review status`` prints under the policy line.
 #
 # When the gate is not met, a coordinator needs more than ``1/2 ... not met``: which roster entries
-# may still approve at this commit (the human included), and why each of the others cannot. Each
+# may still approve at this commit, and why each of the others cannot. Each
 # roster entry is judged with the gate's own checks (:mod:`specy_road.review_gate`), plus who wrote
 # the change, taken from the leaf's READY files as ``review_rca.rca_parties`` does:
 #
@@ -119,30 +119,11 @@ from specy_road.orchestration import list_records
 # approval would satisfy it.
 
 
-def _human_text(gate: Any, node_id: str, branch: str | None, key: str) -> str:
-    """The human row: a milestone's id form; for a leaf (``branch``), the id-less command run on its
-    branch, and whether it approves over the counted blocks
-    (:func:`~specy_road.review_override.as_if_decided`)."""
-    if branch is None:
-        return ("can approve, interactively with "
-                f"`specy-road mark-implementation-reviewed {node_id}{key}`")
-    run = f"`specy-road mark-implementation-reviewed{key}` on {branch}"
-    if not gate.blocks:
-        return f"can approve, interactively: run {run}"
-    names = " and ".join(f"{b.model}'s" for b in gate.blocks)
-    if as_if_decided(gate).passed:
-        return f"can approve over {names} block(s), interactively: run {run}"
-    return (f"to request interactive approval over {names} block(s), run {run}; other gate "
-            "requirements still apply")
-
-
-def _eligible_text(gate: Any, node_id: str, model: str, branch: str | None) -> str:
+def _eligible_text(gate: Any, model: str) -> str:
     if any(b.model == model for b in gate.blocks):
         return "can approve on re-review (its record blocks this commit)"
     signed = (gate.config.get("policy") or {}).get("signed_reviews")
     key = " --sign-key <your private key>" if signed else ""
-    if model == HUMAN:
-        return _human_text(gate, node_id, branch, key)
     return (f"can approve (file a signed record: `specy-road review record{key}`)" if key
             else "can approve (file with `specy-road review record`)")
 
@@ -158,7 +139,7 @@ def reviewer_eligibility(repo_root: Path, node: dict[str, Any], gate: Any,
     for entry, why in reviewer_reasons(repo_root, node, gate, branch):
         model, family = entry["id"], entry.get("family")
         ok = ("its approval counts" if model in counting
-              else _eligible_text(gate, node["id"], model, branch))
+              else _eligible_text(gate, model))
         if why is None and model in counting and not is_available(entry):
             ok = "its approval counts; unavailable for new reviews"
         elif why is None and model not in counting:
@@ -278,7 +259,7 @@ def node_status(root: Path, node_id: str, ref: str | None = None) -> dict[str, A
              "commands_rerun": list(c.review.data.get("commands_rerun") or [])}
             for c in gate.approvals + gate.blocks
         ],
-        "review_rounds": round_span(root, node_id), "findings_trend": loop.findings_trend(),
+        "review_rounds": round_span(root, node_id, gate.config), "findings_trend": loop.findings_trend(),
         "review_runs": (runs := run_states(root, node_id, gate.commit)),
         "policy": gate_policy_summary(gate, runs), "reviewer_eligibility": reviewer_eligibility(root, t.node, gate, branch),
         "refused": refused_by_model(root, node_id, gate.commit),
@@ -376,7 +357,7 @@ def _unclaimed(root: Path, nid: str) -> dict[str, Any]:
              "launch_mode": r.data.get("launch_mode"), "commit": r.data.get("commit")}
             for r in reviews if r.ok
         ],
-        "review_rounds": round_span(root, nid),
+        "review_rounds": round_span(root, nid, pinned_config(root)[0]),
         "review_runs": run_states(root, nid, None),
         "policy": "not evaluated: no claim names the commit under review",
         "policy_met": False,
@@ -510,7 +491,7 @@ def _print_review_list_text(root: Path, node_id: str, t: ReviewTarget | None) ->
     for line in unreadable_rejected_lines(reviews_dir(root, node_id)):
         print(line)
     print("\n".join(run_lines(run_states(root, node_id, t.commit if t else None))) or "No delegated review runs.")
-    print(round_span(root, node_id)["line"])
+    print(round_span(root, node_id, pinned_config(root)[0])["line"])
     loop = loop_state(root, node_id)
     _print_rcas(loop)
     gate = None
@@ -668,7 +649,7 @@ def cmd_operator_decision(ns: argparse.Namespace) -> int:
 
 
 def add_operator_decision_parser(rsub: Any) -> None:
-    sp = rsub.add_parser("operator-decision", help="Coordinator: publish the operator's review decision for the "
+    sp = rsub.add_parser("operator-decision", help="Coordinator: publish the operator's decision for the "
                                                    "commit under review, or accept with limits under a standing rule")
     sp.add_argument("node_id")
     sp.add_argument("--decision", required=True, choices=[APPROVE, ACCEPT_WITH_LIMITS])

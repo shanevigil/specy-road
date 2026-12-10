@@ -96,7 +96,7 @@ from specy_road.orchestration import (
     node_sensitivity,
     unavailable_prompt_error,
 )
-from specy_road.orchestration_config import substitute_for
+from specy_road.orchestration_config import OPERATOR_ROLE_MESSAGE, human_identity, substitute_for
 from specy_road.orchestration_pinned import pinned_config, pinned_profile_for_entry
 from specy_road.roadmap_load import load_roadmap
 from specy_road.review_files import PACKET_NAME, latest_ready, reviews_dir
@@ -248,6 +248,8 @@ def role_check(root: Path, node_id: str, role: str, model: str) -> tuple[dict, d
     if entry is None:
         return config, {}, f"{model!r} is not in the roster (roadmap/orchestration.yaml)"
     need = "reviewer" if role == "rca" else role
+    if need == "reviewer" and human_identity(model, entry.get("family")):
+        return config, entry, OPERATOR_ROLE_MESSAGE
     substitute = need == "reviewer" and substitute_for(config, node_id, model) is not None
     if need not in (entry.get("roles") or []) and not substitute:
         return config, entry, f"{model!r} does not have the {need} role in the roster"

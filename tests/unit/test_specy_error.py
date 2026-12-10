@@ -32,10 +32,6 @@ from specy_road.worktree_prune import PruneError
 KEPT_PRINT_AND_EXIT = {
     ("specy_road/nested_repos.py", ("NestedRepoError",)),
     ("specy_road/bundled_scripts/review_cli.py", ("ReviewTargetError", "PolicyUnreadable")),
-    (
-        "specy_road/bundled_scripts/mark_implementation_reviewed.py",
-        ("SigningError", "ReviewRunBusy", "SafeWriteError"),
-    ),
 }
 
 class CodedValueError(SpecyError, ValueError):
@@ -134,7 +130,7 @@ def _matches() -> set[tuple[str, tuple[str, ...]]]:
 @pytest.mark.slow
 @pytest.mark.repo
 def test_print_and_exit_handlers_are_only_the_named_exceptions() -> None:
-    """A print-and-exit of one of the fifteen is one of the three recorded handlers."""
+    """A print-and-exit of one of the fifteen is one of the recorded handlers."""
     assert _matches() == KEPT_PRINT_AND_EXIT
 
 

@@ -19,7 +19,6 @@ from specy_road.review_gate import evaluate_gate
 from tests.support.same.key_5acf3bfe8b72 import key as key_fn
 from tests.support.extracted.review_signing import roster as roster_fn
 from specy_road.review_files import reviews_root
-from specy_road.review_gate import SigningError, write_human_approval
 from tests.support.extracted.folded_review_evidence import evidence_roster
 from tests.support.extracted.review_signing import roster
 from specy_road.review_files import render_front_matter
@@ -162,23 +161,20 @@ def test_review_record_signs_with_a_key_and_refuses_without_one(tmp_path: Path, 
     assert "[signed]" in capsys.readouterr().out
 
 
-def test_human_approval_needs_a_key_under_signed_reviews(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_signed_policy_needs_agent_evidence_even_with_a_persons_key(tmp_path: Path, monkeypatch, capsys) -> None:
     key, pub = key_fn(tmp_path, "human")
-    _opus_key, opus_pub = key_fn(tmp_path, "opus")
-    repo = make_review_repo(tmp_path, orchestration=roster_fn(opus_pub, human_pub=pub))
+    solo = ("version: 1\nroster:\n"
+            f"  - {{id: human, family: human, roles: [coordinator, reviewer], public_key: '{pub}'}}\n"
+            "policy: {reviewers_required: 1, signed_reviews: true}\n")
+    repo = make_review_repo(tmp_path, orchestration=solo)
     (repo / "work").mkdir()
     (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nx\n")
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda _p="": "a")
-    with pytest.raises(SystemExit) as e:
-        mir.main(["--repo-root", str(repo)])
-    assert e.value.code == 1 and "needs --sign-key" in capsys.readouterr().err
-    with pytest.raises(SystemExit) as e:
-        mir.main(["--sign-key", str(key), "--repo-root", str(repo)])
-        raise SystemExit(0)
-    assert (e.value.code or 0) == 0
-    rec = load_review(review_path(repo, "M1.1", "human"))
-    assert rec.data["signature"] and rs.verify(rec.data, rec.data["signature"], pub, "human")[0]
+    for args, diagnostic in (([], "eligible agent signer"), (["--sign-key", str(key)], "review record --sign-key")):
+        with pytest.raises(SystemExit) as exc:
+            mir.main([*args, "--repo-root", str(repo)])
+        assert exc.value.code == 1 and diagnostic in capsys.readouterr().err
+        assert not review_path(repo, "M1.1", "human").exists()
 
 
 @pytest.mark.parametrize("signed", [True, False])
@@ -289,7 +285,7 @@ def _write(repo: Path, data: dict, body: str) -> None:
 # The Markdown notes are bound to the signed front matter (`notes_sha256`); `verify` rejects a
 # mismatched identity on its own; the packet labels committed, working-tree and missing summaries
 # distinctly.
-# A wrong `--sign-key` on the interactive human approval writes nothing and the reason is printed.
+# The retired mark signing option refuses before writing.
 
 def test_notes_digest_normalises_line_endings_and_trailing_whitespace() -> None:
     assert rs.notes_digest("a\r\nb\r\n") == rs.notes_digest("a\nb") == rs.notes_digest("a\nb\n\n  ")
@@ -358,7 +354,7 @@ def test_verify_rejects_a_mismatched_identity_on_its_own(tmp_path: Path) -> None
 
 
 
-# --- human approval with a wrong key --------------------------------------
+# --- deprecated mark signing option ---------------------------------------
 
 @needs_keygen
 def test_a_wrong_human_key_writes_no_record_and_the_reason_is_printed(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -366,10 +362,6 @@ def test_a_wrong_human_key_writes_no_record_and_the_reason_is_printed(tmp_path: 
     wrong_key, _wrong_pub = key_fn(tmp_path, "wrong")
     _opus_key, opus_pub = key_fn(tmp_path, "opus")
     repo = make_review_repo(tmp_path, orchestration=evidence_roster(opus_pub, human_pub=human_pub))
-    head = git(repo, "rev-parse", "HEAD")
-    with pytest.raises(SigningError, match="does not verify against the roster public_key for 'human'"):
-        write_human_approval(repo, NODE, head, wrong_key)
-    assert not review_path(repo, "M1.1", "human").exists()
     (repo / "work").mkdir()
     (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nx\n")
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
@@ -378,6 +370,6 @@ def test_a_wrong_human_key_writes_no_record_and_the_reason_is_printed(tmp_path: 
         mir.main(["--sign-key", str(wrong_key), "--repo-root", str(repo)])
     captured = capsys.readouterr()
     assert e.value.code == 1
-    assert "could not sign" in captured.err and "wrong key?" in captured.err
+    assert "--sign-key" in captured.err and "review record" in captured.err
     assert "[ok] wrote" not in captured.out
     assert not review_path(repo, "M1.1", "human").exists()

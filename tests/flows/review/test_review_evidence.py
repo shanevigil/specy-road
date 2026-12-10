@@ -131,9 +131,9 @@ def test_reruns_off_counts_as_before(tmp_path: Path) -> None:
     assert _gate(repo, _review(repo)).passed
 
 
-def test_reruns_required_exempts_the_interactive_human_approval(tmp_path: Path) -> None:
+def test_old_human_record_cannot_satisfy_reruns_required(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path, orchestration=RERUNS_ON)
-    assert _gate(repo, _review(repo, model="human"), model="human").passed
+    assert not _gate(repo, _review(repo, model="human"), model="human").passed
 
 
 def test_review_record_refuses_an_approval_without_a_rerun(tmp_path: Path, capsys) -> None:

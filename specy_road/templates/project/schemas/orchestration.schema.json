@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://specy-road.local/schemas/orchestration.schema.json",
   "title": "specy-road orchestration contract",
-  "description": "roadmap/orchestration.yaml: who may coordinate, execute, and review leaves, and what the implementation review gate requires. A missing file means the default policy (one reviewer, any family, roster of one human).",
+  "description": "roadmap/orchestration.yaml: who may coordinate, execute, and review leaves, and what the implementation review gate requires. A missing file means the default policy (a solo operator decides leaf outcomes, with no agent reviewers).",
   "type": "object",
   "required": ["version"],
   "additionalProperties": false,
@@ -10,7 +10,7 @@
     "version": { "type": "integer", "const": 1 },
     "roster": {
       "type": "array",
-      "description": "Models (and humans) that may hold a role. A review counts toward the gate only when its model is rostered with the reviewer role, or is the substitute in an active substitution for that node.",
+      "description": "Operators coordinate and decide; agents review. A review counts toward the gate only when its agent is rostered with the reviewer role, or is the substitute in an active substitution for that node.",
       "items": { "$ref": "#/$defs/rosterEntry" }
     },
     "policy": { "$ref": "#/$defs/policy" },
@@ -27,8 +27,8 @@
       "required": ["id", "family"],
       "additionalProperties": false,
       "properties": {
-        "id": { "$ref": "#/$defs/id", "description": "Model id as used in review records (e.g. claude-opus-5.5, human)." },
-        "family": { "$ref": "#/$defs/id", "description": "Vendor family; reviewer independence is judged by family (e.g. anthropic, openai, human)." },
+        "id": { "$ref": "#/$defs/id", "description": "Roster id (e.g. claude-opus-5.5, human)." },
+        "family": { "$ref": "#/$defs/id", "description": "Agent family used to count independent reviews (e.g. anthropic or openai). The human family identifies operators." },
         "profile": { "type": "string", "minLength": 1, "description": "Repo-relative path to this model's profile (model-profiles/<family>/<api_id>.md)." },
         "harness": { "enum": ["claude-code", "codex", "cursor", "generic"], "description": "Which vendor harness `specy-road worker delegate` runs this model on (generic runs the profile's access.cli). Distinct from the model: a Claude model under Cursor's agent is a cursor worker." },
         "harness_model": { "$ref": "#/$defs/id", "description": "Model id the harness CLI expects when it differs from id (e.g. claude-opus-5-5 for id claude-opus-5.5); the default commands pass it as --model / -m, before the profile's api_id and the id." },
@@ -95,7 +95,7 @@
         },
         "reviewer_reruns_required": {
           "type": "boolean",
-          "description": "When true, an approving review record counts only if its commands_rerun lists at least one command the reviewer re-ran. A human's interactive approval is exempt; a block is never affected. Default false."
+          "description": "When true, an approving review record counts only if its commands_rerun lists at least one command the reviewer re-ran. A block is never affected. Default false."
         },
         "max_workers": {
           "type": "integer",

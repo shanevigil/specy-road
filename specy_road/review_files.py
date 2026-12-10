@@ -37,6 +37,7 @@ from jsonschema import Draft202012Validator
 from specy_road import safe_write
 from specy_road.clock import utc_now
 from specy_road.git_subprocess import git_text
+from specy_road.orchestration_config import family_of, human_identity
 from specy_road.runtime_paths import specy_road_package_dir
 from specy_road.schema_revision import accepted_at_revision
 
@@ -46,8 +47,7 @@ REVIEW_PREFIX = "REVIEW-"
 RCA_PREFIX = "RCA-"
 HISTORY_DIRNAME = "history"
 PACKET_NAME = "PACKET.md"
-#: The interactive approver. A solo maintainer both coordinates and reviews, so
-#: only this model may attest ``is_coordinator: true``.
+#: Historical operator records used this id and could carry is_coordinator: true.
 HUMAN = "human"
 #: How a reviewer's harness was started (``review record --launch-mode``): ``full`` loads the
 #: repository's hooks and MCP servers, ``bare`` none (Claude Code ``--bare``), ``explicit`` only what the command names.
@@ -381,17 +381,22 @@ def list_review_history(repo_root: Path, node_id: str) -> list[ReviewFile]:
     return [load_review(p) for p in sorted(d.glob("*.md"))] if d.is_dir() and not d.is_symlink() else []
 
 
-def round_span(repo_root: Path, node_id: str) -> dict[str, Any]:
+def agent_record(config: dict[str, Any], record: ReviewFile) -> bool:
+    """For historical metrics, use the recorded family when its roster entry has been removed."""
+    model = record.data["model"]
+    return not human_identity(model, family_of(config, model) or record.data.get("family"))
+
+
+def round_span(repo_root: Path, node_id: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
     """Review rounds (distinct reviewed commits) and the time from the first filed review to the latest.
 
     Read from ``history/`` (each copy is written once, so its mtime is its filing
-    time) plus each ``REVIEW-*.md`` with no copy there: ``REVIEW-human.md``, or one
-    written by hand.
+    time) plus each live agent record with no copy there.
     """
     seen, times = set(), []
     for r, in_history in ([(r, True) for r in list_review_history(repo_root, node_id)]
                           + [(r, False) for r in list_reviews(repo_root, node_id)]):
-        if not r.ok or r.data.get("node_id") != node_id:
+        if not r.ok or r.data.get("node_id") != node_id or not agent_record(config or {}, r):
             continue
         raw = r.data["commit"]   # a short and a full SHA of one commit are one round
         sha = git_text(["rev-parse", "--verify", "--quiet", f"{raw}^{{commit}}"], repo_root) or raw

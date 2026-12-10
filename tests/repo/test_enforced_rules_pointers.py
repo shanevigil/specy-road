@@ -60,10 +60,10 @@ REMOVED = [
     (AGENTS, "`--under <NODE_ID>` scopes to a subtree.", "scope to a subtree with `--under <NODE_ID>`",
      "tests/unit/test_do_next_queue.py::test_exit_no_leaves_under_parent_also_names_the_branch"),
     (AGENTS, "Never `mark-implementation-reviewed --yes` on your own work; it refuses without a recorded review.",
-     "Never `mark-implementation-reviewed --yes` on your own work: it refuses without the reviews",
+     "Never `mark-implementation-reviewed --yes` on your own work: it refuses unless the current gate passes.",
      "tests/flows/review/test_mark_implementation_reviewed_gate.py::test_yes_without_reviews_refuses"),
-    (AGENTS, "Policy: `roadmap/orchestration.yaml`.", "the reviews `roadmap/orchestration.yaml` requires",
-     "tests/flows/review/test_mark_implementation_reviewed_gate.py::test_human_cannot_stand_in_for_a_missing_second_family"),
+    (AGENTS, "Policy: `roadmap/orchestration.yaml`.", "People can accept the leaf with an operator decision in `mark-implementation-reviewed`.",
+     "tests/flows/review/test_mark_implementation_reviewed_gate.py::test_team_shortfall_and_trust_decisions_require_words"),
     (AGENTS, "Commit by explicit path (`git commit --only <paths>`); never `git add -A`, `git commit -a`, or a bare "
      "`git commit` — the index is shared.", "commit only with `git commit --only <paths>`",
      "tests/unit/test_tool_call_guard.py::test_destructive_commands_are_classified"),

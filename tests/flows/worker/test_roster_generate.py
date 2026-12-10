@@ -161,7 +161,7 @@ def test_validate_names_backslash_profile_with_accepted_form_when_canonical_file
 
 
 def test_worktree_plan_reports_backslash_profile_with_accepted_form(tmp_path: Path) -> None:
-    roster = ("version: 1\nroster:\n  - {id: human, family: human, roles: [coordinator, reviewer]}\n"
+    roster = ("version: 1\nroster:\n  - {id: reviewer, family: independent, roles: [coordinator, reviewer]}\n"
               f"  - {{id: opus, family: anthropic, profile: '{BACKSLASH}', roles: [executor]}}\n"
               "policy: {reviewers_required: 1}\n")
     plan, err = op.build_orchestration_plan(plan_repo(tmp_path, roster), roster_from_worktree=True)
@@ -172,7 +172,7 @@ def test_worktree_plan_reports_backslash_profile_with_accepted_form(tmp_path: Pa
 
 
 def test_plan_reports_an_invalid_profile_and_suppresses_the_may_process_hint(tmp_path: Path) -> None:
-    roster = ("version: 1\nroster:\n  - {id: human, family: human, roles: [coordinator, reviewer]}\n"
+    roster = ("version: 1\nroster:\n  - {id: reviewer, family: independent, roles: [coordinator, reviewer]}\n"
               f"  - {{id: opus, family: anthropic, profile: {MALFORMED}, roles: [executor]}}\n"
               "policy: {reviewers_required: 1}\n")
     plan, err = op.build_orchestration_plan(plan_repo(tmp_path, roster))
@@ -183,7 +183,7 @@ def test_plan_reports_an_invalid_profile_and_suppresses_the_may_process_hint(tmp
 
 
 def test_worktree_plan_reports_invalid_profile_form_for_a_malformed_missing_path(tmp_path: Path) -> None:
-    roster = ("version: 1\nroster:\n  - {id: human, family: human, roles: [coordinator, reviewer]}\n"
+    roster = ("version: 1\nroster:\n  - {id: reviewer, family: independent, roles: [coordinator, reviewer]}\n"
               f"  - {{id: opus, family: anthropic, profile: {MALFORMED}, roles: [executor]}}\n"
               "policy: {reviewers_required: 1}\n")
     plan, err = op.build_orchestration_plan(plan_repo(tmp_path, roster), roster_from_worktree=True)
@@ -192,7 +192,7 @@ def test_worktree_plan_reports_invalid_profile_form_for_a_malformed_missing_path
 
 
 def test_worktree_plan_reports_invalid_profile_for_a_well_formed_missing_path(tmp_path: Path) -> None:
-    roster = ("version: 1\nroster:\n  - {id: human, family: human, roles: [coordinator, reviewer]}\n"
+    roster = ("version: 1\nroster:\n  - {id: reviewer, family: independent, roles: [coordinator, reviewer]}\n"
               f"  - {{id: sol, family: openai, profile: {MISSING_REL}, roles: [executor]}}\n"
               "policy: {reviewers_required: 1}\n")
     plan, err = op.build_orchestration_plan(plan_repo(tmp_path, roster), roster_from_worktree=True)
@@ -203,7 +203,7 @@ def test_worktree_plan_reports_invalid_profile_for_a_well_formed_missing_path(tm
 
 
 def test_committed_plan_reports_invalid_profile_for_a_well_formed_missing_path(tmp_path: Path) -> None:
-    roster = ("version: 1\nroster:\n  - {id: human, family: human, roles: [coordinator, reviewer]}\n"
+    roster = ("version: 1\nroster:\n  - {id: reviewer, family: independent, roles: [coordinator, reviewer]}\n"
               f"  - {{id: sol, family: openai, profile: {MISSING_REL}, roles: [executor]}}\n"
               "policy: {reviewers_required: 1}\n")
     plan, err = op.build_orchestration_plan(plan_repo(tmp_path, roster))
@@ -217,7 +217,7 @@ def test_committed_plan_reports_invalid_profile_for_a_well_formed_missing_path(t
 def test_committed_plan_refuses_a_malformed_profile_even_when_a_file_exists_at_that_path(tmp_path: Path) -> None:
     from tests.support.same.git_84c8ad8f55f9 import git
 
-    roster = ("version: 1\nroster:\n  - {id: human, family: human, roles: [coordinator, reviewer]}\n"
+    roster = ("version: 1\nroster:\n  - {id: reviewer, family: independent, roles: [coordinator, reviewer]}\n"
               f"  - {{id: opus, family: anthropic, profile: {MALFORMED}, roles: [executor]}}\n"
               "policy: {reviewers_required: 1}\n")
     repo = plan_repo(tmp_path, roster)

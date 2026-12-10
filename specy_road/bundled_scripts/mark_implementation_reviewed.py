@@ -1,19 +1,10 @@
 #!/usr/bin/env python3
 """Close the implementation review gate for the current feature branch.
 
-The gate passes only on review records under ``work/reviews/<NODE_ID>/`` that
-satisfy ``roadmap/orchestration.yaml`` at the commit under review (see
-``review_gate``). Under the default policy — one reviewer, ``human`` rostered —
-an interactive approval files ``REVIEW-human.md`` and closes the gate in one
-step. ``--yes`` never creates a review: it only commits an approval the
-recorded reviews already earned, so an unattended coordinator cannot approve
-its own work. The approving reviews are written as ``Reviewed-by`` trailers on
-the registry commit, followed by the leaf's ``Review-tally`` (``review_tally``).
-
-When counted reviewer blocks are why a leaf's gate is not met, a person at a terminal (no ``--yes``) may
-approve over them: after every refusal check, it records an operator decision (``review_override``) in one
-commit on the integration branch, made in a temporary worktree and pushed (or the local branch moved), then
-writes the marker and commits the registry approval (M22.67).
+Recorded agent reviews or a published operator decision can satisfy the leaf gate.
+A direct terminal decision settles only the findings and shortfall presented to the
+operator. Publication on integration precedes the independent registry stamp.
+The registry commit records the actual agent reviews and review tally.
 
 With a milestone id it closes that milestone's full review instead: the same gate
 at the integration tip, then the milestone and the stale ancestors above it are
@@ -24,31 +15,35 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 from specy_road.cli import run as run_command
 from specy_road.cli_entry import run_reporting
 from specy_road.clock import utc_now_iso
-from specy_road.git_subprocess import git_run
+from specy_road.errors import SpecyError
+from specy_road.git_subprocess import git_run, run_bytes
 from specy_road.review_gate import (
-    SigningError,
     GateResult,
     commit_trailers,
     evaluate_gate,
-    human_approval_completes,
     review_required,
+    reviewer_reasons,
     trial_merge_or_exit,
-    write_human_approval,
 )
+from specy_road.orchestration_config import has_agent_reviewers
 from specy_road.review_caller import direct_person_refusal
-from specy_road.review_override import finding_texts, over_block_preflight, record_over_block
+from specy_road.review_override import (
+    blocks_to_settle, over_block_preflight, record_over_block, settle_lines, tier_permission_problem,
+)
 from specy_road.review_tally import tally_trailers
 from specy_road.review_target import is_milestone, milestone_close_problem, resolve_target_or_exit
 from specy_road import safe_write
-from specy_road.review_files import project_of, reviews_dir
-from specy_road.review_lock import ReviewRunBusy, filing_busy
+from specy_road.review_files import HUMAN, project_of, review_path, reviews_dir
+from specy_road import review_lock
 from specy_road.feature_rm_registry import resolve_feature_rm_registry_context
 from specy_road.finish_ancestor_rollup import complete_reviewed_milestone
 from specy_road.generated_files import GENERATED_COMMITTED, unstageable_generated_files
@@ -83,22 +78,18 @@ def extract_walkthrough(text: str) -> str | None:
     return body or None
 
 
-_APPROVE_RECORDED = "[a] Approve — commit the approval the recorded reviews earned"
-_APPROVE_AS_HUMAN = "[a] Approve as human — file REVIEW-human.md and close the gate"
+def _show_walkthrough(walkthrough: str | None) -> None:
+    """Print the optional account supplied with the local implementation summary."""
+    print(walkthrough or "(No ## Walkthrough section in the summary file.)")
 
 
-def _run_interactive_menu(
-    *,
-    summary_text: str,
-    walkthrough: str | None,
-    approve_label: str = _APPROVE_RECORDED,
-) -> bool:
-    """Return True if user approves."""
+def _run_interactive_menu(walkthrough: str | None) -> bool:
+    """Return whether the operator accepts stamping the earned result."""
     print()
     print("-" * 60)
     print("[w] Show Walkthrough section only")
-    print(approve_label)
-    print("[q] Quit without approving")
+    print("[a] Accept — stamp the passing gate")
+    print("[q] Quit without accepting")
     print("-" * 60)
     while True:
         try:
@@ -111,15 +102,7 @@ def _run_interactive_menu(
         if ch == "a":
             return True
         if ch == "w":
-            if walkthrough:
-                print()
-                print(walkthrough)
-                print()
-            else:
-                print(
-                    "(No ## Walkthrough section in the summary file.)",
-                    file=sys.stderr,
-                )
+            _show_walkthrough(walkthrough)
             continue
         print("  Enter w, a, or q.", file=sys.stderr)
 
@@ -150,23 +133,13 @@ def _load_summary_text(
     raise SystemExit(1)
 
 
-def _user_approves(
-    args: argparse.Namespace,
-    *,
-    summary_text: str,
-    walkthrough: str | None,
-    approve_label: str = _APPROVE_RECORDED,
-) -> bool:
+def _accept_stamp(args: argparse.Namespace, walkthrough: str | None) -> bool:
     if sys.stdin.isatty() and not args.yes:
-        return _run_interactive_menu(
-            summary_text=summary_text,
-            walkthrough=walkthrough,
-            approve_label=approve_label,
-        )
+        return _run_interactive_menu(walkthrough)
     if args.yes:
         return True
     print(
-        "error: not a TTY — pass --yes to approve without the interactive menu.",
+        "error: not a TTY — pass --yes to stamp the passing gate without the interactive menu.",
         file=sys.stderr,
     )
     raise SystemExit(1)
@@ -202,25 +175,6 @@ def _print_gate(gate: GateResult) -> None:
     print()
 
 
-def _approval_failure(node_id: str, error: BaseException) -> str:
-    """Why a human-approval write was refused, for the ``error:`` line."""
-    if isinstance(error, SigningError):
-        return f"could not sign: {error}"
-    if isinstance(error, ReviewRunBusy):
-        return filing_busy(node_id)
-    return str(error)
-
-
-def _write_human_or_exit(root: Path, node: dict, commit: str, sign_key: Path | None) -> Path:
-    """Write the human approval, or exit 1 with ``error:`` and no traceback."""
-    try:
-        return write_human_approval(root, node, commit, sign_key)
-    except (SigningError, ReviewRunBusy, safe_write.SafeWriteError) as e:
-        # a reviewer run holds the hand-off directory, or a symlink is on the path: nothing written
-        print(f"error: {_approval_failure(node['id'], e)}", file=sys.stderr)
-        raise SystemExit(1) from None
-
-
 def _refuse_linked_handoff(root: Path, node_id: str) -> None:
     """A symlink at ``work``, ``work/reviews`` or the node directory refuses before the gate is read."""
     d = reviews_dir(root, node_id)
@@ -231,33 +185,47 @@ def _refuse_linked_handoff(root: Path, node_id: str) -> None:
         raise SystemExit(1) from None
 
 
-_APPROVE_OVER_BLOCK = "[a] Approve over the block — record your decision on the integration branch and close the gate"
+def _show_decision(root: Path, node: dict, gate: GateResult, branch: str) -> None:
+    """Render the candidate and the precise settlement before accepting any input."""
+    print(f"{node['id']} {node['title']} at {gate.commit}")
+    diff = run_bytes(["diff", "--no-ext-diff", "--no-textconv", "--no-color",
+                      f"{gate.integration_oid}...{gate.commit}", "--"], root)
+    if not diff.ok:
+        print(f"error: cannot display the committed change: {diff.message}", file=sys.stderr)
+        raise SystemExit(1)
+    print(diff.out.decode("utf-8", errors="backslashreplace"))
+    eligible = [f"{entry['id']} ({entry.get('family') or entry['id']})"
+                for entry, why in reviewer_reasons(root, node, gate, branch) if why is None]
+    print("Eligible agent reviewers:", ", ".join(eligible) or "none")
+    print(*settle_lines(root, gate, blocks_to_settle(root, gate, gate.commit)), sep="\n")
+    print(shlex.join(["specy-road", "mark-implementation-reviewed", "--repo-root", str(root.resolve()),
+                      "--expect", gate.settlement_digest]))
 
 
-def _read_reason(gate: GateResult) -> str:
-    """Show each blocking record's findings, offer the approval over the block and read the reason; ``""``: quit."""
-    for b in gate.blocks:
-        print(f"{b.model} blocks {gate.commit} ({b.review.path.name}):")
-        for text in finding_texts(b.review.data.get("findings")) or ["(no findings listed)"]:
-            print(f"  - {text}")
-    print()
-    print("-" * 60)
-    print(_APPROVE_OVER_BLOCK)
-    print("[q] Quit without approving")
-    print("-" * 60)
+def _read_reason(root: Path, node: dict, gate: GateResult, walkthrough: str | None) -> str:
+    """Collect a single response to the displayed decision offer."""
+    words = (gate.blocks or has_agent_reviewers(gate.config, node["id"])
+             or tier_permission_problem(root, node, gate.integration_oid))
     try:
-        while (ch := input("Choice [a/q]: ").strip().lower()) not in ("a", "q"):
-            print("  Enter a or q.", file=sys.stderr)
-        return input("Why, in your own words (empty to quit): ").strip() if ch == "a" else ""
+        prompt = "accept <your reason>" if words else "accept"
+        while (reply := input(f"Type '{prompt}' to decide, w for walkthrough, or q to quit: ").strip()) == "w":
+            _show_walkthrough(walkthrough)
     except EOFError:
         return ""
+    if reply in ("", "q"):
+        return ""
+    verb, _, reason = reply.partition(" ")
+    if verb != "accept" or (words and not reason.strip()):
+        print("error: enter accept followed by your own words for this decision" if words else
+              "error: enter accept to confirm the displayed decision", file=sys.stderr)
+        raise SystemExit(1)
+    return reason.strip() or verb
 
 
 def _record_over_block(
     root: Path, node: dict, gate: GateResult, ref: str, reason: str, branch: str
 ) -> GateResult:
-    """Record the decision on the integration branch and write the marker (:func:`record_over_block`); the passing
-    gate, or exit 1."""
+    """Publish the settlement on integration and return the independently evaluated gate."""
     rec = record_over_block(root, node, gate, ref, reason, branch,
                             session=f"mark-implementation-reviewed {utc_now_iso()}")
     landed = rec.landed
@@ -277,22 +245,40 @@ def _record_over_block(
     return gate
 
 
-def _approve_over_block(
-    root: Path, node: dict, gate: GateResult, branch: str
-) -> tuple[GateResult | None, str | None]:
-    """``(the passing gate after the person approved over the block, why the approval is withheld)``.
+@contextmanager
+def _leaf_lock(root: Path, node_id: str):
+    """Hold the evidence stable for one read or write, releasing it before terminal input."""
+    try:
+        with review_lock.review_run_lock(reviews_dir(root, node_id), wait=review_lock.FILING_WAIT):
+            yield
+    except review_lock.ReviewRunBusy:
+        raise SpecyError(review_lock.filing_busy(node_id), 1) from None
+    except safe_write.SafeWriteError as exc:
+        raise SpecyError(str(exc), 1) from None
 
-    Exits 0 when the person quits or gives no reason, and 1 when recording fails.
-    """
-    assert_working_tree_clean(root, except_work=True)   # a decision never sits beside an unstamped registry
-    gate, ref, why = over_block_preflight(root, node, gate, branch)
-    if why or ref is None:
-        return None, why
-    reason = _read_reason(gate)
+
+def _decide_leaf(
+    root: Path, node: dict, gate: GateResult, branch: str, expect: str | None, walkthrough: str | None
+) -> tuple[GateResult | None, str | None]:
+    """Return the re-evaluated gate or the outstanding reason a decision cannot settle it."""
+    with _leaf_lock(root, node["id"]):
+        # Retain the historical refusal for a linked legacy record before offering a terminal decision.
+        legacy = review_path(root, node["id"], HUMAN)
+        safe_write.check(project_of(legacy.parent), legacy)
+        assert_working_tree_clean(root, except_work=True)
+        gate, ref, why = over_block_preflight(root, node, gate, branch)
+        if why or ref is None:
+            return None, why
+        _show_decision(root, node, gate, branch)
+        if expect is not None and expect != gate.settlement_digest:
+            return None, f"the request digest differs; current offer: {gate.settlement_digest}"
+    reason = _read_reason(root, node, gate, walkthrough)
     if not reason:
         print("Aborted (nothing recorded).")
         raise SystemExit(0)
-    return _record_over_block(root, node, gate, ref, reason, branch), None
+    with _leaf_lock(root, node["id"]):
+        assert_working_tree_clean(root, except_work=True)
+        return _record_over_block(root, node, gate, ref, reason, branch), None
 
 
 def _refuse_unmet(args: argparse.Namespace, node: dict, gate: GateResult, block_branch: str | None,
@@ -307,37 +293,30 @@ def _refuse_unmet(args: argparse.Namespace, node: dict, gate: GateResult, block_
         file=sys.stderr,
     )
     if args.yes:
-        print("  --yes only commits an approval the recorded reviews already earned.", file=sys.stderr)
+        print("  --yes only stamps a gate satisfied by agent reviews or a published decision.", file=sys.stderr)
     if block_branch:
-        print(f"  To approve over the block: run `specy-road mark-implementation-reviewed` on {block_branch} in an "
+        print(f"  To decide this leaf: run `specy-road mark-implementation-reviewed` on {block_branch} in an "
               "interactive terminal, without --yes; or the coordinator records the operator's decision: "
               f"specy-road review operator-decision {node['id']} --decision approve --quote "
               "'<the operator's words>' --session <id>", file=sys.stderr)
     if withheld:
-        print(f"  Approval over the block withheld: {withheld}", file=sys.stderr)
+        print(f"  Decision withheld: {withheld}", file=sys.stderr)
     if gate.config.get("policy", {}).get("signed_reviews"):
-        print("  signed_reviews is on: a human approval needs --sign-key <your private key> and a "
-              "public_key on the roster's human entry.", file=sys.stderr)
+        print("  signed_reviews requires an eligible agent signer. Configure one and file its signed review, "
+              "or explicitly change the review policy.", file=sys.stderr)
     raise SystemExit(1)
 
 
-def _gate_or_human_approval(
+def _gate_or_decision(
     root: Path,
     args: argparse.Namespace,
     node: dict,
     *,
     branch: str | None,
-    summary_text: str,
     walkthrough: str | None,
     commit: str | None = None,
 ) -> GateResult:
-    """The passing gate, after an interactive human approval if one completes it.
-
-    Exits 0 when the human declines, and 1 when the recorded reviews fall short
-    and a human approval here could not (or may not) make up the difference. A
-    terminal that is not a person's own (:func:`direct_person_refusal`) offers no
-    human approval or operator decision. ``commit`` is the commit under review when it is not ``HEAD`` (a milestone's integration tip).
-    """
+    """Stamp an earned result or settle the displayed leaf outcome in a direct terminal."""
     _refuse_linked_handoff(root, node["id"])
     gate = evaluate_gate(
         root,
@@ -347,35 +326,24 @@ def _gate_or_human_approval(
     )
     _print_gate(gate)
     if gate.passed:
-        if not _user_approves(args, summary_text=summary_text, walkthrough=walkthrough):
+        if args.expect is not None and not any(d.get("request_digest") == args.expect for d in gate.settlements):
+            print("error: the request digest differs; inspect the current gate", file=sys.stderr)
+            raise SystemExit(1)
+        if not _accept_stamp(args, walkthrough):
             print("Aborted (registry unchanged).")
             raise SystemExit(0)
         return gate
     interactive = sys.stdin.isatty() and not args.yes
     agent = direct_person_refusal(root) if interactive else None   # a terminal is not enough: whose it is
     if agent:
-        print(f"error: a human approval or an operator decision here is a person's own: {agent}", file=sys.stderr)
+        print(f"error: an operator decision here is a person's own: {agent}", file=sys.stderr)
         interactive = False
-    sign_key = Path(args.sign_key) if args.sign_key else None
-    if interactive and human_approval_completes(root, gate, node, sign_key):
-        if not _user_approves(args, summary_text=summary_text, walkthrough=walkthrough,
-                              approve_label=_APPROVE_AS_HUMAN):
-            print("Aborted (registry unchanged).")
-            raise SystemExit(0)
-        written = _write_human_or_exit(root, node, gate.commit, sign_key)
-        # From a linked worktree the review lands in the main worktree.
-        print(f"[ok] wrote {written.relative_to(root) if written.is_relative_to(root) else written}")
-        gate = evaluate_gate(root, node, gate.commit, branch=branch)
-        if gate.passed:
-            return gate
-        for problem in gate.problems():   # say why the record just written does not count
-            print(f"  - {problem}", file=sys.stderr)
-    over_block, withheld = bool(gate.blocks and branch), None   # a leaf: an operator decision is for one leaf
-    if over_block and interactive:
-        decided, withheld = _approve_over_block(root, node, gate, branch)
+    withheld = None
+    if interactive and branch:
+        decided, withheld = _decide_leaf(root, node, gate, branch, args.expect, walkthrough)
         if decided is not None:
             return decided
-    _refuse_unmet(args, node, gate, branch if over_block else None, withheld)
+    _refuse_unmet(args, node, gate, branch, withheld)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -384,26 +352,27 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Close the implementation review gate: require review records under "
             "work/reviews/<NODE_ID>/ that satisfy roadmap/orchestration.yaml at the "
-            "commit under review, then record approval in roadmap/registry.yaml."
+            "commit under review, or publish a decision and stamp the passing gate in roadmap/registry.yaml."
         ),
     )
     p.add_argument(
         "--yes",
         action="store_true",
         help=(
-            "Never prompt: commit the approval only when recorded reviews already "
-            "satisfy roadmap/orchestration.yaml. Does not create a review."
+            "Never prompt: stamp only when agent reviews or published decisions already "
+            "satisfy roadmap/orchestration.yaml."
         ),
     )
     p.add_argument(
         "--sign-key",
         metavar="PATH",
-        help="Sign the interactive human approval with this OpenSSH private key (policy.signed_reviews).",
+        help="Deprecated. Sign an agent review with review record --sign-key PATH.",
     )
+    p.add_argument("--expect", metavar="HASH", help="Require this exact leaf decision offer.")
     p.add_argument(
         "--allow-missing-summary",
         action="store_true",
-        help="Allow approving when the implementation summary file is missing (loud warning).",
+        help="Allow stamping when the implementation summary file is missing (loud warning).",
     )
     p.add_argument("node_id", nargs="?", help="A milestone id: close its full review at the integration tip and set "
                    "it Complete (policy.milestone_full_review). Without it, the current feature branch's leaf.")
@@ -430,12 +399,11 @@ def _close_milestone(root: Path, args: argparse.Namespace, node_id: str) -> None
               "closes it only after the last one lands.", file=sys.stderr)
         raise SystemExit(1)
     target = resolve_target_or_exit(root, node_id)
-    if why := milestone_close_problem(root, target):   # before a human reads, approves, or a record is written
+    if why := milestone_close_problem(root, target):   # before showing the offer
         print(f"error: {why}", file=sys.stderr)
         raise SystemExit(1)
     print(f"Milestone full review — [{node_id}] at {target.ref}\n")
-    gate = _gate_or_human_approval(root, args, node, branch=None, summary_text="", walkthrough=None,
-                                   commit=target.commit)
+    gate = _gate_or_decision(root, args, node, branch=None, walkthrough=None, commit=target.commit)
     assert_working_tree_clean(root, except_work=True)
     changed = complete_reviewed_milestone(root, node_id)   # the checks above make its ValueError unreachable
     if not changed:
@@ -472,6 +440,12 @@ def main(argv: list[str] | None = None) -> None:
 
 def _mark(argv: list[str] | None) -> None:
     args = build_parser().parse_args(argv if argv is not None else sys.argv[1:])
+    if args.sign_key is not None:
+        print("error: mark --sign-key is deprecated. File an eligible agent’s signed evidence with "
+              "specy-road review record --sign-key PATH.", file=sys.stderr)
+        raise SystemExit(1)
+    if args.expect is not None and (args.yes or args.node_id):
+        build_parser().error("--expect applies to a direct leaf decision only")
     root = resolve_repo_root(args)
 
     if not review_required(root):
@@ -499,25 +473,44 @@ def _mark(argv: list[str] | None) -> None:
         )
         raise SystemExit(1)
 
-    codename, reg, entry, nodes = resolve_feature_rm_registry_context(root, branch)
+    _, _, entry, nodes = resolve_feature_rm_registry_context(root, branch)
     node_id = entry["node_id"]
     node = next(n for n in nodes if n["id"] == node_id)
 
-    trial_merge_or_exit(root)   # before a human reads, approves, or a record is written
+    trial_merge_or_exit(root)   # before showing the offer
     spath = _summary_path(root, node_id)
     summary_text = _load_summary_text(root, args, spath)
 
     print(f"Implementation review — [{node_id}]")
     print(f"Summary file: {spath.relative_to(root)}\n")
-    if summary_text and sys.stdin.isatty() and not args.yes:   # for the human about to approve
+    if summary_text and sys.stdin.isatty() and not args.yes:   # optional local account shown before the decision
         print(summary_text)
         print()
 
     walkthrough = extract_walkthrough(summary_text) if summary_text else None
-    gate = _gate_or_human_approval(
-        root, args, node, branch=entry.get("branch"), summary_text=summary_text,
+    _gate_or_decision(
+        root, args, node, branch=entry.get("branch"),
         walkthrough=walkthrough,
     )
+
+    with _leaf_lock(root, node_id):
+        _stamp_leaf(root, node_id, branch)
+
+
+def _stamp_leaf(root: Path, node_id: str, branch: str) -> None:
+    """Check the current claim separately from publication, then commit only its registry stamp."""
+    if current_branch(root) != branch:
+        print("error: the checked-out branch changed; the registry was not stamped", file=sys.stderr)
+        raise SystemExit(1)
+    codename, reg, _, _ = resolve_feature_rm_registry_context(root, branch)
+    trial_merge_or_exit(root)
+    current = resolve_target_or_exit(root, node_id, "HEAD")
+    gate = evaluate_gate(root, current.node, current.commit, branch=branch)
+    if not gate.passed:
+        _print_gate(gate)
+        print("error: the current gate still has outstanding requirements; the registry was not stamped.",
+              file=sys.stderr)
+        raise SystemExit(1)
 
     # work/ changes stay where they are: the registry commit names its one path.
     assert_working_tree_clean(root, except_work=True)

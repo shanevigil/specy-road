@@ -191,12 +191,12 @@ Dev task loop:
     for one node exits 0 met or complete_no_claim, 1 not met, 2 undeterminable
   review record <NODE_ID> --model ID --verdict approve|block --file NOTES.md
     — validate a roster reviewer's notes and file them as REVIEW-<model>.md
-    (optional: --ref BRANCH; human reviews are filed only by mark-implementation-reviewed)
+    (optional: --ref BRANCH; only eligible agents contribute reviews)
   review list <NODE_ID>   — read-only: filed review records (verdict, commit, family),
     then the gate evaluation (optional: --ref BRANCH)
-  mark-implementation-reviewed — review gate: approve once recorded reviews satisfy
-    roadmap/orchestration.yaml (interactive approve can file the human review)
-    (optional: --yes | --allow-missing-summary)
+  mark-implementation-reviewed — decide whether to accept the leaf, or stamp a passing gate under
+    roadmap/orchestration.yaml (an interactive decision is published before stamping)
+    (optional: --expect HASH | --yes | --allow-missing-summary)
   finish-this-task        — complete task, validate, export, digest, commit;
     land pr|merge|auto
     (optional: --push [--remote NAME] | --delete-branch | --no-cleanup-work |

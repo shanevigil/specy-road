@@ -18,7 +18,7 @@ from specy_road.bundled_scripts import mark_implementation_reviewed as mir
 from specy_road.bundled_scripts import orchestrate_cli, review_cli
 from specy_road.orchestration_config import parse_orchestration_text
 from specy_road.review_files import reviews_dir
-from specy_road.review_gate import evaluate_gate, human_approval_completes
+from specy_road.review_gate import evaluate_gate
 from specy_road.review_gate import applicable_items, zones_meet
 from tests.support.same.gate_9f3572d00caf import gate
 from tests.support.same.review_434036b364c2 import review
@@ -111,13 +111,14 @@ def test_policy_on_the_feature_branch_alone_does_not_add_the_item(tmp_path: Path
     assert gate(repo).passed
 
 
-def test_human_completes_only_an_item_that_lists_the_human(tmp_path: Path) -> None:
+def test_historical_human_record_never_satisfies_a_strong_item(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path, orchestration=STRONG)
     review(repo, "opus")
-    assert not human_approval_completes(repo, gate(repo), NODE)
+    assert gate(repo).strong_unmet
     repo = make_review_repo(tmp_path / "h", orchestration=WITH_HUMAN)
     review(repo, "opus")
-    assert human_approval_completes(repo, gate(repo), NODE)
+    review(repo, "human")   # legacy record
+    assert gate(repo).strong_unmet and {a.model for a in gate(repo).approvals} == {"opus"}
 
 
 def test_unknown_require_one_of_id_is_a_config_error() -> None:
@@ -140,7 +141,7 @@ def test_handoff_status_names_the_unmet_item_and_who_satisfies_it(tmp_path: Path
     rows = {r["model"]: r for r in st["reviewer_eligibility"]}
     assert rows["sonnet"]["eligible"]   # same family as opus, but its approval is the one the item needs
     assert rows["sonnet"]["reason"].endswith("; would satisfy strong_review[0] (zones: src/a.py, lib/)")
-    assert rows["human"]["reason"].endswith("; would not satisfy strong_review[0] (zones: src/a.py, lib/)")
+    assert not rows["human"]["eligible"]
 
 
 def test_mark_implementation_reviewed_refuses_naming_the_item(tmp_path: Path, capsys) -> None:
@@ -162,13 +163,12 @@ def _strong_roster(require: str, zones: str = "[src]") -> str:
 
 
 def test_plan_shows_the_item_and_picks_a_reviewer_from_the_set(tmp_path: Path) -> None:
-    # Without the item the reviewers are sol and opus (test_orchestrate_plan); human is the strong one here.
-    repo = plan_repo(tmp_path, roster=_strong_roster("[human]"))
+    repo = plan_repo(tmp_path, roster=_strong_roster("[opus]"))
     a = only_assignment(op.build_orchestration_plan(repo, today=date(2026, 11, 1))[0])
     assert a.ok, a.problems
-    assert a.strong_review == [{"item": "strong_review[0] (zones: src)", "require_one_of": ["human"],
-                                "can_satisfy": ["human"]}]
-    assert a.reviewers[0] == "human" and len(a.reviewers) == 2
+    assert a.strong_review == [{"item": "strong_review[0] (zones: src)", "require_one_of": ["opus"],
+                                "can_satisfy": ["opus"]}]
+    assert a.reviewers[0] == "opus" and len(a.reviewers) == 2
     assert any(n.endswith("[strong review: strong_review[0] (zones: src)]") for n in a.notes)
 
 
@@ -193,7 +193,7 @@ def test_plan_json_carries_the_items(tmp_path: Path, capsys) -> None:
     with pytest.raises(SystemExit):
         orchestrate_cli.main(["orchestrate", "plan", "--json", "--today", "2026-11-01", "--repo-root", str(repo)])
     a = json.loads(capsys.readouterr().out)["batches"][0][0]
-    assert a["strong_review"][0]["can_satisfy"] == ["sol", "human"]
+    assert a["strong_review"][0]["can_satisfy"] == ["sol"]
 
 
 def test_a_strong_zone_added_on_the_feature_commit_counts_from_the_integration_checkout(tmp_path: Path, capsys) -> None:

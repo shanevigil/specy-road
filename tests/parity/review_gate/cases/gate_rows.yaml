@@ -132,18 +132,19 @@ rows:
     steps: []
     expect: {passed: false, approvals: 0, problems: 1, required: 1, distinct_families: false}
     says: {"need 1 approvals at this commit, have 0": tests/flows/review/test_review_gate.py::test_no_reviews_fails_default_policy}
-  - id: defaults-one-human-approval
+  - id: defaults-human-vote-excluded
     branch: too_few_approvals
     roster: null
     steps: [{review: {model: human}}]
-    expect: {passed: true, approvals: 1, problems: 0, required: 1, distinct_families: false}
+    expect: {passed: false, approvals: 0, problems: 2, required: 1, distinct_families: false}
 
   # --- config error ---
   - id: config-error
     branch: config_error
     orchestration: "version: 1\npolicy: {reviewers_required: 0}\n"
     steps: [{review: {model: human}}]
-    expect: {passed: false, approvals: 1, problems: 1}
+    expect: {passed: false, approvals: 0, problems: 3}
+    says: ["orchestration config:", "need 1 approvals at this commit, have 0"]
 
   # --- no commit under review ---
   - id: no-commit
@@ -267,6 +268,11 @@ rows:
     policy: {reviewers_required: 2}
     steps: [{review: {model: opus}}, {operator: {}}]
     expect: {passed: true, approvals: 1, problems: 0, required: 2}
+  - id: explicit-solo-decision
+    branch: shortfall_settled
+    roster: null
+    steps: [{operator: {quote: accept}}]
+    expect: {passed: true, approvals: 0, problems: 0}
   - id: published-operator-decision-under-signed-reviews
     branch: shortfall_settled
     roster: human
@@ -286,11 +292,11 @@ rows:
     roster: team
     steps: [{review: {model: opus, fields: {is_coordinator: true}}}]
     expect: {passed: false, approvals: 0, problems: 2}
-  - id: coordinator-human-counts
+  - id: coordinator-human-vote-excluded
     branch: invalid
     roster: null
     steps: [{review: {model: human, fields: {is_coordinator: true}}}]
-    expect: {passed: true, approvals: 1, problems: 0}
+    expect: {passed: false, approvals: 0, problems: 2}
   - id: fresh-session-excluded
     branch: ineligible
     roster: agent

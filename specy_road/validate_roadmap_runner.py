@@ -151,8 +151,8 @@ def no_orchestration_notice(root: Path) -> str | None:
 
 
 NO_ORCHESTRATION_NOTICE = (
-    "notice: no roadmap/orchestration.yaml, so the default policy applies: one reviewer, "
-    "any family, and a roster of one human (`specy-road validate --generate-orchestration` "
+    "notice: no roadmap/orchestration.yaml, so the default policy applies: the operator decides "
+    "leaf outcomes until agent reviewers are rostered (`specy-road validate --generate-orchestration` "
     "writes an editable starter)"
 )
 
@@ -180,7 +180,7 @@ def notice_milestone_review_holds(root: Path, nodes: list[dict]) -> None:
     --check`` drift; ``upgrade`` shows these because it runs ``validate_at``.
     """
     for nid, why in held_milestones(root, nodes).items():
-        print(milestone_review_hold_notice(nid, why))
+        print(milestone_review_hold_notice(nid, why, root))
 
 
 def add_context_arg(parser: argparse.ArgumentParser) -> None:

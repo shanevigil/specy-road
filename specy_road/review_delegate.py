@@ -58,6 +58,7 @@ from specy_road.orchestration.guard.orchestration_role_env import role_env
 from specy_road.orchestration.orchestrate_assign import (
     guidance_bypass_refusal, guidance_bypass_warning,
 )
+from specy_road.orchestration_config import OPERATOR_ROLE_MESSAGE, human_identity
 from specy_road.orchestration_pinned import pinned_config, pinned_profile_for_entry
 from specy_road.review_delegate_harness import HarnessSetupError, _Harness
 from specy_road.review_delegate_packet import ensure_packet
@@ -114,6 +115,8 @@ def _entry(repo_root: Path, model: str) -> dict[str, Any]:
     entry = next((e for e in config.get("roster") or [] if e.get("id") == model), None)
     if entry is None:
         raise DelegateError(f"{model!r} is not in the roster (roadmap/orchestration.yaml)")
+    if human_identity(model, entry.get("family")):
+        raise DelegateError(OPERATOR_ROLE_MESSAGE)
     return entry
 
 

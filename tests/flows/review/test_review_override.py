@@ -188,7 +188,7 @@ def test_a_later_block_still_counts_until_a_new_decision_names_it(tmp_path: Path
     assert (code, st["state"]) == (0, "approved") and _blockers(repo) == []
 
 
-@pytest.mark.parametrize("change", ["missing", "invalid", "unattributed", "private", "feature-only",
+@pytest.mark.parametrize("change", ["missing", "invalid", "unattributed", "private", "feature-only", "uncommitted",
                                     "other-project", "other-source"])
 def test_only_an_attributed_integration_entry_settles_a_block(tmp_path: Path, change: str) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
@@ -202,13 +202,22 @@ def test_only_an_attributed_integration_entry_settles_a_block(tmp_path: Path, ch
         path = "roadmap/decisions.local.yaml" if change == "private" else LEDGER
         commit_file(repo, path, yaml.safe_dump(doc), "copy decision")
         doc["entries"] = []
-    elif change == "missing":
+    elif change == "uncommitted":
+        (repo / LEDGER).write_text(yaml.safe_dump(doc))
+        git(repo, "update-ref", "refs/heads/dev", git(repo, "rev-parse", "dev^"))
+        assert [b.model for b in evaluate_gate(repo, NODE, candidate).blocks] == ["opus"]
+        return
+    elif change in ("uncommitted", "missing"):
+        receipt = yaml.safe_dump(doc)
         doc["entries"] = []
     elif change == "other-project":
         doc["entries"][0] = rebind(doc["entries"][0], project="f" * 40)
     elif change == "other-source":
         doc["entries"][0] = rebind(doc["entries"][0], source_ref="refs/heads/other-branch")
     _on_dev(repo, LEDGER, "{" if change == "invalid" else yaml.safe_dump(doc))
+    if change == "uncommitted":
+        git(repo, "checkout", "-q", "dev")
+        (repo / LEDGER).write_text(receipt)
     assert [b.model for b in evaluate_gate(repo, NODE, candidate).blocks] == ["opus"]
 
 
@@ -345,8 +354,14 @@ def test_the_coordinator_form_accepts_with_limits_under_a_standing_rule(tmp_path
     _on_dev(repo, SHEET, trust)
     _on_dev(repo, str(LEDGER), yaml.safe_dump({"version": 1, "entries": ledger}))
     assert _blockers(repo) == ["opus"]
-    # Restored to the plain sheet and the published settlement, only withdrawing R1 reinstates the block.
+    # Historical standing-rule evidence attributed to the operator contributes no agent family.
     _on_dev(repo, SHEET, PLAIN)
+    evidence = entry["approval"]["request"]["items"][0]["material"]["evidence"]
+    historical = rebind(entry, evidence=[{**evidence[0], "model": "human"}, *evidence[1:]])
+    _on_dev(repo, str(LEDGER), yaml.safe_dump({"version": 1, "entries": [
+        historical if e["kind"] == "decision" else e for e in _ledger(repo)]}))
+    assert _blockers(repo) == ["opus"]
+    # With valid agent evidence restored, withdrawing R1 reinstates the block.
     _on_dev(repo, str(LEDGER), plain_ledger)
     assert _blockers(repo) == []
     assert _cli(decisions_cli, "decisions", "close", "R1", "--answer", "withdrawn", "--repo-root", str(repo)) == 0
@@ -383,6 +398,7 @@ COORDINATOR_REFUSED = {   # setup, _coordinate keyword arguments
     "rule_expired": (lambda repo: _add_rule(repo, "--expires", "2020-01-01"), {"rule": "R2"}),
     "rule_is_a_preference": (lambda repo: _cli(decisions_cli, "decisions", "add", "--kind", "preference",
                                                "--summary", "use sol", "--repo-root", str(repo)), {"rule": "P1"}),
+    "alignment_by_operator": (None, {"aligns": ("human", "grok")}),
     "one_rca": (None, {"rcas": ("sol",)}),
     "two_rcas_of_one_family": (None, {"rcas": ("sol", "astra")}),
     "rca_by_a_party": (None, {"rcas": ("composer", "gem")}),
@@ -584,9 +600,9 @@ def test_a_person_approves_over_the_block_with_no_remote(tmp_path: Path, monkeyp
     lay = _layout(tmp_path, monkeypatch, shape, remote=False)
     _blocked(lay)
     before = lay.tip()
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 0
-    assert "A1 regressed" in seen[0] and "[a] Approve over the block" in seen[0]
+    assert "A1 regressed" in seen[0] and "--expect" in seen[0]
     entry = _assert_decision_landed(lay, before, "".join(seen) + capsys.readouterr().out)
     assert not (lay.top / LEDGER).exists() or not lay.prefix   # no stray ledger at the git root of an sr/ project
     code, st, text = _status(lay.run, capsys)
@@ -622,7 +638,7 @@ def test_a_person_approves_over_the_block_and_the_decision_is_pushed(tmp_path: P
     lay = _layout(tmp_path, monkeypatch, shape, remote=True)
     _blocked(lay)
     before, coordinator = lay.tip(), (git(lay.top, "rev-parse", "HEAD"), git(lay.top, "status", "--porcelain"))
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 0
     out = "".join(seen) + capsys.readouterr().out
     pushed = git(lay.bare, "rev-parse", "dev")
@@ -650,7 +666,7 @@ def test_a_clean_holder_of_the_integration_branch_follows_the_decision(tmp_path:
     git(lay.top, "worktree", "add", "-q", str(holder), "dev")
     _blocked(lay)
     before = lay.tip()
-    _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 0
     assert git(lay.top, "rev-list", "--count", f"{before}..dev") == "1"
     assert "decided_by: operator" in (holder / LEDGER).read_text()
@@ -699,10 +715,10 @@ def test_the_approval_over_the_block_is_withheld_and_nothing_recorded(tmp_path: 
     _blocked(lay)
     named = setup(lay, tmp_path, monkeypatch)
     before = lay.snapshot()
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
     captured = capsys.readouterr()
-    assert seen == [] and "[a] Approve over the block" not in captured.out
+    assert seen == [] and "--expect" not in captured.out
     assert named in captured.err and lay.snapshot() == before
 
 
@@ -720,7 +736,7 @@ def test_a_signed_review_shortfall_withholds_the_approval(tmp_path: Path, monkey
     lay = _layout(tmp_path, monkeypatch, "root", remote=False, roster=roster)
     _blocked(lay, "--sign-key", str(key))
     before = lay.snapshot()
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
     assert seen == [] and "need 1 approvals at this commit, have 0" in capsys.readouterr().err
     assert lay.snapshot() == before
@@ -733,13 +749,13 @@ def test_an_agent_role_never_approves_over_the_block(tmp_path: Path, monkeypatch
     _blocked(lay)
     monkeypatch.setenv(ROLE_ENV, value)
     before = lay.snapshot()
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
     assert seen == [] and f"{ROLE_ENV} is {value!r}" in capsys.readouterr().err and lay.snapshot() == before
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("answers", [("a", ""), ("q",)], ids=["empty_reason", "quit"])
+@pytest.mark.parametrize("answers", [("",), ("q",)], ids=["empty_reason", "quit"])
 def test_no_reason_records_nothing(tmp_path: Path, monkeypatch, capsys, answers) -> None:
     lay = _layout(tmp_path, monkeypatch, "root", remote=False)
     _blocked(lay)
@@ -774,14 +790,14 @@ def test_a_policy_change_pushed_meanwhile_withholds_the_approval(tmp_path: Path,
     _blocked(lay)   # the caller has not fetched: its gate still reads the old policy
     before = lay.snapshot()
     pushed = git(lay.bare, "rev-parse", "dev")
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
     assert seen == [] and "strong_review[0]" in capsys.readouterr().err
     assert git(lay.bare, "rev-parse", "dev") == pushed and lay.snapshot()[2:] == before[2:]
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("changed", ["candidate", "contract", "unrelated"])
+@pytest.mark.parametrize("changed", ["candidate", "contract", "new-finding", "unrelated"])
 def test_terminal_decision_rechecks_the_offer_after_input(tmp_path: Path, monkeypatch, changed) -> None:
     lay = _layout(tmp_path, monkeypatch, "root", remote=False)
     _blocked(lay)
@@ -789,10 +805,13 @@ def test_terminal_decision_rechecks_the_offer_after_input(tmp_path: Path, monkey
     git(lay.top, "worktree", "add", "-q", str(integration_tree), "dev")
 
     def answer(prompt: str) -> str:
-        if prompt.startswith("Choice"):
-            return "a"
         if changed == "candidate":
             commit_file(lay.run, "src/b.py", "changed = True\n", "advance the claimed branch")
+        elif changed == "new-finding":
+            from specy_road.review_lock import review_run_lock
+            with review_run_lock(reviews_dir(lay.run, "M1.1")):
+                path = reviews_dir(lay.run, "M1.1") / "REVIEW-opus.md"
+                path.write_text(path.read_text().replace("A1 regressed", "a new finding"))
         elif changed == "contract":
             chunk = "roadmap/phases/M1.json"
             graph = json.loads((integration_tree / chunk).read_text())
@@ -800,7 +819,7 @@ def test_terminal_decision_rechecks_the_offer_after_input(tmp_path: Path, monkey
             commit_file(integration_tree, chunk, json.dumps(graph), "revise the contract")
         else:
             commit_file(integration_tree, "news.txt", "unrelated\n", "advance integration")
-        return "approve the offered change"
+        return "accept the offered change"
 
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", answer)
@@ -822,7 +841,7 @@ def test_a_refused_push_records_nothing(tmp_path: Path, monkeypatch, capsys) -> 
     hook.chmod(0o755)
     _blocked(lay)
     before = lay.snapshot()
-    _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
     err = capsys.readouterr().err
     assert "git push origin" in err and "review operator-decision M1.1" in err and lay.snapshot() == before
@@ -838,7 +857,7 @@ def test_a_refused_registry_commit_keeps_the_decision_and_says_how_to_finish(tmp
     hook.chmod(0o755)
     _blocked(lay)
     before, head = lay.tip(), git(lay.run, "rev-parse", "HEAD")
-    _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
     err = capsys.readouterr().err
     assert git(lay.top, "rev-list", "--count", f"{before}..dev") == "1"
@@ -860,8 +879,8 @@ def test_a_milestone_full_review_block_is_unchanged(tmp_path: Path, monkeypatch,
     data.update(node_id="M2", acceptance={}, findings={**data["findings"], "correctness": ["A1 regressed"]})
     body = "---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n# opus notes\n"
     (d / "REVIEW-opus.md").write_text(body)
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(root, "M2") == 1
     captured = capsys.readouterr()
     assert seen == [] and "opus blocks this commit" in captured.out
-    assert "review operator-decision" not in captured.err and "[a] Approve over the block" not in captured.out
+    assert "review operator-decision" not in captured.err and "--expect" not in captured.out

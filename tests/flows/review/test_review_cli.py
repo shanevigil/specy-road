@@ -115,17 +115,19 @@ def test_record_refuses_mismatched_flags_and_invalid_notes(tmp_path: Path, capsy
     assert "failing acceptance A1" in capsys.readouterr().err
 
 
-def test_record_refuses_unrostered_models_and_human(tmp_path: Path, capsys) -> None:
-    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+@pytest.mark.parametrize(("person", "family"), [("human", "openai"), ("owner", "human")])
+def test_record_refuses_unrostered_models_and_human(tmp_path: Path, capsys, person: str, family: str) -> None:
+    roster = ONE_AI.replace("id: human, family: human", f"id: {person}, family: {family}")
+    repo = make_review_repo(tmp_path, orchestration=roster)
     reviews = reviews_dir(repo, "M1.1")
     assert run("review", "record", "M1.1", "--model", "sol", "--verdict", "approve",
                 "--file", str(_notes(repo, "sol")), "--repo-root", str(repo)) == 1
     assert "not in the roster" in capsys.readouterr().err
     assert not rejected_path(reviews, "sol").exists()
-    assert run("review", "record", "M1.1", "--model", "human", "--verdict", "approve",
-                "--file", str(_notes(repo, "human")), "--repo-root", str(repo)) == 1
-    assert "interactive approve" in capsys.readouterr().err
-    assert rejected_path(reviews, "human").is_file()
+    assert run("review", "record", "M1.1", "--model", person, "--verdict", "approve",
+                "--file", str(_notes(repo, person)), "--repo-root", str(repo)) == 1
+    assert "Only agents review" in capsys.readouterr().err
+    assert rejected_path(reviews, person).is_file()
 
 
 def test_counted_reviews_outrank_a_stale_ready_file(tmp_path: Path, capsys) -> None:
@@ -276,6 +278,9 @@ def test_rounds_and_elapsed_time_count_distinct_reviewed_commits(tmp_path: Path,
 @pytest.mark.slow
 def test_a_single_review_has_no_elapsed_time(tmp_path: Path, capsys) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    directory = reviews_dir(repo, "M1.1")
+    directory.mkdir(parents=True)
+    (directory / "REVIEW-human.md").write_text(review_text(git(repo, "rev-parse", "HEAD"), model="human"))
     span, status, listed = _rounds_lines(repo, capsys)
     assert (span["rounds"], status, listed) == (0, ["  rounds: 0, first to latest: n/a"],
                                                 ["rounds: 0, first to latest: n/a"])
@@ -292,11 +297,11 @@ def test_a_single_review_has_no_elapsed_time(tmp_path: Path, capsys) -> None:
 def test_a_review_with_no_history_copy_counts_and_a_short_sha_is_the_same_round(
     tmp_path: Path, capsys
 ) -> None:
-    """``REVIEW-human.md`` is written without a ``history/`` copy; it quotes a short SHA here."""
-    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    """A manually stored agent record quotes a short SHA and has no history copy."""
+    repo = make_review_repo(tmp_path, orchestration=TWO_FAMILIES)
     _record(repo)
     head = git(repo, "rev-parse", "HEAD")
-    (reviews_dir(repo, "M1.1") / "REVIEW-human.md").write_text(review_text(head[:7], model="human"))
+    (reviews_dir(repo, "M1.1") / "REVIEW-sol.md").write_text(review_text(head[:7], model="sol"))
 
     span, status, _listed = _rounds_lines(repo, capsys)
 

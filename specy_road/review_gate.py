@@ -67,7 +67,7 @@ from specy_road.orchestration import (
     node_sensitivity,
 )
 from specy_road.orchestration_config import (
-    family_of, is_rostered_reviewer, roster_entry, routing_problem,
+    family_of, human_identity, is_rostered_reviewer, roster_entry, routing_problem,
     substitute_for,
 )
 from specy_road.operator_decision import compare_contract
@@ -75,13 +75,13 @@ from specy_road.orchestration_pinned import pinned_config, pinned_profile_for_en
 from specy_road.registry_yaml import read_registry, registry_path
 from specy_road.review_defer_rules import apply_deferrals
 from specy_road.review_files import (
-    HUMAN, PACKET_NAME, REVIEWS_REL, ReviewFile, executor_blocked_gate_problems, latest_ready,
+    PACKET_NAME, REVIEWS_REL, ReviewFile, executor_blocked_gate_problems, latest_ready,
     list_ready, list_review_history, list_reviews, review_semantic_errors, reviews_dir,
     verifier_gate_problems,
 )
 from specy_road.review_gate_ready import (  # noqa: F401 — public names re-exported
     TRIAL_MERGE_BOOKKEEPING, TrialMerge, is_trial_merge_bookkeeping, trial_merge,
-    trial_merge_or_exit, write_human_approval,
+    trial_merge_or_exit,
 )
 from specy_road.review_model_check import model_mismatch_problem
 from specy_road.review_override import (  # noqa: F401 — only_planning_... re-exported
@@ -218,13 +218,9 @@ def _signature_problem(config: dict[str, Any], model: str, review: ReviewFile) -
 
 
 def rerun_problem(policy: dict[str, Any], data: dict[str, Any]) -> str | None:
-    """Why an approval without a re-run does not count under ``reviewer_reruns_required``.
-
-    The interactive human approval is exempt: it records no commands, and a
-    human-only roster must still be able to close the gate.
-    """
+    """Why an approval without a re-run does not count under ``reviewer_reruns_required``."""
     if (policy.get("reviewer_reruns_required") and data.get("verdict") == "approve"
-            and data.get("model") != HUMAN and not data.get("commands_rerun")):
+            and not data.get("commands_rerun")):
         return "approved without re-running a command (policy.reviewer_reruns_required)"
     return None
 
@@ -232,6 +228,8 @@ def rerun_problem(policy: dict[str, Any], data: dict[str, Any]) -> str | None:
 def _eligibility(repo_root: Path, config: dict[str, Any], node: dict[str, Any], review: ReviewFile,
                  today: date | None) -> tuple[CountedReview | None, str | None]:
     model, node_id = review.data["model"], node["id"]
+    if human_identity(model, family_of(config, model)):
+        return None, "operator decisions contribute no review vote"
     sub = None
     if not is_rostered_reviewer(config, model):
         sub = substitute_for(config, node_id, model, today)
@@ -582,6 +580,8 @@ def _roster_reason(repo_root: Path, config: dict[str, Any], node: dict[str, Any]
                    counting: set[str] | frozenset[str] = frozenset()) -> str | None:
     """Why the roster itself keeps ``model`` from reviewing ``node``, else ``None``."""
     entry = next(e for e in config["roster"] if e.get("id") == model)
+    if human_identity(model, entry.get("family")):
+        return "operator decisions contribute no review vote"
     if not is_rostered_reviewer(config, model) and \
             substitute_for(config, node["id"], model) is None:
         return (f"not a reviewer role (roles: {', '.join(entry.get('roles') or []) or 'none'}) "
@@ -622,34 +622,6 @@ def reviewer_reasons(repo_root: Path, node: dict, gate: GateResult, branch: str 
                or (None if any(model in item["require_one_of"] for _, item in gate.strong_unmet)
                    else _same_family(gate, model, family)))
         yield entry, why
-
-
-def human_approval_completes(repo_root: Path, gate: GateResult, node: dict[str, Any],
-                             sign_key: Path | None = None) -> bool:
-    """Whether one interactive human approval would satisfy the policy.
-
-    True only when ``human`` is a rostered reviewer that may process the node's
-    sensitivity, nothing blocks, the config loads, the human's family is the one
-    approval still missing, and — under ``signed_reviews`` — a key was given and
-    the roster has its public key. An unmet ``strong_review`` item must list the human.
-    """
-    if gate.config_error or gate.commit is None or gate.blocks or gate.verifier_problems or \
-            gate.policy_pin or gate.contract_problem or not human_closes_strong(gate):
-        return False
-    config = gate.config
-    if not is_rostered_reviewer(config, HUMAN) or \
-            not may_handle(roster_entry(config, HUMAN), node_sensitivity(node)):
-        return False
-    has_key = bool((roster_entry(config, HUMAN) or {}).get("public_key"))
-    if config["policy"].get("signed_reviews") and (sign_key is None or not has_key):
-        return False
-    if sign_key is not None and not has_key:
-        return False   # a signature the roster cannot verify would be rejected by the gate
-    others = [a for a in gate.approvals if a.model != HUMAN]
-    if gate.distinct_families:
-        family = family_of(config, HUMAN) or HUMAN
-        return len({a.family for a in others} | {family}) >= gate.required
-    return len(others) + 1 >= gate.required
 
 
 def commit_trailers(gate: GateResult) -> list[str]:
@@ -871,9 +843,8 @@ def strong_problem(index: int, item: dict[str, Any]) -> str:
 
 
 def human_closes_strong(gate: Any) -> bool:
-    """Whether a human approval would satisfy every unmet item of ``gate``: each one lists the
-    human."""
-    return all(HUMAN in item["require_one_of"] for _, item in gate.strong_unmet)
+    """Compatibility query: an operator can close only after agents meet every strong item."""
+    return not gate.strong_unmet
 
 
 # --- policy.reviewer_resumed_delta: a delta approval may waive reviewer_fresh_session ---

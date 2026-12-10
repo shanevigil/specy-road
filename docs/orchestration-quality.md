@@ -4,7 +4,7 @@ Which areas of a project keep costing extra review, recorded on tracked gate com
 
 ## The `Review-tally` trailer
 
-`mark-implementation-reviewed` adds a `Review-tally: <NODE_ID> rounds=<n> blocks=<b> approvals=<a> integrity=<i> rca=<r> findings=<category>:<n>,…` trailer to the leaf's gate commit, after the `Reviewed-by` lines (`specy_road/review_tally.py`). The records it counts are the review history plus every record the passing gate counted, so an interactive human approval (`REVIEW-human.md`, which has no history copy) is a round. A round is one commit, with the latest record per model at it. The trailer records:
+`mark-implementation-reviewed` adds a `Review-tally: <NODE_ID> rounds=<n> blocks=<b> approvals=<a> integrity=<i> rca=<r> findings=<category>:<n>,…` trailer to the leaf's gate commit, after the `Reviewed-by` lines (`specy_road/review_tally.py`). The records it counts are the agent review history plus every record the passing gate counted. An operator decision contributes zero review rounds. A round is one commit, with the latest record per model at it. The trailer records:
 
 - review rounds
 - rounds with a blocking record

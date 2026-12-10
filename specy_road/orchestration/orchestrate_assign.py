@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from specy_road.orchestration.model_profiles import Profile
-from specy_road.orchestration_config import active_substitutions, harness_model
+from specy_road.orchestration_config import active_substitutions, harness_model, is_rostered_reviewer
 from specy_road.orchestration_pinned import (
     GuidanceSource, bundled_flags, flags_of, guidance_source, pinned_config, pinned_profile_for_entry,
 )
@@ -445,7 +445,7 @@ def _pick_reviewers(cands: list[Candidate], a: Assignment, config: dict[str, Any
     distinct = bool(policy["reviewers_distinct_families"])
     substitutes = {s.get("use") for s in active_substitutions(config, a.node_id, today)}
     pool = _valid(_guidance_pool([c for c in cands
-                                  if ("reviewer" in (c.entry.get("roles") or []) or c.id in substitutes)
+                                  if (is_rostered_reviewer(config, c.id) or c.id in substitutes)
                                   and _usable(c, a.sensitivity, today) and c.id != a.executor], a), a)
     pool.sort(key=lambda c: (-c.score("reviewer"), c.cost if c.cost is not None else float("inf")))
     _pick_strong(pool, a, substitutes)
