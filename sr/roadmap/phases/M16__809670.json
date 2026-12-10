@@ -357,7 +357,8 @@
         "specy_road/templates/project/schemas/roadmap.schema.json",
         "sr/schemas/roadmap.schema.json",
         "docs/roadmap-authoring.md",
-        "tests/flows/review/test_sibling_repo_approvals.py"
+        "tests/flows/review/test_sibling_repo_approvals.py",
+        "specy_road/orchestration/records/decision_publication.py"
       ],
       "type": "task"
     }
