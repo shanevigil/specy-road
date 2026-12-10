@@ -126,17 +126,24 @@ def test_rename_refs_rewrites_sheets_and_acceptance_and_prints_counts(
     assert f"planning/M2_unnamed_{NK_B}.md: 3" in r.stdout
 
 
-def test_rename_refs_keeps_the_sheets_line_breaks(repo: Path) -> None:
+@pytest.mark.parametrize("brk", ["\r", "\x85", "\u2028", "\u2029"], ids=["cr", "nel", "ls", "ps"])
+def test_rename_refs_keeps_the_sheets_line_breaks(repo: Path, brk: str) -> None:
     """In a CRLF sheet every line, blank lines and the rewritten line included, keeps its CRLF, and a lone CR,
-    U+0085, U+2028 and U+2029 stay as they were; a second run with nothing to rewrite leaves the sheet alone."""
+    U+0085, U+2028 and U+2029 stay as they were; a second run with nothing to rewrite leaves the sheet alone.
+    Lines are split on ``\\n`` only: one of those four before a fence marker is inside its line, so it neither
+    opens a fence outside a fenced block nor closes one inside it."""
     sheet = repo / nodes_by_key(repo)[NK_B]["planning_dir"]
-    sheet.write_bytes((BREAKS + "\r\n" + SHEET.replace("\n", "\r\n")).encode("utf-8"))
+    fenced = f"```\r\nM1.3{brk}```\r\nM1.3\r\n```\r\n"   # the marker after the break does not close the fence
+    outside = "{0}{brk}```\r\n{0}\r\n"                     # nor open one here
+    sheet.write_bytes((BREAKS + "\r\n" + SHEET.replace("\n", "\r\n") + fenced
+                       + outside.format("M1.3", brk=brk)).encode("utf-8"))
     id_map = repo / "map.json"
     id_map.write_text(json.dumps({"M1.3": "M9"}), encoding="utf-8")
 
     assert run_cli(repo, "rename-refs", str(id_map)).returncode == 0
 
-    after = (BREAKS + "\r\n" + _sheet({"M1.3": "M9"}).replace("\n", "\r\n")).encode("utf-8")
+    after = (BREAKS + "\r\n" + _sheet({"M1.3": "M9"}).replace("\n", "\r\n") + fenced
+             + outside.format("M9", brk=brk)).encode("utf-8")
     assert sheet.read_bytes() == after
     assert run_cli(repo, "rename-refs", str(id_map)).returncode == 0
     assert sheet.read_bytes() == after
