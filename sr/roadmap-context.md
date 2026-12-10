@@ -249,7 +249,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M22.82` Audit: every path that writes and reads back text, or rewrites a user's file, listed with its line-ending and line-break handling `audit-every-path-that-writes-and-reads-back-text-or-rewrites-a` — task — **Complete**
   - `M22.83` Codex runs with goals on: the harness facts and shipped profiles stop telling adopters to disable it `codex-runs-with-goals-on-the-harness-facts-and-shipped-profiles` — task — **Complete**
   - `M22.84` Bundled harness facts and profiles take in the dated harness-facts report `bundled-harness-facts-and-profiles-take-in-the-dated-harness` — task — **Complete**
-  - `M22.85` The round-trip and rewrite paths the audit lists keep line endings and line-break characters exactly `the-round-trip-and-rewrite-paths-the-audit-lists-keep-line` — task — **Not Started**
+  - `M22.85` The round-trip and rewrite paths the audit lists keep line endings and line-break characters exactly `the-round-trip-and-rewrite-paths-the-audit-lists-keep-line` — task — **Complete**
   - `M22.86` The tool-call guard keeps the unlisted-option refusal when a subshell's closing paren touches the next word `the-tool-call-guard-keeps-the-unlisted-option-refusal-when-a` — task — **Complete**
   - `M22.87` The tool-call guard classifies the command in a case arm `the-tool-call-guard-classifies-the-command-in-a-case-arm` — task — **Complete**
   - `M22.88` Codex reviewers get a strict output schema the API accepts, and a schema refusal is not retried `codex-reviewers-get-a-strict-output-schema-the-api-accepts-and-a` — task — **Complete**
@@ -423,7 +423,6 @@ Do not pick these up.
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
 - `M19.6` on `feature/rm-the-orchestrator-cleans-up-landed-leaves-and-stale-worktrees-automatically-saving-hand-off-files-first` since 2026-11-05
 - `M19.7` on `feature/rm-notices-for-how-the-agent-files-fit-together-missing-claude-md-import-two-load-orders-floor-read-twice` since 2026-11-05
-- `M22.85` on `feature/rm-the-round-trip-and-rewrite-paths-the-audit-lists-keep-line` since 2026-12-09
 
 ## Quality by area
 
@@ -437,15 +436,15 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `CHANGELOG.md` **flagged** | 33 | 0 | 2.52 | 61% | 14 | 1 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 3 | 0 | 5.33 | 100% | 11 | 0 |
-| `docs` **flagged** | 27 | 0 | 2.85 | 67% | 18 | 1 |
+| `constraints` **flagged** | 5 | 0 | 4.20 | 100% | 24 | 0 |
+| `docs` **flagged** | 26 | 0 | 2.85 | 65% | 18 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `scripts` **flagged** | 3 | 0 | 4.00 | 100% | 8 | 0 |
-| `specy_road` **flagged** | 38 | 0 | 2.37 | 55% | 20 | 1 |
-| `tests` **flagged** | 41 | 0 | 2.56 | 56% | 32 | 1 |
+| `specy_road` **flagged** | 37 | 0 | 2.35 | 54% | 20 | 1 |
+| `tests` **flagged** | 41 | 0 | 2.54 | 56% | 44 | 1 |
 | `tools` **flagged** | 3 | 0 | 4.00 | 100% | 0 | 0 |
 | `suggested_prompts` | 2 | 0 | 1.50 | 50% | 0 | 0 |
 

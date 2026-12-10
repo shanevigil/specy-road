@@ -137,48 +137,6 @@ entries:
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending
-  - codename: the-round-trip-and-rewrite-paths-the-audit-lists-keep-line
-    node_id: M22.85
-    branch: feature/rm-the-round-trip-and-rewrite-paths-the-audit-lists-keep-line
-    touch_zones:
-      - specy_road/brainstorm_promote.py
-      - specy_road/orchestration/records/review_lessons.py
-      - specy_road/orchestration/records/__init__.py
-      - specy_road/orchestration/roster_generate.py
-      - specy_road/gui_app_routes_planning.py
-      - specy_road/gui_app_routes_workspace.py
-      - specy_road/archive_deep.py
-      - specy_road/bundled_scripts/planning_rename.py
-      - specy_road/bundled_scripts/roadmap_id_rewrite_staging.py
-      - specy_road/bundled_scripts/upgrade_reports.py
-      - specy_road/checks_config.py
-      - specy_road/orchestration/harness/harness_facts.py
-      - specy_road/bundled_scripts/refresh_profiles.py
-      - specy_road/bundled_scripts/roadmap_chunk_atomic.py
-      - specy_road/bundled_scripts/digest_cli.py
-      - specy_road/bundled_scripts/export_roadmap_md.py
-      - specy_road/finish_land_deterministic.py
-      - specy_road/fs_atomic.py
-      - specy_road/bundled_scripts/do_next_task_pickup_helpers.py
-      - specy_road/bundled_scripts/generate_brief.py
-      - specy_road/finish_pr_body.py
-      - specy_road/orchestration/workers/worker_ops.py
-      - specy_road/bundled_scripts/role_prompt.py
-      - specy_road/orchestration/workers/worker_adapter_parsers.py
-      - specy_road/bundled_scripts/do_next_prompt.py
-      - specy_road/bundled_scripts/review_packet.py
-      - specy_road/bundled_scripts/author_approach.py
-      - specy_road/brainstorm_prompt.py
-      - specy_road/review_record_write.py
-      - specy_road/review_gate_ready.py
-      - specy_road/brainstorm_session.py
-      - specy_road/session_file_io.py
-      - tests/
-      - CHANGELOG.md
-    started: '2026-12-09'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-10T04:00:30+00:00'
   - codename: sibling-only-leaf-keeps-approvals-past-mark
     node_id: M16.8.33
     branch: feature/rm-sibling-only-leaf-keeps-approvals-past-mark
