@@ -567,14 +567,14 @@ def test_a_relative_hand_off_does_not_follow_a_top_level_work_symlink(tmp_path: 
 
 
 def test_mark_reviewed_refuses_a_linked_node_before_the_gate(tmp_path: Path, capsys) -> None:
-    repo = make_review_repo(tmp_path / "repo")
+    repo = make_review_repo(tmp_path / "repo", orchestration=ONE_AI)
     (repo / "work").mkdir()
     (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nDid it.\n")
     head = git(repo, "rev-parse", "HEAD")
     target = tmp_path / "outside"
     target.mkdir()
-    record = target / "REVIEW-human.md"
-    record.write_text(review_text(head))
+    record = target / "REVIEW-opus.md"
+    record.write_text(review_text(head, model="opus"))
     assert load_review(record).ok
     node = reviews_dir(repo, "M1.1")
     node.parent.mkdir(parents=True)
@@ -593,27 +593,27 @@ def test_mark_reviewed_refuses_a_linked_node_before_the_gate(tmp_path: Path, cap
     assert (repo / "roadmap" / "registry.yaml").read_bytes() == registry
     assert git(repo, "rev-parse", "HEAD") == head
     assert not (target / ".review-run.lock").exists()
-    assert record.read_bytes() == review_text(head).encode()
+    assert record.read_bytes() == review_text(head, model="opus").encode()
 
 
 @pytest.mark.parametrize("kind", ("live", "history", "history-dir"))
 def test_a_linked_record_in_a_real_node_directory_is_not_read(tmp_path: Path, capsys, kind: str) -> None:
-    repo = make_review_repo(tmp_path / "repo")
+    repo = make_review_repo(tmp_path / "repo", orchestration=ONE_AI)
     (repo / "work").mkdir()
     (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nDid it.\n")
     head = git(repo, "rev-parse", "HEAD")
     outside = tmp_path / "outside"
     outside.mkdir()
-    record = outside / "REVIEW-human.md"
-    record.write_text(review_text(head))
+    record = outside / "REVIEW-opus.md"
+    record.write_text(review_text(head, model="opus"))
     assert load_review(record).ok
     node = reviews_dir(repo, "M1.1")
     node.mkdir(parents=True)
     if kind == "live":
-        (node / "REVIEW-human.md").symlink_to(record)
+        (node / "REVIEW-opus.md").symlink_to(record)
     elif kind == "history":
         (node / "history").mkdir()
-        (node / "history" / "20261107T000000000000Z-human.md").symlink_to(record)
+        (node / "history" / "20261107T000000000000Z-opus.md").symlink_to(record)
     else:
         (node / "history").symlink_to(outside, target_is_directory=True)
     registry = (repo / "roadmap" / "registry.yaml").read_bytes()
@@ -626,7 +626,7 @@ def test_a_linked_record_in_a_real_node_directory_is_not_read(tmp_path: Path, ca
 
     assert (caught.value.code or 0) == 1 and "Traceback" not in err
     assert (repo / "roadmap" / "registry.yaml").read_bytes() == registry and git(repo, "rev-parse", "HEAD") == head
-    assert record.read_bytes() == review_text(head).encode()
+    assert record.read_bytes() == review_text(head, model="opus").encode()
 
 
 @pytest.mark.parametrize("kind", ("live", "history-dir"))

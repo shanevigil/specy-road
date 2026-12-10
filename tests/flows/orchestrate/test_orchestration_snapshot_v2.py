@@ -54,7 +54,7 @@ READY_BLOCKED_TYPE = (
 )
 REVIEW_ACCEPTANCE_LIST = b"""---
 node_id: M1.1
-model: human
+model: opus
 date: '2026-10-26'
 verdict: approve
 commit: abc1234abc1234abc1234abc1234abc1234abc12

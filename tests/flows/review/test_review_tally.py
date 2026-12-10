@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.extracted.review_cli import ONE_AI
 from tests.support.review import NODE, make_review_repo, review_text, git
 from tests.support.plan import only_assignment, plan_repo, ROSTER
 
@@ -22,7 +23,7 @@ TALLY = "Review-tally: M1.1 rounds=2 blocks=1 approvals=1 integrity=0 rca=0 find
 
 def _gate_repo(tmp_path: Path) -> Path:
     """A review repo on its feature branch with the summary mark-implementation-reviewed reads."""
-    repo = make_review_repo(tmp_path)
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     (repo / "work").mkdir(exist_ok=True)
     (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nDid it.\n", encoding="utf-8")
     return repo
@@ -41,14 +42,16 @@ def _two_rounds(repo: Path) -> str:
     (d / "history").mkdir(parents=True)
     findings = {"correctness": ["x", "y"], "regression": [], "boundary": ["z"], "test_integrity": []}
     (d / "history" / "001.md").write_text(
-        review_text(earlier, verdict="block", a1="fail", findings=findings), encoding="utf-8")
-    (d / "history" / "002.md").write_text(review_text(head), encoding="utf-8")
-    (d / "REVIEW-human.md").write_text(review_text(head), encoding="utf-8")
+        review_text(earlier, model="opus", verdict="block", a1="fail", findings=findings),
+        encoding="utf-8",
+    )
+    (d / "history" / "002.md").write_text(review_text(head, model="opus"), encoding="utf-8")
+    (d / "REVIEW-opus.md").write_text(review_text(head, model="opus"), encoding="utf-8")
     return head
 
 
 def test_tally_trailer_counts_the_leafs_review_records(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path)
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     gate = evaluate_gate(repo, NODE, _two_rounds(repo))
     assert gate.passed, gate.problems()
     assert tally_trailers(repo, gate) == [TALLY]
@@ -58,7 +61,7 @@ def test_tally_trailer_counts_the_leafs_review_records(tmp_path: Path) -> None:
 def test_mark_implementation_reviewed_writes_the_tally_after_the_reviewed_by_lines(tmp_path: Path) -> None:
     repo = _gate_repo(tmp_path)
     head = _two_rounds(repo)
-    assert _mark_reviewed(repo) == [f"Reviewed-by: human (human) approve {head}", TALLY]
+    assert _mark_reviewed(repo) == [f"Reviewed-by: opus (anthropic) approve {head}", TALLY]
 
 
 def test_a_human_approval_with_no_history_copy_is_one_round(tmp_path: Path) -> None:
@@ -103,7 +106,7 @@ def test_a_failed_tally_is_visible_and_the_gate_still_closes(
 
     monkeypatch.setattr("specy_road.review_tally.leaf_tally", boom)
     trailer = f"Review-tally: M1.1 {UNREADABLE}"
-    assert _mark_reviewed(repo) == [f"Reviewed-by: human (human) approve {head}", trailer]
+    assert _mark_reviewed(repo) == [f"Reviewed-by: opus (anthropic) approve {head}", trailer]
     assert capsys.readouterr().err.splitlines() == [
         f"review tally: RuntimeError: {shown}; the leaf's quality numbers will be missing"
     ]
