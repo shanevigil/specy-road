@@ -128,7 +128,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.52` PM approval handoff `pm-approval-handoff` — task — **Not Started**
     - `M16.8.53` Re-roster incidental human fixtures `agent-review-fixtures` — task — **Complete**
     - `M16.8.54` Identify hand-filed agent evidence and reserve review for agents `hand-filed-agent-evidence` — task — **Not Started**
-    - `M16.8.55` Upgrade preserves committed implementation summaries `preserve-committed-summaries` — task — **Not Started**
+    - `M16.8.55` Upgrade preserves committed implementation summaries `preserve-committed-summaries` — task — **Complete**
     - `M16.8.56` Review and validation recognize same-repository worktrees, and the agent load order renders correctly `nested-repo-warning-and-load-order` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
@@ -421,7 +421,6 @@ Do not pick these up.
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.47` on `feature/rm-confirm-displayed-policy-change` since 2026-12-09
 - `M16.8.51` on `feature/rm-acceptance-at-reviewed-commit` since 2026-12-09
-- `M16.8.55` on `feature/rm-preserve-committed-summaries` since 2026-12-10
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05

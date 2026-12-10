@@ -447,7 +447,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.55_preserve-committed-summaries_aaca2677-3e54-4ef2-b4d9-0b8119e588c5.md",
       "sibling_order": 53,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Upgrade preserves committed implementation summaries",
       "touch_zones": [
         "specy_road/agent_ignores.py",

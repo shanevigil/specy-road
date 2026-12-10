@@ -131,38 +131,3 @@ entries:
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending
-  - codename: preserve-committed-summaries
-    node_id: M16.8.55
-    branch: feature/rm-preserve-committed-summaries
-    touch_zones:
-      - specy_road/agent_ignores.py
-      - specy_road/workflow_prefs.py
-      - specy_road/ignore_report.py
-      - specy_road/init_project.py
-      - specy_road/finish_work_artifacts.py
-      - specy_road/bundled_scripts/refresh_stubs.py
-      - specy_road/bundled_scripts/upgrade.py
-      - specy_road/bundled_scripts/upgrade_plan.py
-      - specy_road/templates/project/.gitignore
-      - specy_road/templates/project/work/README.md
-      - specy_road/templates/project/roadmap/git-workflow.yaml
-      - docs/git-workflow-preferences.md
-      - docs/git-workflow.md
-      - docs/install-and-usage.md
-      - docs/upgrading.md
-      - suggested_prompts/bootstrap-roadmap.md
-      - tests/cli/test_specyrd_init.py
-      - tests/flows/init/test_agent_ignores.py
-      - tests/flows/init/test_init_project_gitignore.py
-      - tests/flows/init/test_refresh_stubs.py
-      - tests/flows/init/test_upgrade.py
-      - tests/flows/init/test_upgrade_preview.py
-      - tests/flows/decisions/test_project_preferences.py
-      - tests/flows/finish/test_finish_work_cleanup.py
-      - tests/flows/finish/test_finish_summary_archive.py
-      - tests/parity/test_generated_outputs.py
-      - tests/parity/golden/upgrade/rc3-dry-run.txt
-    started: '2026-12-10'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-10T20:39:59+00:00'
