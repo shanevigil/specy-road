@@ -60,6 +60,7 @@ from specy_road import review_caller, review_lock, safe_write
 from specy_road.review_lock import ReviewRunBusy, filing_busy
 from specy_road.review_rejected import run_review_record
 from specy_road.review_delegate import add_parser as add_delegate_parser, run_lines, run_problems, run_states, gate_policy_summary
+from specy_road.review_policy_pin import PolicyUnreadable
 from specy_road.review_pre_existing import cmd_check_pre_existing
 from specy_road.review_rca import LoopState, loop_state
 from specy_road.review_next_step import fix_round_budget
@@ -596,9 +597,11 @@ def cmd_accept_policy(ns: argparse.Namespace) -> int:
         from specy_road.operator_prompt import accept_policy
 
         return accept_policy(root, ns.node_id, ns.ref, ns.expect)
-    except (ReviewTargetError, ValueError, ReviewRunBusy, safe_write.SafeWriteError) as e:
+    except (ReviewTargetError, PolicyUnreadable) as e:
         print(f"error: {e}; nothing was written", file=sys.stderr)
         return 1
+    except (ValueError, ReviewRunBusy, safe_write.SafeWriteError) as e:
+        return _fail(f"{e}; nothing was written")
 
 
 def add_accept_policy_parser(rsub: Any) -> None:

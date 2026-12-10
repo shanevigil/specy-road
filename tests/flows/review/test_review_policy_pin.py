@@ -670,8 +670,8 @@ def test_policy_selection_fetches_before_reporting_an_unchanged_pin(tmp_path, mo
     git(repo, "remote", "set-head", "origin", "dev")
     peer = tmp_path / "publisher"
     git(repo, "clone", "-q", "-b", "dev", str(remote), str(peer))
-    git(peer, "config", "user.name", "Publisher")
-    git(peer, "config", "user.email", "publisher@example.test")
+    for key in ("user.name", "user.email"):
+        git(peer, "config", key, git(repo, "config", key))
     (peer / ORCH).write_text(CR1_ROSTER)
     git(peer, "commit", "-qam", "Require independent review", "-m", "Keep a second reviewer available.")
     git(peer, "push", "-q", "origin", "dev")
