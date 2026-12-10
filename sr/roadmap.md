@@ -130,6 +130,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.54` | Identify hand-filed agent evidence and reserve review for agents | task | Agentic-led | Not Started |
 | `M16.8.55` | Upgrade preserves committed implementation summaries | task | Agentic-led | Not Started |
 | `M16.8.56` | Review and validation recognize same-repository worktrees, and the agent load order renders correctly | task | Agentic-led | Not Started |
+| `M16.8.57` | Keep claims and settlements valid across scheduling edits | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |

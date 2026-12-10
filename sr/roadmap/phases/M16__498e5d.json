@@ -1,0 +1,47 @@
+{
+  "nodes": [
+    {
+      "acceptance": [
+        "A1: Pickup, status, mark and finish. Exercise A1–A4 through public `specy-road` commands against Git fixtures; make scheduling edits on integration and keep the reviewed candidate fixed (a feature-side change can independently invalidate candidate-bound evidence). Run `do-next-available-task` and inspect the registration with `git log`. Preserve its subject and `Review-policy: sha256:<digest> at <oid>` trailer. Use a fixture where raw and projected digests differ and verify the trailer against an independently encoded projection at the claiming HEAD. Also exercise an already-open rc6 registration with its historical raw trailer, `max_workers: 4` on the operational release branch and `6` on scalar `origin/main`. With sufficient review evidence, `review status ID --json` reports a clear pin. Both `review accept-policy ID` and `review accept-policy --all-open` report nothing to publish when all open claims are readable and match. `mark-implementation-reviewed --yes` and `finish-this-task` succeed on the original operational destination. A retained-rule difference at `origin/main` still holds the claim. Preserve the foreign-claim merge guard.",
+        "A2: Field boundary and trailer authentication. Through `review status ID --json`, cover adding, editing and removing each exclusion, including removal of the last excluded policy key. With two approvals required and one filed, commit each availability spelling. Pausing the author leaves that approval counted. Pausing a reviewer who has yet to approve marks that reviewer unavailable. Both leave the pin clear. A capacity edit combined with `reviewers_required` displays only the count change. A pause combined with a routing, public-key, role or harness edit displays the retained change and holds. Keep substitution, finish-switch and roster-order controls. A malformed trailer, unreadable object or digest matching neither encoding at its object refuses even when the digest matches today's policy. A genuine pre-trailer claim follows the existing path.",
+        "A3: Committed policy acceptance. On a scalar integration line, make a retained edit and confirm M16.8.47's `review accept-policy` offer. New offers identify the projected changes and their causal commits. For a published acceptance, verify the original canonical request and item, project, source, active registration, pinned object, accepted observation and exact offer confirmed. Authenticate the old digest at the pinned object and the new digest at the accepted observation. After scheduling drift, a second clone with the same review evidence and no local marker honors the acceptance. M16.8.48 replay returns its original receipt identity and canonical bytes. A further retained edit or a new registration needs fresh acceptance. Invalid evidence refuses. An rc6 local acceptance lacking the accepted object requires M16.8.47's reconfirmation. Preserve named missing-branch skips under `--all-open`. The committed writer and replay are prerequisite contracts; the HEAD CLI still writes local files.",
+        "A4: Published typed settlement. Use `review operator-decision` to publish a named block or approval shortfall. Both initial publication and retry use the projected `material.policy_digest`. Verify the canonical request and item, project, source, registration, candidate, contract, tier and enumerated effect. Find the first uninterrupted publication of that exact receipt with `decision_publication_commit`. Require that `approval.observed_oid` was on the bound integration line at publication. Authenticate the stored policy digest at that observation, then compare its projection with the current source. Exercise a new receipt and a frozen typed pre-projection receipt with an independently encoded raw digest. After capacity or committed availability changes, including an unpause after a shortfall settlement, a marker-free clone with the same evidence reports the same decision ID and exact effect in `review status ID --json`. A retained-rule change restores the named block or shortfall even after the claim's new policy is separately accepted. A missing, unrelated, post-publication or digest-mismatched observation grants no effect. Before publication, a pause that changes the displayed eligible set requires fresh confirmation of the whole offer.",
+        "A5: Every excluded policy key is classified `non_gate`. Extend `test_every_policy_key_is_classified_and_every_gate_input_has_a_row` with a subset assertion against the production set the projection actually excludes: assert `FINGERPRINT_EXCLUDED_POLICY_KEYS <= set(KEYS[\"non_gate\"])`. Moving any excluded key to `gate_inputs`, or leaving it unclassified, must fail the decision-table test and identify the offending key. Keep the existing disjointness, schema-coverage and gate-row assertions. All seven exclusions qualify at HEAD. The five review-lifecycle keys also appear in `non_gate` and stay fingerprinted. Run `pytest -q tests/parity/review_gate/test_review_gate_decision_table.py::test_every_policy_key_is_classified_and_every_gate_input_has_a_row`.",
+        "A6: Estimated net change: +160–290 lines across implementation, tests and guidance. Informational."
+      ],
+      "codename": "pin-review-rules-only",
+      "dependencies": [
+        "5e1a9fe5-a09f-43c8-8334-77ec1c2fc963",
+        "dfb6934d-994c-421d-8fbf-717f74ffed74",
+        "4693b999-ddce-4de9-b4e6-cde648199326",
+        "af594bb2-9876-4809-8032-e83763eea4c9"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.57",
+      "node_key": "498e5d02-cc2a-47d9-bbef-91f230c9f6e0",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.57_pin-review-rules-only_498e5d02-cc2a-47d9-bbef-91f230c9f6e0.md",
+      "sibling_order": 51,
+      "status": "Not Started",
+      "title": "Keep claims and settlements valid across scheduling edits",
+      "touch_zones": [
+        "specy_road/review_policy_pin.py",
+        "specy_road/review_override.py",
+        "specy_road/operator_decision.py",
+        "specy_road/orchestration/records/decisions.py",
+        "specy_road/bundled_scripts/review_cli.py",
+        "tests/flows/review/test_review_policy_pin.py",
+        "tests/flows/review/test_review_override.py",
+        "tests/support/extracted/review_policy_pin.py",
+        "tests/parity/review_gate/cases/policy_keys.yaml",
+        "tests/parity/review_gate/cases/gate_rows.yaml",
+        "tests/parity/review_gate/test_review_gate_decision_table.py",
+        "docs/orchestration-review.md",
+        "specy_road/templates/project/roadmap/orchestration.yaml",
+        "suggested_prompts/bootstrap-governance.md",
+        "suggested_prompts/bootstrap-roadmap.md"
+      ],
+      "type": "task"
+    }
+  ]
+}
