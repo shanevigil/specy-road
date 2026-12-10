@@ -226,7 +226,8 @@
         "tests/parity/golden/help/specy-road.txt",
         "tests/parity/golden/help/specy-road__mark-implementation-reviewed.txt",
         "tests/parity/golden/help/specy-road__review.txt",
-        "tests/flows/orchestrate/test_orchestration_config.py"
+        "tests/flows/orchestrate/test_orchestration_config.py",
+        "tests/unit/test_review_lessons.py"
       ],
       "type": "task"
     },

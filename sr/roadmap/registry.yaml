@@ -183,6 +183,7 @@ entries:
       - tests/parity/golden/help/specy-road__mark-implementation-reviewed.txt
       - tests/parity/golden/help/specy-road__review.txt
       - tests/flows/orchestrate/test_orchestration_config.py
+      - tests/unit/test_review_lessons.py
     started: '2026-12-10'
     owner: savigil
     implementation_review: pending
