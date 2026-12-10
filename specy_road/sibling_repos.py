@@ -16,7 +16,6 @@ from pathlib import Path
 from specy_road.git_subprocess import git_code, git_root, git_text, is_worktree_root
 from specy_road.nested_repos import in_nested, nested_prefixes
 from specy_road.runtime_paths import project_prefix
-from specy_road.worktree_delete_set import common_dir
 
 #: Directories never searched: git's own, specy-road's runtime state (worktrees live there), dependencies.
 _SKIP = frozenset({".git", "work", "node_modules"})
@@ -51,8 +50,7 @@ def sibling_repos(project_root: Path) -> list[Sibling]:
     if git_root(project_root) is None:
         return []
     prefix, configured = project_prefix(project_root), nested_prefixes(project_root)
-    project_common = common_dir(project_root)
-    found: list[Sibling] = []
+    candidates: list[tuple[str, Path]] = []
 
     def walk(d: Path, depth: int) -> None:
         try:
@@ -68,15 +66,31 @@ def sibling_repos(project_root: Path) -> list[Sibling]:
             except OSError:
                 continue   # a directory that cannot be searched holds nothing walk can read
             if has_git and is_worktree_root(c):
-                if (_untracked_by_root(project_root, rel)
-                        and (project_common is None or common_dir(c) != project_common)):
-                    status = git_text(["status", "--porcelain"], c)
-                    found.append(Sibling(rel, git_text(["rev-parse", "HEAD"], c), bool(status) or status is None))
+                if _untracked_by_root(project_root, rel):
+                    candidates.append((rel, c))
                 continue   # another repository's inside is not the root's to search
             if depth < _DEPTH:
                 walk(c, depth + 1)
 
     walk(project_root, 1)
+    return _independent_siblings(project_root, candidates)
+
+
+def _independent_siblings(project_root: Path, candidates: list[tuple[str, Path]]) -> list[Sibling]:
+    """Collect HEAD and dirt only for candidates outside the project's common Git directory."""
+    if not candidates:
+        return []
+
+    from specy_road.worktree_delete_set import common_dir
+
+    project_common = common_dir(project_root)
+    found = []
+    for rel, checkout in candidates:
+        if project_common is not None and common_dir(checkout) == project_common:
+            continue
+        status = git_text(["status", "--porcelain"], checkout)
+        head = git_text(["rev-parse", "HEAD"], checkout)
+        found.append(Sibling(rel, head, bool(status) or status is None))
     return found
 
 

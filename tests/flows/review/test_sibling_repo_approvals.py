@@ -120,7 +120,7 @@ def test_recorded_sibling_heads_must_still_hold_at_the_same_root_commit(tmp_path
     git(repo, "clone", "-q", ".", "app")
     sib = repo / "app"
     git(sib, "config", "user.name", "T")
-    git(sib, "config", "user.email", "t@example.org")
+    git(sib, "config", "user.email", "t@e.com")
     git(sib, "worktree", "add", "-q", "--detach", str(repo / "foreign"))
     git(repo, "worktree", "add", "-q", "--detach", "own")
     expected = {"app": head, "foreign": head}
@@ -268,7 +268,7 @@ def test_strict_validation_accepts_a_linked_project_worktree(tmp_path: Path) -> 
     git(tmp_path, "init", "-q", "-b", "dev")
     assert run_init_project(tmp_path) == 0
     git(tmp_path, "add", ".")
-    git(tmp_path, "-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "project")
+    git(tmp_path, "-c", "user.name=T", "-c", "user.email=t@e.com", "commit", "-qm", "project")
     git(tmp_path, "worktree", "add", "--detach", "own")
     result = run_cli(["validate", "--strict", "--repo-root", str(tmp_path)], cwd=tmp_path)
     assert result.returncode == 0, result.stderr
