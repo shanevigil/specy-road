@@ -136,7 +136,8 @@ entries:
       - specy_road/orchestration/records/decision_publication.py
     started: '2026-12-09'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-10T04:39:39+00:00'
   - codename: the-round-trip-and-rewrite-paths-the-audit-lists-keep-line
     node_id: M22.85
     branch: feature/rm-the-round-trip-and-rewrite-paths-the-audit-lists-keep-line
