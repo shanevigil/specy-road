@@ -68,17 +68,10 @@ def leaf_tally(repo_root: Path, gate: Any) -> dict[str, Any]:
     per category, integrity findings and RCA escalations."""
     from specy_road.integrity import compare_integrity
     from specy_road.review_policy_pin import policy_source
-    from specy_road.orchestration_config import family_of
-    from specy_road.review_files import agent_record
-    from specy_road.review_rca import Round, escalation, loop_state
+    from specy_road.review_rca import loop_state
 
     loop = loop_state(repo_root, gate.node_id)
-    # Keep the RCA round indices when a current roster entry excludes a record.
-    history = [Round(rnd.commit, [r for r in rnd.records if agent_record(gate.config, r)])
-               for rnd in loop.rounds]
-    rounds = list(_counted_rounds(repo_root, gate, history).values())
-    window = [rnd for rnd in history[loop.resolved:] if rnd.records]
-    active = escalation(window, gate.config["policy"], family=lambda m: family_of(gate.config, m) or m)
+    rounds = list(_counted_rounds(repo_root, gate, loop.rounds).values())
     findings: Counter[str] = Counter()
     for records in rounds:
         for r in records.values():
@@ -91,7 +84,7 @@ def leaf_tally(repo_root: Path, gate: Any) -> dict[str, Any]:
         "blocks": sum(1 for recs in rounds if any(r.data["verdict"] == "block" for r in recs.values())),
         "approvals": len(gate.approvals),
         "integrity": len(compare_integrity(repo_root, base, gate.commit)) if base else 0,
-        "rca": sum(1 for r in loop.rcas if r.ok) + (active is not None),
+        "rca": sum(1 for r in loop.rcas if r.ok) + (loop.escalation is not None),
         "findings": {k: v for k, v in sorted(findings.items()) if v},
     }
 

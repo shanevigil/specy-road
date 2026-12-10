@@ -375,12 +375,27 @@ def archive_review(repo_root: Path, node_id: str, model: str, text: str) -> Path
     return safe_write.write(owned, path, text)
 
 
-def list_review_history(repo_root: Path, node_id: str) -> list[ReviewFile]:
-    """Agent history and invalid records, oldest first. Skip a symlinked history directory."""
+def list_review_history(repo_root: Path, node_id: str, config: dict[str, Any] | None = None,
+                        *, include_live: bool = False) -> list[ReviewFile]:
+    """Agent history and invalid records in filing order, optionally followed by live records.
+
+    Resolve the roster from the integration project when the caller has no gate configuration.
+    """
+    from specy_road.review_policy_pin import policy_source, project_config
+
     d = reviews_listing(repo_root, node_id) / HISTORY_DIRNAME
     paths = sorted(d.glob("*.md")) if d.is_dir() and not d.is_symlink() else []
-    records = map(load_review, paths)
-    return [r for r in records if not r.ok or agent_record({}, r)]
+    records = [load_review(path) for path in paths]
+    if include_live:
+        records.extend(list_reviews(repo_root, node_id))
+    if not records:
+        return []
+    if config is None:
+        ref, error = policy_source(repo_root)
+        config, error = ({}, error) if error else project_config(repo_root, ref)
+        if error:
+            return [r for r in records if not r.ok]
+    return [r for r in records if not r.ok or agent_record(config, r)]
 
 
 def agent_record(config: dict[str, Any], record: ReviewFile) -> bool:
@@ -397,13 +412,13 @@ def round_span(repo_root: Path, node_id: str, config: dict[str, Any] | None = No
     time) plus each live agent record with no copy there.
     """
     seen, times = set(), []
-    for r, in_history in ([(r, True) for r in list_review_history(repo_root, node_id)]
-                          + [(r, False) for r in list_reviews(repo_root, node_id)]):
-        if not r.ok or r.data.get("node_id") != node_id or not agent_record(config or {}, r):
+    for r in list_review_history(repo_root, node_id, config, include_live=True):
+        if not r.ok or r.data.get("node_id") != node_id:
             continue
         raw = r.data["commit"]   # a short and a full SHA of one commit are one round
         sha = git_text(["rev-parse", "--verify", "--quiet", f"{raw}^{{commit}}"], repo_root) or raw
-        if in_history or (r.data["model"], sha) not in seen:   # not the live copy of an archived record
+        # Count the live copy only when its archived record is absent.
+        if r.path.parent.name == HISTORY_DIRNAME or (r.data["model"], sha) not in seen:
             seen.add((r.data["model"], sha))
             times.append((r.on_disk or r.path).stat().st_mtime)
     rounds = len({sha for _model, sha in seen})

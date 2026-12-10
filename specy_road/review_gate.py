@@ -309,7 +309,7 @@ def prior_approvals(repo_root: Path, config: dict[str, Any], node: dict[str, Any
     counts and the delta qualifies."""
     # full sha -> the model's latest record on it, in filing order
     latest: dict[str, ReviewFile] = {}
-    for r in list_review_history(repo_root, node["id"]) + list_reviews(repo_root, node["id"]):
+    for r in list_review_history(repo_root, node["id"], config, include_live=True):
         if r.ok and r.data.get("node_id") == node["id"] and r.data["model"] == model and \
                 not same_commit(repo_root, r.data["commit"], commit):
             sha = full_sha(repo_root, r.data["commit"]) or r.data["commit"]
@@ -360,7 +360,7 @@ class FixOf:
 def round_records(repo_root: Path, node_id: str, commit: str) -> dict[str, ReviewFile]:
     """Each model's latest valid record of ``commit`` for ``node_id``, in filing order."""
     latest: dict[str, ReviewFile] = {}
-    for r in list_review_history(repo_root, node_id) + list_reviews(repo_root, node_id):
+    for r in list_review_history(repo_root, node_id, include_live=True):
         if r.ok and r.data.get("node_id") == node_id and \
                 same_commit(repo_root, r.data["commit"], commit):
             latest[r.data["model"]] = r
@@ -425,6 +425,8 @@ def fix_carry_problem(repo_root: Path, node: dict[str, Any], fix: FixOf, ref: st
     that may carry, and neither ``policy.delta_review: false``, a current ``review packet --full``
     stamp nor an integrity finding applies.
     """
+    if ref is None:
+        return tier_permission_problem(repo_root, node, ref)
     short = fix.blocked[:12]
     if fix.block is None:
         return f"{fix.blocker}'s latest record at {short} is not a block"
@@ -719,7 +721,7 @@ def writers(repo_root: Path, node_id: str, branch: str | None,
     pinned roster when omitted): a READY author is keyed under every entry it may be."""
     ident = identity or Identity(repo_root)
     first: dict[str, float] = {}
-    for r in list_review_history(repo_root, node_id) + list_reviews(repo_root, node_id):
+    for r in list_review_history(repo_root, node_id, include_live=True):
         if r.ok and (r.on_disk or r.path).is_file():
             t = (r.on_disk or r.path).stat().st_mtime
             first.update({m: min(t, first.get(m, t)) for m in ident(r.data["model"])})
