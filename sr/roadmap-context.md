@@ -422,6 +422,7 @@ Do not pick these up.
 - `M16.8.47` on `feature/rm-confirm-displayed-policy-change` since 2026-12-09
 - `M16.8.51` on `feature/rm-acceptance-at-reviewed-commit` since 2026-12-09
 - `M16.8.55` on `feature/rm-preserve-committed-summaries` since 2026-12-10
+- `M16.8.56` on `feature/rm-nested-repo-warning-and-load-order` since 2026-12-10
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
