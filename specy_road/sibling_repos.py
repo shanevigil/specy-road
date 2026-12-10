@@ -50,7 +50,7 @@ def sibling_repos(project_root: Path) -> list[Sibling]:
     if git_root(project_root) is None:
         return []
     prefix, configured = project_prefix(project_root), nested_prefixes(project_root)
-    found: list[Sibling] = []
+    candidates: list[tuple[str, Path]] = []
 
     def walk(d: Path, depth: int) -> None:
         try:
@@ -67,13 +67,30 @@ def sibling_repos(project_root: Path) -> list[Sibling]:
                 continue   # a directory that cannot be searched holds nothing walk can read
             if has_git and is_worktree_root(c):
                 if _untracked_by_root(project_root, rel):
-                    status = git_text(["status", "--porcelain"], c)
-                    found.append(Sibling(rel, git_text(["rev-parse", "HEAD"], c), bool(status) or status is None))
+                    candidates.append((rel, c))
                 continue   # another repository's inside is not the root's to search
             if depth < _DEPTH:
                 walk(c, depth + 1)
 
     walk(project_root, 1)
+    return _independent_siblings(project_root, candidates)
+
+
+def _independent_siblings(project_root: Path, candidates: list[tuple[str, Path]]) -> list[Sibling]:
+    """Collect HEAD and dirt only for candidates outside the project's common Git directory."""
+    if not candidates:
+        return []
+
+    from specy_road.worktree_delete_set import common_dir
+
+    project_common = common_dir(project_root)
+    found = []
+    for rel, checkout in candidates:
+        if project_common is not None and common_dir(checkout) == project_common:
+            continue
+        status = git_text(["status", "--porcelain"], checkout)
+        head = git_text(["rev-parse", "HEAD"], checkout)
+        found.append(Sibling(rel, head, bool(status) or status is None))
     return found
 
 
@@ -88,8 +105,14 @@ def sibling_heads_field(project_root: Path) -> dict[str, dict[str, str]]:
 
 
 def warn_unconfigured_sibling_repos(root: Path) -> list[str]:
-    """One non-fatal stderr line naming the sibling repositories, when there are any; returns their paths."""
-    paths = [s.path for s in sibling_repos(root)]
+    """Warn once about siblings outside ignored containers and return the paths shown."""
+    paths = []
+    for sibling in sibling_repos(root):
+        parent = Path(sibling.path).parent
+        probe = ["check-ignore", "-q", "--no-index", "--", f"./{parent}/"]
+        if parent != Path(".") and git_code(probe, root)[0] == 0:
+            continue
+        paths.append(sibling.path)
     if paths:
         print(f"roadmap: warning — git repositories under the project root are not configured in nested_repos "
               f"({', '.join(paths)}): the review gate cannot see changes in them, so an approval never carries "
