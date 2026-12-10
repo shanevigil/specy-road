@@ -242,7 +242,18 @@
       "dependencies": [
         "08ceae7d-08a4-4aa3-80ea-e0f74cd512e0",
         "5fea1f7e-848b-4cbf-87e6-c96b506a2f86",
-        "8241e7a7-15ef-4eda-abb9-dfd7600528b7"
+        "8241e7a7-15ef-4eda-abb9-dfd7600528b7",
+        "413f9f57-e435-4f8e-9366-73d78d5361c4",
+        "608e1429-58be-43cf-bf2b-41ad89e85477",
+        "35fa88f5-7262-4d5e-b280-887f2fd85d8e",
+        "874938b7-bbb0-46f2-b0e7-f5a99d379b52",
+        "56b125af-5360-4107-bfb6-77f1aee98cbc",
+        "dfb6934d-994c-421d-8fbf-717f74ffed74",
+        "8096700d-cdfb-4f0f-80e1-51482dab33b1",
+        "4693b999-ddce-4de9-b4e6-cde648199326",
+        "af594bb2-9876-4809-8032-e83763eea4c9",
+        "6ec3131b-e9bf-46a4-bb08-84d5353589e2",
+        "996476bd-3758-4678-a4df-fc4b4fba0d17"
       ],
       "execution_milestone": "Human-led",
       "id": "M16.8.5",

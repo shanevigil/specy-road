@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.extracted.review_cli import ONE_AI
 from tests.support.review import NODE, commit_file, make_review_repo, review_text, git
 from tests.support.extracted.review_gate import TWO_FAMILIES
 
@@ -36,8 +37,8 @@ def _gate(repo: Path, ref: str = "HEAD"):
 
 
 def test_a_merge_after_approval_is_new_work(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path)
-    _record(repo, "human")
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    _record(repo, "opus")
     assert _gate(repo).passed
     git(repo, "checkout", "-q", "-b", "side", "dev")
     commit_file(repo, "src/sneak.py", "x\n", "side work")
@@ -90,12 +91,12 @@ def test_packet_reads_committed_summary_and_exempts_work_files(tmp_path: Path) -
 
 
 def test_reviews_live_in_the_main_worktree(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path)
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     git(repo, "checkout", "-q", "dev")
     wt = tmp_path / "wt"
     git(repo, "worktree", "add", "-q", str(wt), "feature/rm-thing")
     # Written in the coordinator's (main) checkout, for the feature tip.
-    _record(repo, "human", commit=git(repo, "rev-parse", "feature/rm-thing"))
+    _record(repo, "opus", commit=git(repo, "rev-parse", "feature/rm-thing"))
     assert reviews_dir(wt, "M1.1") == reviews_dir(repo, "M1.1")
     assert evaluate_gate(wt, NODE, resolve_target(wt, "M1.1", "HEAD").commit).passed
 
@@ -117,22 +118,22 @@ def test_remote_only_branch_is_reviewed_and_a_missing_one_is_an_error(tmp_path: 
 
 
 def test_one_vote_per_model_and_records_must_match_the_node(tmp_path: Path) -> None:
-    orch = "version: 1\nroster:\n  - {id: human, family: human, roles: [reviewer]}\npolicy: {reviewers_required: 2}\n"
+    orch = ONE_AI + "policy: {reviewers_required: 2}\n"
     repo = make_review_repo(tmp_path, orchestration=orch)
-    _record(repo, "human")
-    _record(repo, "human", name="REVIEW-human-again.md")
+    _record(repo, "opus")
+    _record(repo, "opus", name="REVIEW-opus-again.md")
     g = _gate(repo)
     assert len(g.approvals) == 1 and not g.passed
     assert any("already counts" in why for _r, why in g.ineligible)
-    other = review_text(head_fn(repo)).replace("node_id: M1.1", "node_id: M7.7")
-    (reviews_dir(repo, "M1.1") / "REVIEW-human-again.md").write_text(other)
+    other = review_text(head_fn(repo), model="opus").replace("node_id: M1.1", "node_id: M7.7")
+    (reviews_dir(repo, "M1.1") / "REVIEW-opus-again.md").write_text(other)
     assert any("not 'M1.1'" in " ".join(r.errors) for r in _gate(repo).invalid)
 
 
 def test_a_block_beats_the_same_models_approval(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path)
-    _record(repo, "human")
-    _record(repo, "human", name="REVIEW-human-2.md", verdict="block", a1="fail")
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    _record(repo, "opus")
+    _record(repo, "opus", name="REVIEW-opus-2.md", verdict="block", a1="fail")
     g = _gate(repo)
     assert g.blocks and not g.approvals and not g.passed
 
@@ -174,10 +175,10 @@ def test_packet_with_an_unresolvable_ref_exits_1(tmp_path: Path) -> None:
 
 
 def test_non_tty_without_yes_still_refuses_when_the_gate_passes(tmp_path: Path, monkeypatch) -> None:
-    repo = make_review_repo(tmp_path)
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     (repo / "work").mkdir(exist_ok=True)
     (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nx\n")
-    _record(repo, "human")
+    _record(repo, "opus")
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     with pytest.raises(SystemExit) as e:
         mir.main(["--repo-root", str(repo)])
@@ -188,8 +189,8 @@ def test_non_tty_without_yes_still_refuses_when_the_gate_passes(tmp_path: Path, 
 
 def test_an_ours_merge_after_approval_is_new_work(tmp_path: Path) -> None:
     """`-s ours` leaves the tree equal to its first parent but decides what lands."""
-    repo = make_review_repo(tmp_path)
-    _record(repo, "human")
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    _record(repo, "opus")
     git(repo, "checkout", "-q", "-b", "side", "dev")
     commit_file(repo, "src/security.py", "fix\n", "upstream fix")
     git(repo, "checkout", "-q", "feature/rm-thing")
@@ -216,13 +217,13 @@ def test_policy_branch_cannot_be_redirected_from_the_working_tree(tmp_path: Path
 
 
 def test_a_missing_integration_branch_fails_closed(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path)
-    _record(repo, "human")
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    _record(repo, "opus")
     gw = repo / "roadmap" / "git-workflow.yaml"
     commit_file(repo, "roadmap/git-workflow.yaml",
                 gw.read_text().replace("integration_branch: dev", "integration_branch: nonexistent")
                 .replace("finish: true", "finish: false"), "redirect")
-    _record(repo, "human")
+    _record(repo, "opus")
     g = _gate(repo)
     assert not g.passed and "neither" in (g.config_error or "")
     assert review_required(repo)

@@ -341,7 +341,7 @@ def test_an_opted_in_completed_worker_goes_through_review_to_finish(tmp_path, mo
     stray.unlink()
     stray.parent.rmdir()
 
-    (reviews_dir(repo, "M1.1") / "REVIEW-human.md").write_text(review_text(head))
+    (reviews_dir(repo, "M1.1") / "REVIEW-rev.md").write_text(review_text(head, model="rev"))
     with pytest.raises(SystemExit) as e:
         mir.main(["--yes", "--repo-root", str(repo)])
         raise SystemExit(0)
@@ -368,6 +368,7 @@ def test_finish_archives_committed_summary_in_bookkeeping_commit(
     import pytest
 
     from tests.helpers import REPO
+    from tests.support.extracted.review_cli import ONE_AI
     from tests.support.review import make_review_repo, review_text, git
 
     from specy_road.bundled_scripts import finish_task
@@ -375,7 +376,7 @@ def test_finish_archives_committed_summary_in_bookkeeping_commit(
     from specy_road.review_files import reviews_dir
 
     monkeypatch.setenv("PYTHONPATH", str(REPO))
-    repo = make_review_repo(tmp_path)
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     (repo / "work").mkdir(exist_ok=True)
     summary_text = "## Summary\n\nShipped.\n"
     (repo / "work" / "implementation-summary-M1.1.md").write_text(
@@ -391,8 +392,8 @@ def test_finish_archives_committed_summary_in_bookkeeping_commit(
         capture_output=True,
         text=True,
     ).stdout.strip()
-    (reviews_dir(repo, "M1.1") / "REVIEW-human.md").parent.mkdir(parents=True, exist_ok=True)
-    (reviews_dir(repo, "M1.1") / "REVIEW-human.md").write_text(review_text(head))
+    (reviews_dir(repo, "M1.1") / "REVIEW-opus.md").parent.mkdir(parents=True, exist_ok=True)
+    (reviews_dir(repo, "M1.1") / "REVIEW-opus.md").write_text(review_text(head, model="opus"))
     with pytest.raises(SystemExit) as e:
         mir.main(["--yes", "--repo-root", str(repo)])
         raise SystemExit(0)

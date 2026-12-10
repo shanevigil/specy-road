@@ -7,15 +7,20 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import REPO
 from tests.support.review import NODE, commit_file, make_review_repo, review_text, git
 from tests.support.same.run_review_cli_5df07e4aaa50 import run_review_cli
 from tests.review_delegate_helpers import handoff_status_node
 from tests.support.extracted.review_cli import ONE_AI
+from tests.support.extracted.review_override import ROSTER
+from tests.support.cli import run_cli
 
 from specy_road.bundled_scripts import validate_roadmap
 from specy_road.review_override import policy_line
 from specy_road.review_files import load_ready, load_review, review_path, reviews_dir
 from specy_road.review_gate import evaluate_gate
+from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
+from specy_road.review_target import reviewed_commit
 from specy_road.sibling_repos import sibling_repos
 from tests.support.same.gate_9f3572d00caf import gate
 
@@ -40,7 +45,7 @@ def _sibling(repo: Path, rel: str = "app", ignore: bool = True) -> Path:
     return sib
 
 
-def _approve(repo: Path, model: str = "human", **extra) -> str:
+def _approve(repo: Path, model: str, **extra) -> str:
     d = reviews_dir(repo, "M1.1")
     d.mkdir(parents=True, exist_ok=True)
     commit = git(repo, "rev-parse", "HEAD")
@@ -79,7 +84,7 @@ def test_reported_case_sibling_code_and_root_summary_only_does_not_carry(tmp_pat
     commit_file(repo, NODE["planning_dir"],
                 "# M1.1 Thing\n\n## Tier\n\ntrust boundary: the gate\n\n## Intent\n\nDo the thing.\n\n## References\n",
                 "tier")
-    approved = _approve(repo)
+    approved = _approve(repo, "opus")
     assert gate(repo).passed
     commit_file(sib, "code.py", "x = 'unreviewed'\n", "rework in sibling only")
     commit_file(repo, "work/implementation-summary-M1.1.md", "# Summary\n\nReworked.\n", "summary only")
@@ -89,7 +94,7 @@ def test_reported_case_sibling_code_and_root_summary_only_does_not_carry(tmp_pat
     assert not st["policy_met"]
     assert run_review_cli("handoff", "status", "M1.1", "--repo-root", str(repo)) == 1
     assert "still count" not in st["policy"]
-    assert (f"human's approve at {approved[:12]} is stale: sibling repositories app are present and "
+    assert (f"opus's approve at {approved[:12]} is stale: sibling repositories app are present and "
             "nested_repos does not configure them") in st["policy"]
 
 
@@ -151,7 +156,7 @@ def test_a_record_without_sibling_heads_carries_when_no_sibling_remains(tmp_path
     commit_file(repo, NODE["planning_dir"],
                 "# M1.1 Thing\n\n## Tier\n\ntrust boundary: the gate\n\n## Intent\n\nDo the thing.\n\n## References\n",
                 "tier")
-    _approve(repo)
+    _approve(repo, "opus")
     shutil.rmtree(repo / "app")
     commit_file(repo, "work/implementation-summary-M1.1.md", "# Summary\n", "summary only")
     g = gate(repo)
@@ -161,7 +166,7 @@ def test_a_record_without_sibling_heads_carries_when_no_sibling_remains(tmp_path
 def test_a_record_without_sibling_heads_counts_only_at_the_same_root_commit(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     sib = _sibling(repo)
-    _approve(repo)
+    _approve(repo, "opus")
     commit_file(sib, "code.py", "x = 'moved'\n", "sibling moves")
     assert gate(repo).passed                            # no recorded heads: same root commit counts, as before
     commit_file(repo, NODE["planning_dir"], "# M1.1 Thing\n\n## Intent\n\nNew.\n\n## References\n", "sheet")
@@ -287,3 +292,192 @@ def test_a_record_whose_commit_does_not_resolve_says_so(tmp_path: Path) -> None:
     g = gate(repo)
     assert not g.passed and len(g.stale) == 1
     assert "opus's approve at deadbee (not a commit in this repository) is stale: re-review" in policy_line(g)
+
+
+# --- mark-implementation-reviewed's own stamp does not move the commit under review ---
+
+STAMP = "chore(rm-thing): mark implementation reviewed"
+REGISTER = "chore(rm-thing): register as in-progress"
+
+
+def _registry_commit(repo: Path, subject: str) -> str:
+    """A commit changing only ``roadmap/registry.yaml``, with ``subject``."""
+    reg = repo / "roadmap" / "registry.yaml"
+    return commit_file(repo, "roadmap/registry.yaml", reg.read_text() + f"# {subject}\n", subject)
+
+
+def _merge(repo: Path, subject: str = "merge dev") -> str:
+    git(repo, "checkout", "-q", "dev")
+    commit_file(repo, "other.txt", "dev moves on\n", "dev moves on")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    git(repo, "merge", "-q", "--no-ff", "-m", subject, "dev")
+    return git(repo, "rev-parse", "HEAD")
+
+
+def _target(repo: Path, base: str | None) -> str | None:
+    return reviewed_commit(repo, "feature/rm-thing", base, "thing")
+
+
+def _on_integration(repo: Path) -> list[tuple]:
+    reg = _registry_commit(repo, REGISTER)
+    git(repo, "checkout", "-q", "-b", "feature/rm-thing")
+    _registry_commit(repo, STAMP)
+    return [(_target(repo, reg), reg)]
+
+
+def _on_branch(repo: Path) -> list[tuple]:
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-b", "feature/rm-thing")
+    reg = _registry_commit(repo, REGISTER)
+    before = _target(repo, base)
+    _registry_commit(repo, STAMP)
+    return [(before, reg), (_target(repo, base), reg)]
+
+
+def _hand_edit(repo: Path) -> list[tuple]:
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-b", "feature/rm-thing")
+    _registry_commit(repo, REGISTER)
+    edit = _registry_commit(repo, "hand edit to the registry")
+    _registry_commit(repo, STAMP)
+    return [(_target(repo, base), edit)]
+
+
+def _real_commit(repo: Path) -> list[tuple]:
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-b", "feature/rm-thing")
+    _registry_commit(repo, REGISTER)
+    real = commit_file(repo, "src/a.py", "print('a')\n", "impl")
+    _registry_commit(repo, STAMP)
+    return [(_target(repo, base), real)]
+
+
+def _merge_and_empty(repo: Path) -> list[tuple]:
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-b", "feature/rm-thing")
+    _registry_commit(repo, REGISTER)
+    merge = _merge(repo)
+    git(repo, "commit", "-q", "--allow-empty", "-m", "empty")
+    _registry_commit(repo, STAMP)
+    return [(_target(repo, base), merge)]
+
+
+def _merge_with_stamp_subject(repo: Path) -> list[tuple]:
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-b", "feature/rm-thing")
+    _registry_commit(repo, REGISTER)
+    merge = _merge(repo, STAMP)
+    return [(_target(repo, base), merge)]
+
+
+def _other_leaf_stamp(repo: Path) -> list[tuple]:
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-b", "feature/rm-thing")
+    _registry_commit(repo, REGISTER)
+    other = _registry_commit(repo, "chore(rm-other): mark implementation reviewed")
+    return [(_target(repo, base), other)]
+
+
+def _window_without_base(repo: Path) -> list[tuple]:
+    git(repo, "checkout", "-q", "-b", "feature/rm-thing")
+    commit_file(repo, "src/a.py", "print('a')\n", "impl, below the window")
+    for i in range(20):
+        below = _registry_commit(repo, f"registry edit {i}")
+    _registry_commit(repo, STAMP)
+    return [(_target(repo, None), below)]
+
+
+CASES = [_on_integration, _on_branch, _hand_edit, _real_commit, _merge_and_empty,
+         _merge_with_stamp_subject, _other_leaf_stamp, _window_without_base]
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c.__name__.strip("_"))
+def test_the_leaf_s_own_trailing_mark_stamp_is_dropped_first(tmp_path: Path, case) -> None:
+    """reviewed_commit names the commit each case expects, with the leaf's codename."""
+    repo = tmp_path / "r"
+    (repo / "roadmap").mkdir(parents=True)
+    git(repo, "init", "-q", "-b", "dev")
+    git(repo, "config", "user.email", "t@e.com")
+    git(repo, "config", "user.name", "T")
+    commit_file(repo, "roadmap/registry.yaml", "version: 1\nentries: []\n", "graph")
+    for got, want in case(repo):
+        assert got == want
+
+
+THREE_AI = TWO_AI.replace("reviewers_required: 1", "reviewers_required: 2")
+
+
+def _registered_leaf(tmp_path: Path, orchestration: str, siblings: bool) -> Path:
+    """The claimed leaf with no root commit past its registration.
+
+    ``feature/rm-thing`` restarts from ``dev`` and commits only the registration.
+    """
+    repo = make_review_repo(tmp_path, orchestration=orchestration)
+    git(repo, "checkout", "-q", "dev")
+    if siblings:
+        _sibling(repo)
+    git(repo, "checkout", "-q", "-B", "feature/rm-thing", "dev")
+    _registry_commit(repo, REGISTER)
+    return repo
+
+
+def _cli_code(repo: Path, *argv: str) -> int:
+    return run_cli([*argv, "--repo-root", str(repo)], cwd=repo).returncode
+
+
+def _status_met(repo: Path) -> bool:
+    return _cli_code(repo, "review", "status", "M1.1") == 0
+
+
+def _mark(repo: Path) -> int:
+    return _cli_code(repo, "mark-implementation-reviewed", "--yes", "--allow-missing-summary")
+
+
+def _finish(repo: Path) -> int:
+    return _cli_code(repo, "finish-this-task", "--allow-empty-implementation")
+
+
+@pytest.mark.parametrize("sibling_moves", [False, True])
+def test_approvals_at_the_registration_survive_the_mark_stamp(tmp_path: Path, monkeypatch,
+                                                              sibling_moves: bool) -> None:
+    """Code only in an unconfigured sibling: reviews at the registration outlast the stamp."""
+    monkeypatch.setenv("PYTHONPATH", str(REPO))   # finish runs validate/export/digest
+    repo = _registered_leaf(tmp_path, THREE_AI, siblings=True)
+    registration = git(repo, "rev-parse", "HEAD")
+    for model in ("opus", "gpt"):
+        assert run_review_cli("review", "record", "M1.1", "--model", model, "--verdict", "approve",
+                              "--file", str(notes_file(repo, model)), "--repo-root", str(repo)) == 0
+    assert _status_met(repo)
+    if sibling_moves:
+        commit_file(repo / "app", "code.py", "x = 'unreviewed'\n", "sibling moves")
+        assert not _status_met(repo)
+        assert (_mark(repo), _finish(repo)) == (1, 1)
+        return
+    assert _mark(repo) == 0 and git(repo, "log", "-1", "--format=%s") == STAMP
+    assert _status_met(repo)
+    commits = {m: load_review(review_path(repo, "M1.1", m)).data["commit"] for m in ("opus", "gpt")}
+    assert commits == {"opus": registration, "gpt": registration}
+    assert _finish(repo) == 0
+
+
+@pytest.mark.parametrize("source_commit", [False, True])
+def test_an_operator_decision_at_the_registration_survives_the_stamp(tmp_path: Path, monkeypatch,
+                                                                     source_commit: bool) -> None:
+    """Decision recorded from the integration branch, then mark, then finish: no second decision;
+    a later source commit still voids the decision."""
+    monkeypatch.delenv(ROLE_ENV, raising=False)   # the manual coordinator
+    monkeypatch.setenv("PYTHONPATH", str(REPO))
+    repo = _registered_leaf(tmp_path, ROSTER, siblings=False)
+    git(repo, "checkout", "-q", "dev")
+    assert _cli_code(repo, "review", "operator-decision", "M1.1", "--decision", "approve",
+                     "--session", "chat-7", "--quote", "approved") == 0
+    git(repo, "add", "roadmap/decisions.yaml")
+    git(repo, "commit", "-qm", "roadmap: operator decision")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    if source_commit:
+        commit_file(repo, "src/b.py", "print('b')\n", "unreviewed source")
+        assert not _status_met(repo)
+        assert (_mark(repo), _finish(repo)) == (1, 1)
+        return
+    assert _status_met(repo)
+    assert (_mark(repo), _finish(repo)) == (0, 0)

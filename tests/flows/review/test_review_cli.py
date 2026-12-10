@@ -296,7 +296,7 @@ def test_a_review_with_no_history_copy_counts_and_a_short_sha_is_the_same_round(
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     _record(repo)
     head = git(repo, "rev-parse", "HEAD")
-    (reviews_dir(repo, "M1.1") / "REVIEW-human.md").write_text(review_text(head[:7]))
+    (reviews_dir(repo, "M1.1") / "REVIEW-human.md").write_text(review_text(head[:7], model="human"))
 
     span, status, _listed = _rounds_lines(repo, capsys)
 

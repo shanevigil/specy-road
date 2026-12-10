@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.support.extracted.review_cli import ONE_AI
 from tests.support.review import diverge, make_review_repo, review_text, git
 from tests.support.extracted.review_gate import TWO_FAMILIES
 
@@ -128,8 +129,8 @@ def test_finish_refuses_work_committed_after_approval(tmp_path: Path, monkeypatc
     from specy_road.bundled_scripts import finish_task as ft
     from tests.support.review import NODE, commit_file
 
-    repo = _repo(tmp_path)
-    _record(repo, "human")
+    repo = _repo(tmp_path, orchestration=ONE_AI)
+    _record(repo, "opus")
     assert _run(repo, "--yes") == 0
     entry = {"implementation_review": "approved"}
     ft.impl_review_or_exit(repo, entry, NODE)  # the gate commit alone does not count as new work
@@ -142,8 +143,8 @@ def test_finish_refuses_work_committed_after_approval(tmp_path: Path, monkeypatc
 
 
 def test_yes_refuses_a_failing_ready_verifier(tmp_path: Path, capsys) -> None:
-    repo = _repo(tmp_path)
-    _record(repo, "human")
+    repo = _repo(tmp_path, orchestration=ONE_AI)
+    _record(repo, "opus")
     _failing_ready(repo)
     assert _run(repo, "--yes") == 1
     captured = capsys.readouterr()
@@ -164,8 +165,8 @@ def _blocked_on_ready(repo: Path, commit: str | None = None) -> None:
 
 
 def test_yes_refuses_while_ready_declares_blocked_on(tmp_path: Path, capsys) -> None:
-    repo = _repo(tmp_path)
-    _record(repo, "human")
+    repo = _repo(tmp_path, orchestration=ONE_AI)
+    _record(repo, "opus")
     _blocked_on_ready(repo)
     assert _run(repo, "--yes") == 1
     captured = capsys.readouterr()
@@ -178,8 +179,8 @@ def test_finish_refuses_a_failing_ready_verifier(tmp_path: Path, monkeypatch, ca
     from specy_road.bundled_scripts import finish_task as ft
     from tests.support.review import NODE
 
-    repo = _repo(tmp_path)
-    _record(repo, "human")
+    repo = _repo(tmp_path, orchestration=ONE_AI)
+    _record(repo, "opus")
     _failing_ready(repo)
     with pytest.raises(SystemExit) as e:
         ft.impl_review_or_exit(repo, {"implementation_review": "approved"}, NODE)
@@ -193,8 +194,8 @@ def test_finish_refuses_while_ready_declares_blocked_on(tmp_path: Path, capsys) 
     """The public command: an approved row does not get past a READY that is blocked at the reviewed commit."""
     from specy_road.bundled_scripts import finish_task
 
-    repo = _repo(tmp_path)
-    _record(repo, "human")
+    repo = _repo(tmp_path, orchestration=ONE_AI)
+    _record(repo, "opus")
     reviewed = git(repo, "rev-parse", "HEAD")
     assert _run(repo, "--yes") == 0
     _blocked_on_ready(repo, commit=reviewed)  # the approval commit is bookkeeping, not new work

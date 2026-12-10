@@ -22,7 +22,7 @@ exit: 0
       ],
       "reviews": [
         {
-          "model": "human",
+          "model": "sol",
           "verdict": "approve",
           "commit": "<SHA>",
           "fresh_for_head": true

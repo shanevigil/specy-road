@@ -81,32 +81,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: agent-review-fixtures
-    node_id: M16.8.53
-    branch: feature/rm-agent-review-fixtures
-    touch_zones:
-      - tests/support/
-      - tests/flows/review/
-      - tests/flows/finish/
-      - tests/flows/orchestrate/
-      - tests/flows/worker/
-      - tests/flows/registry/
-      - tests/flows/roadmap/
-      - tests/flows/release/
-      - tests/gui/
-      - tests/sandbox/pm_gui_orchestration/sandbox_setup.py
-      - tests/parity/process/corpus.py
-      - tests/parity/process/golden/milestone_close.txt
-      - tests/parity/orchestration_state/rows.py
-      - tests/parity/orchestration_state/golden/review_no_worker.txt
-      - tests/parity/orchestration_state/golden/review_no_worker.snapshot.txt
-      - tests/parity/test_review_map.py
-      - tests/parity/review_gate/cases/gate_rows.yaml
-      - tests/parity/review_gate/test_review_gate_decision_table.py
-      - tests/sandbox/pm_gui_orchestration/browser_check.py
-    started: '2026-12-09'
-    owner: savigil
-    implementation_review: pending
   - codename: committed-leaf-decisions
     node_id: M16.8.41
     branch: feature/rm-committed-leaf-decisions

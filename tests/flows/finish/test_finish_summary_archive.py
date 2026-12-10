@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from tests.helpers import REPO
+from tests.support.extracted.review_cli import ONE_AI
 from tests.support.review import make_review_repo, review_text, git
 
 from specy_road.bundled_scripts import finish_task
@@ -18,7 +19,7 @@ def test_finish_still_commits_when_work_done_is_gitignored(
 ) -> None:
     """A tracked summary whose archive path is ignored is deleted, not moved."""
     monkeypatch.setenv("PYTHONPATH", str(REPO))
-    repo = make_review_repo(tmp_path)
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     (repo / ".gitignore").write_text(
         "/work/*\n!/work/implementation-summary-*.md\n", encoding="utf-8"
     )
@@ -30,7 +31,7 @@ def test_finish_still_commits_when_work_done_is_gitignored(
     git(repo, "commit", "-qm", "executor: summary")
     head = git(repo, "rev-parse", "HEAD")
     reviews_dir(repo, "M1.1").mkdir(parents=True, exist_ok=True)
-    (reviews_dir(repo, "M1.1") / "REVIEW-human.md").write_text(review_text(head))
+    (reviews_dir(repo, "M1.1") / "REVIEW-opus.md").write_text(review_text(head, model="opus"))
     with pytest.raises(SystemExit) as e:
         mir.main(["--yes", "--repo-root", str(repo)])
         raise SystemExit(0)

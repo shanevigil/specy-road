@@ -234,7 +234,7 @@ def delegate_layout(tmp_path: Path, monkeypatch) -> tuple[Path, Path, Path]:
     return repo, leaf, bare
 
 
-def review_text(commit: str, *, model: str = "human", verdict: str = "approve",
+def review_text(commit: str, *, model: str, verdict: str = "approve",
                 fresh: bool = True, a1: str = "pass", **extra) -> str:
     data = {
         "node_id": "M1.1", "model": model, "date": "2026-10-26", "verdict": verdict,
