@@ -73,7 +73,7 @@ def leaf_tally(repo_root: Path, gate: Any) -> dict[str, Any]:
     from specy_road.review_rca import Round, escalation, loop_state
 
     loop = loop_state(repo_root, gate.node_id)
-    # RCA round numbers index the original history, including legacy records.
+    # Keep the RCA round indices when a current roster entry excludes a record.
     history = [Round(rnd.commit, [r for r in rnd.records if agent_record(gate.config, r)])
                for rnd in loop.rounds]
     rounds = list(_counted_rounds(repo_root, gate, history).values())

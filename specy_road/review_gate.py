@@ -75,9 +75,9 @@ from specy_road.orchestration_pinned import pinned_config, pinned_profile_for_en
 from specy_road.registry_yaml import read_registry, registry_path
 from specy_road.review_defer_rules import apply_deferrals
 from specy_road.review_files import (
-    PACKET_NAME, REVIEWS_REL, ReviewFile, executor_blocked_gate_problems, latest_ready,
-    list_ready, list_review_history, list_reviews, review_semantic_errors, reviews_dir,
-    verifier_gate_problems,
+    PACKET_NAME, REVIEWS_REL, ReviewFile, agent_record, executor_blocked_gate_problems,
+    latest_ready, list_ready, list_review_history, list_reviews, review_semantic_errors,
+    reviews_dir, verifier_gate_problems,
 )
 from specy_road.review_gate_ready import (  # noqa: F401 — public names re-exported
     TRIAL_MERGE_BOOKKEEPING, TrialMerge, is_trial_merge_bookkeeping, trial_merge,
@@ -228,7 +228,7 @@ def rerun_problem(policy: dict[str, Any], data: dict[str, Any]) -> str | None:
 def _eligibility(repo_root: Path, config: dict[str, Any], node: dict[str, Any], review: ReviewFile,
                  today: date | None) -> tuple[CountedReview | None, str | None]:
     model, node_id = review.data["model"], node["id"]
-    if human_identity(model, family_of(config, model)):
+    if not agent_record(config, review):
         return None, "operator decisions contribute no review vote"
     sub = None
     if not is_rostered_reviewer(config, model):

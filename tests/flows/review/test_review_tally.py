@@ -13,7 +13,7 @@ from tests.support.plan import only_assignment, plan_repo, ROSTER
 
 from specy_road.orchestration import orchestrate_plan as op
 from specy_road.bundled_scripts import mark_implementation_reviewed as mir
-from specy_road.review_files import reviews_dir
+from specy_road.review_files import reviews_dir, round_span
 from specy_road.review_gate import evaluate_gate
 from specy_road.review_tally import UNREADABLE, leaf_areas, parse_tally, tally_trailers
 
@@ -64,16 +64,18 @@ def test_mark_implementation_reviewed_writes_the_tally_after_the_reviewed_by_lin
     assert _mark_reviewed(repo) == [f"Reviewed-by: opus (anthropic) approve {head}", TALLY]
 
 
-def test_old_human_records_contribute_no_rounds_or_approvals(tmp_path: Path) -> None:
+@pytest.mark.parametrize("model", ["human", "opus"])
+def test_old_human_records_contribute_no_rounds_or_approvals(tmp_path: Path, model: str) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI + "policy: {escalate_review_rounds: 1}\n")
     head = git(repo, "rev-parse", "HEAD")
     directory = reviews_dir(repo, "M1.1")
     (directory / "history").mkdir(parents=True)
-    record = review_text(head, model="human")
-    (directory / "REVIEW-human.md").write_text(record)
+    record = review_text(head, model=model, family="human")
+    (directory / f"REVIEW-{model}.md").write_text(record)
     (directory / "history" / "001.md").write_text(record)
     gate = evaluate_gate(repo, NODE, head)
     assert not gate.passed
+    assert round_span(repo, "M1.1", gate.config)["rounds"] == 0
     assert tally_trailers(repo, gate) == [
         "Review-tally: M1.1 rounds=0 blocks=0 approvals=0 integrity=0 rca=0 findings=none",
     ]

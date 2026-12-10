@@ -376,15 +376,18 @@ def archive_review(repo_root: Path, node_id: str, model: str, text: str) -> Path
 
 
 def list_review_history(repo_root: Path, node_id: str) -> list[ReviewFile]:
-    """Every record ``review record`` has filed for the node, oldest first; a symlinked ``history/`` is not listed."""
+    """Agent history and invalid records, oldest first. Skip a symlinked history directory."""
     d = reviews_listing(repo_root, node_id) / HISTORY_DIRNAME
-    return [load_review(p) for p in sorted(d.glob("*.md"))] if d.is_dir() and not d.is_symlink() else []
+    paths = sorted(d.glob("*.md")) if d.is_dir() and not d.is_symlink() else []
+    records = map(load_review, paths)
+    return [r for r in records if not r.ok or agent_record({}, r)]
 
 
 def agent_record(config: dict[str, Any], record: ReviewFile) -> bool:
-    """For historical metrics, use the recorded family when its roster entry has been removed."""
+    """A roster reassignment cannot turn a recorded operator decision into agent evidence."""
     model = record.data["model"]
-    return not human_identity(model, family_of(config, model) or record.data.get("family"))
+    return not (human_identity(model, record.data.get("family"))
+                or human_identity(model, family_of(config, model)))
 
 
 def round_span(repo_root: Path, node_id: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
