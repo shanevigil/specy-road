@@ -1,0 +1,263 @@
+"""Offer and publish a claim-scoped review policy decision."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import shlex
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from specy_road.git_subprocess import git_text
+from specy_road.operator_decision import (
+    build_approval, canonical_digest, committed_claim, committed_root_commit, committed_yaml,
+    integration, newest_registration_commit,
+)
+from specy_road.orchestration.records.decision_publication import (
+    commit_ledger_entry, integration_destination, recorder,
+)
+from specy_road.orchestration.records.decisions import (
+    committed_decisions, decision_publication_commit, decisions_path, next_decision_id,
+    read_decisions, write_decisions,
+)
+from specy_road.review_files import reviews_dir
+from specy_road.review_gate import evaluate_gate, reviewer_reasons
+from specy_road.review_lock import FILING_WAIT, review_run_lock
+from specy_road.review_policy_pin import (
+    _asked_because, _pin_state, policy_changes, policy_digest, read_acceptance,
+)
+from specy_road.review_target import ReviewTargetError, default_ref, full_sha, reviewed_commit
+
+
+@dataclass
+class PolicyRow:
+    """A differing pin, its grouped explanation and whether the gate already accepts it."""
+
+    approval: dict
+    lines: list[str]
+    applied: bool
+
+    @property
+    def item(self):
+        return self.approval["request"]["items"][0]
+
+
+@dataclass
+class PolicyOffer:
+    approvals: list[dict]
+    request: dict
+    digest: str
+    groups: dict
+    receipt: dict | None = None
+
+
+def _policy_item(root, ref, oid, node, branch, target, registration, scope):
+    if newest_registration_commit(root, node["codename"], target) != registration:
+        raise ValueError(f"{node['id']} registration differs from integration")
+    state = _pin_state(root, node, target, source=ref, oid=oid)
+    if state is None:
+        return None
+    _, old, pinned, new, lines = state
+    if policy_digest(root, pinned)[0] != old:
+        raise ValueError(f"{node['id']} pin differs from its recorded policy source")
+    if invalid := read_acceptance(root, node["id"])[1]:
+        raise ValueError(invalid)
+    base = git_text(["merge-base", target, oid], root)
+    candidate = reviewed_commit(root, target, base, node["codename"])
+    gate = evaluate_gate(root, node, candidate, branch=branch, integration_oid=oid)
+    eligible = sorted(f"{entry['id']} ({entry.get('family') or entry['id']})"
+                      for entry, why in reviewer_reasons(root, node, gate, branch) if not why)
+    counted = ", ".join(sorted(f"{r.model} ({r.family})" for r in gate.approvals)) or "none"
+    remaining = replace(gate, policy_pin=None)
+    changes = policy_changes(root, pinned, oid)
+    material = {"node": node["id"], "title": node["title"], "project": committed_root_commit(root, oid),
+                "contract": list(node.get("acceptance") or []), "changes": changes,
+                "eligibility": eligible,
+                "consequences": [scope, "Effect on review strength not determined.",
+                                 f"Resulting count: {gate.approval_count}/{gate.required} approvals.",
+                                 f"Counted reviewers: {counted}.",
+                                 f"Resulting review gate: {'met' if remaining.passed else 'pending'}."]}
+    effect = {"policy_source": pinned, "old_digest": old, "new_digest": new}
+    approval = build_approval(action="policy-acceptance", node_key=node["node_key"], claim_branch=branch,
+                              registration_commit=registration, source_ref=ref, observed_oid=oid,
+                              item_key=node["node_key"], material=material, effect=effect,
+                              recorder=recorder(root), quote="accept", locator="interactive terminal")
+    return PolicyRow(approval, lines, gate.policy_pin is None)
+
+
+def _scan(root, ref, oid, ids, override):
+    claims = committed_yaml(root, oid, "roadmap/registry.yaml").get("entries") or []
+    selected = sorted(set(ids) if ids else {c["node_id"] for c in claims})
+    rows, skips, groups = [], [], {}
+    scope = ("Selected IDs: " if ids else "All open claims: ") + " ".join(selected)
+    selected_claims = []
+    for nid in selected:
+        node, claim, registration = committed_claim(root, oid, {"id": nid})
+        if not claim or sum(c.get("node_id") == nid for c in claims) != 1:
+            raise ValueError(f"{nid} has no unique active claim")
+        selected_claims.append((node, claim, registration))
+    scope += " @ " + canonical_digest([(node["node_key"], claim.get("branch"), registration)
+                                      for node, claim, registration in selected_claims])
+    for node, claim, registration in selected_claims:
+        nid = node["id"]
+        try:
+            target = override or default_ref(root, claim, integration(ref)[0] or "origin")
+        except ReviewTargetError as exc:
+            if ids or " is neither a local branch nor " not in str(exc):
+                raise
+            skips.append({"item_key": node["node_key"], "reason": f"skipped {nid}: {exc}"})
+            continue
+        tip = full_sha(root, target)
+        if not tip or not claim.get("branch"):
+            raise ValueError(f"no readable claimed branch for {nid}")
+        item = _policy_item(root, ref, oid, node, claim["branch"], tip, registration, scope)
+        if item:
+            rows.append(item)
+    return _offer(rows, skips, committed_decisions(root, oid)["entries"])
+
+
+def _offer(rows, skips, entries):
+    """Build a pending request, or recover the original receipt of a completed request."""
+    ordered = sorted(rows, key=lambda row: row.approval["item_key"])
+    # A replay can include leaves that already had authority from a different batch.
+    prior_requests = [e for e in entries if e.get("approval", {}).get("action") == "policy-acceptance"
+                      and "request" in e["approval"]]
+    if ordered and all(row.applied for row in ordered):
+        for entry in reversed(prior_requests):
+            previous = entry["approval"]["request"]
+            member_keys = {item["item_key"] for item in previous["items"]}
+            members = [row for row in ordered if row.approval["item_key"] in member_keys]
+            completed = [row for row in ordered if row not in members]
+            replay = _request(members, completed, skips)
+            if replay == previous:
+                return PolicyOffer([], replay, canonical_digest(replay), {}, entry)
+    pending = [row for row in ordered if not row.applied]
+    request = _request(pending, [row for row in ordered if row.applied], skips)
+    digest = canonical_digest(request)
+    approvals, groups = [], {}
+    for row in pending:
+        groups.setdefault(tuple(row.lines), []).append(row.item["material"]["node"])
+        approval = dict(row.approval, request_digest=digest)
+        approval.pop("request")
+        approvals.append(approval)
+    if approvals:
+        approvals[0]["request"] = request
+    return PolicyOffer(approvals, request, digest, groups)
+
+
+def _request(pending, completed, skips):
+    accepted = [{"item_key": row.approval["item_key"],
+                 "reason": f"{row.item['material']['node']} already accepted for this claim"}
+                for row in completed]
+    return {"version": 1, "items": [row.item for row in pending],
+            "skips": sorted(skips + accepted, key=lambda skip: skip["item_key"])}
+
+
+def _display(root, offer, ids, override):
+    for skip in offer.request["skips"]:
+        reason = skip["reason"]
+        if not reason.startswith("skipped "):
+            print(f"{skip['item_key']}: {reason}")
+            continue
+        print(reason.partition("; run git fetch")[0] + ".")
+        nid = reason.split()[1].rstrip(":")
+        print(f"  run `git fetch`, or `specy-road review accept-policy {nid}` in a clone that has the branch")
+    if offer.approvals:
+        print(_asked_because())
+    for lines, names in sorted(offer.groups.items(), key=lambda pair: min(pair[1])):
+        print(", ".join(names) + ":")
+        print(*lines, sep="\n")
+    for item in offer.request["items"]:
+        material, effect = item["material"], item["effect"]
+        print(f"{material['node']} {material['title']} ({item['claim_branch']} @ {item['registration_commit']})")
+        print(f"Pinned source {effect['policy_source']}: {effect['old_digest']} -> {effect['new_digest']}")
+        for change in material["changes"]:
+            subject = git_text(["show", "-s", "--format=%s", change["commit"]], root)
+            body = git_text(["show", "-s", "--format=%b", change["commit"]], root)
+            values = [json.dumps(change[k], sort_keys=True, ensure_ascii=False) for k in ("old", "new")]
+            print(f"  {change['key'].replace(' ', '.', 1)}: {values[0]} -> {values[1]} "
+                  f"at {change['commit']}: {subject}")
+            print(body or "Reason not recorded.")
+        print("Eligible reviewers:", ", ".join(material["eligibility"]) or "none")
+        print(*material["consequences"][1:], sep="\n")
+    print(f"Request digest: {offer.digest}")
+    if offer.approvals:
+        command = ["specy-road", "review", "accept-policy", *(sorted(set(ids)) or ["--all-open"])]
+        if override:
+            command += ["--ref", override]
+        print(shlex.join([*command, "--repo-root", str(root.resolve()), "--expect", offer.digest]))
+
+
+
+def _append_batch(project, root, approvals):
+    path = decisions_path(project)
+    doc = read_decisions(path)
+    reserved = read_decisions(decisions_path(root, local=True))["entries"]
+    batch = []
+    for approval, item in zip(approvals, approvals[0]["request"]["items"], strict=True):
+        nid = item["material"]["node"]
+        at = approval["recorded_utc"]
+        entry = {"id": next_decision_id({"entries": doc["entries"] + reserved}), "node": nid,
+                 "kind": "decision", "summary": f"Accept changed review policy for {nid}",
+                 "why_now": "Review policy changed after claim.", "options": [
+                     {"label": "accept", "effect": "Use the displayed policy for this claim."}],
+                 "recommendation": "accept", "recommendation_reason": "Confirmed in the terminal.",
+                 "default_if_unanswered": "Keep the claim pinned.", "asked": at[:10], "closed": at,
+                 "status": "closed", "answer": "accept", "channel": "terminal",
+                 "decided_by": "operator", "approval": approval}
+        doc["entries"].append(entry)
+        batch.append(entry)
+    write_decisions(path, doc)
+    return batch[0]
+
+
+def _receipt(root, oid, entry, ref):
+    entries = committed_decisions(root, oid)["entries"]
+    digest = entry["approval"]["request_digest"]
+    names = [e["id"] for e in entries if e.get("approval", {}).get("request_digest") == digest]
+    commit = decision_publication_commit(root, oid, entry)
+    print(f"Recorded {', '.join(names)} | {ref} @ {commit} | request {digest}")
+
+
+def accept_policy(root: Path, ids: list[str], override: str | None, expect: str | None) -> int:
+    """Confirm the displayed batch, then rederive it under lock on each publication attempt."""
+    ref = integration_destination(root, coordinator=False)
+    oid = full_sha(root, ref)
+    offer = _scan(root, ref, oid, ids, override)
+    digest = offer.digest
+    if offer.receipt and (expect is None or expect == digest):
+        _receipt(root, oid, offer.receipt, ref)
+        return 0
+    _display(root, offer, ids, override)
+    if expect is not None and digest != expect:
+        raise ValueError("the request digest differs; inspect the current offer")
+    if not offer.approvals:
+        if any(skip["reason"].startswith("skipped ") for skip in offer.request["skips"]):
+            return 1
+        print("no open claim has a review policy that differs from its pin; nothing to accept")
+        return 0
+    try:
+        answer = input("Type accept to confirm the displayed policy changes: ")
+    except EOFError:
+        answer = ""
+    if answer.strip() != "accept":
+        raise ValueError("not accepted")
+
+    def write(project):
+        tip = full_sha(project, "HEAD")
+        fresh = _scan(root, ref, tip, ids, override)
+        if fresh.digest != digest:
+            _display(root, fresh, ids, override)
+            raise ValueError("the policy offer changed; review the replacement offer")
+        if fresh.receipt:
+            return fresh.receipt
+        return _append_batch(project, root, fresh.approvals)
+
+    with contextlib.ExitStack() as stack:
+        for item in offer.request["items"]:
+            stack.enter_context(review_run_lock(reviews_dir(root, item["material"]["node"]), wait=FILING_WAIT))
+        landed = commit_ledger_entry(root, ref, write, lambda e: f"Accept review policy for {len(offer.approvals)} claims")
+    if landed.error:
+        raise ValueError(landed.error)
+    _receipt(root, landed.commit, landed.entry, ref)
+    return 0

@@ -78,3 +78,5 @@ Resolve every error and every warning before finishing, not errors alone. A run 
 
 - Rewriting unrelated application code.
 - Replacing the entire roadmap narrative if a dedicated roadmap migration prompt will follow—keep roadmap **minimal** or defer to `init project` + governance edits only.
+
+When setting up review governance, explain how to reconfirm an active claim after a policy change. A person runs `specy-road review accept-policy <NODE_ID> [<NODE_ID> ...]` or `specy-road review accept-policy --all-open`, checks the displayed changes and types `accept` to publish the batch on integration.

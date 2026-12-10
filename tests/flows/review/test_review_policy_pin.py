@@ -8,6 +8,7 @@ branch the gate reads), as the CR1 executor did.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,8 @@ from tests.support.review import NODE, make_review_repo, review_text, git
 from tests.support.extracted.review_gate import TWO_FAMILIES
 
 from specy_road.bundled_scripts import finish_task, mark_implementation_reviewed, review_cli
+from specy_road.operator_decision import canonical_digest
+from specy_road.orchestration.records.decisions import committed_decisions
 from specy_road.registration_pickup_commit import registration_commit_message
 from specy_road.roadmap_load import load_roadmap
 from specy_road.review_files import reviews_dir
@@ -25,7 +28,7 @@ from specy_road.review_gate import evaluate_gate
 from specy_road.review_policy_pin import ACCEPTANCE_NAME, pin_of, pin_problem, pinned_message, policy_digest
 from tests.support.same.exit_a673d831c5ea import exit_fn
 from tests.support.same.gate_9f3572d00caf import gate as gate_fn
-from tests.support.extracted.review_policy_pin import SUBJECT
+from tests.support.extracted.review_policy_pin import SUBJECT, seed_legacy_receipt
 
 ORCH = "roadmap/orchestration.yaml"
 WORKFLOW = "roadmap/git-workflow.yaml"
@@ -85,7 +88,7 @@ def _repo(tmp_path: Path, orchestration: str = TWO_FAMILIES, *, pin: str | None 
 
 
 
-def _accept(repo: Path, monkeypatch, *, tty: bool, typed: str = "M1.1") -> int:
+def _accept(repo: Path, monkeypatch, *, tty: bool, typed: str = "accept") -> int:
     monkeypatch.setattr("sys.stdin.isatty", lambda: tty)
     monkeypatch.setattr("builtins.input", lambda _prompt="": typed)
     return exit_fn(review_cli.main, ["review", "accept-policy", "M1.1", "--repo-root", str(repo)])
@@ -175,12 +178,9 @@ def test_accept_policy_needs_a_terminal_then_the_gate_passes(tmp_path: Path, mon
     assert "The review rules changed after this work started" in out
     assert "specy_road.review_policy_pin" in out
     assert out.index("The review rules changed after this work started") < out.index("roster composer.roles")
-    assert yaml.safe_load(acceptance.read_text())["node_id"] == "M1.1"
+    assert not acceptance.exists()
+    assert _acceptance(repo, "M1.1")["accepted_sha256"] == policy_digest(repo, "dev")[0]
     assert gate_fn(repo).passed
-
-
-def _bad_digest(data: dict, key: str) -> dict:
-    return {**data, key: "0" * 64}
 
 
 _CHANGED = "review policy changed on refs/heads/dev since M1.1 was claimed"
@@ -192,8 +192,8 @@ ACCEPTANCE_CASES = [
     ("schema-invalid, policy unchanged", False, lambda d: {**d, "extra": 1}, _INVALID),
     ("another node", True, lambda d: {**d, "node_id": "M9.9"}, _INVALID),
     ("another node, policy unchanged", False, lambda d: {**d, "node_id": "M9.9"}, _INVALID),
-    ("pinned digest mismatch", True, lambda d: _bad_digest(d, "pinned_sha256"), _CHANGED),
-    ("accepted digest mismatch", True, lambda d: _bad_digest(d, "accepted_sha256"), _CHANGED),
+    ("pinned digest mismatch", True, "old_digest", _CHANGED),
+    ("accepted digest mismatch", True, "new_digest", _CHANGED),
     ("second edit after acceptance", True, None, _CHANGED),
 ]
 
@@ -211,10 +211,18 @@ def test_an_acceptance_counts_only_for_its_node_and_digests(tmp_path: Path, monk
         _on_dev(repo, ORCH, TWO_FAMILIES)
     if change is None:
         _on_dev(repo, ORCH, CR1_ROSTER.replace("reviewers_required: 2", "reviewers_required: 1"))
+    elif isinstance(change, str):
+        doc = committed_decisions(repo, "dev")
+        approval = doc["entries"][0]["approval"]
+        approval["effect"][change] = "0" * 64
+        item = approval["request"]["items"][0]
+        item["effect"][change] = approval["effect"][change]
+        approval["item_digest"] = canonical_digest(item)
+        approval["request_digest"] = canonical_digest(approval["request"])
+        _on_dev(repo, "roadmap/decisions.yaml", yaml.safe_dump(doc))
     else:
-        new = change(yaml.safe_load(acceptance.read_text()))
-        new = new if isinstance(new, (str, bytes)) else yaml.safe_dump(new)
-        acceptance.write_bytes(new if isinstance(new, bytes) else new.encode("utf-8"))
+        new = change({**_acceptance(repo, "M1.1"), "user": "operator", "at": "today"})
+        acceptance.write_text(yaml.safe_dump(new))
     gate = gate_fn(repo)
     assert not gate.passed and problem in gate.policy_pin
     before = _tree(repo)
@@ -455,9 +463,10 @@ def test_accept_policy_all_open_groups_each_change_once(tmp_path: Path, monkeypa
     assert "not accepted; nothing was written" in wrong.err
     for nid in ("M1.1", "M1.2", "M1.3", "M1.4"):
         assert not (reviews_dir(repo, nid) / ACCEPTANCE_NAME).exists()
-    assert _run_review(monkeypatch, [*base, "--all-open"], tty=True, typed="M1.1 M1.2 M1.4") == 0
+    assert _run_review(monkeypatch, [*base, "--all-open"], tty=True, typed="accept") == 0
     for nid in ("M1.1", "M1.2", "M1.4"):
-        data = yaml.safe_load((reviews_dir(repo, nid) / ACCEPTANCE_NAME).read_text())
+        data = _acceptance(repo, nid)
+        assert not (reviews_dir(repo, nid) / ACCEPTANCE_NAME).exists()
         assert data["node_id"] == nid and data["pinned_sha256"] == pins[nid] and data["accepted_sha256"] == current
     assert not (reviews_dir(repo, "M1.3") / ACCEPTANCE_NAME).exists()
     nodes = {n["id"]: n for n in load_roadmap(repo)["nodes"]}
@@ -465,7 +474,9 @@ def test_accept_policy_all_open_groups_each_change_once(tmp_path: Path, monkeypa
 
 
 def _acceptance(repo: Path, node_id: str) -> dict:
-    return yaml.safe_load((reviews_dir(repo, node_id) / ACCEPTANCE_NAME).read_text())
+    entry = next(e for e in committed_decisions(repo, "dev")["entries"] if e["node"] == node_id)
+    effect = entry["approval"]["effect"]
+    return {"node_id": node_id, "pinned_sha256": effect["old_digest"], "accepted_sha256": effect["new_digest"]}
 
 
 def test_all_open_names_a_missing_branch_and_accepts_readable_changes(
@@ -478,7 +489,7 @@ def test_all_open_names_a_missing_branch_and_accepts_readable_changes(
     assert "refs/remotes/origin/feature/rm-absent" not in refs
     assert "refs/heads/feature/rm-other" not in refs
     assert "refs/remotes/origin/feature/rm-other" in refs
-    token = "M1.1 M1.2 M1.4"
+    token = "accept"
     prompts: list[str] = []
     before: list[str] = []
     argv = ["review", "accept-policy", "--all-open", "--repo-root", str(repo)]
@@ -500,7 +511,7 @@ def test_all_open_names_a_missing_branch_and_accepts_readable_changes(
     for line in out.splitlines():
         if "M1.6" in line:
             assert "pinned" not in line
-    assert prompts == [f"Type {token} to accept this policy for {token}: "]
+    assert prompts == ["Type accept to confirm the displayed policy changes: "]
     current = policy_digest(repo, "dev")[0]
     for nid in ("M1.1", "M1.2", "M1.4"):
         data = _acceptance(repo, nid)
@@ -544,7 +555,9 @@ def test_all_open_other_scan_errors_write_nothing(
             "codename": "missing", "node_id": "M9.9", "branch": "feature/rm-missing",
             "touch_zones": ["src"], "implementation_review": "pending",
         })
-        needle, ids = "unknown node id: M9.9", ("M1.1", "M1.2", "M9.9")
+        git(repo, "add", "roadmap/registry.yaml")
+        git(repo, "commit", "-qm", "Register unknown node")
+        needle, ids = "M9.9 has no unique matching identity", ("M1.1", "M1.2", "M9.9")
     else:
         bad = registration_commit_message("badpin", include_ci_skip=True)
         _add_claimed_leaf(
@@ -572,7 +585,7 @@ def test_confirmation_and_single_node_still_write_nothing(
     wrong = "M1.1 M1.2 M1.4 M1.6"
     assert _run_review(monkeypatch, argv, tty=True, typed=wrong, prompts=prompts) == 1
     caught = capsys.readouterr()
-    prompt = "Type M1.1 M1.2 M1.4 to accept this policy for M1.1 M1.2 M1.4: "
+    prompt = "Type accept to confirm the displayed policy changes: "
     assert prompts == [prompt]
     assert "not accepted; nothing was written" in caught.err
     assert _run_review(monkeypatch, argv, tty=False) == 1
@@ -594,3 +607,81 @@ def test_review_delegate_on_a_pinned_claim_is_unaffected(tmp_path: Path) -> None
     set_steps(repo, spec, verdict_step(repo))
     assert exit_fn(review_cli.main, ["review", "delegate", "M1.1", "--model", "opus", "--repo-root", str(repo)]) == 0
     assert gate_fn(repo).policy_pin is None
+
+
+def test_selected_legacy_receipts_publish_together_and_replay(tmp_path, monkeypatch, capsys):
+    repo, pins = _leaves_at_three_policies(tmp_path)
+    before = git(repo, "rev-parse", "dev")
+    for nid in ("M1.1", "M1.2"):
+        seed_legacy_receipt(repo, nid, pins[nid], policy_digest(repo, before)[0])
+    assert pin_problem(repo, NODE, "feature/rm-thing")
+    args = ["review", "accept-policy", "M1.2", "M1.1", "--repo-root", str(repo)]
+    assert _run_review(monkeypatch, args, tty=True, typed="accept") == 0
+    published = git(repo, "rev-parse", "dev")
+    assert git(repo, "rev-parse", "dev^") == before
+    entries = committed_decisions(repo, published)["entries"]
+    assert {e["node"] for e in entries} == {"M1.1", "M1.2"}
+    digest = entries[0]["approval"]["request_digest"]
+    receipt = capsys.readouterr().out.splitlines()[-1]
+    _on_dev(repo, "notes.txt", "Unrelated change")
+    head = git(repo, "rev-parse", "dev")
+    assert _run_review(monkeypatch, [*args, "--expect", digest], tty=True) == 0
+    assert receipt == capsys.readouterr().out.strip()
+    assert git(repo, "rev-parse", "dev") == head
+    clone = tmp_path / "clone"
+    git(repo, "clone", "-q", "-b", "dev", str(repo), str(clone))
+    git(clone, "remote", "set-head", "origin", "dev")
+    assert pin_problem(clone, NODE, "origin/feature/rm-thing") is None
+
+
+@pytest.mark.parametrize("advance", ["unrelated", "new claim", "skipped branch", "count"])
+def test_policy_batch_rechecks_the_displayed_scope_and_count(tmp_path, monkeypatch, capsys, advance):
+    repo, _ = _mixed_claims(tmp_path)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    def answer(prompt):
+        if advance == "unrelated":
+            _on_dev(repo, "notes.txt", "Independent work")
+        elif advance == "new claim":
+            _add_claimed_leaf(repo, "M1.7", "later", _BADPIN)
+        elif advance == "skipped branch":
+            git(repo, "branch", "feature/rm-absent", "dev")
+        else:
+            git(repo, "checkout", "-q", "feature/rm-thing")
+            _approve(repo)
+        return "accept"
+    monkeypatch.setattr("builtins.input", answer)
+    args = ["review", "accept-policy", "--all-open", "--repo-root", str(repo)]
+    result = exit_fn(review_cli.main, args)
+    digests = re.findall(r"Request digest: ([0-9a-f]{64})", capsys.readouterr().out)
+    entries = committed_decisions(repo, "dev")["entries"]
+    if advance == "unrelated":
+        assert result == 0 and len(entries) == 3
+        assert entries[0]["approval"]["request_digest"] == digests[0]
+    else:
+        assert result == 1 and not entries
+        assert len(set(digests)) == 2
+
+def test_policy_selection_fetches_before_reporting_an_unchanged_pin(tmp_path, monkeypatch, capsys):
+    repo = _repo(tmp_path)
+    remote = tmp_path / "origin.git"
+    git(repo, "clone", "--bare", "-q", str(repo), str(remote))
+    git(repo, "remote", "add", "origin", str(remote))
+    git(repo, "fetch", "-q", "origin")
+    git(repo, "remote", "set-head", "origin", "dev")
+    peer = tmp_path / "publisher"
+    git(repo, "clone", "-q", "-b", "dev", str(remote), str(peer))
+    git(peer, "config", "user.name", "Publisher")
+    git(peer, "config", "user.email", "publisher@example.test")
+    (peer / ORCH).write_text(CR1_ROSTER)
+    git(peer, "commit", "-qam", "Require independent review", "-m", "Keep a second reviewer available.")
+    git(peer, "push", "-q", "origin", "dev")
+    before = git(peer, "rev-parse", "dev")
+    assert git(repo, "rev-parse", "origin/dev") != before
+    args = ["review", "accept-policy", "M1.1", "--repo-root", str(repo), "--expect"]
+    assert _run_review(monkeypatch, [*args, "0" * 64], tty=True, typed="accept") == 1
+    output = capsys.readouterr().out
+    assert before in output and "Keep a second reviewer available." in output
+    digest = re.search(r"Request digest: ([0-9a-f]{64})", output)[1]
+    assert git(remote, "rev-parse", "dev") == before
+    assert _run_review(monkeypatch, [*args, digest], tty=True, typed="accept") == 0
+    assert git(remote, "rev-parse", "dev^") == before

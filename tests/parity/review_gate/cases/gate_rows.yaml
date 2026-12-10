@@ -176,6 +176,16 @@ rows:
       - dev: {path: roadmap/orchestration.yaml, text: "version: 1\nroster:\n  - {id: opus, family: anthropic, roles: [reviewer]}\npolicy: {reviewers_required: 1}\n"}
       - review: {model: opus}
     expect: {passed: false, approvals: 1, problems: 1}
+  - id: committed-policy-without-local-receipt
+    branch: policy_pin
+    roster: team
+    steps:
+      - claim: {}
+      - dev: {path: roadmap/orchestration.yaml, text: "version: 1\nroster:\n  - {id: opus, family: anthropic, roles: [reviewer]}\n  - {id: sol, family: openai, roles: [reviewer]}\npolicy: {reviewers_required: 2}\n"}
+      - review: {model: opus}
+      - review: {model: sol}
+      - accept_policy: {}
+    expect: {passed: true, approvals: 2, problems: 0}
   - id: pin-holds
     branch: policy_pin
     roster: agent

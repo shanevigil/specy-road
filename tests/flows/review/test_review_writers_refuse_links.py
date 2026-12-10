@@ -17,6 +17,7 @@ from tests.support.review import make_review_repo, review_text, git
 from tests.support.cli import run_main
 from tests.support.extracted.review_cli import ONE_AI
 from tests.support.extracted.review_gate import TWO_FAMILIES
+from tests.support.extracted.review_policy_pin import seed_legacy_receipt
 
 from specy_road import safe_write
 from specy_road.bundled_scripts import mark_implementation_reviewed as mir
@@ -137,7 +138,7 @@ def _invoke(caller: str, repo: Path, monkeypatch: pytest.MonkeyPatch) -> int:
                               "--file", str(notes), "--repo-root", str(repo))
     if caller == "accept":
         monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-        monkeypatch.setattr("builtins.input", lambda _prompt="": "M1.1")
+        monkeypatch.setattr("builtins.input", lambda _prompt="": "accept")
         return run_review_cli("review", "accept-policy", "M1.1", "--repo-root", str(repo))
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _prompt="": "a")
@@ -656,7 +657,7 @@ def test_a_failed_run_does_not_restore_a_linked_record_as_a_real_one(tmp_path: P
 def test_a_linked_acceptance_is_not_read_as_one(tmp_path: Path, monkeypatch, capsys) -> None:
     repo = _policy_repo(tmp_path)
     outside = _outside(tmp_path)
-    assert _invoke("accept", repo, monkeypatch) == 0
+    seed_legacy_receipt(repo, "M1.1", "0" * 64, "1" * 64)
     path = acceptance_path(repo, "M1.1")
     assert read_acceptance(repo, "M1.1")[0] is not None
     path.rename(outside / "accepted.yaml")

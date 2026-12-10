@@ -14,8 +14,7 @@ With ``policy.max_fix_rounds`` set, a leaf that spent that many blocking rounds 
 ``fix_round_budget_spent`` (exit 1) with its next command; ``review defer`` applies an RCA's
 deferral (:mod:`review_defer_cli`, human-only). ``review accept-policy`` accepts a review policy
 change made since the claim (:mod:`review_policy_pin`, human-only); ``--all-open`` confirms the
-open claims this clone can read whose pins differ, names a branch with neither ref, and writes one
-acceptance file per confirmed leaf. Skips with nothing to accept exit 1. ``review
+readable changes in one integration commit and names each unavailable claim branch. Skips with nothing to accept exit 1. ``review
 operator-decision`` records an operator's review decision, or the coordinator's acceptance with
 limits under a standing operator rule (:mod:`specy_road.review_override`, coordinator only).
 ``review record`` validates one reviewer's notes, fills in the family from the roster, labels
@@ -34,7 +33,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import getpass
 import io
 import json
 import sys
@@ -42,24 +40,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
 
 from specy_road.review_record_rules import criterion_disputes, review_status_problem_lines
 from specy_road.bundled_scripts.finish_task import undecided_human_items
 from specy_road.cli_args import add_json_arg, add_model_arg, add_ref_arg
 from specy_road.cli import ALIASES_REMOVED_IN, warn_deprecated
 from specy_road.cli_entry import run_cli
-from specy_road.clock import utc_now_iso
 from specy_road.orchestration import is_available
-from specy_road.git_subprocess import git_text
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.roadmap_load import load_roadmap
 from specy_road.red_green import cmd_red_green
-from specy_road.registry_yaml import read_registry, registry_path
 from specy_road.review_files import (
-    HUMAN, REVIEW_LAUNCH_MODES, executor_blocked_display_lines, list_ready, project_of,
-    list_reviews, node_ids_with_reviews, non_gating_verify_problems, render_front_matter,
-    review_path, reviews_dir, reviews_root, round_span, write_review,
+    HUMAN, REVIEW_LAUNCH_MODES, executor_blocked_display_lines, list_ready, list_reviews, node_ids_with_reviews, non_gating_verify_problems, render_front_matter,
+    reviews_dir, reviews_root, round_span, write_review,
 )
 from specy_road.review_gate_ready import add_ready_parser, empty_ready_error
 from specy_road.review_gate import GateResult, evaluate_gate, item_label, reviewer_reasons, trial_merge
@@ -71,12 +64,6 @@ from specy_road.review_pre_existing import cmd_check_pre_existing
 from specy_road.review_rca import LoopState, loop_state
 from specy_road.review_next_step import fix_round_budget
 from specy_road.review_defer_cli import add_parser as add_defer_parser
-from specy_road.review_policy_pin import (
-    PolicyUnreadable,
-    _asked_because,
-    _pin_state,
-    acceptance_path,
-)
 from specy_road.review_override import (
     ACCEPT_WITH_LIMITS,
     APPROVE,
@@ -583,166 +570,10 @@ def cmd_review_list(ns: argparse.Namespace) -> int:
     return _print_review_list_text(root, ns.node_id, t)
 
 
-def _user(root: Path) -> str:
-    name, email = (git_text(["config", f"user.{k}"], root) for k in ("name", "email"))
-    return f"{name} <{email}>" if name and email else name or email or getpass.getuser()
-
-
-# ``default_ref``'s neither-ref failure. Any other ReviewTargetError still aborts the batch.
-_ABSENT_BRANCH_TAIL = "; run git fetch, or pass --ref"
-
-
-def _absent_registered_branch(error: ReviewTargetError) -> str | None:
-    """``default_ref`` when a registered branch has neither ref; ``None`` for any other error."""
-    text = str(error)
-    head = text.startswith("registered branch ") and text.endswith(_ABSENT_BRANCH_TAIL)
-    return text if head and " is neither a local branch nor " in text else None
-
-
-def _print_skipped(skipped: list[tuple[str, str]]) -> None:
-    """Each skipped id, both missing refs, and the two retries. No pin verdict."""
-    for node_id, diagnostic in skipped:
-        missing = diagnostic.removesuffix(_ABSENT_BRANCH_TAIL)
-        print(f"skipped {node_id}: {missing}.")
-        retry = f"`specy-road review accept-policy {node_id}` in a clone that has the branch"
-        print(f"  run `git fetch`, or {retry}")
-
-
-def _collect_claim(root: Path, node_id: str, nodes: list[dict[str, Any]],
-                   changes: list[dict[str, Any]], skipped: list[tuple[str, str]]) -> None:
-    """Record a differing pin, or a missing registered branch. Other errors propagate."""
-    try:
-        target = resolve_target(root, node_id, None, nodes=nodes)
-    except ReviewTargetError as error:
-        diagnostic = _absent_registered_branch(error)
-        if diagnostic is None:
-            raise
-        skipped.append((node_id, diagnostic))
-        return
-    state = _pin_state(root, target.node, target.commit or "HEAD")
-    if state is None:
-        return
-    ref, pinned, at, current, lines = state
-    changes.append({"node_id": node_id, "ref": ref, "pinned": pinned, "at": at,
-                    "current": current, "lines": tuple(lines)})
-
-
-def _open_policy_changes(root: Path) -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:
-    """Differing pins, plus claims whose registered branch has neither ref, in registry order."""
-    nodes = load_roadmap(root)["nodes"]
-    changes: list[dict[str, Any]] = []
-    skipped: list[tuple[str, str]] = []
-    for entry in read_registry(registry_path(root)).get("entries") or []:
-        if not isinstance(entry, dict) or not entry.get("node_id"):
-            continue
-        _collect_claim(root, str(entry["node_id"]), nodes, changes, skipped)
-    return changes, skipped
-
-
-def _change_groups(changes: list[dict[str, Any]]) -> list[tuple[tuple[str, ...], list[dict[str, Any]]]]:
-    """Each distinct set of change lines once, with the leaves it affects, earliest leaf id
-    first."""
-    grouped: dict[tuple[str, ...], list[dict[str, Any]]] = {}
-    for change in changes:
-        grouped.setdefault(change["lines"], []).append(change)
-    return sorted(grouped.items(), key=lambda item: min(row["node_id"] for row in item[1]))
-
-
-def _write_acceptances(root: Path, rows: list[dict[str, Any]]) -> int:
-    """One ``POLICY-ACCEPTED.yaml`` per leaf, under that leaf's review lock.
-
-    Nothing is written when a lock is held, or when any acceptance path is a symlink.
-    """
-    ordered = sorted(rows, key=lambda row: row["node_id"])
-    user = _user(root)
-    at = utc_now_iso()
-    with contextlib.ExitStack() as stack:
-        for row in ordered:
-            try:
-                stack.enter_context(review_lock.review_run_lock(
-                    reviews_dir(root, row["node_id"]), wait=review_lock.FILING_WAIT))
-            except review_lock.ReviewRunBusy:
-                print(f"error: {review_lock.filing_busy(row['node_id'])}", file=sys.stderr)
-                return 1
-            except safe_write.SafeWriteError as e:
-                print(f"error: {e}", file=sys.stderr)
-                return 1
-        prepared: list[tuple[Path, str]] = []
-        for row in ordered:
-            path = acceptance_path(root, row["node_id"])
-            record = {"node_id": row["node_id"], "pinned_sha256": row["pinned"], "accepted_sha256": row["current"],
-                      "user": user, "at": at}
-            try:
-                safe_write.check(project_of(path), path)
-            except safe_write.SafeWriteError as e:
-                print(f"error: {e}", file=sys.stderr)
-                return 1
-            prepared.append((path, yaml.safe_dump(record, sort_keys=False)))
-        for path, body in prepared:
-            try:
-                safe_write.write(project_of(path), path, body)
-            except safe_write.SafeWriteError as e:
-                print(f"error: {e}", file=sys.stderr)
-                return 1
-            print(f"wrote {path}")
-    return 0
-
-
-def _accept_one(root: Path, node_id: str, ref: str | None) -> int:
-    target = resolve_target(root, node_id, ref, nodes=load_roadmap(root)["nodes"])
-    state = _pin_state(root, target.node, target.commit or "HEAD")
-    if state is None:
-        print(f"{node_id}: the review policy is unchanged since the claim (or not pinned); nothing to accept")
-        return 0
-    where, pinned, at, current, lines = state
-    print(f"review policy changed on {where} since {node_id} was claimed ({at[:12]}):")
-    print(_asked_because())
-    for line in lines:
-        print(f"  - {line}")
-    if input(f"Type {node_id} to accept this policy for {node_id}: ").strip() != node_id:
-        print("not accepted; nothing was written", file=sys.stderr)
-        return 1
-    return _write_acceptances(root, [{"node_id": node_id, "pinned": pinned, "current": current}])
-
-
-def _print_groups(changes: list[dict[str, Any]]) -> None:
-    print(f"Open claims whose pinned review policy differs from {changes[0]['ref']}:")
-    print(_asked_because())
-    for lines, leaves in _change_groups(changes):
-        ordered = sorted(leaves, key=lambda row: row["node_id"])
-        print(", ".join(row["node_id"] for row in ordered) + ":")
-        for row in ordered:
-            print(f"  {row['node_id']}: pinned {row['pinned']} accepted {row['current']}")
-        for line in lines:
-            print(f"  - {line}")
-
-
-def _no_accept_result(skipped: list[tuple[str, str]]) -> int:
-    """Exit 1 when any claim was skipped; otherwise there is nothing to accept."""
-    if skipped:
-        return 1
-    print("no open claim has a review policy that differs from its pin; nothing to accept")
-    return 0
-
-
-def _accept_all(root: Path) -> int:
-    """Name absent branches, then confirm only the readable claims whose pins differ."""
-    changes, skipped = _open_policy_changes(root)
-    _print_skipped(skipped)
-    if not changes:
-        return _no_accept_result(skipped)
-    _print_groups(changes)
-    token = " ".join(sorted(row["node_id"] for row in changes))
-    if input(f"Type {token} to accept this policy for {token}: ").strip() != token:
-        print("not accepted; nothing was written", file=sys.stderr)
-        return 1
-    return _write_acceptances(root, changes)
-
-
 def _usage_error(ns: argparse.Namespace) -> str | None:
     if bool(ns.node_id) == bool(ns.all_open):
-        return "pass one node id or --all-open, not both and not neither"
-    if ns.all_open and ns.ref:
+        return "pass node ids or --all-open, not both and not neither"
+    if ns.ref and (ns.all_open or len(ns.node_id) != 1):
         return "--ref is for one node; --all-open uses each claim's registered branch"
     return None
 
@@ -762,10 +593,10 @@ def cmd_accept_policy(ns: argparse.Namespace) -> int:
         print(f"error: {reason}; nothing was written", file=sys.stderr)
         return 1
     try:
-        if ns.all_open:
-            return _accept_all(root)
-        return _accept_one(root, ns.node_id, ns.ref)
-    except (ReviewTargetError, PolicyUnreadable) as e:
+        from specy_road.operator_prompt import accept_policy
+
+        return accept_policy(root, ns.node_id, ns.ref, ns.expect)
+    except (ReviewTargetError, ValueError, ReviewRunBusy, safe_write.SafeWriteError) as e:
         print(f"error: {e}; nothing was written", file=sys.stderr)
         return 1
 
@@ -773,10 +604,11 @@ def cmd_accept_policy(ns: argparse.Namespace) -> int:
 def add_accept_policy_parser(rsub: Any) -> None:
     sp = rsub.add_parser("accept-policy", help="Human-only: accept a review policy change made on the integration "
                                                "branch since the leaf was claimed")
-    sp.add_argument("node_id", nargs="?", help="One leaf; omit it with --all-open")
+    sp.add_argument("node_id", nargs="*", help="Selected leaves; omit with --all-open")
+    sp.add_argument("--expect", help="Require this full displayed request digest")
     sp.add_argument("--all-open", action="store_true",
                     help="Every open claim whose pinned policy differs: print each distinct change once, "
-                         "ask once, write one POLICY-ACCEPTED.yaml per leaf")
+                         "confirm once and publish the selected entries in one commit")
     add_ref_arg(sp)
     add_repo_root_arg(sp)
     sp.set_defaults(func=cmd_accept_policy)
