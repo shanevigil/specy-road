@@ -11,6 +11,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from tests.helpers import DOGFOOD
+from tests.support.line_breaks import BREAKS
 from tests.support.same.dogfood_copy_46daf68d3795 import dogfood_copy
 
 PLANNING = "vision.md"
@@ -161,6 +162,49 @@ def test_put_hash_is_of_its_own_write_not_a_later_edit(
     )
     assert autosave.status_code == 409, autosave.text
     assert target.read_bytes() == external
+
+
+def _fail_after_write(monkeypatch: pytest.MonkeyPatch, route: str) -> None:
+    """Make the next save fail once its bytes are on disk, so the route rolls back."""
+    if route == "/api/planning/file":
+        def refuse(_root: Path) -> None:
+            raise ValueError("forced validation failure for test")
+
+        monkeypatch.setattr("specy_road.gui_app_routes_planning.run_validate_raise", refuse)
+        return
+    from specy_road import gui_app_routes_workspace as workspace
+
+    real = workspace.write_snapshot
+
+    def write_then_fail(p: Path, content: str) -> str:
+        real(p, content)
+        raise OSError(5, "forced write failure for test")
+
+    monkeypatch.setattr(workspace, "write_snapshot", write_then_fail)
+
+
+@pytest.mark.parametrize(("route", "rel"), ROUTES)
+def test_line_breaks_round_trip_through_get_save_and_rollback(
+    dogfood_copy: Path, monkeypatch: pytest.MonkeyPatch, route: str, rel: str,
+) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 reach the editor, are saved and are restored as they were."""
+    target = dogfood_copy / rel
+    original = f"{BREAKS}\n".encode("utf-8")
+    target.write_bytes(original)
+    client = _client()
+    got = client.get(route, params={"path": rel}).json()
+    assert got["content"] == original.decode("utf-8")
+    _fail_after_write(monkeypatch, route)
+    failed = client.put(route, params={"path": rel}, json={"content": got["content"] + "x\r\n"},
+                        headers=_headers(client, got["content_hash"]))
+    assert failed.status_code == 400, failed.text
+    assert target.read_bytes() == original
+    monkeypatch.undo()
+    monkeypatch.setenv("SPECY_ROAD_REPO_ROOT", str(dogfood_copy))
+    saved = client.put(route, params={"path": rel}, json={"content": got["content"] + BREAKS},
+                       headers=_headers(client, got["content_hash"]))
+    assert saved.status_code == 200, saved.text
+    assert target.read_bytes() == (got["content"] + BREAKS).encode("utf-8")
 
 
 def test_read_only_serves_reads_and_refuses_writes(dogfood_copy: Path) -> None:

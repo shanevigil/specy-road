@@ -38,6 +38,7 @@ from specy_road.errors import SpecyError, inherited_init
 from specy_road.bundled_scripts.export_roadmap_md import reexport_roadmap_md
 from specy_road.roadmap_chunk_utils import discover_manifest_path
 from specy_road.digest import DEFAULT_OUTPUT, render_digest
+from specy_road.fs_atomic import read_text_exact
 from specy_road.finish_land_roadmap_graph import (
     GraphResolveError,
     branch_roadmap_edits,
@@ -250,7 +251,7 @@ def _reconcile_digest(repo: Path) -> bool:
         return False
     target = repo / DEFAULT_OUTPUT
     fresh = render_digest(repo)
-    if safe_write.check(repo, target).is_file() and target.read_text(encoding="utf-8") == fresh:
+    if safe_write.check(repo, target).is_file() and read_text_exact(target) == fresh:
         return False
     safe_write.write(repo, target, fresh)
     if DEFAULT_OUTPUT in set(unstageable_generated_files(repo)):

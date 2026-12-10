@@ -16,6 +16,7 @@ from specy_road.orchestration.model_profiles import load_profile
 from specy_road.runtime_paths import project_template_root
 from specy_road.orchestration.workers.worker_state import HARNESSES
 from tests.support.extracted.harness_facts import run_main
+from tests.support.line_breaks import BREAKS
 OPUS = Path("model-profiles/anthropic-claude/claude-opus-5-5.md")
 SOL = Path("model-profiles/openai-gpt/gpt-6.1-sol.md")
 
@@ -152,6 +153,44 @@ def test_an_edit_inside_the_readme_block_is_drift_but_edits_outside_it_are_not(t
     assert "drift: model-profiles/README.md: the harness block differs" in capsys.readouterr().err
     assert run_main("--render", "--repo-root", str(repo)) == 0
     assert readme.read_text(encoding="utf-8") == text.replace("# Model profiles", "# Our model profiles")
+
+
+def test_render_keeps_line_breaks_outside_the_regions_it_rewrites(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in a profile body and outside the README block survive a render."""
+    repo = _repo(tmp_path)
+    prof, readme = repo / SOL, repo / "model-profiles" / hf.README_NAME
+    shipped, text = prof.read_text(encoding="utf-8"), readme.read_text(encoding="utf-8")
+    profile_after = shipped + BREAKS + "\r\n"
+    readme_after = text.replace("# Model profiles", "# Model profiles " + BREAKS, 1)
+    prof.write_bytes(profile_after.replace("approval_policy=never", "approval_policy=on-request").encode("utf-8"))
+    readme.write_bytes(readme_after.replace("#### Codex CLI", "#### Codex").encode("utf-8"))
+    assert run_main("--render", "--repo-root", str(repo)) == 0
+    assert prof.read_bytes() == profile_after.encode("utf-8")
+    assert readme.read_bytes() == readme_after.encode("utf-8")
+
+
+@pytest.mark.parametrize("edit", ["stale", "removed"])
+def test_render_rewrites_a_crlf_profile_and_readme_keeping_their_line_endings(tmp_path: Path, edit: str) -> None:
+    """A CRLF profile whose ``cli:`` is stale gets that line rewritten with its CRLF kept, and one whose
+    ``cli:`` was removed gets it back after ``access:`` with that line's CRLF; every other line stays as it was.
+    In a CRLF README only the block line the render changes (renamed) or adds back (removed, which moves every
+    line below it) is written, with ``\\n``; every other line, in the block or outside it, keeps its CRLF."""
+    repo = _repo(tmp_path)
+    prof, readme = repo / SOL, repo / "model-profiles" / hf.README_NAME
+    shipped, text = prof.read_text(encoding="utf-8"), readme.read_text(encoding="utf-8")
+    crlf = shipped.replace("\n", "\r\n")
+    cli = next(ln for ln in crlf.split("\n") if ln.startswith("  cli:"))
+    stale = crlf.replace(cli, cli.replace("approval_policy=never", "approval_policy=on-request"))
+    removed = crlf.replace(cli + "\n", "")
+    prof.write_bytes({"stale": stale, "removed": removed}[edit].encode("utf-8"))
+    want = {"stale": crlf, "removed": removed.replace("\naccess:\r\n", f"\naccess:\r\n{cli}\n", 1)}[edit]
+    crlf_readme = text.replace("\n", "\r\n")
+    heading = next(ln for ln in crlf_readme.split("\n") if ln.startswith("#### Codex CLI"))   # ends in \r
+    readme.write_bytes(crlf_readme.replace(heading + "\n", {"stale": "#### Codex\r\n", "removed": ""}[edit])
+                       .encode("utf-8"))
+    assert run_main("--render", "--repo-root", str(repo)) == 0
+    assert prof.read_bytes().decode("utf-8") == want
+    assert readme.read_bytes().decode("utf-8") == crlf_readme.replace(heading + "\n", heading[:-1] + "\n")
 
 
 def test_a_readme_without_the_block_is_behind_not_drift(tmp_path: Path, capsys) -> None:
@@ -346,6 +385,13 @@ def test_the_accepted_captures_pass_against_an_empty_baseline() -> None:
         assert set(accepted) == set(hf.harness(facts, hid)["capture_commands"]), hid   # inventories included
         assert hf.classify_capture(facts, hid, {}, accepted).ok, hid
         assert hf.harness(facts, hid)["version"]["value"] in accepted[hf.VERSION_FILE], hid
+
+
+def test_a_capture_reads_back_its_line_breaks(tmp_path: Path) -> None:
+    """A captured file holding CRLF, a lone CR, U+0085, U+2028 and U+2029 reads back as written."""
+    capture = _capture("codex-cli 0.165.0\r", HELP + BREAKS + "\r\n")
+    hf.write_capture(tmp_path, capture)
+    assert hf.read_capture(tmp_path) == capture
 
 
 def test_capture_cli_fails_on_unassigned_and_accept_stores_a_passing_one(tmp_path: Path, monkeypatch, capsys) -> None:

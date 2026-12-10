@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from specy_road.registry_yaml import dump_registry_text, read_registry
+
 from specy_road.bundled_scripts.roadmap_move_node import move_node
 from specy_road.roadmap_outline_ops import reorder_siblings
 from tests.move_node_helpers import (
@@ -24,6 +26,7 @@ from tests.move_node_helpers import (
     run_move_node,
     set_zones,
 )
+from tests.support.line_breaks import BREAKS
 
 
 def test_move_reparents_and_renumbers(tmp_path: Path) -> None:
@@ -72,6 +75,27 @@ def test_a_registry_claim_follows_the_new_id(tmp_path: Path) -> None:
     text = (tmp_path / "roadmap" / "registry.yaml").read_text(encoding="utf-8")
     assert f"node_id: {nodes_by_key(tmp_path)[NK_A1]['id']}" in text
     assert "codename: alpha-work" in text
+
+
+# "a\x85b" holds no CR or LF, so a plain YAML dump writes the U+0085 raw and reads it back as a space.
+@pytest.mark.parametrize("owner", [BREAKS, "a\x85b"], ids=["all-five", "nel-alone"])
+def test_a_move_keeps_line_breaks_in_the_sheet_and_the_registry(tmp_path: Path, owner: str) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 survive in the moved sheet and in a claim's value."""
+    base_fixture(tmp_path)
+    registry = tmp_path / "roadmap" / "registry.yaml"
+    doc = read_registry(registry)
+    doc["entries"][0]["owner"] = owner
+    registry.write_text(dump_registry_text(doc), encoding="utf-8")
+    body = f"# M1.1\r\n{BREAKS}\n".encode("utf-8")
+    (tmp_path / "planning" / f"M1.1_alpha-work_{NK_A1}.md").write_bytes(body)
+
+    assert run_move_node(
+        tmp_path, "--repo-root", str(tmp_path), "M1.1", "--to-parent", "M2",
+    ).returncode == 0
+
+    new_id = nodes_by_key(tmp_path)[NK_A1]["id"]
+    assert (tmp_path / "planning" / f"{new_id}_alpha-work_{NK_A1}.md").read_bytes() == body
+    assert read_registry(registry)["entries"][0] == {**doc["entries"][0], "node_id": new_id}
 
 
 def test_moving_to_the_root_is_spelled_null(tmp_path: Path) -> None:

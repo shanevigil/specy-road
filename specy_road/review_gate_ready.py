@@ -23,6 +23,7 @@ from specy_road.brief_acceptance import acceptance_ids
 from specy_road.checks_config import check_commands
 from specy_road.cli_args import add_model_arg
 from specy_road.finish_implementation_check import base_ref, in_zones
+from specy_road.fs_atomic import split_lines
 from specy_road.git_changed_paths import diff_paths
 from specy_road.git_subprocess import (
     commits_behind, current_branch_name, git_stdout, git_text, is_worktree_root, merge_conflicts,
@@ -202,7 +203,7 @@ def ready_body(red_green: list[tuple[str, int]], note: str | None) -> str:
 def _ready_errors(text: str, node_id: str, t: Any) -> list[str]:
     """The same checks ``handoff status`` makes, on ``text`` before anything is written."""
     with tempfile.TemporaryDirectory() as td:
-        (Path(td) / "READY.md").write_text(text, encoding="utf-8")
+        (Path(td) / "READY.md").write_text(text, encoding="utf-8", newline="")
         return load_ready(Path(td) / "READY.md", node_id, (t.entry or {}).get("branch"),
                           acceptance_ids(t.node)).errors
 
@@ -653,8 +654,9 @@ def _display_path(path: str) -> str:
 
 
 def _unreleased_nonblank(text: str) -> int | None:
-    """Non-blank lines under ``## [Unreleased]`` until the next ``## `` heading, or None."""
-    lines = text.splitlines()
+    """Non-blank lines under ``## [Unreleased]`` until the next ``## `` heading, or None. Lines are split on
+    ``\\n`` only, so a ``## `` after a lone CR, U+0085, U+2028 or U+2029 inside a line is not a heading."""
+    lines = split_lines(text)
     start = next((i + 1 for i, line in enumerate(lines) if _unreleased_heading(line)), None)
     if start is None:
         return None

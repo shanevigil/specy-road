@@ -15,6 +15,13 @@ harness block between :data:`BLOCK_START` and :data:`BLOCK_END`. The block is fo
 marker names an older command (``refresh-profiles --render``) is still one block; a render
 writes :data:`BLOCK_START`.
 
+Line endings: a ``\\r`` before a line's ``\\n`` (CRLF) is part of that line's ending. The front-matter
+end, ``access:``, its ``cli:`` line, the README anchor and the block's last line are found with it
+ignored; a rewritten ``cli:`` line keeps its ending, an added one takes the ending of the line above
+it, and every other line outside the rendered regions is kept byte for byte. The README block is
+rendered again over the old one with :func:`specy_road.fs_atomic.keep_unchanged_lines`: a line whose text
+is unchanged keeps its ending, also when lines added or removed above it move it, and a changed or new line is written with ``\\n``.
+
 The version-bump check compares a new capture of a harness's ``--version`` and ``--help``
 output (and any inventory listing) with the accepted one under
 ``model-profiles/harness-captures/<harness>/``. Every identifier the new capture adds is
@@ -35,6 +42,7 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from specy_road.errors import SpecyError, inherited_init
+from specy_road.fs_atomic import keep_unchanged_lines, read_text_exact
 from specy_road.runtime_paths import project_template_root
 from specy_road.orchestration.model_profiles import PROFILES_REL, list_profiles
 
@@ -59,8 +67,11 @@ VERSION_FILE = "version.txt"
 #: The captured ``codex features list``: what a Codex ``-c`` override is checked against.
 CODEX_FEATURES_FILE = "inventory-features.txt"
 #: ``access:`` and its block mapping: every following line that is blank or indented.
-_ACCESS_BLOCK = re.compile(r"^access:[ \t]*(?:#[^\n]*)?$(?:\n(?:[ \t][^\n]*)?)*", re.MULTILINE)
-_CLI_LINE = re.compile(r"^  cli:[^\n]*$", re.MULTILINE)
+_ACCESS_BLOCK = re.compile(r"^access:[ \t]*(?:#[^\r\n]*)?\r?$(?:\n(?:[ \t][^\n]*|\r)?)*", re.MULTILINE)
+_CLI_LINE = re.compile(r"^  cli:[^\n]*?(?=\r?$)", re.MULTILINE)
+_FRONT_END = re.compile(r"\n---\r?\n")
+_ANCHOR_LINE = re.compile(rf"\n{re.escape(BLOCK_ANCHOR)}\r?\n")
+_LINE_END = re.compile(r"(?:\r?\n)?")
 _FLAG = re.compile(r"(?<![\w-])--[A-Za-z][A-Za-z0-9-]*")
 _COMMAND_ROW = re.compile(r"^ {2,4}([a-z][\w|-]*)(?=\s|$)")
 
@@ -185,7 +196,7 @@ def _block_span(text: str) -> tuple[int, int] | None:
     if end < start:
         return None
     end += len(BLOCK_END)
-    return start, end + 1 if text[end:end + 1] == "\n" else end
+    return start, end + len(_LINE_END.match(text, end).group())
 
 
 def _markers_malformed(text: str) -> bool:
@@ -197,11 +208,11 @@ def render_readme(text: str, facts: dict[str, Any]) -> str:
     block = render_block(facts)
     span = _block_span(text)
     if span:
-        return text[:span[0]] + block + text[span[1]:]
-    at = text.find(f"\n{BLOCK_ANCHOR}\n")
-    if at < 0:
+        return text[:span[0]] + keep_unchanged_lines(text[span[0]:span[1]], block) + text[span[1]:]
+    anchor = _ANCHOR_LINE.search(text)
+    if anchor is None:
         return text.rstrip("\n") + "\n\n" + block
-    return text[:at + 1] + block + "\n" + text[at + 1:]
+    return text[:anchor.start() + 1] + block + "\n" + text[anchor.start() + 1:]
 
 
 def _shipped_layout(block: str) -> bool:
@@ -225,17 +236,18 @@ def render_profile(text: str, cli: str) -> str:
     under ``access:``. Only the shipped layout (a block-style ``access:`` whose children are one-line,
     two-space keys) is rewritten, and only when the result parses to the same front matter with that
     one value changed. Any other layout, or front matter that does not parse, comes back unchanged."""
-    head, sep, body = text.partition("\n---\n")
-    access = _ACCESS_BLOCK.search(head) if sep else None
+    end = _FRONT_END.search(text)   # module docstring: a CRLF line is matched without its \r
+    head = text[:end.start()] if end else ""
+    access = _ACCESS_BLOCK.search(head)
     if not access or not _shipped_layout(access.group(0)):
         return text
     block = access.group(0)
     new_block, n = _CLI_LINE.subn(lambda _m: _cli_line(cli), block, count=1)
     if not n:
         first, nl, rest = block.partition("\n")
-        new_block = f"{first}\n{_cli_line(cli)}{nl}{rest}"
+        new_block = f"{first}\n{_cli_line(cli)}{first[len(first.rstrip(chr(13))):]}{nl}{rest}"
     new_head = head[:access.start()] + new_block + head[access.end():]
-    return new_head + sep + body if _renders_to(head, new_head, cli) else text
+    return new_head + text[end.start():] if _renders_to(head, new_head, cli) else text
 
 
 @dataclass
@@ -269,7 +281,7 @@ def plan_render(repo_root: Path, facts: dict[str, Any]) -> RenderPlan:
         if have == want:
             continue
         plan.findings.append(Finding(rel, "drift", f"access.cli is {have!r}; the fixture renders {want!r}"))
-        text = prof.path.read_text(encoding="utf-8")
+        text = read_text_exact(prof.path)
         new = render_profile(text, want)
         if new != text:
             plan.updates[prof.path] = new
@@ -278,7 +290,7 @@ def plan_render(repo_root: Path, facts: dict[str, Any]) -> RenderPlan:
                                          "two-space keys) is rewritten")
     readme = pdir / README_NAME
     if readme.is_file():
-        text = readme.read_text(encoding="utf-8")
+        text = read_text_exact(readme)
         rel = readme.relative_to(repo_root).as_posix()
         if _markers_malformed(text):   # a hand edit to the markers: drift, and never guessed at
             plan.findings.append(Finding(rel, "drift", "the harness block markers are missing one, "
@@ -323,7 +335,7 @@ def read_capture(directory: Path) -> dict[str, str]:
     """``{file name: text}`` for every ``*.txt`` in a capture directory (empty when there is none)."""
     if not directory.is_dir():
         return {}
-    return {p.name: p.read_text(encoding="utf-8") for p in sorted(directory.glob("*.txt"))}
+    return {p.name: read_text_exact(p) for p in sorted(directory.glob("*.txt"))}
 
 
 @dataclass
@@ -384,4 +396,4 @@ def write_capture(directory: Path, capture: dict[str, str]) -> None:
     already refused a capture that lacks a file the accepted one has, so nothing is deleted."""
     directory.mkdir(parents=True, exist_ok=True)
     for name, text in capture.items():
-        (directory / name).write_text(text, encoding="utf-8")
+        (directory / name).write_text(text, encoding="utf-8", newline="")

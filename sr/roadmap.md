@@ -319,7 +319,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M22.82` | Audit: every path that writes and reads back text, or rewrites a user's file, listed with its line-ending and line-break handling | task | Agentic-led | Complete |
 | `M22.83` | Codex runs with goals on: the harness facts and shipped profiles stop telling adopters to disable it | task | Agentic-led | Complete |
 | `M22.84` | Bundled harness facts and profiles take in the dated harness-facts report | task | Agentic-led | Complete |
-| `M22.85` | The round-trip and rewrite paths the audit lists keep line endings and line-break characters exactly | task | Agentic-led | Not Started |
+| `M22.85` | The round-trip and rewrite paths the audit lists keep line endings and line-break characters exactly | task | Agentic-led | Complete |
 | `M22.86` | The tool-call guard keeps the unlisted-option refusal when a subshell's closing paren touches the next word | task | Agentic-led | Complete |
 | `M22.87` | The tool-call guard classifies the command in a case arm | task | Agentic-led | Complete |
 | `M22.88` | Codex reviewers get a strict output schema the API accepts, and a schema refusal is not retried | task | Agentic-led | Complete |

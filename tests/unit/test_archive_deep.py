@@ -26,6 +26,7 @@ from specy_road.archive_index import (
 from specy_road.archive_ops import archive_node
 from specy_road.archive_restore import restore_archive
 from tests.helpers import DOGFOOD
+from tests.support.line_breaks import BREAKS
 
 M01_KEY = "44ef4a9d-923f-545c-8187-eaabc7ca86ba"
 
@@ -195,6 +196,19 @@ def test_a_pre_release_tar_bundle_is_reported_by_name(repo: Path, deep: str) -> 
 
     with pytest.raises(ValueError, match="pre-release tar deep-archive format"):
         undeepen_archive(repo, deep)
+
+
+def test_a_sheet_keeps_its_line_breaks_through_deepen_and_undeepen(repo: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in a stored sheet come back byte for byte."""
+    rec = archive_node(repo, "M0.1")
+    stored = repo / rec["planning"][0]["stored"]
+    body = (stored.read_text(encoding="utf-8") + BREAKS + "\r\n").encode("utf-8")
+    stored.write_bytes(body)
+    deepen_archive(repo, rec["archive_id"])
+
+    restored = undeepen_archive(repo, rec["archive_id"])
+
+    assert (repo / restored["planning"][0]["stored"]).read_bytes() == body
 
 
 def test_restore_from_deep_is_one_step_and_byte_identical(repo: Path) -> None:

@@ -17,6 +17,7 @@ from specy_road.review_files import PACKET_NAME, archive_review, reviews_dir
 from specy_road.review_gate import delta_basis, evaluate_gate, is_doc_or_test
 from specy_road.review_target import resolve_target
 from tests.support.same.gate_9f3572d00caf import gate
+from tests.support.line_breaks import BREAKS
 from tests.support.extracted.delta_review import (
     FINDING,
     ROSTER,
@@ -203,6 +204,26 @@ def test_the_prompt_hands_each_reviewer_its_own_packet(tmp_path: Path) -> None:
     assert "+print('a')" in full and "## Delta review" not in full
     assert reviewer_packet(repo, "M1.1", "sol", t)[0] == full   # sol approved nothing
     assert not (reviews_dir(repo, "M1.1") / "PACKET-sol.md").exists()
+
+
+def test_a_full_packet_reaches_the_reviewer_with_each_line_break_kept(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in PACKET.md (a title copied into its
+    heading) reach the reviewer's packet text unchanged."""
+    repo, _ = _repo(tmp_path)
+    text = f"# Review packet: {BREAKS}\n"
+    (reviews_dir(repo, "M1.1") / PACKET_NAME).write_bytes(text.encode("utf-8"))
+    assert reviewer_packet(repo, "M1.1", "sol", resolve_target(repo, "M1.1"))[0] == text
+
+
+def test_a_delta_packet_keeps_each_line_break(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in a line changed since the approval reach the delta
+    packet the reviewer gets and the ``PACKET-<model>.md`` written for it, byte for byte."""
+    repo, _ = _repo(tmp_path)
+    _fix(repo, {"src/NOTES.md": BREAKS + "\n"})
+    rp.main(["M1.1", "--repo-root", str(repo)])
+    delta, _ = reviewer_packet(repo, "M1.1", "opus", resolve_target(repo, "M1.1"))
+    assert "\n+" + BREAKS.replace("\n", "\n+") + "\n" in delta
+    assert (reviews_dir(repo, "M1.1") / "PACKET-opus.md").read_bytes().decode("utf-8") == delta
 
 
 def test_review_packet_full_stops_delta_packets(tmp_path: Path) -> None:

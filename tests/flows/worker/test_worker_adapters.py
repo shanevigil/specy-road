@@ -850,3 +850,13 @@ def test_a_ready_from_the_previous_turn_does_not_complete_the_next(tmp_path: Pat
     wr.run(repo, rec.worker_id, wa.adapter_for("claude-code").launch(
         quiet, repo, "opus", f"{sys.executable} {script} {{prompt}}"), resumed=True)
     assert ws.load_record(repo, rec.worker_id).state == "idle"
+
+
+@pytest.mark.parametrize("harness", ["claude-code", "codex"])
+def test_a_launch_sends_the_prompt_with_each_line_break_kept(tmp_path: Path, harness: str) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the prompt file reach the harness's stdin."""
+    from tests.support.line_breaks import BREAKS  # here: an import above moves manifest_allowlist.txt's lines
+
+    p = tmp_path / "p.md"
+    p.write_bytes(f"# {BREAKS}\n".encode("utf-8"))
+    assert wa.adapter_for(harness).launch(p, tmp_path, "m", None).stdin == f"# {BREAKS}\n"

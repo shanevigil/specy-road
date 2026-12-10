@@ -14,6 +14,7 @@ from specy_road.checks_config import Migration, _dump, _loads_to, _without_keys
 from specy_road.file_limits_engine import (
     build_overlay_match_sets, collect_tracked_files, line_count, resolve_limits,
 )
+from specy_road.fs_atomic import read_text_exact, split_lines
 from specy_road.git_workflow_config import GIT_WORKFLOW_REL, GRIND_OLD_PREFIX, old_grind_keys
 from specy_road.runtime_paths import project_template_root, source_scan_root
 from specy_road.upgrade_report import FILES, NOTICES, Report
@@ -35,7 +36,7 @@ def _migrate_git_workflow(project: Path, verb: str, shown: str, out: Report,
     when the file's comments and layout could not be kept.
     """
     path = project / GIT_WORKFLOW_REL
-    if not path.is_file() or (done := migrate(path.read_text(encoding="utf-8"))) is None:
+    if not path.is_file() or (done := migrate(read_text_exact(path))) is None:
         return
     safe_write.write(project, GIT_WORKFLOW_REL, done.text)
     layout = "" if done.layout_kept else "; written again in block style, without its comments"
@@ -73,8 +74,9 @@ def migrate_grind_text(text: str) -> Migration | None:
 
 def _with_grind_keys(text: str, moved: dict) -> str:
     """``text`` with ``moved`` added at the end of its block ``grind:`` mapping, or appended as a
-    new ``grind:`` block when it has none on a line of its own."""
-    lines = text.splitlines(keepends=True)
+    new ``grind:`` block when it has none on a line of its own. Lines are split on ``\\n`` only, so a lone CR,
+    U+0085, U+2028 or U+2029 inside a line is part of that line and never a place to insert."""
+    lines = split_lines(text, keepends=True)
     start = next((i for i, line in enumerate(lines)
                   if re.fullmatch(r"grind\s*:\s*(#.*)?", line.rstrip("\r\n"))), None)
     if start is None:
@@ -89,7 +91,7 @@ def _with_grind_keys(text: str, moved: dict) -> str:
     indent = re.match(r"\s*", children[0]).group() if children else "  "
     head = "".join(lines[:end])
     head += "" if head.endswith("\n") else "\n"
-    added = "".join(indent + line for line in _dump(moved).splitlines(keepends=True))
+    added = "".join(indent + line for line in split_lines(_dump(moved), keepends=True))
     return head + added + "".join(lines[end:])
 
 

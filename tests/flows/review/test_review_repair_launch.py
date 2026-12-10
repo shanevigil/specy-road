@@ -14,6 +14,7 @@ import yaml
 from tests.review_delegate_helpers import (
     delegate_repo, delegate_roster, fake_calls, set_steps, verdict_step)
 from tests.support.cli import run_main
+from tests.support.line_breaks import BREAKS
 from tests.support.review import git, make_review_repo, review_output
 
 from specy_road import review_files as rf
@@ -146,6 +147,20 @@ def test_an_oversized_repair_command_is_a_rerun_without_a_second_launch(
     assert "use {prompt}" in err and "over the OS limit" in err
     assert len(fake_calls(spec)) == 1
     assert not list(rf.reviews_dir(repo, "M1.1").glob("REVIEW-*.md"))
+
+
+def test_an_inlined_prompt_keeps_its_line_breaks_in_the_repair_launch(tmp_path: Path) -> None:
+    """A packet holding CRLF, a lone CR, U+0085, U+2028 and U+2029 is inlined as ``<prompt>``; the repair
+    launch swaps in that exact text plus the parse section, not a copy with CR and CRLF translated."""
+    repo, spec = delegate_repo(tmp_path, delegate_roster("{fake} <prompt>"))
+    (rf.reviews_dir(repo, "M1.1") / "PACKET.md").write_text(
+        f"# Review packet\n\n{BREAKS}\n", encoding="utf-8", newline="")
+    answer = verdict_step(repo)["answer"]
+    set_steps(repo, spec, {"raw": json.dumps(answer) + "\nThat is my review."}, {"answer": answer})
+    assert _run(repo, "opus") == 0
+    first, second = ("\n".join(call) for call in fake_calls(spec))
+    assert BREAKS in first and _REPAIR_HEADING not in first
+    assert BREAKS in second and _REPAIR_HEADING in second
 
 
 def test_a_codex_repair_files_the_message_not_the_first_output_file(

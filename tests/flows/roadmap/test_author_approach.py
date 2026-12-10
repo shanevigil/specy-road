@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.line_breaks import BREAKS
 from tests.support.unauthored import FILLED, git, pick_leaf, unauthored_repo
 
 from specy_road.bundled_scripts import author_approach, orchestrate_cli
@@ -125,12 +126,15 @@ def test_author_approach_skips_an_authored_leaf(tmp_path: Path, capsys) -> None:
     assert "# Write the ## Approach for `M1`" in cap.out and "`M2`" not in cap.out
 
 
-def test_author_approach_o_writes_only_the_prompt_file(tmp_path: Path, capsys) -> None:
-    root, _nodes = _promoted(tmp_path)
+@pytest.mark.parametrize("over", [{}, {"M1": {"title": BREAKS}}], ids=["plain", "line-breaks"])
+def test_author_approach_o_writes_only_the_prompt_file(tmp_path: Path, capsys, over: dict) -> None:
+    """The title, with CRLF, a lone CR, U+0085, U+2028 and U+2029 in it, is in the written prompt unchanged."""
+    root, nodes = _promoted(tmp_path, **over)
     with pytest.raises(SystemExit):
         author_approach.main(["M1", "M2", "-o", "--repo-root", str(root)])
     assert capsys.readouterr().out.strip() == "wrote work/prompt-approach-M1.md"
-    assert "# Write the ## Approach for `M1`" in (root / "work" / "prompt-approach-M1.md").read_text()
+    written = (root / "work" / "prompt-approach-M1.md").read_bytes().decode("utf-8")
+    assert "# Write the ## Approach for `M1`" in written and f"## Node: {nodes[0]['title']}\n" in written
     assert _status(root) == "?? work/prompt-approach-M1.md\n"
 
 

@@ -20,6 +20,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterable
 
+from specy_road.fs_atomic import read_text_exact
 from specy_road.workflow_prefs import pr_body_footer
 
 
@@ -27,7 +28,7 @@ def _read_or_placeholder(path: Path, label: str) -> str:
     if not path.is_file():
         return f"_(no {label} on disk at `{path.name}`)_"
     try:
-        return path.read_text(encoding="utf-8").rstrip()
+        return read_text_exact(path).rstrip()
     except (OSError, UnicodeDecodeError):
         return f"_(could not read {label} at `{path.name}`)_"
 
@@ -111,7 +112,7 @@ def write_pr_body(
         integration_branch=integration_branch,
         footer=pr_body_footer(work_dir.parent, node_id),
     )
-    out.write_text(body, encoding="utf-8")
+    out.write_text(body, encoding="utf-8", newline="")
     return out
 
 

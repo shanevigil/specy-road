@@ -137,19 +137,13 @@ def _api_workspace_file_put(
     assert_under_allowed_root(root, p, "shared")
     require_unchanged_since(p, base_hash)
     had_file = p.is_file()
-    if had_file:
-        previous = p.read_text(
-            encoding="utf-8",
-            errors="replace",
-        )
-    else:
-        previous = None
+    previous = p.read_bytes() if had_file else None
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         written = write_snapshot(p, body.content)
     except OSError as e:
         if had_file and previous is not None:
-            p.write_text(previous, encoding="utf-8")
+            p.write_bytes(previous)
         elif p.is_file() and not had_file:
             p.unlink()
         raise HTTPException(status_code=400, detail=str(e)) from e

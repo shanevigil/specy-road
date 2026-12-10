@@ -14,6 +14,7 @@ import shutil
 import pytest
 
 from tests.support.review import commit_file, make_review_repo, git
+from tests.support.line_breaks import BREAKS
 from tests.support.extracted.nested_repo_worktrees import COVERED, UNCOVERED, add_nested_repo
 from tests.support.cli import run_worker_cli
 from tests.support.harness import make_worker_repo, wait_for_worker
@@ -159,6 +160,16 @@ def test_review_packet_caps_a_long_nested_diff(tmp_path: Path) -> None:
     assert "Diff capped at 2 lines" in section
     patch = repo / "work" / "reviews" / "M1.1" / "DIFF-nested-src+engine.patch"
     assert "+x = 2" in patch.read_text(encoding="utf-8")
+
+
+def test_a_nested_diff_keeps_each_line_break_inlined_and_capped(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in a nested repository's changed line reach the
+    packet's nested section and the nested patch unchanged."""
+    repo, _nested = repo_fn(tmp_path, text=f"{BREAKS}\n")
+    assert "\n+" + BREAKS.replace("\n", "\n+") + "\n" in rp.build_packet(repo, "M1.1", ref=None, verify_cmds=[])
+    rp.build_packet(repo, "M1.1", ref=None, verify_cmds=[], max_diff_lines=1)
+    patch = repo / "work" / "reviews" / "M1.1" / "DIFF-nested-src+engine.patch"
+    assert "\n+" + BREAKS.replace("\n", "\n+") + "\n" in patch.read_bytes().decode("utf-8")
 
 
 def test_review_packet_caps_a_long_single_line_nested_diff_by_bytes(tmp_path: Path) -> None:

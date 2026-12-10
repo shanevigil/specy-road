@@ -66,9 +66,10 @@ from specy_road.cli_args import add_model_arg, add_ref_arg
 from specy_road.cli_entry import run_reporting
 from specy_road.bundled_scripts.do_next_prompt import SUBAGENT_LINE
 from specy_road.brief_generation import index, render_brief
+from specy_road.fs_atomic import read_text_exact
 from specy_road.checks_config import verify_cmd_lines
 from specy_road.brief_acceptance import acceptance_ids
-from specy_road.bundled_scripts.review_packet import _fence, build_packet
+from specy_road.bundled_scripts.review_packet import _fence, build_packet, git_diff_text
 from specy_road.orchestration import (READ_BACK_HARNESSES, preflight as run_preflight, resolve_cli,
                                                         reviewer_launch_block, reviewer_turn, run_plain_cli)
 from specy_road.orchestration import (
@@ -98,7 +99,6 @@ from specy_road.orchestration import (
 from specy_road.orchestration_config import substitute_for
 from specy_road.orchestration_pinned import pinned_config, pinned_profile_for_entry
 from specy_road.roadmap_load import load_roadmap
-from specy_road.git_subprocess import git_stdout
 from specy_road.review_files import PACKET_NAME, latest_ready, reviews_dir
 from specy_road.review_record_write import Outcome, ReviewRunBusy, review_run_lock, schema_lines
 from specy_road.review_gate import delta_basis, fix_of_for
@@ -197,12 +197,12 @@ def reviewer_packet(root: Path, node_id: str, model: str, t: ReviewTarget,
     own.unlink(missing_ok=True)   # a stale delta packet never stands in for this round's
     if not packet.is_file():
         return None, f"no review packet at {packet}; run `specy-road review packet {node_id}` first"
-    text = packet.read_text(encoding="utf-8")
+    text = read_text_exact(packet)
     prior = delta_basis(root, t.node, model, t.commit)[0]   # None under `review packet --full`
     if prior is None:
         return text, ""
     text = build_packet(root, node_id, ref=ref, verify_cmds=[], max_diff_lines=0, max_diff_bytes=0, prior=prior)
-    own.write_text(text, encoding="utf-8")
+    own.write_text(text, encoding="utf-8", newline="")
     print(f"note: {model} reviews the change since its approval of {prior.data['commit']} from {own}",
           file=sys.stderr)
     return text, ""
@@ -215,7 +215,7 @@ def fix_check_section(root: Path, model: str, t: ReviewTarget) -> list[str]:
     fix = fix_of_for(root, t.node, ready, t.commit)
     if fix is None or fix.block is None or fix.blocker != model:
         return []
-    diff = git_stdout(["diff", f"{fix.blocked}..{fix.fix}"], root)
+    diff = git_diff_text(["diff", f"{fix.blocked}..{fix.fix}"], root)
     return fix_check_lines(fix, _fence(diff if diff is not None else "(git could not produce the diff)", "diff"))
 
 
@@ -473,7 +473,7 @@ def _write_prompt(root: Path, out: Path, text: str) -> None:
         safe_write.write(_spelled(root), dest, text)
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(text, encoding="utf-8")
+    dest.write_text(text, encoding="utf-8", newline="")
 
 
 def _launch_warning(ns: argparse.Namespace, config: dict, entry: dict, prof: Profile | None, root: Path) -> None:

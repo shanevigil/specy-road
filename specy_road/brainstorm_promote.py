@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass
+from itertools import dropwhile
 from pathlib import Path
 
 from specy_road.brainstorm_prompt import (
@@ -27,6 +28,7 @@ from specy_road.brainstorm_session import (
     session_path,
     write_session,
 )
+from specy_road.fs_atomic import insert_at_section_end, keep_unchanged_lines, read_text_exact, split_lines
 from specy_road.planning_artifacts import (
     normalize_planning_dir, planning_artifact_paths,
 )
@@ -94,14 +96,41 @@ def _section_span(lines: list[str], heading: str) -> tuple[int, int] | None:
     return start, next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
 
 
-def _replace_section(text: str, heading: str, body: str, *, append: bool = False) -> str:
-    """Swap the body under a ``## heading``, leaving the rest of the sheet alone;
-    with ``append``, a missing heading is added at the end instead of skipped."""
-    lines, marker = text.splitlines(), f"## {heading}"
+def _through_heading(lines: list[str], start: int) -> str:
+    """The sheet up to and including its heading line ``lines[start]``, kept as written.
+
+    One rule for every section edit here: the sheet's own lines (split on ``\\n`` only, each with its
+    ending, the heading's included) are kept byte for byte, so a CRLF sheet keeps its CRLF; the lines
+    specy-road adds end in ``\\n``. A section whose body is written again (:func:`_replace_section`) keeps
+    each unchanged line as written (:func:`specy_road.fs_atomic.keep_unchanged_lines`), so an unchanged body is
+    left as it was and a line moved by one added above it keeps its ending; only changed or added lines are written with ``\\n``. A heading on the sheet's last line
+    without a newline gets one.
+    """
+    head = "".join(lines[:start + 1])
+    return head if head.endswith("\n") else head + "\n"
+
+
+def _section_lines(text: str, heading: str) -> tuple[list[str], int, int]:
+    """``text``'s lines (:func:`split_lines` with ``keepends``, a last line given its ``\\n``) and the span of its
+    ``## heading`` section; with none, an empty one is added at the end after a blank line."""
+    lines = split_lines(text.removesuffix("\n") + "\n", keepends=True)
     span = _section_span(lines, heading)
     if span is None:
-        return f"{text.rstrip(chr(10))}\n\n{marker}\n\n{body.strip()}\n" if append else text
-    return "\n".join([*lines[:span[0]], marker, "", *body.strip().splitlines(), "", *lines[span[1]:]])
+        lines += ["\n", f"## {heading}\n"]
+        span = (len(lines) - 1, len(lines))
+    return lines, *span
+
+
+def _replace_section(text: str, heading: str, body: str, *, append: bool = False) -> str:
+    """Swap the body under a ``## heading``, leaving the rest of the sheet alone (:func:`_through_heading`);
+    with ``append``, a missing heading is added at the end instead of skipped."""
+    lines = split_lines(text, keepends=True)
+    span = _section_span(lines, heading)
+    if span is None:
+        return f"{text.rstrip(chr(10))}\n\n## {heading}\n\n{body.strip()}\n" if append else text
+    rest = "".join(lines[span[1]:])
+    new = f"\n{body.strip(chr(10))}\n" + "\n" * bool(rest)
+    return _through_heading(lines, span[0]) + keep_unchanged_lines("".join(lines[span[0] + 1:span[1]]), new) + rest
 
 
 def _intent_body(idea: Idea) -> str:
@@ -124,10 +153,14 @@ def _sheet_path(root: Path, node: dict) -> Path | None:
 
 
 def _prepend_to_section(text: str, heading: str, block: str) -> str:
-    parts = text.split(f"## {heading}", 1)
-    if len(parts) != 2:
+    """``block`` first under a ``## heading``, after one blank line, with the sheet kept as
+    :func:`_through_heading` says; the blank lines that followed the heading are dropped."""
+    lines = split_lines(text, keepends=True)
+    span = _section_span(lines, heading)
+    if span is None:
         return text
-    return f"{parts[0]}## {heading}\n\n{block}{parts[1].lstrip(chr(10))}"
+    rest = dropwhile(lambda ln: not ln.rstrip("\r\n"), lines[span[0] + 1:])
+    return f"{_through_heading(lines, span[0])}\n{block}" + "".join(rest)
 
 
 def seed_planning_sheet(root: Path, node: dict, idea: Idea,
@@ -138,7 +171,7 @@ def seed_planning_sheet(root: Path, node: dict, idea: Idea,
     sheet = _sheet_path(root, node)
     if sheet is None:
         return None
-    text = sheet.read_text(encoding="utf-8")
+    text = read_text_exact(sheet)
     text = _replace_section(text, "Intent", _intent_body(idea))
     constraints = constraint_lines(idea)
     approach = [*constraints, ""] if constraints else []
@@ -147,7 +180,7 @@ def seed_planning_sheet(root: Path, node: dict, idea: Idea,
     refs += [f"- Also promoted into this node: brainstorm idea {i.id} {i.title}" for i in also or []]
     if refs:
         text = _prepend_to_section(text, "References", "\n".join(refs) + "\n")
-    sheet.write_text(text, encoding="utf-8")
+    sheet.write_text(text, encoding="utf-8", newline="")
     return sheet
 
 
@@ -160,8 +193,8 @@ def seed_anchor_frame(root: Path, nodes: list[dict], parent_id: str | None,
         return None
     lead = f"Recorded by brainstorm session `{session.slug}` before its ideas were promoted under this node."
     body = "\n".join([lead, "", *(f"- **{k}:** {v}" for k, v in session.frame.items())])
-    text = _replace_section(sheet.read_text(encoding="utf-8"), "Brainstorm frame", body, append=True)
-    sheet.write_text(text, encoding="utf-8")
+    text = _replace_section(read_text_exact(sheet), "Brainstorm frame", body, append=True)
+    sheet.write_text(text, encoding="utf-8", newline="")
     return sheet
 
 
@@ -180,15 +213,17 @@ def decided_policies(root: Path, nodes: list[dict], anchor_id: str | None,
             print(f"warning: decided idea(s) {', '.join(i.id for i in decided)} not written: "
                   f"{anchor_id or 'the roadmap root'} has no planning sheet; pass --under NODE_ID", file=sys.stderr)
         return None
-    text, tag = sheet.read_text(encoding="utf-8"), f"(brainstorm `{session.slug}`"
-    span = _section_span(lines := text.splitlines(), "Decided policies")
-    old = [ln for ln in (lines[span[0] + 1:span[1]] if span else []) if ln.strip()]
+    tag = f"(brainstorm `{session.slug}`"
+    lines, start, end = _section_lines(read_text_exact(sheet), "Decided policies")
+    old = [ln.rstrip("\r\n") for ln in lines[start + 1:end] if ln.strip()]
     kept = [ln for ln in old if tag not in ln]
     ours = [f"- **{i.title}:** {' '.join(((i.decision or {}).get('decision') or i.title).split())} {tag}, {i.id})"
             for i in decided]
     if [*kept, *ours] == old:
         return None
-    return sheet, _replace_section(text, "Decided policies", "\n".join([*kept, *ours]), append=True)
+    # Only this session's bullets go; every other line, blank lines and their endings included, stays.
+    others = [ln for i, ln in enumerate(lines) if not (start < i < end and tag in ln)]
+    return sheet, insert_at_section_end(others, start, end - (len(lines) - len(others)), "\n".join(ours))
 
 
 def _write_policies(root: Path, policies: tuple[Path, str] | None, count: int, dry_run: bool) -> None:
@@ -196,7 +231,7 @@ def _write_policies(root: Path, policies: tuple[Path, str] | None, count: int, d
     if policies is None:
         return
     if not dry_run:
-        policies[0].write_text(policies[1], encoding="utf-8")
+        policies[0].write_text(policies[1], encoding="utf-8", newline="")
     print(f"{'would write' if dry_run else 'wrote'} {count} decided idea(s) into "
           f"{policies[0].relative_to(root).as_posix()} ## Decided policies", file=sys.stderr)
 

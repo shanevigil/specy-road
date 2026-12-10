@@ -19,6 +19,7 @@ from specy_road.orchestration_config import effective_config
 from specy_road.orchestration.roster_profile_check import profile_value_problem
 
 from tests.support.cli import run_main
+from tests.support.line_breaks import BREAKS
 from tests.support.profiles import make_profile_repo
 from tests.support.plan import plan_repo
 from specy_road.orchestration import orchestrate_plan as op
@@ -105,6 +106,23 @@ def test_models_roster_write_keeps_an_inline_comment_on_roster_empty_list(tmp_pa
     text = path.read_text()
     assert "# keep me" in text
     assert "roster:" in text.splitlines()[1] or "roster: # keep me" in text or "roster:  # keep me" in text
+
+
+@pytest.mark.parametrize(("roster", "kept"), [
+    ("roster:\r\n  - id: human\r\n", "roster:\r\n  - id: human\r\n"),
+    ("roster: []\r\n", "roster:\r\n"),   # the rewritten line keeps its CRLF
+    # a blank line inside the roster and before the next key stays, with its CRLF
+    ("roster:\r\n  - id: human\r\n\r\n  - id: other\r\n\r\n", "roster:\r\n  - id: human\r\n\r\n  - id: other\r\n"),
+])
+def test_models_roster_write_keeps_each_line_break_in_the_file(tmp_path: Path, roster: str, kept: str) -> None:
+    repo = make_profile_repo(tmp_path)
+    path = repo / "roadmap" / "orchestration.yaml"
+    head = f'version: 1\r\nnote: "{BREAKS}"\r\n'
+    path.write_bytes((head + roster).encode())
+    assert run_main(models_cli, "models", "roster", "--executor", "claude-opus-5-5", "--write",
+                    "--repo-root", str(repo)) == 0
+    after = path.read_bytes().decode("utf-8")
+    assert after.startswith(head + kept) and "claude-opus-5-5" in after[len(head + kept):]
 
 
 # --- A2: profile values validated locally; the plan names them ----------------------

@@ -25,9 +25,10 @@ from specy_road import safe_write
 from specy_road.errors import SpecyError, inherited_init
 from specy_road.bundled_scripts.brainstorm_fields import extra_to_dict, parse_extra
 from specy_road.bundled_scripts.roadmap_edit_fields import title_to_codename
-from specy_road.fs_atomic import atomic_write_text
+from specy_road.fs_atomic import atomic_write_text, read_text_exact
 from specy_road.history_cache import CACHE_DIR, ensure_cache_dir
 from specy_road.orchestration.workers.worker_lock import _lock_file
+from specy_road.session_file_io import dump_session_yaml
 
 SESSION_VERSION = 2
 #: v1 files (no rounds, URL-only evidence) read as-is and are written back as v2.
@@ -280,7 +281,7 @@ def read_session(root: Path, slug: str) -> BrainstormSession:
     if not path.is_file():
         raise BrainstormError(f"no brainstorm session {slug!r} (looked for {path.name} in work/)")
     try:
-        return _session_from_dict(yaml.safe_load(path.read_text(encoding="utf-8")), slug)
+        return _session_from_dict(yaml.safe_load(read_text_exact(path)), slug)
     except (OSError, yaml.YAMLError) as e:
         raise BrainstormError(f"cannot read work/{path.name}: {e}") from e
     except BrainstormError as e:
@@ -358,8 +359,7 @@ def write_session(root: Path, session: BrainstormSession) -> Path:
     path = session_path(root, session.slug)
     path.parent.mkdir(parents=True, exist_ok=True)
     # Temp file + replace: a panel shard reading mid-write sees the old or the new session, never half.
-    atomic_write_text(path, yaml.dump(session.to_dict(), default_flow_style=False, allow_unicode=True,
-                                      sort_keys=False))
+    atomic_write_text(path, dump_session_yaml(session.to_dict()))
     return path
 
 

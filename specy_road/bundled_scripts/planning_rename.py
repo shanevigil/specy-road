@@ -12,6 +12,7 @@ import re
 import sys
 from pathlib import Path
 
+from specy_road.fs_atomic import read_text_exact, split_lines
 from specy_road.planning_artifacts import normalize_planning_dir, resolve_planning_path
 from specy_road.bundled_scripts.roadmap_chunk_atomic import AtomicWritePlan
 
@@ -75,12 +76,13 @@ def _protected_spans(text: str) -> list[tuple[int, int]]:
 
     An opening fence has at most three spaces of indent and three or more backticks or tildes. It closes
     only on a line of the same character, at least as long, with at most three spaces of indent and nothing
-    after it but spaces. An unclosed fence or historical block runs to the end of the text.
+    after it but spaces. An unclosed fence or historical block runs to the end of the text. Lines are split on
+    ``\\n`` only: a lone CR, U+0085, U+2028 or U+2029 is inside its line, so a marker after one is not a fence.
     """
     spans: list[tuple[int, int]] = []
     pos = 0
     opened: tuple[int, str, int] | None = None
-    for line in text.splitlines(keepends=True):
+    for line in split_lines(text, keepends=True):
         fence = _fence(line)
         if opened is None:
             if fence:
@@ -154,7 +156,7 @@ def _sheet_text(plan: AtomicWritePlan, path: Path) -> str | None:
         return plan.pending[path]
     if path in plan.deletions or not path.is_file():
         return None
-    return path.read_text(encoding="utf-8")
+    return read_text_exact(path)
 
 
 def stage_prose_refs(

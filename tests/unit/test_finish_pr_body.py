@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from specy_road.finish_pr_body import compose_pr_body, pr_body_modes, write_pr_body
+from tests.support.line_breaks import BREAKS
 
 
 def _seed_work(tmp_path: Path, node: str) -> Path:
@@ -75,6 +76,23 @@ def test_write_creates_pr_body_file(tmp_path: Path) -> None:
     assert out.name == "pr-body-M9.9.md"
     text = out.read_text(encoding="utf-8")
     assert "Implementation summary" in text
+
+
+def test_write_keeps_each_line_break_of_the_title_brief_and_summary(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the title, the brief and the summary
+    reach the PR body byte for byte."""
+    work = tmp_path / "work"
+    work.mkdir()
+    for name in ("brief-M9.9.md", "implementation-summary-M9.9.md"):
+        (work / name).write_bytes(f"{name} {BREAKS}\n".encode("utf-8"))
+    out = write_pr_body(
+        work_dir=work, node_id="M9.9", title=BREAKS,
+        codename="do", branch="feature/rm-do", integration_branch="main",
+    )
+    raw = out.read_bytes()
+    assert f"[M9.9] {BREAKS}".encode("utf-8") in raw
+    assert f"brief-M9.9.md {BREAKS}".encode("utf-8") in raw
+    assert f"implementation-summary-M9.9.md {BREAKS}".encode("utf-8") in raw
 
 
 def test_pr_body_modes_excludes_merge() -> None:

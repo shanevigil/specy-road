@@ -17,6 +17,10 @@ _EDITED = "## [Unreleased]\n\n### Added\n\n- edited\n\n## [v0.1.0]\n\n- released
 _VERSION = "## [Unreleased]\n\n### Added\n\n- old\n\n## [v0.1.0]\n\n- released\n- extra\n"
 _EMPTY = "## [Unreleased]\n"
 _LOG = "## [Unreleased]\n\n### Added\n\n- old\n"
+# a ``## `` after a lone CR, U+0085, U+2028 or U+2029 is inside its line, not a heading that ends the section
+_INLINE = "".join(f"- old{b}## not a heading\n" for b in ("\r", "\x85", "\u2028", "\u2029"))
+_INLINE_BASE = f"## [Unreleased]\n\n{_INLINE}\n## [v0.1.0]\n"
+_INLINE_ADDED = f"## [Unreleased]\n\n{_INLINE}- new\n\n## [v0.1.0]\n"
 
 # (changed, prefix, base, head, exempt, shown). ``shown`` is the product paths the
 # warning names, in order; empty means silent.
@@ -25,6 +29,7 @@ _ROWS = [
      ["specy_road/a.py", "specy_road/b.py", "docs/c.md", "specy_road/d.py"],
      "sr/", _BASE, _BASE, "", ("specy_road/a.py", "specy_road/b.py", "docs/c.md")),
     ("added entry", ["specy_road/a.py"], "sr/", _BASE, _ADDED, "", ()),
+    ("added entry after lines holding other breaks", ["specy_road/a.py"], "sr/", _INLINE_BASE, _INLINE_ADDED, "", ()),
     ("edited entry", ["specy_road/a.py"], "sr/", _BASE, _EDITED, "", ("specy_road/a.py",)),
     ("line under a version heading only", ["specy_road/a.py"], "sr/", _BASE, _VERSION, "", ("specy_road/a.py",)),
     ("new changelog with empty unreleased",

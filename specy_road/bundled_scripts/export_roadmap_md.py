@@ -16,6 +16,7 @@ from specy_road.roadmap_chunk_utils import discover_manifest_path
 from specy_road.roadmap_layout import natural_id_sort_key
 from specy_road.roadmap_load import load_roadmap
 from specy_road.generated_files import gitignore_resolution_hint
+from specy_road.fs_atomic import read_text_exact
 
 from specy_road.runtime_paths import add_repo_root_arg, default_user_repo_root
 
@@ -110,7 +111,7 @@ def _write_export(
     out_index = root / "roadmap.md"
     if check:
         if out_index.is_file():
-            existing = out_index.read_text(encoding="utf-8")
+            existing = read_text_exact(out_index)
             if existing != index:
                 print(
                     f"drift: {out_index} no longer matches the roadmap. "
