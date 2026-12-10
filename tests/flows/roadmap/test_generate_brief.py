@@ -181,7 +181,6 @@ def test_render_brief_is_deterministic() -> None:
     assert a == b
 
 
-@pytest.mark.slow
 def _brief_cli(root: Path) -> Path:
     out = root / "work" / "brief-M0.2.md"
     argv = ["M0.2", "-o", str(out), "--no-history", "--repo-root", str(root)]
@@ -206,6 +205,7 @@ def test_a_written_brief_keeps_each_line_break_of_the_title(tmp_path: Path, writ
     assert f"**Title:** {BREAKS}".encode("utf-8") in write(root).read_bytes()
 
 
+@pytest.mark.slow
 def test_unknown_node_exits() -> None:
     proc = run_script("generate_brief.py", ["M999.9"], cwd=REPO, env=script_subprocess_env())
     assert proc.returncode != 0

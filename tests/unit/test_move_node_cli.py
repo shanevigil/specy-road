@@ -77,12 +77,14 @@ def test_a_registry_claim_follows_the_new_id(tmp_path: Path) -> None:
     assert "codename: alpha-work" in text
 
 
-def test_a_move_keeps_line_breaks_in_the_sheet_and_the_registry(tmp_path: Path) -> None:
+# "a\x85b" holds no CR or LF, so a plain YAML dump writes the U+0085 raw and reads it back as a space.
+@pytest.mark.parametrize("owner", [BREAKS, "a\x85b"], ids=["all-five", "nel-alone"])
+def test_a_move_keeps_line_breaks_in_the_sheet_and_the_registry(tmp_path: Path, owner: str) -> None:
     """CRLF, a lone CR, U+0085, U+2028 and U+2029 survive in the moved sheet and in a claim's value."""
     base_fixture(tmp_path)
     registry = tmp_path / "roadmap" / "registry.yaml"
     doc = read_registry(registry)
-    doc["entries"][0]["owner"] = BREAKS
+    doc["entries"][0]["owner"] = owner
     registry.write_text(dump_registry_text(doc), encoding="utf-8")
     body = f"# M1.1\r\n{BREAKS}\n".encode("utf-8")
     (tmp_path / "planning" / f"M1.1_alpha-work_{NK_A1}.md").write_bytes(body)
