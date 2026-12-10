@@ -62,11 +62,35 @@ def test_refusal_points_at_upgrade(tmp_path: Path, capsys) -> None:
     assert "To upgrade this repo, run specy-road upgrade instead." in capsys.readouterr().err
 
 
-def test_a_new_project_keeps_summaries_local_without_a_notice(tmp_path: Path) -> None:
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    assert run_init_project(tmp_path) == 0
-    assert summary_ignore_rules(tmp_path, ["M1"])   # work/* reaches the summary...
-    assert summary_rule_notice(tmp_path, ["M1"]) is None   # ...and the scaffold says local, so validate is quiet
+@pytest.mark.parametrize("prefix", ["", "sr/"])
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("preference", ["fresh", "omit", "commit", "local"])
+def test_a_new_project_keeps_summaries_local_without_a_notice(tmp_path, capsys, prefix, force, preference):
+    from tests.support.extracted.agent_ignores import git, write
+
+    git(tmp_path, "init", "-q")
+    root = tmp_path / prefix
+    if preference != "fresh":
+        key = "" if preference == "omit" else f"implementation_summary: {preference}\n"
+        write(root, "roadmap/git-workflow.yaml", "version: 1\nintegration_branch: main\nremote: origin\n" + key)
+    active = "work/implementation-summary-M1.md"
+    archive = "work/done/implementation-summary-M1.md"
+    for path in (active, archive):
+        write(root, path)
+    local = force or preference in ("fresh", "local")
+    assert run_init_project(root, force=force, dry_run=True, profiles="none") == 0
+    preview = capsys.readouterr().out
+    for path in (active, archive):
+        assert (f"{prefix}{path} ({prefix}work/*): untracked;" in preview) == local
+    assert not (tmp_path / ".gitignore").exists()
+    assert run_init_project(root, force=force, profiles="none") == 0
+    if local:
+        assert summary_ignore_rules(root, ["M1"])
+        assert git(root, "check-ignore", "--", active, archive).splitlines() == [active, archive]
+    else:
+        git(root, "add", "--", active, archive)
+        assert set(git(root, "ls-files", "--", active, archive).splitlines()) == {active, archive}
+    assert summary_rule_notice(root, ["M1"]) is None
 
 
 def test_upgrade_prints_the_untrack_command_for_a_file_already_tracked_under_work(tmp_path: Path, capsys) -> None:
@@ -87,3 +111,47 @@ def test_upgrade_prints_the_untrack_command_for_a_file_already_tracked_under_wor
     tracked = subprocess.run(["git", "-C", str(tmp_path), "ls-files", "work/brief-M1.md"],
                              capture_output=True, text=True, check=True).stdout
     assert tracked.strip() == "work/brief-M1.md"   # printed, never run
+
+
+@pytest.mark.parametrize(("writer", "mode", "logs"), [
+    ("upgrade", "commit", "events"), ("upgrade", "local", "full"),
+    ("stubs", "local", "events"), ("pack", "commit", "full"), ("project", "local", "full"),
+])
+def test_untrack_command_retains_evidence_across_writers(tmp_path, capsys, writer, mode, logs):
+    from specy_road.bundled_scripts.upgrade import main as upgrade_main
+    from specy_road.managed_block import MARKER_END, MARKER_START
+    from specy_road.specyrd_init import run_init
+    from tests.support.extracted.agent_ignores import git, write
+
+    git(tmp_path, "init", "-q")
+    project = tmp_path / "sr"
+    assert run_init_project(project, profiles="none") == 0
+    if writer == "project":
+        (project / "roadmap/manifest.json").unlink()
+    config = project / "roadmap/git-workflow.yaml"
+    config.write_text(config.read_text().replace("implementation_summary: local",
+                                                 f"implementation_summary: {mode}")
+                      + f"\ntrack_worker_logs: {logs}\n")
+    write(tmp_path, ".gitignore", f"{MARKER_START}\n{MARKER_END}\nsr/work/implementation-summary-*.md\n"
+          "sr/work/done/implementation-summary-*.md\n")
+    protected = ["sr/work/implementation-summary-M1.1.md", "sr/work/done/implementation-summary-M1.1.md",
+                 "sr/work/worker-logs/M1.1/worker.events.jsonl"]
+    brief = "sr/work/brief-M1.1.md"
+    for name in [brief, *protected]:
+        write(tmp_path, name)
+    git(tmp_path, "add", "-f", "--", brief, *protected)
+    git(tmp_path, "commit", "-qm", "tracked artifacts")
+    capsys.readouterr()
+    if writer == "upgrade":
+        assert run_upgrade(project) == 0
+    elif writer == "stubs":
+        upgrade_main(["--only", "stubs", "--dry-run", "--repo-root", str(project)])
+    elif writer == "pack":
+        run_init(target=tmp_path, agent="cursor", dry_run=True, force=False, ai_commands_dir=None)
+    else:
+        assert run_init_project(project, dry_run=True, profiles="none") == 0
+    out = capsys.readouterr().out.splitlines()
+    assert [line.strip() for line in out if "git rm --cached" in line] == [f"git rm --cached -- {brief}"]
+    for path in protected:
+        assert any(path in line and "retained" in line for line in out), (path, out)
+    assert set(git(tmp_path, "ls-files", "--", brief, *protected).splitlines()) == {brief, *protected}

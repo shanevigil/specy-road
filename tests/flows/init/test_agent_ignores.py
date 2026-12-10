@@ -179,9 +179,13 @@ def test_a_prefixed_block_actually_matches_in_git(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("prefix", ["", "sr/"])
-def test_all_of_work_is_ignored_but_the_scaffold_and_re_includes(tmp_path: Path, prefix: str) -> None:
+@pytest.mark.parametrize("mode", [None, "commit", "local"])
+def test_all_of_work_is_ignored_but_the_scaffold_and_re_includes(tmp_path: Path, prefix: str, mode) -> None:
     """``work/*``: run files and child directories are ignored; the scaffold and a user re-include are not."""
     subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True, capture_output=True)
+    if mode:
+        write(tmp_path, prefix + "roadmap/git-workflow.yaml",
+              f"version: 1\nintegration_branch: main\nremote: origin\nimplementation_summary: {mode}\n")
     apply_agent_ignores(tmp_path, prefix)
 
     def ignored(rel: str) -> bool:
@@ -194,8 +198,10 @@ def test_all_of_work_is_ignored_but_the_scaffold_and_re_includes(tmp_path: Path,
     assert ignored("work/.workers/w-0001.events.jsonl")
     assert ignored("work/.worktrees/thing/README.md")
     assert ignored("work/chores/tidy.json") and ignored("work/chores/tidy.md")
-    assert ignored("work/brief-M1.1.md") and ignored("work/implementation-summary-M1.1.md")
-    assert ignored("work/done/implementation-summary-M1.1.md")
+    assert ignored("work/brief-M1.1.md")
+    assert ignored("work/implementation-summary-M1.1.md") == (mode == "local")
+    assert ignored("work/done/implementation-summary-M1.1.md") == (mode == "local")
+    assert ignored("work/done/notes.md") == (mode == "local")
     assert ignored("work/worker-logs/M1.1/w-0001.events.jsonl")
     for scaffold in ("work/README.md", "work/.gitkeep", "work/review-record.template.md",
                      "work/handoff-ready.template.md", "work/implementation-summary.template.md"):
@@ -239,16 +245,26 @@ def test_odd_paths_round_trip_through_the_shell(tmp_path: Path, capsys) -> None:
 
 
 
-def test_more_tracked_matches_than_listed_put_the_overflow_on_its_own_line(tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize("protected_only", [False, True])
+def test_more_tracked_matches_than_listed_put_the_overflow_on_its_own_line(tmp_path: Path, capsys, protected_only) -> None:
     names = [f"work/prompt-{i:02d} (copy).md" for i in range(MATCH_LIMIT + 1)]
-    repo = tracked_prompts(tmp_path, names)
+    if protected_only:
+        names = []
+    evidence = [f"work/implementation-summary-M1.{i}.md" for i in range(MATCH_LIMIT + 2)]
+    repo = tracked_prompts(tmp_path, names + evidence)
+    write(repo, "roadmap/git-workflow.yaml",
+          "version: 1\nintegration_branch: main\nremote: origin\nimplementation_summary: local\n")
     apply_and_report(repo, "", [])
     out = capsys.readouterr().out.splitlines()
+    assert sum("retained" in line for line in out) == MATCH_LIMIT
+    if protected_only:
+        assert not commands(out)
+        return
     assert commands(out) == [
         ["git", "rm", "--cached", "--", *sorted(names)[:MATCH_LIMIT]],
         ["git", "ls-files", "-ci", "--exclude-standard"],
     ]
-    assert "  1 more tracked file(s) match a new rule; this lists every tracked file git ignores:" in out
+    assert "  1 more tracked file(s) match a new rule; read-only inventory (may include protected paths):" in out
     assert out[-1] == UNTRACK_HINT
 
 

@@ -68,6 +68,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import io
 import json
 import os
 import shlex
@@ -82,7 +83,12 @@ from specy_road.agent_ignores import CURSOR_INDEXING_IGNORE
 from specy_road.agents_md_block import AGENTS_FILES, load_order_paths, print_migration, render_rules
 from specy_road.bundled_scripts.digest_cli import cmd_digest
 from specy_road.checks_config import migrate_text
-from specy_road.git_workflow_config import GIT_WORKFLOW_REL
+from specy_road.git_workflow_config import GIT_WORKFLOW_REL, track_worker_logs
+from specy_road.workflow_prefs import (
+    archived_implementation_summary_rel, configured_summary, ignored_paths, managed_work_rule, summary_rel,
+)
+from specy_road.roadmap_graph import load_roadmap
+from specy_road.milestone_subtree import structural_leaf_ids
 from specy_road.bundled_scripts import refresh_profiles as refresh_profiles_cli
 from specy_road.bundled_scripts import refresh_schemas as refresh_schemas_cli
 from specy_road.bundled_scripts import refresh_stubs as refresh_stubs_cli
@@ -116,7 +122,7 @@ from specy_road.ignore_report import (
 )
 from specy_road import safe_write
 from specy_road.managed_block import (
-    MARKER_END, MARKER_START, refused_link, rule_refusal,
+    refused_link, rule_refusal,
 )
 from specy_road.safe_write import SafeWriteError
 from specy_road.orchestration import PROFILES_REL
@@ -182,6 +188,32 @@ def _report_shipped_docs(
     return declined_docs
 
 
+def _repair_candidates(project: Path, checkout: Path) -> list[str]:
+    """Leaf paths whose exact deciding rule belongs to the old managed work block."""
+    prefix = prefix_within(checkout, project)
+    managed = managed_work_rule(checkout, prefix, stale_only=True)
+    if managed is None or configured_summary(project) != "commit":
+        return []
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            leaf_ids = sorted(structural_leaf_ids(load_roadmap(project)["nodes"]))
+    except (SystemExit, OSError, ValueError, KeyError):
+        # Validate reports malformed manifests and chunks after the refresh writes its plan.
+        return []
+    paths = [make_path(i) for i in leaf_ids for make_path in (summary_rel, archived_implementation_summary_rel)]
+    return [p for p, rule in ignored_paths(project, paths).items()
+            if rule == managed]
+
+
+def _repair_notice(project: Path, checkout: Path, candidates: list[str], verb: str) -> str:
+    """Name only paths now visible after the managed block was written."""
+    blocked = ignored_paths(project, candidates)
+    prefix = prefix_within(checkout, project)
+    restored = ", ".join(prefix + p for p in candidates if p not in blocked)
+    return (f"{verb} `.gitignore` to restore visibility of {restored}. "
+            "Already-tracked summaries need no re-add.") if restored else ""
+
+
 def _report_stubs_declined(
     project: Path, checkout: Path, *, preview: bool, prune: bool, declined_docs: list[str],
     out: Report,
@@ -231,8 +263,11 @@ def _refresh(
     _report_schemas(project, verb, shown, out)
     _report_profiles(project, verb, shown, out)
     declined_docs = _report_shipped_docs(project, verb, existence_project or project, shown, out)
+    candidates = _repair_candidates(project, checkout) if preview else []
     declined = _report_stubs_declined(project, checkout, preview=preview, prune=prune,
                                       declined_docs=declined_docs, out=out)
+    if msg := _repair_notice(project, checkout, candidates, "Would update"):
+        out.add(NOTICES, msg)
     _migrate_git_workflow(project, verb, shown, out, migrate_text,
                           "baseline_cmd, land_check_cmd and verify_cmd become checks: entries")
     _migrate_git_workflow(project, verb, shown, out, migrate_grind_text,
@@ -296,24 +331,21 @@ _DIGEST_STEP = ("Run specy-road digest (and specy-road export if roadmap.md is t
 
 def _tracked_work_notice(checkout: Path, project: Path, real: Path) -> str | None:
     """One notice for tracked files under ``work/`` besides the scaffold (top-level README.md, .gitkeep and the bundled template names)."""
-    work = f"{_prefix(checkout, project)}work"
-    ignore = checkout / GITIGNORE
-    text = ignore.read_text(encoding="utf-8") if ignore.is_file() else ""
-    start = text.find(MARKER_START)
-    end = text.find(MARKER_END, max(start, 0))
-    if start < 0 or end < start or f"{work}/*" not in text[start:end].splitlines():
+    prefix = _prefix(checkout, project)
+    work = f"{prefix}work"
+    if managed_work_rule(checkout, prefix) is None:
         return None
     root = git_root(real)
     raw = b"" if root is None else git_bytes(
         ["-c", "core.quotepath=false", "ls-files", "-z", "--", work], root)
-    n, scaffold = 0, bundled_work_template_names() | {"README.md", ".gitkeep"}
-    for rel in (os.fsdecode(p) for p in raw.split(b"\0") if p):
-        if not rel.startswith(f"{work}/"):
-            continue
-        name = rel[len(work) + 1:]
-        if "/" not in name and name in scaffold:
-            continue
-        n += 1
+    scaffold = bundled_work_template_names() | {"README.md", ".gitkeep"}
+    names = [os.fsdecode(p).removeprefix(f"{work}/") for p in raw.split(b"\0") if p]
+    counted = [name for name in names if name not in scaffold]
+    n = len(counted)
+    if configured_summary(project) == "commit":
+        evidence = [f"work/{name}" for name in counted if name.startswith("done/") or
+                    ("/" not in name and Path(name).match("implementation-summary-*.md"))]
+        n -= len(evidence) - len(ignored_paths(project, evidence))
     if not n:
         return None
     noun = "file" if n == 1 else "files"
@@ -419,7 +451,7 @@ def _aside(plan: Plan, *, gitignore: bool) -> Plan:
 
 
 @contextlib.contextmanager
-def _checkout_ignore_note(checkout: Path, plan: Plan):
+def _checkout_ignore_note(checkout: Path, project: Path, plan: Plan):
     """Print the ignore note from the checkout when ``plan`` writes the top-level ``.gitignore``.
 
     Observed immediately before that write and read immediately after. ``plan`` holds only that
@@ -431,9 +463,11 @@ def _checkout_ignore_note(checkout: Path, plan: Plan):
         yield
     finally:
         if before is not None:
+            prefix = prefix_within(checkout, project)
             found = (before if isinstance(before, str)
-                     else attempt(lambda: observed(checkout, before)))
-            print_matches(found, estimated=False)
+                     else attempt(lambda: observed(checkout, before, prefix)))
+            print_matches(found, estimated=False, prefix=prefix,
+                          keep_logs=track_worker_logs(project) != "off")
 
 
 def _report_kept(kept: list[str]) -> None:
@@ -462,8 +496,11 @@ def _apply(project: Path, checkout: Path, *, prune: bool) -> bool:
     check_changes(plan)
     other, ignore = _aside(plan, gitignore=False), _aside(plan, gitignore=True)
     _report_kept(apply_plan(other))
-    with _checkout_ignore_note(checkout, ignore):
+    candidates = _repair_candidates(project, checkout) if _writes_gitignore(ignore) else []
+    with _checkout_ignore_note(checkout, project, ignore):
         apply_plan(ignore)
+    if msg := _repair_notice(project, checkout, candidates, "Updated"):
+        print(msg)
     copy_missing_work_templates(project)
     _report_line_caps(before, _capped_lines(project, checkout))
     return any(e.action == "error" for e in plan.entries)

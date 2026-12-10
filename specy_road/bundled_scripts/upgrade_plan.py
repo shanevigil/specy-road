@@ -251,6 +251,10 @@ class Mirror:
         self.outside.mkdir(parents=True)
         print(_COPY_LINE, flush=True)
         self._copy_selected(extra or set())
+        # work/ stays outside the mirror, but its Git rules affect summary visibility.
+        for path in (self.skip / ".gitignore", self.skip / "done/.gitignore"):
+            if path.is_file() and not safe_write.refused(self.checkout, path):
+                self._copy_file(path, self.to_sandbox(path))
         self._resolve_links()
         self._init_git()
         return self
@@ -551,10 +555,10 @@ def _refresh_on(mirror: Mirror, project: Path, refresh: Callable[[Path, Path], d
     real = mirror.real_text
     import specy_road.agent_ignores as agent_ignores
 
-    def notice(matches: list[Match] | str, *, estimated: bool) -> None:
+    def notice(matches: list[Match] | str, *, estimated: bool, prefix: str, keep_logs: bool) -> None:
         """Label the mirror's note as an estimate. Its index is empty, whatever ``estimated`` the mirror passed."""
         if not defer_ignore:
-            print_matches(matches, estimated=True)
+            print_matches(matches, estimated=True, prefix=prefix, keep_logs=keep_logs)
 
     saved_notice = agent_ignores.print_matches
     agent_ignores.print_matches = notice

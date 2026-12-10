@@ -22,7 +22,13 @@ pointer-breaking problem — so it is steered by ``CLAUDE.md`` guidance instead.
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
+
+from specy_road.git_workflow_config import track_worker_logs
+from specy_road.workflow_prefs import (
+    ACTIVE_EXCEPTION, ARCHIVE_EXCEPTION, SUMMARY_COMMIT, WORK_SCAFFOLD, configured_summary, prefixed,
+)
 
 from specy_road.harness_instruction_files import LOCAL_MD
 from specy_road import safe_write
@@ -69,12 +75,10 @@ RUNTIME_WORK_DIRS = ("work/reviews/", "work/.sessions/", "work/.workers/", "work
 #: not cross ``/``, so child directories (``work/chores/``, ``work/done/``) are
 #: ignored through their parent's match. The re-includes are specy-road's
 #: scaffold, which prompts cite by project path and a fresh clone must hold.
+#: The writer also re-includes active summaries and the archive in commit mode.
 GITIGNORE_LINES = [
     ".specyrd/cache/",
-    "work/*",
-    "!work/README.md",
-    "!work/.gitkeep",
-    "!work/*.template.md",
+    *WORK_SCAFFOLD,
     "roadmap/orchestration.local.yaml",
     "roadmap/decisions.local.yaml",   # `decisions add --local`: this clone's decisions overlay (M15.22)
     LOCAL_MD,
@@ -83,28 +87,13 @@ GITIGNORE_LINES = [
 _GITIGNORE_NOTE = (
     "Written by specy-road at run time, never committed: derived caches for\n"
     "`history`, `search` and `brainstorm`; everything under work/ (briefs,\n"
-    "summaries, session files, review records, chore records, session, worker\n"
-    "and worktree state) except its README.md, .gitkeep and *.template.md\n"
-    "scaffold; per-checkout orchestration availability overlay; per-clone\n"
-    "decisions overlay. Re-include other work/ paths below the block.\n"
+    "session files, review records, chore records, worker and worktree state)\n"
+    "except its README.md, .gitkeep and *.template.md scaffold. In commit mode,\n"
+    "active summaries and work/done/ stay visible. Also local: the availability and\n"
+    "decisions overlays. Re-include other work/ paths below the block.\n"
     "Also never committed: .specyrd/AGENTS.local.md, your personal addendum to\n"
     "specy-road's agent rules. `.specyrd/manifest.json`, when present, stays tracked."
 )
-
-
-def _prefixed(lines: list[str], prefix: str) -> list[str]:
-    """Re-base project-relative entries onto the git root.
-
-    Both ignore files live at the **git** root, but every entry above names a
-    path inside the **project** root. Those coincide only in the embedded
-    layout. Under a nested one — the project at ``sr/`` — an unprefixed
-    ``roadmap/archive/`` matches nothing, and archived material silently stays
-    in the IDE index: the bug this function exists to close. A re-include
-    keeps its leading ``!`` in front of the prefix (``!sr/work/README.md``).
-    """
-    if not prefix:
-        return list(lines)
-    return ["!" + prefix + line[1:] if line.startswith("!") else prefix + line for line in lines]
 
 
 def _seed(path: Path, text: str, dry_run: bool) -> bool:
@@ -133,6 +122,7 @@ def apply_agent_ignores(
     *,
     dry_run: bool = False,
     gitignore_seed: str = "",
+    settings_root: Path | None = None,
 ) -> dict[str, str]:
     """Write both managed blocks at the git root. Returns ``{filename: outcome}``.
 
@@ -148,9 +138,13 @@ def apply_agent_ignores(
     (``strict``): a symlink of any kind at either name is refused, not followed.
     """
     seeded = _seed(git_root / GITIGNORE, gitignore_seed, dry_run)
+    lines = list(GITIGNORE_LINES)
+    if configured_summary(settings_root or git_root / project_prefix) == SUMMARY_COMMIT:
+        pos = lines.index(WORK_SCAFFOLD[-1]) + 1
+        lines[pos:pos] = [ACTIVE_EXCEPTION, ARCHIVE_EXCEPTION]
     gitignore = apply_managed_block(
         git_root / GITIGNORE,
-        _prefixed(GITIGNORE_LINES, project_prefix),
+        prefixed(lines, project_prefix),
         note=_GITIGNORE_NOTE,
         dry_run=dry_run,
         strict=True,
@@ -158,7 +152,7 @@ def apply_agent_ignores(
     return {
         CURSOR_INDEXING_IGNORE: apply_managed_block(
             git_root / CURSOR_INDEXING_IGNORE,
-            _prefixed(INDEXING_IGNORE_LINES, project_prefix),
+            prefixed(INDEXING_IGNORE_LINES, project_prefix),
             note=_INDEXING_NOTE,
             dry_run=dry_run,
             strict=True,
@@ -174,6 +168,7 @@ def apply_and_report(
     *,
     dry_run: bool = False,
     gitignore_seed: str = "",
+    settings_root: Path | None = None,
 ) -> None:
     """:func:`apply_agent_ignores`, appending a line per file actually changed.
 
@@ -188,17 +183,19 @@ def apply_and_report(
     advisory: a failure prints ``ignore check skipped: <reason>`` and the
     write is the same call either way.
     """
-    noted = (git_root / ".git").exists() and apply_agent_ignores(
+    apply = partial(apply_agent_ignores, settings_root=settings_root or git_root / prefix)
+    noted = (git_root / ".git").exists() and apply(
         git_root, prefix, dry_run=True, gitignore_seed=gitignore_seed)[GITIGNORE] in (CREATED, UPDATED)
     if noted:
-        before = attempt(lambda: estimate(git_root, prefix, gitignore_seed, apply_agent_ignores)
+        before = attempt(lambda: estimate(git_root, prefix, gitignore_seed, apply)
                          if dry_run else observe(git_root))
-    outcomes = apply_agent_ignores(
+    outcomes = apply(
         git_root, prefix, dry_run=dry_run, gitignore_seed=gitignore_seed
     )
     if noted and outcomes[GITIGNORE] in (CREATED, UPDATED):
-        changed = before if dry_run or isinstance(before, str) else attempt(lambda: observed(git_root, before))
-        print_matches(changed, estimated=dry_run)
+        changed = before if dry_run or isinstance(before, str) else attempt(lambda: observed(git_root, before, prefix))
+        print_matches(changed, estimated=dry_run, prefix=prefix,
+                      keep_logs=track_worker_logs(settings_root or git_root / prefix) != "off")
     for name, outcome in sorted(outcomes.items()):
         if outcome != UNCHANGED:
             written.append(Written(name, outcome))

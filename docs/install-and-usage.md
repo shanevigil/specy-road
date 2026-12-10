@@ -354,16 +354,15 @@ every scaffold file, including `roadmap/manifest.json` and your phase chunks
 but `upgrade --only stubs` is narrower and needs no flag. Neither one will touch
 anything outside a `>>> specy-road managed block <<<` in a file you own.
 
-The managed `.gitignore` block ignores everything under `work/` (`work/*`):
-briefs, implementation summaries, prompts, PR-body snapshots, chore records,
-review hand-offs and run state. `work/README.md`, `work/.gitkeep` and the
-top-level `work/*.template.md` files stay tracked as scaffold. Implementation
-summaries are therefore local by default (`implementation_summary: local` in
-the scaffold's `roadmap/git-workflow.yaml`), and a reviewer in another clone
-does not see the summary. Re-include any other `work/` path you want in git
-after the block (for example `!work/worker-logs/`). Files already tracked under
-`work/` stay tracked until you run the `git rm --cached` command that
-`upgrade` prints.
+The managed Git ignore block keeps briefs, reviews and worker state local. It keeps
+`work/README.md`, `work/.gitkeep` and `work/*.template.md` visible. Fresh projects
+set `implementation_summary: local`. With the setting omitted or set to `commit`,
+the block also makes `work/implementation-summary-*.md` and the entire `work/done/`
+archive visible. After changing the setting, run `specy-road upgrade --only stubs`
+in each checkout. Normal finish cleanup archives a tracked summary when Git allows
+the destination. Run `specy-road validate` for the deciding rule and repair advice.
+The optional untrack command printed by upgrade leaves out implementation
+summaries and tracked leaf logs when `track_worker_logs` is `events` or `full`.
 
 ---
 

@@ -4,15 +4,9 @@
 # The comments here explain what the block ignores, and what it deliberately
 # leaves tracked.
 #
-# work/ runtime artifacts are ignored by default (`work/*`): briefs,
-# implementation summaries, prompts, PR-body snapshots, brainstorm sessions,
-# chore records, review hand-offs (work/reviews/), session presence
-# (work/.sessions/), worker records and linked worktrees (work/.workers/,
-# work/.worktrees/) and the work/done/ archive. A review binds to the commit
-# it read, so committing it would move the branch past that commit; the other
-# files are regenerated or local to one checkout. Implementation summaries are
-# therefore local (roadmap/git-workflow.yaml `implementation_summary: local`):
-# a reviewer in another clone does not see the summary.
+# Runtime files under work/ stay local, including briefs, prompts and reviews.
+# Fresh projects explicitly keep implementation summaries local. Omitted or
+# explicit commit keeps active summaries and the entire work/done/ archive visible.
 #
 # work/README.md, work/.gitkeep and the top-level work/*.template.md files stay
 # tracked as scaffold: prompts cite the templates by path, so a fresh clone
@@ -21,8 +15,8 @@
 # To keep other work/ paths in git, re-include them after the block, e.g.
 #   !work/worker-logs/
 #   !work/done/
-# Files already tracked under work/ stay tracked until you run the
-# `git rm --cached` command that `specy-road upgrade` prints.
+# Upgrade leaves the index intact. Its optional untrack command lists scratch
+# files and retains tracked summaries and configured worker logs.
 #
 # Derived indexes for `specy-road history` and `specy-road search`
 # (.specyrd/cache/). Rebuilt from git and the working tree on demand, so they

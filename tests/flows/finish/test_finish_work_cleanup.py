@@ -66,7 +66,8 @@ def test_cleanup_work_artifacts_removes_untracked_files(tmp_path, capsys) -> Non
     assert "not copying" in capsys.readouterr().err and not (outside / "reviews").exists()
 
 
-def test_cleanup_work_artifacts_tracked_paths_returned(tmp_path) -> None:
+@pytest.mark.parametrize("existing_archive", [False, True])
+def test_cleanup_work_artifacts_tracked_paths_returned(tmp_path, existing_archive) -> None:
     (tmp_path / "work").mkdir(parents=True)
     (tmp_path / "work" / "brief-M1.1.md").write_text("a", encoding="utf-8")
     (tmp_path / "work" / "prompt-M1.1.md").write_text("b", encoding="utf-8")
@@ -103,6 +104,12 @@ def test_cleanup_work_artifacts_tracked_paths_returned(tmp_path) -> None:
         check=True,
         capture_output=True,
     )
+    if existing_archive:
+        archive = tmp_path / "work/done/implementation-summary-M1.1.md"
+        archive.parent.mkdir()
+        archive.write_text("older archive", encoding="utf-8")
+        subprocess.run(["git", "add", "--", archive.relative_to(tmp_path)], cwd=tmp_path, check=True)
+        (tmp_path / ".gitignore").write_text("work/done/\n")
     tracked = cleanup_work_artifacts(tmp_path, "M1.1")
     assert set(tracked) == {
         "work/brief-M1.1.md",

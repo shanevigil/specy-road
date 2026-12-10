@@ -18,6 +18,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from specy_road.workflow_prefs import (
+    archived_implementation_summary_rel, configured_summary, ignored_paths, summary_advice,
+)
 from specy_road import safe_write
 from specy_road.git_subprocess import git_ok
 from specy_road.git_workflow_config import WORKER_LOGS_REL, track_worker_logs
@@ -75,11 +78,6 @@ def warn_if_pr_body_tracked(repo_root: Path) -> None:
     )
 
 
-def archived_implementation_summary_rel(node_id: str) -> str:
-    """Where finish keeps a committed implementation summary in history."""
-    return f"work/done/implementation-summary-{node_id}.md"
-
-
 def _archive_tracked_summary(root_r: Path, node_id: str) -> list[str]:
     """Move a tracked summary to ``work/done/``; return paths for ``git add``."""
     rel = f"work/implementation-summary-{node_id}.md"
@@ -89,15 +87,16 @@ def _archive_tracked_summary(root_r: Path, node_id: str) -> list[str]:
     if not src.is_file():
         return []
     dst_rel = archived_implementation_summary_rel(node_id)
-    ignored = subprocess.run(
-        ["git", "check-ignore", "-q", "--", dst_rel], cwd=root_r, check=False,
-    )
-    if ignored.returncode == 0:
-        print(
-            f"[warn] .gitignore covers {dst_rel}; not archiving the summary. "
-            "Add '!work/done/' after the rule that ignores it.",
-            file=sys.stderr,
-        )
+    if rule := ignored_paths(root_r, [dst_rel], use_index=True).get(dst_rel):
+        local = configured_summary(root_r) == "local"
+        advice = summary_advice(root_r, dst_rel, rule, local=local)
+        print(f"[warn] Deciding rule: {rule}.", file=sys.stderr)
+        print(f"[warn] The archive path {project_prefix(root_r)}{dst_rel} is ignored. "
+              "With normal cleanup, this bookkeeping commit removes the tracked active summary. "
+              f"To archive tracked summaries on a future finish, {advice}",
+              file=sys.stderr)
+        if not local:
+            print("Set implementation_summary: local to keep new summaries local.", file=sys.stderr)
         return []
     dst = root_r / dst_rel
     dst.parent.mkdir(parents=True, exist_ok=True)

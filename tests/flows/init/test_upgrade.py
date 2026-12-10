@@ -401,8 +401,9 @@ def _work_rules(root: Path) -> list[str]:
 
 
 @pytest.mark.parametrize("sub", ["", "sr"], ids=["git-root", "nested"])
+@pytest.mark.parametrize("mode", ["commit", "local"])
 def test_upgrade_notices_tracked_files_under_work_besides_the_scaffold(
-    tmp_path: Path, capsys, sub: str,
+    tmp_path: Path, capsys, sub: str, mode: str,
 ) -> None:
     """M22.90: one notices line, the work path from the git root, for tracked files under work/ other
     than the scaffold. A top-level template the project added is counted; the bundled templates are
@@ -410,6 +411,16 @@ def test_upgrade_notices_tracked_files_under_work_besides_the_scaffold(
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     project = tmp_path / sub if sub else tmp_path
     assert run_init_project(project) == 0
+    if mode == "commit":
+        config = project / GIT_WORKFLOW
+        config.write_text(config.read_text().replace("implementation_summary: local",
+                                                      "implementation_summary: commit"))
+        assert run_upgrade(project) == 0
+        for rel in ("work/implementation-summary-M1.md", "work/done/implementation-summary-M1.md"):
+            path = project / rel
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("evidence")
+            git(project, "add", "--", rel)
     commit(tmp_path, "scaffold")
     capsys.readouterr()
     prefix = f"{sub}/" if sub else ""
@@ -436,6 +447,11 @@ def test_upgrade_notices_tracked_files_under_work_besides_the_scaffold(
     assert one in _notice_section(dry_out) and dry_out.count(one) == 1
 
     track(f"{prefix}work/brief-M1.md", "b\n")
+    if mode == "commit":
+        two = f"{prefix}work/: 2 tracked files; new files there will not show in git status"
+        assert run_upgrade(project, dry_run=True) == 0
+        assert two in _notice_section(capsys.readouterr().out)
+        return
     track(f"{prefix}work/nested/extra.template.md", "n\n")
     capsys.readouterr()
     three = f"{prefix}work/: 3 tracked files; new files there will not show in git status"

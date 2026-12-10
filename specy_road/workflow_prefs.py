@@ -21,19 +21,47 @@ default, as :func:`specy_road.git_workflow_config._flag` does for booleans.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
-from specy_road.git_subprocess import git_code, git_text
+from specy_road.git_subprocess import git_root, git_text, run_bytes
+from specy_road.managed_block import MARKER_START, MARKER_END
 from specy_road.git_workflow_config import GIT_WORKFLOW_REL, load_git_workflow_config
 from specy_road.runtime_paths import project_prefix
+from specy_road.milestone_subtree import structural_leaf_ids
 
 SUMMARY_COMMIT, SUMMARY_LOCAL = "commit", "local"
 LAND_PUSH, LAND_LOCAL = "push", "local"
 
+def prefixed(lines: list[str], prefix: str) -> list[str]:
+    """Re-base project-relative entries onto the git root.
+
+    Both ignore files live at the **git** root, but every entry above names a
+    path inside the **project** root. Those coincide only in the embedded
+    layout. Under a nested one — the project at ``sr/`` — an unprefixed
+    ``roadmap/archive/`` matches nothing, and archived material silently stays
+    in the IDE index: the bug this function exists to close. A re-include
+    keeps its leading ``!`` in front of the prefix (``!sr/work/README.md``).
+    """
+    if not prefix:
+        return list(lines)
+    return ["!" + prefix + line[1:] if line.startswith("!") else prefix + line for line in lines]
+
+
+def configured_summary(repo_root: Path) -> str:
+    """The summary preference before Git decides whether a leaf can follow it."""
+    return _value(repo_root, "implementation_summary") or SUMMARY_COMMIT
+
+
 def summary_rel(node_id: str) -> str:
     """The leaf's implementation summary, relative to the project root."""
     return f"work/implementation-summary-{node_id}.md"
+
+
+def archived_implementation_summary_rel(node_id: str) -> str:
+    """Where finish keeps a committed implementation summary in history."""
+    return f"work/done/implementation-summary-{node_id}.md"
 
 
 def leaf_root(repo_root: Path, node_id: str) -> Path:
@@ -88,13 +116,19 @@ def summary_ignore_rules(repo_root: Path, node_ids: list[str]) -> dict[str, str]
     path whose deciding rule is a negation (``!pattern``) is not ignored.
     """
     paths = {summary_rel(i): i for i in node_ids}
-    code, out = git_code(["check-ignore", "-v", "--no-index", *paths], repo_root) if paths else (1, "")
-    found = {}
-    for line in out.splitlines() if code == 0 else []:
-        rule, _, path = line.partition("\t")
-        if path in paths and not rule.split(":", 2)[-1].startswith("!"):
-            found[paths[path]] = rule
-    return found
+    return {paths[p]: rule for p, rule in ignored_paths(repo_root, list(paths)).items()}
+
+
+def ignored_paths(repo_root: Path, paths: list[str], *, use_index: bool = False) -> dict[str, str]:
+    """Exact paths excluded by Git. Finish honors a destination already in the index."""
+    if not paths:
+        return {}
+    names = b"".join(os.fsencode(p) + b"\0" for p in paths)
+    args = [] if use_index else ["--no-index"]
+    result = run_bytes(["check-ignore", *args, "-v", "-z", "--stdin"], repo_root, stdin=names)
+    fields = iter(os.fsdecode(result.out).split("\0"))
+    return {path: f"{source}:{line}:{pattern}" for source, line, pattern, path
+            in zip(fields, fields, fields, fields) if not pattern.startswith("!")}
 
 
 def implementation_summary_rule(repo_root: Path, node_id: str) -> str:
@@ -105,34 +139,109 @@ def implementation_summary_rule(repo_root: Path, node_id: str) -> str:
     so no prompt asks for a force-add.
     """
     root = leaf_root(repo_root, node_id)
-    rule = _value(root, "implementation_summary") or SUMMARY_COMMIT
+    rule = configured_summary(root)
     if rule == SUMMARY_COMMIT and summary_ignore_rules(root, [node_id]):
         return SUMMARY_LOCAL
     return rule
 
 
+WORK_SCAFFOLD = ["work/*", "!work/README.md", "!work/.gitkeep", "!work/*.template.md"]
+ACTIVE_EXCEPTION = "!work/implementation-summary-*.md"
+ARCHIVE_EXCEPTION = "!work/done/"
+
+
+def managed_work_rule(root: Path, prefix: str, *, stale_only: bool = False) -> str | None:
+    """The source:line:pattern for the managed work exclusion in an intact block."""
+    ignore = root / ".gitignore"
+    if ignore.is_symlink() or not ignore.is_file():
+        return None
+    lines = ignore.read_text(encoding="utf-8").splitlines()
+    if MARKER_START not in lines or MARKER_END not in lines:
+        return None
+    start = lines.index(MARKER_START) + 1
+    block = lines[start:lines.index(MARKER_END)]
+    pattern = f"{prefix}work/*"
+    exceptions = prefixed([ACTIVE_EXCEPTION, ARCHIVE_EXCEPTION], prefix)
+    if pattern not in block or stale_only and any(line in block for line in exceptions):
+        return None
+    return f".gitignore:{start + block.index(pattern) + 1}:{pattern}"
+
+
+def _root_repair(project: Path, path: str, rule: str, local: bool) -> list[str]:
+    """Project-relative rules for a conflict in the Git-root ignore file."""
+    prefix = project_prefix(project)
+    pattern = rule.split(":", 2)[2].lstrip("/")
+    if ignored_paths(project, ["work"]) or pattern == f"{prefix}work/":
+        lines = ["!work/", *WORK_SCAFFOLD]
+        if not local:
+            lines.append(ACTIVE_EXCEPTION)
+        return [*lines, ARCHIVE_EXCEPTION]
+    if not path.startswith("work/done/"):
+        return [ACTIVE_EXCEPTION]
+    return _archive_repair(project, rule, "work/")
+
+
+def _archive_repair(project: Path, rule: str, relative: str) -> list[str]:
+    """Reopen done/ and, when its contents are excluded, the summary files."""
+    result = [f"!{relative}done/"]
+    pattern = rule.split(":", 2)[2]
+    work = f"{project_prefix(project)}work"
+    directory_rules = {"done", "done/", f"{work}/done", f"{work}/done/", f"{work}/*"}
+    if pattern.lstrip("/") not in directory_rules:
+        result.append(f"!{relative}done/implementation-summary-*.md")
+    return result
+
+
+def summary_advice(project: Path, path: str, rule: str, *, local: bool) -> str:
+    """Give repair lines relative to the ignore file which Git actually used."""
+    source = rule.split(":", 1)[0]
+    prefix = project_prefix(project)
+    if source == ".gitignore":
+        managed = rule == managed_work_rule(git_root(project) or project, prefix)
+        if not local and managed:
+            return "Run specy-road upgrade --only stubs in this checkout."
+        lines = prefixed(_root_repair(project, path, rule, local), prefix)
+        location = ("below the managed block in the Git-root .gitignore" if managed else
+                    "after the deciding rule and below any managed block in the Git-root .gitignore")
+    elif source in (f"{prefix}work/.gitignore", f"{prefix}work/done/.gitignore"):
+        lines = ["!/implementation-summary-*.md"]
+        if source == f"{prefix}work/.gitignore" and path.startswith("work/done/"):
+            lines = _archive_repair(project, rule, "")
+        location = f"after the deciding rule in {source}"
+    else:
+        return f"Review the deciding rule {rule} for {prefix}{path}."
+    instruction = "add the following line" if len(lines) == 1 else "add the following lines"
+    return f"{instruction} {location}:\n" + "\n".join(lines)
+
+
 def summary_rule_notice(repo_root: Path, node_ids: list[str]) -> str | None:
-    """``validate``'s notice when ``implementation_summary: commit`` meets ``.gitignore`` rules ignoring the summary
-    of any of ``node_ids`` (this checkout's leaves)."""
-    if (_value(repo_root, "implementation_summary") or SUMMARY_COMMIT) != SUMMARY_COMMIT:
+    """Describe the effect and repair of each kind of summary conflict in this checkout."""
+    if configured_summary(repo_root) != SUMMARY_COMMIT:
         return None
-    found = summary_ignore_rules(repo_root, node_ids)
-    if not found:
+    paths = [make_path(i) for i in sorted(node_ids) for make_path in (summary_rel, archived_implementation_summary_rel)]
+    conflicts = ignored_paths(repo_root, paths)
+    if not conflicts:
         return None
-    named = "; ".join(f"{summary_rel(i)} ({rule})" for i, rule in sorted(found.items())[:3])
-    more = f"; and {len(found) - 3} more" if len(found) > 3 else ""
-    return (f"{GIT_WORKFLOW_REL.as_posix()} implementation_summary is commit (set or default), but .gitignore "
-            f"ignores {len(found)} leaf summar{'y' if len(found) == 1 else 'ies'}: {named}{more}; the ignore rule "
-            "wins for those leaves: their executor prompts say to leave the summary uncommitted for the review "
-            "packet, never to force-add it. Set implementation_summary: local to say so, or drop the ignore rule "
-            "to commit summaries.")
+    lines = ["implementation_summary is commit. Set implementation_summary: local to keep summaries local."]
+    if any(not path.startswith("work/done/") for path in conflicts):
+        lines.append("For ignored active summaries the ignore rule wins: executor prompts request a local summary.")
+    if any(path.startswith("work/done/") for path in conflicts):
+        lines.append("An archive-only conflict keeps the commit prompt. Normal finish cleanup can remove "
+                     "the tracked active summary without archiving it.")
+    advice = {}
+    for path, rule in list(conflicts.items())[:3]:
+        lines.append(f"{path} ({rule})")
+        advice[summary_advice(repo_root, path, rule, local=False)] = None
+    lines.extend(advice)
+    if len(conflicts) > 3:
+        lines.append(f"and {len(conflicts) - 3} more")
+    return "\n".join(lines)
 
 
 def warn_summary_rule(repo_root: Path, nodes: list[dict]) -> None:
     """Print :func:`summary_rule_notice` for the leaves of ``nodes`` as a stdout notice (``validate --strict``
     does not count it)."""
-    parents = {n.get("parent_id") for n in nodes}
-    if notice := summary_rule_notice(repo_root, [n["id"] for n in nodes if n["id"] not in parents]):
+    if notice := summary_rule_notice(repo_root, sorted(structural_leaf_ids(nodes))):
         print(f"notice: {notice}")
 
 

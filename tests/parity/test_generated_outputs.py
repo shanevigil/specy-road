@@ -104,16 +104,28 @@ REWORDED = {
 }
 
 
+ALLOWED_REMOVED = {
+    "notice: roadmap/git-workflow.yaml implementation_summary is commit (set or default), "
+    "but .gitignore ignores 1 leaf summary: work/implementation-summary-M1.1.md "
+    "(.gitignore:57:work/*); the ignore rule wins for those leaves: their executor prompts "
+    "say to leave the summary uncommitted for the review packet, never to force-add it. Set "
+    "implementation_summary: local to say so, or drop the ignore rule to commit summaries.": "specy_road/agent_ignores.py",
+}
+
+
 def test_the_one_upgrade_report_keeps_the_lines_it_reported_before() -> None:
     """The four-section report (M16.4.2) groups the same lines under new headings, nothing else.
 
     ``rc3-dry-run-before.txt`` is frozen at the commit before the report changed. The after report
-    holds exactly its lines plus :data:`ALLOWED_ADDED`, each caused by the file it names, with the
+    holds exactly its lines plus :data:`ALLOWED_ADDED`, each caused by the file it names, apart from :data:`ALLOWED_REMOVED`, with the
     :data:`REWORDED` hints in their new words; any other added or dropped line fails.
     """
     frozen = _reported_lines(GOLDEN / "upgrade" / "rc3-dry-run-before.txt")
     assert set(REWORDED) <= set(frozen)
     before = [REWORDED.get(line, line) for line in frozen]
+    for line, cause in ALLOWED_REMOVED.items():
+        assert (REPO / cause).is_file()
+        before.remove(line)
     after = _reported_lines(GOLDEN / "upgrade" / "rc3-dry-run.txt")
     assert after == sorted([*before, *ALLOWED_ADDED])
     assert all((REPO / cause).is_file() for cause in ALLOWED_ADDED.values())
