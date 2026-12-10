@@ -11,6 +11,7 @@ from specy_road.brief_generation import index as make_index
 from specy_road.git_workflow_config import (
     require_implementation_review_before_finish,
 )
+from specy_road.fs_atomic import split_lines
 from specy_road.git_subprocess import head_sha
 from specy_road.impact import impact_for_zones, section_lines
 from specy_road.workflow_prefs import implementation_summary_rule, summary_handling
@@ -122,7 +123,7 @@ def _leaf_planning_excerpt_lines(node: dict, root: Path) -> list[str]:
         return lines
     text = sheet.read_text(encoding="utf-8")
     _fm, body = split_frontmatter(text)
-    body_lines = body.strip().splitlines()
+    body_lines = split_lines(body.strip())   # on \n only: U+0085, U+2028, U+2029 stay in their line
     excerpt = body_lines[:_LEAF_EXCERPT_MAX_LINES]
     cap = _LEAF_EXCERPT_MAX_LINES
     lines.append(

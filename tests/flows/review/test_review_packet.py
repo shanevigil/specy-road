@@ -257,6 +257,7 @@ def test_the_packet_and_its_patch_keep_line_breaks(tmp_path: Path) -> None:
     commit_file(repo, "src/b.txt", BREAKS + "\n", "breaks")
     rp.main(["M1.1", "--repo-root", str(repo)])
     packet = (reviews_dir(repo, "M1.1") / PACKET_NAME).read_bytes().decode("utf-8")
+    assert f"**Title:** {BREAKS}" in packet   # the brief's lines are split on \n only
     assert f"# Review packet: `M1.1` — {BREAKS}" in packet and "\n+" + BREAKS.replace("\n", "\n+") + "\n" in packet
     rp.main(["M1.1", "--max-diff-lines", "1", "--repo-root", str(repo)])
     assert "\n+" + BREAKS.replace("\n", "\n+") + "\n" in (reviews_dir(repo, "M1.1") / rp.DIFF_NAME).read_bytes().decode("utf-8")

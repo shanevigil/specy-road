@@ -16,7 +16,7 @@ from typing import Any
 from specy_road.fs_atomic import insert_at_section_end, split_lines
 from specy_road.orchestration.records import read_text, write_text
 from specy_road.runtime_paths import project_template_root
-from specy_road.text_sections import LEVEL2_RE, find_section, normalize_heading
+from specy_road.text_sections import LEVEL2_RE, normalize_heading
 
 LESSONS_REL = Path("constraints") / "review-lessons.md"
 _SECTION = "lessons"
@@ -34,10 +34,21 @@ def bundled_header() -> str:
     return (project_template_root() / LESSONS_REL).read_text(encoding="utf-8")
 
 
+def _section_span(lines: list[str]) -> tuple[int, int]:
+    """``## Lessons``'s heading index and the index of the next ``## `` heading (or the end) in ``lines``, split
+    on ``\\n`` only; a missing section's heading index is ``len(lines)``."""
+    start = next((i for i, ln in enumerate(lines)
+                  if (m := LEVEL2_RE.match(ln)) and normalize_heading(m.group("title")) == _SECTION), len(lines))
+    return start, next((i for i in range(start + 1, len(lines)) if LEVEL2_RE.match(lines[i])), len(lines))
+
+
 def parse_lessons(text: str) -> list[dict[str, Any]]:
-    """Entries under ``## Lessons``, in file order: ``{rule, example?, from?}``."""
+    """Entries under ``## Lessons``, in file order: ``{rule, example?, from?}``. Lines are split on ``\\n`` only,
+    so a lone CR, U+0085, U+2028 or U+2029 inside a rule stays in that rule."""
     out: list[dict[str, Any]] = []
-    for line in (find_section(text, {_SECTION}) or "").splitlines():
+    lines = split_lines(text, keepends=True)
+    start, end = _section_span(lines)
+    for line in lines[start + 1:end]:
         if m := _ENTRY.match(line):
             out.append({"rule": m.group(1).strip()})
         elif out and (m := _SUB.match(line)):
@@ -77,12 +88,10 @@ def _insert_entry(text: str, block: str) -> str:
     :func:`specy_road.fs_atomic.insert_at_section_end` states; a last line with no newline gets one.
     """
     lines = split_lines(text.removesuffix("\n") + "\n", keepends=True)
-    start = next((i for i, ln in enumerate(lines)
-                  if (m := LEVEL2_RE.match(ln)) and normalize_heading(m.group("title")) == _SECTION), None)
-    if start is None:
+    start, end = _section_span(lines)
+    if start == len(lines):
         body = text.rstrip("\n")
         return f"{body}\n\n## Lessons\n\n{block}\n" if body else f"## Lessons\n\n{block}\n"
-    end = next((i for i in range(start + 1, len(lines)) if LEVEL2_RE.match(lines[i])), len(lines))
     return insert_at_section_end(lines, start, end, block)
 
 

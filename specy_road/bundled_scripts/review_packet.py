@@ -875,7 +875,7 @@ def build_packet(
     by_id = index(t.nodes)
     brief = render_brief(node_id, by_id, repo_root=root, include_history=False)
     paths, changed = changed_paths_section(root, t)
-    brief_lines = brief.rstrip().splitlines()
+    brief_lines = split_lines(brief.rstrip())   # on \n only: a title's or sheet's other breaks stay
     parts = [
         _header(root, t, integration_ref)
         + (_delta_section(root, prior) if prior else [FULL_MARK, ""] if full else []),

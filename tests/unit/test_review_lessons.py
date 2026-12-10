@@ -89,19 +89,25 @@ def test_add_lands_in_the_lessons_section_when_another_section_follows(tmp_path:
     )
 
 
-@pytest.mark.parametrize(("section", "added"), [
-    # the entry goes after the last entry; the CRLF blank line closing the section stays before the next one
-    ("- first\r\n\r\n", "- first\r\n- second\n\r\n"),
+INLINE = BREAKS.split("\n", 1)[1]   # the four breaks a line can hold
+
+
+@pytest.mark.parametrize(("section", "added", "rules"), [
+    # the entry goes after the last entry; the CRLF blank line closing the section stays before the next one;
+    # the first rule keeps its in-line breaks when read back
+    (f"- first {INLINE}\r\n\r\n", f"- first {INLINE}\r\n- second\n\r\n", [f"first {INLINE}", "second"]),
     # no entry yet: the CRLF blank line under the heading stays, the entry follows it, a blank line ends it
-    ("\r\n", "\r\n- second\n\n"),
+    ("\r\n", "\r\n- second\n\n", ["second"]),
 ])
-def test_add_keeps_each_line_break_in_the_lessons_file(tmp_path: Path, section: str, added: str) -> None:
+def test_add_keeps_each_line_break_in_the_lessons_file(tmp_path: Path, section: str, added: str,
+                                                        rules: list[str]) -> None:
     path = tmp_path / LESSONS_REL
     path.parent.mkdir(parents=True)
     head, tail = f"# Review lessons\r\n{BREAKS}\n## Lessons\r\n", f"## Retired\r\n\r\n{BREAKS}\n"
     path.write_bytes(f"{head}{section}{tail}".encode())
     assert _add(tmp_path, "second") == 0
     assert path.read_bytes().decode("utf-8") == f"{head}{added}{tail}"
+    assert [e["rule"] for e in read_lessons(path)] == rules
 
 
 def test_add_refuses_a_from_that_is_not_a_node_id(tmp_path: Path, capsys) -> None:
