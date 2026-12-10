@@ -132,7 +132,26 @@ def _changed_by(repo_root: Path, sha: str) -> list[str]:
     return (out or "").split()
 
 
-def reviewed_commit(repo_root: Path, ref: str, base: str | None) -> str | None:
+#: mark-implementation-reviewed's commit: chore(rm-<codename>): ...
+MARK_SUBJECT = "mark implementation reviewed"
+
+
+def _is_mark_stamp(repo_root: Path, sha: str, registry: str, codename: str) -> bool:
+    """Whether ``sha`` is ``codename``'s own mark stamp.
+
+    One parent, only the registry changed, and exactly the subject
+    ``mark-implementation-reviewed`` writes.
+    """
+    if not full_sha(repo_root, f"{sha}^1") or full_sha(repo_root, f"{sha}^2"):
+        return False
+    subject = git_text(["log", "-1", "--format=%s", sha], repo_root)
+    stamp = f"chore(rm-{codename}): {MARK_SUBJECT}"
+    return subject == stamp and _changed_by(repo_root, sha) == [registry]
+
+
+def reviewed_commit(
+    repo_root: Path, ref: str, base: str | None, codename: str | None = None
+) -> str | None:
     """The newest commit on ``ref`` that changed more than ``roadmap/registry.yaml``.
 
     Claim bookkeeping — the registration commit, and the commit
@@ -140,6 +159,12 @@ def reviewed_commit(repo_root: Path, ref: str, base: str | None) -> str | None:
     Skipping those keeps a review bound to the implementation it read, so the
     gate's own commit does not turn every review stale. Falls back to the tip
     when nothing past ``base`` changed real files.
+
+    With ``codename``, the trailing run of that leaf's own mark stamps is
+    dropped first and the rule applies to what is left, so the target is the
+    same before and after ``mark-implementation-reviewed`` even when nothing
+    past registration changed real files (a leaf whose code lives only in
+    sibling repositories). Dropping stamps down to ``base`` returns ``base``.
     """
     tip = full_sha(repo_root, ref)
     if not tip:
@@ -147,6 +172,12 @@ def reviewed_commit(repo_root: Path, ref: str, base: str | None) -> str | None:
     # git names changed paths from the repository root; the registry sits
     # under the project prefix in the nested layout.
     registry = project_prefix(repo_root) + REGISTRY_REL.as_posix()
+    if codename:
+        base_sha = full_sha(repo_root, base)
+        while tip != base_sha and _is_mark_stamp(repo_root, tip, registry, codename):
+            tip = full_sha(repo_root, f"{tip}^1") or tip
+        if tip == base_sha:
+            return tip
     span = [f"{base}..{tip}"] if base else ["-n", "20", tip]
     shas = (git_text(["log", "--first-parent", "--format=%H", *span], repo_root) or "").split()
     for sha in shas:
@@ -282,7 +313,7 @@ def resolve_target(
     if not full_sha(repo_root, use_ref):
         raise ReviewTargetError(f"cannot resolve {use_ref!r} to a commit")
     base = git_text(["merge-base", bref, use_ref], repo_root) if bref else None
-    commit = reviewed_commit(repo_root, use_ref, base)
+    commit = reviewed_commit(repo_root, use_ref, base, node.get("codename"))
     return ReviewTarget(node, nodes, entry, use_ref, commit, bref, base,
                         committed_zones=_zones_at(repo_root, node_id, commit))
 

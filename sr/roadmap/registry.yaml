@@ -178,13 +178,3 @@ entries:
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending
-  - codename: sibling-only-leaf-keeps-approvals-past-mark
-    node_id: M16.8.33
-    branch: feature/rm-sibling-only-leaf-keeps-approvals-past-mark
-    touch_zones:
-      - specy_road/review_target.py
-      - tests/flows/review/test_sibling_repo_approvals.py
-      - CHANGELOG.md
-    started: '2026-12-09'
-    owner: savigil
-    implementation_review: pending
