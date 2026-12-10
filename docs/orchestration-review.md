@@ -92,11 +92,18 @@ branch is readable. An unavailable branch is listed with its retry command.
 A batch containing only unavailable branches exits 1. If every readable pin
 matches or is absent and there are no skips, the command exits 0.
 
+The pin and its acceptance rely on the honour system. Someone with write access
+can forge a registration commit, and someone who can publish to integration
+can record a schema-valid acceptance there without the operator’s consent.
+The steering guard provides broader protection against such changes.
+
 ## What the review-policy fingerprint covers
 
 Pickup fingerprints the committed roster, substitutions and policy in
 `roadmap/orchestration.yaml` and the review switch in `roadmap/git-workflow.yaml`.
-Missing keys count as null. The registration commit identifies the pinned policy source.
+Missing keys count as null. The fingerprint excludes toolkit defaults and the
+local availability overlay in `orchestration.local.yaml`. The registration commit
+identifies the pinned policy source.
 
 The terminal displays the changes, their integration commits, the approval count
 and a request digest covering the selection and skips. Pass that full digest with
