@@ -5,6 +5,8 @@
 # leaves tracked.
 #
 # Runtime files under work/ stay local, including briefs, prompts and reviews.
+# A review records the commit it examined. Committing the review record would
+# move the branch past that reviewed commit.
 # Fresh projects explicitly keep implementation summaries local. Omitted or
 # explicit commit keeps active summaries and the entire work/done/ archive visible.
 #
