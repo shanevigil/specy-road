@@ -127,6 +127,7 @@ entries:
       - tests/parity/review_gate/cases/gate_rows.yaml
       - tests/parity/review_gate/test_review_gate_decision_table.py
       - docs/orchestration-review.md
+      - specy_road/review_delegate.py
     started: '2026-12-09'
     owner: savigil
     implementation_review: pending

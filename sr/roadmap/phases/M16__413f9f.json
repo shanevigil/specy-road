@@ -307,6 +307,10 @@
       "id": "M16.8.47",
       "node_key": "56b125af-5360-4107-bfb6-77f1aee98cbc",
       "parent_id": "M16.8",
+      "planned_test_changes": [
+        "removed-test: tests/flows/review/test_review_policy_pin.py::test_an_acceptance_counts_only_for_its_node_and_digests[pinned digest mismatch]",
+        "removed-test: tests/flows/review/test_review_policy_pin.py::test_an_acceptance_counts_only_for_its_node_and_digests[accepted digest mismatch]"
+      ],
       "planning_dir": "planning/M16.8.47_confirm-displayed-policy-change_56b125af-5360-4107-bfb6-77f1aee98cbc.md",
       "sibling_order": 43,
       "status": "Not Started",

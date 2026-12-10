@@ -118,7 +118,8 @@
         "tests/parity/golden/packet/over-budget-PACKET.md",
         "tests/parity/review_gate/cases/gate_rows.yaml",
         "tests/parity/review_gate/test_review_gate_decision_table.py",
-        "docs/orchestration-review.md"
+        "docs/orchestration-review.md",
+        "specy_road/review_delegate.py"
       ],
       "type": "task"
     },
