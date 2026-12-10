@@ -15,6 +15,9 @@ require_implementation_before_finish: true
 # Remove session files under work/ when closing a task (brief, prompt, implementation-summary).
 # Omit or set true for default; set false to keep those files (CLI --no-cleanup-work also skips).
 cleanup_work_artifacts_on_finish: true
+# Implementation summaries stay uncommitted in work/ (local); the review packet
+# reads them from the worktree. Maintainer decision 2026-11-09 (M22.65).
+implementation_summary: local
 # Optional: merge_request_requires_manual_approval: true
 # How finish-this-task lands work: pr | merge | auto. Declared explicitly rather
 # than left to the built-in default so the mode is never implicit. Change this to

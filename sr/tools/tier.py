@@ -24,7 +24,7 @@ RANK = {"plain": 0, "behavioural": 1, "trust": 2}
 TRUST = re.compile(r"^specy_road/(?:[^/]+/)*(review|finish|worker_(sandbox|runner|launch|resume)|runner|sandbox|launch|"
                    r"resume|harness_launch|secret|net|[^/]*signing|[^/]*policy_pin|mark_implementation_reviewed|"
                    r"orchestration_pinned|[^/]*tool_call_guard|[^/]*role_guard|guard|nested_repos_land|"
-                   r"[^/]*gui_settings_tokens|gui_app_routes_publish|llm_client)")
+                   r"[^/]*gui_settings_tokens|gui_app_routes_publish|llm_client|decision_publication)")
 # Gate code, for classification only (review rules v2, operator-approved 2026-11-11): the shadow replay records
 # `gate` when a trust path in the fix diff matches this, `other` otherwise. It never changes a tier; TRUST decides.
 GATE = re.compile(r"^specy_road/(?:[^/]+/)*(review|orchestration_pinned|mark_implementation_reviewed|finish|"

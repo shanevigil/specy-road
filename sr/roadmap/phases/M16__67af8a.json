@@ -429,6 +429,56 @@
         "tests/flows/orchestrate/test_grind_status.py"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: The three writers agree. Exercise `init project`, `specyrd init` including adding an agent pack later, and `upgrade` including `--only stubs`. In embedded and `sr/` projects, omitted and explicit `commit` make both summary paths addable with ordinary `git add`. Pickup and `prompt --role executor` request an explicit-path commit. With normal cleanup, `finish-this-task` archives the exact summary bytes in the bookkeeping commit. Fresh scaffolds and explicit `local` keep new summaries local. Verify briefs, reviews and worker state remain ignored, scaffold paths remain visible, text outside the markers is preserved, and a repeat run is idempotent.",
+        "A2: Full upgrade explains an actual rc6 repair once. Start with a literal rc6 block independent of the new writer. Require configured `commit`, intact markers containing the exact prefixed `work/*` without the summary exceptions, and at least one exact active or archived leaf path on which that managed rule was decisive and the replacement restores visibility. Use `--no-index` so the path need not exist. Full `upgrade --dry-run` prints “Would update `.gitignore` …” once under `== notices`. Real `upgrade` prints “Updated `.gitignore` …” once after the actual ignore-file write succeeds. Name the paths restored and say that already-tracked summaries need no re-add. A residual user conflict gets A3 advice. Fresh init, an rc3 block, explicit `local`, already-effective user re-includes, a repeat run and a refused `.gitignore` symlink produce no repair claim. Targeted refreshes use their ordinary write report. `upgrade --only stubs --diff` previews the exact prefixed change. The release regression starts with an ignored, untracked rc6 summary on disk. Preview preserves its bytes and the real index. It makes no claim that a file omitted from the mirror is missing from the checkout. Apply the upgrade, commit the repaired rules, add the surviving summary by its exact path, obtain review and finish. Read the archived bytes from the bookkeeping commit.",
+        "A3: `validate` and `finish` give advice that works for the deciding rule. In configured `commit`, check both exact paths for each leaf. Keep the bounded stdout notice with affected paths and Git’s `source:line:pattern`. An active conflict explains the local executor prompt. An archive-only conflict keeps the commit prompt and explains that normal finish cleanup can delete the tracked active file without an archive. Explicit `local` stays quiet in `validate`. Finish still reports a blocked archive on stderr for a historically tracked active summary. At HEAD, finish checks the destination, skips the move when ignored, then stages removal of the tracked source. Check whether Git excludes the `work` directory itself before choosing child advice. Probe `work` from the project or `<prefix>work` from the Git root, without a trailing slash. Honor a deciding negation. In this checkout `git -C sr check-ignore -v --no-index -- work work/` reports `sr/work/*` only for the trailing-slash spelling. A later user `work/` rule really does exclude the directory, even below a freshly repaired managed block. Read-only Git probes confirmed that child exceptions alone leave both summaries ignored in that case. The Git-root `.gitignore` excludes `work` itself, with or without a managed block: Below the markers and after the deciding rule, print the parent-repair sequence shown below. In `commit`, end it with the selected active and archive exceptions. In `local`, a finish archive opt-in needs only the selected archive exceptions after the scaffold lines. `work` is traversable and the stale managed `work/*` is decisive in configured `commit`: Run `specy-road upgrade --only stubs` in this checkout. Identify managed ownership from the source file and line inside the markers. Cover rc6, a linked checkout left behind by upgrade, and a scaffold switched from `local` to `commit`. `work` is traversable and a later Git-root rule blocks a `commit` path: Print the applicable literal active or archive exceptions after the culprit. Reopen `work/done/` for an excluded archive directory. If a rule excludes archive contents, also re-include `work/done/implementation-summary-*.md`. A deeper `.gitignore` decides the path: Name that file and print lines relative to it, after the culprit. In `work/.gitignore`, use the applicable `!/implementation-summary-*.md`, `!done/` and, for excluded contents, `!done/implementation-summary-*.md`. In `work/done/.gitignore`, use `!/implementation-summary-*.md`. Explicit `local`, historically tracked active summary, and the ordinary managed `work/*` blocks its archive: Print the literal archive opt-in below. A stub refresh reproduces the local block. New active summaries should continue to be ignored. Other sources or compound exclusions: Identify the affected path and deciding rule. For a configured-`commit` conflict, retain the option to set `implementation_summary: local`. Guarantee a pasteable repair for the single-conflict cases above. Parent-repair output, embedded `commit`, recommended archive choice, in this order: `!work/`, `work/*`, `!work/README.md`, `!work/.gitkeep`, `!work/*.template.md`, `!work/implementation-summary-*.md`, `!work/done/`. In `sr/`, render `!sr/work/`, `sr/work/*`, `!sr/work/README.md` and the remaining lines with the same prefix placement. Extend the applied-advice matrix with a managed block followed by a user `work/` and the equivalent `sr/work/`. Apply the emitted lines verbatim. Ordinary `git add -- <active> <archive> <README>` must succeed, while a brief and review state are still ignored. Also retain the case without a managed block and the traversable-parent cases. Local finish output, recommended archive choice, embedded example: `[warn] The archive path work/done/implementation-summary-M1.1.md is ignored. With normal cleanup, this bookkeeping commit removes the tracked active summary. To archive tracked summaries on a future finish, add the following line below the managed block in the Git-root .gitignore:`, `!work/done/`. Render the actual leaf path. In a nested project the rule is literally `!sr/work/done/`. Extend the existing public finish regression with one `local` scenario: track the active summary before enabling the local block, finish and assert the warning, deletion and absent archive. In an equivalent pre-finish checkout, apply the printed advice, commit it before review, and finish. Assert `git show HEAD:<prefixed-archive-path>` returns the original bytes and a new active summary remains ignored. This proves recovery without asking the adopter to repeat an already-completed finish.",
+        "A4: Untrack suggestions protect committed evidence. Keep protected matches in the bounded factual list, labeled as retained. Build the arguments for `git rm --cached -- …` separately. In both summary modes, including user overrides, protect top-level active summaries, archived summaries and tracked leaf worker logs when `track_worker_logs` is `events` or `full`. A mixed case offers the tracked brief. An all-protected case emits no removal command. Filter before selecting up to `MATCH_LIMIT` eligible arguments, preserve shell quoting, and count only additional eligible paths in the actionable overflow. Label `git ls-files -ci --exclude-standard` as a read-only inventory that may include protected paths. Upgrade only prints the command. Cover the real full upgrade and the index-aware estimates from `upgrade --only stubs --dry-run`, `init project --dry-run` and `specyrd init --dry-run`. Full `upgrade --dry-run` uses a mirror with an empty index for the ignore report. Its separate tracked-`work/` notice reads the real index. In `commit`, active summaries and visible archive files alone produce no count. One tracked active summary, one archived summary, one adopter-created `work/mine.template.md` and one brief count as 2 in the separate notice. The counted files are the adopter template and brief. Preserve the existing `local` fixture’s counts of 1 and then 3.",
+        "A5: Adopter recovery is documented. `docs/upgrading.md` gives the rc6 repair and three recovery cases. A path still in `git ls-files` needs no re-add. For an existing untracked copy the adopter wants to retain, repair the rules, then `git add -- <exact-path>`. For an already-finished leaf, recover a never-committed copy from the main checkout’s `work/reviews/<ID>/implementation-summary-<ID>.md` when present, or a formerly tracked summary from the feature commit. Restore the selected bytes to the intended active or archive path. Align the workflow and install guides, managed-block comment and scaffold comments with the chosen rules. Add one sentence to `suggested_prompts/bootstrap-roadmap.md` explaining fresh explicit `local` and omitted or explicit `commit`.",
+        "A6: Estimated net change: +150–300 lines across code, tests and guidance. Informational."
+      ],
+      "codename": "preserve-committed-summaries",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.55",
+      "node_key": "aaca2677-3e54-4ef2-b4d9-0b8119e588c5",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.55_preserve-committed-summaries_aaca2677-3e54-4ef2-b4d9-0b8119e588c5.md",
+      "sibling_order": 53,
+      "status": "Not Started",
+      "title": "Upgrade preserves committed implementation summaries",
+      "touch_zones": [
+        "specy_road/agent_ignores.py",
+        "specy_road/workflow_prefs.py",
+        "specy_road/ignore_report.py",
+        "specy_road/init_project.py",
+        "specy_road/finish_work_artifacts.py",
+        "specy_road/bundled_scripts/refresh_stubs.py",
+        "specy_road/bundled_scripts/upgrade.py",
+        "specy_road/bundled_scripts/upgrade_plan.py",
+        "specy_road/templates/project/.gitignore",
+        "specy_road/templates/project/work/README.md",
+        "specy_road/templates/project/roadmap/git-workflow.yaml",
+        "docs/git-workflow-preferences.md",
+        "docs/git-workflow.md",
+        "docs/install-and-usage.md",
+        "docs/upgrading.md",
+        "suggested_prompts/bootstrap-roadmap.md",
+        "tests/cli/test_specyrd_init.py",
+        "tests/flows/init/test_agent_ignores.py",
+        "tests/flows/init/test_init_project_gitignore.py",
+        "tests/flows/init/test_refresh_stubs.py",
+        "tests/flows/init/test_upgrade.py",
+        "tests/flows/init/test_upgrade_preview.py",
+        "tests/flows/decisions/test_project_preferences.py",
+        "tests/flows/finish/test_finish_work_cleanup.py",
+        "tests/flows/finish/test_finish_summary_archive.py",
+        "tests/parity/test_generated_outputs.py",
+        "tests/parity/golden/upgrade/rc3-dry-run.txt"
+      ],
+      "type": "task"
     }
   ]
 }
