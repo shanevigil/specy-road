@@ -346,7 +346,8 @@
         "A2: A completed replay returns its original receipt. A reclaimed leaf, wider set, moved uncarried candidate, changed policy/finding or missing bound input refuses before writing. Installed rules require specific operator direction following the offer. A generic overnight instruction grants no authority under those rules.",
         "A3: `review status ID --json` from a marker-free clone returns publication, object, canonical offer, effects, recorder, channel, quote, locator and recorder-attested/independently unresolved status. A later reader can recompute the digest without a local walkthrough.",
         "A4: Human-only defer/criterion/risk/plan/release actions cannot use this contract. Map `review accept-policy → review accept-policy --quote --session`, parent `review` help, and `old:\"\" → review operator-decision` for updated audit help/transcript. The `.50` leaf flag rules are already enforced. Include moved-candidate replay in the operator cases.",
-        "A5: Estimated +60 to +160 lines."
+        "A5: Estimated +60 to +160 lines.",
+        "If this leaf edits `agents-md-block.md` after M16.8.58, it also measures the default AGENTS.md stub at 0.3.1rc67 and fits within the approved stub cap (17 lines / 2,611 bytes), or brings an exact cap change to the maintainer and lands it with its own edit."
       ],
       "codename": "record-quoted-acceptance",
       "dependencies": [
@@ -394,7 +395,8 @@
         "docs/orchestration-review.md",
         "docs/grind-session.md",
         "suggested_prompts/bootstrap-governance.md",
-        "suggested_prompts/bootstrap-agents-md.md"
+        "suggested_prompts/bootstrap-agents-md.md",
+        "tests/repo/test_enforced_rules_pointers.py"
       ],
       "type": "task"
     },
@@ -441,7 +443,7 @@
         "A1: Same-repository worktree. Create a branch or detached linked worktree inside the scan depth, outside the skipped `work/` tree. With no independent sibling or unrelated warning, `validate --strict` passes. Fresh READY and REVIEW omit `sibling_heads`. Moving or dirtying that checkout leaves an approval current at the reviewed commit and permits otherwise eligible bookkeeping carry. A historical review explicitly recording the old worktree path becomes stale under the exact-map comparison. A fresh review resolves it. Preserve historical and signed records.",
         "A2: Independent repositories. In a mixed checkout, READY and REVIEW record the project-relative paths and HEADs of an eligible independent repo and its foreign linked worktree, even at the same commit SHA as the project. Exclude the project’s own linked checkout. Through `review status`, check current approval for clean, unchanged evidence, stale approval after dirt or movement, and refusal to carry over a bookkeeping commit while an independent sibling exists. Preserve configured-repo, literal-path, tracked/ignored and existing submodule-index behavior.",
         "A3: Exact warning membership. Set up three independent, unconfigured repos. Ignore `cache/` containing `cache/tool`. Ignore `visible/`, then re-include it with `!visible/`, with `visible/api` underneath. Directly ignore a root-level clone `reference/`. Ordinary `validate` emits one stderr warning with exactly `(reference, visible/api)`, in that order. `visible/api` must appear. `cache/tool` must be absent. With only `cache/tool`, there is no sibling warning. Exercise the same result under `sr/`, with project-relative names. Probe the proper containing directory from the project root and honor Git’s final negation. Fresh evidence in the mixed case contains all three independent repos, and `cache/tool` alone still prevents otherwise eligible carry.",
-        "A4: Rendered load order. Fresh `init project` and `upgrade --only stubs` produce a blank line on both sides of `By task:`. The installed Markdown renders items 0–3, a separate paragraph, then items 4–6. Keep the blank after each heading, remove the spare blank between task-loop bullets and join the precedence paragraph’s existing soft wrap. Mirror the edit in provenance, update the assertion for `stop\\nand ask a human`, assert the list boundary and check repeat-upgrade idempotence. I measured the proposed edit in memory: the raw template goes from 9,334 to 9,335 bytes, the rendered file from 9,494 to 9,495 bytes, both at 68 lines. The enforced cap is 68 lines / 9,496 rendered bytes. The rc3 transcript records only the filename for this change.",
+        "A4: Rendered load order. Fresh `init project` and `upgrade --only stubs` produce a blank line on both sides of `By task:`. The installed Markdown renders items 0–3, a separate paragraph, then items 4–6. Keep the blank after each heading, remove the spare blank between task-loop bullets and join the precedence paragraph’s existing soft wrap. Mirror the edit in provenance, update the assertion for `stop\\nand ask a human`, assert the list boundary and check repeat-upgrade idempotence. I measured the proposed edit in memory: the raw template goes from 9,334 to 9,335 bytes, the rendered file from 9,494 to 9,495 bytes, both at 68 lines. At M16.8.56 landing the enforced cap was 68 lines / 9,496 rendered bytes. M16.8.58 retains the 68-line check and removes the byte cap. The rc3 transcript records only the filename for this change.",
         "A5: Estimated net change: +45–100 lines across discovery, tests and guidance. Informational."
       ],
       "codename": "nested-repo-warning-and-load-order",
