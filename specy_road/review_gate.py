@@ -538,6 +538,9 @@ def evaluate_gate(repo_root: Path, node: dict[str, Any], commit: str | None, *,
         if not review.ok:
             result.invalid.append(review)
             continue
+        if contract.milestone and review_commit(result, repo_root, review) != result.commit:
+            result.stale.append(review)
+            continue
         if (at := _judged_at(result, repo_root, node, review, fix, fix_why)) is None:
             continue
         counted, why = _eligibility(repo_root, config, node, review, today)

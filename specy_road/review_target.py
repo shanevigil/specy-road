@@ -32,7 +32,6 @@ from specy_road.roadmap_graph import load_roadmap
 from specy_road.git_changed_paths import diff_paths
 from specy_road.git_subprocess import git_stdout, git_text, local_branch_exists, run_bytes
 from specy_road.git_workflow_config import resolve_integration_defaults
-from specy_road.registry_remote_overlay_merge import PER_SHOW_TIMEOUT_S, read_registry_at_ref
 from specy_road.registry_yaml import REGISTRY_REL, dump_registry_text, read_registry, registry_path
 from specy_road.roadmap_json import nodes_from_chunk_doc
 from specy_road.runtime_paths import project_prefix
@@ -171,6 +170,8 @@ def _stamp_row(doc: dict | None, node: dict) -> dict | None:
 
 def is_mark_stamp(root: Path, sha: str, node: dict) -> bool:
     """Recognize the mark command's exact registry rewrite, including its unchanged file mode."""
+    from specy_road.registry_remote_overlay_merge import PER_SHOW_TIMEOUT_S, read_registry_at_ref
+
     registry = project_prefix(root) + REGISTRY_REL.as_posix()
     if not _is_mark_stamp(root, sha, registry, node.get("codename")):
         return False

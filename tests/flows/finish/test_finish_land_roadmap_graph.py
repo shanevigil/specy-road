@@ -16,10 +16,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
-from specy_road.review_files import load_review, review_path
-from specy_road.review_target import resolve_target
-from tests.support.extracted.review_override import ROSTER
 from specy_road.roadmap_chunk_utils import load_json_chunk, write_json_chunk
 from tests.helpers import REPO, script_subprocess_env
 from tests.support.review import (
@@ -28,7 +24,6 @@ from tests.support.review import (
     git_root_relative,
     make_layout_finish_repo,
     prepare_layout_merge_mode_remote,
-    review_text,
     git,
 )
 from tests.support.extracted.finish_merge_mode import merge_mode_finish_repo
@@ -300,6 +295,8 @@ def _add_task(project: Path, node_id: str, title: str) -> None:
 
 def _claimed_project(tmp_path: Path) -> Path:
     """Start with the installed scaffold and a claimed add-node task under a nested root."""
+    from tests.support.extracted.review_override import ROSTER
+
     repo = tmp_path / "checkout"
     git(tmp_path, "init", "-q", "-b", "main", str(repo))
     git(repo, "config", "user.email", "t@example.com")
@@ -347,6 +344,8 @@ def _reconcile_project(project: Path) -> str:
 
 def _record_evidence(project: Path, tmp_path: Path, evidence: str, reviewed: str) -> None:
     """File either two eligible agent reviews or a single operator settlement."""
+    from tests.support.review import review_text
+
     if evidence == "decision":
         _run(project, "review", "operator-decision", "M1.2", "--decision", "approve",
              "--quote", "accept this implementation", "--session", "operator-session")
@@ -369,6 +368,10 @@ def test_finish_across_reviewed_roadmap_merge(
     tmp_path: Path, monkeypatch, evidence: str, stamp_first: bool, source_at: str | None,
 ) -> None:
     """The same evidence authorizes either ordering of a real stamp and neutral reconciliation."""
+
+    from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
+    from specy_road.review_files import load_review, review_path
+    from specy_road.review_target import resolve_target
 
     monkeypatch.delenv(ROLE_ENV, raising=False)
     project = _claimed_project(tmp_path)
