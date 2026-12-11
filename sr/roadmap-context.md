@@ -115,7 +115,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.39` Warn when a Codex worker runs without project-local hooks `codex-worker-project-hooks-warning` — task — **Complete**
     - `M16.8.40` Classify Cursor shell denials from direct refusal diagnostics `cursor-shell-denial-evidence` — task — **Complete**
     - `M16.8.41` Committed authority and schema `committed-leaf-decisions` — task — **Complete**
-    - `M16.8.42` Prove roadmap reconciliation `reviewed-roadmap-merge` — task — **Not Started**
+    - `M16.8.42` Prove roadmap reconciliation `reviewed-roadmap-merge` — task — **Complete**
     - `M16.8.43` Propagate child roles and identify direct callers `prompt-child-orchestration-role` — task — **Complete**
     - `M16.8.44` Resolve trusted review tier `committed-review-tier` — task — **Complete**
     - `M16.8.45` Operator leaf decisions and solo closure `operator-decides-leaf-outcome` — task — **Not Started**
@@ -131,6 +131,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.57` Keep claims and settlements valid across scheduling edits `pin-review-rules-only` — task — **Not Started**
     - `M16.8.55` Upgrade preserves committed implementation summaries `preserve-committed-summaries` — task — **Complete**
     - `M16.8.56` Review and validation recognize same-repository worktrees, and the agent load order renders correctly `nested-repo-warning-and-load-order` — task — **Complete**
+    - `M16.8.58` One terms list, kept consistent, and agents ask when a person's wording is ambiguous `terms-list` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -420,7 +421,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.42` on `feature/rm-reviewed-roadmap-merge` since 2026-12-10
 - `M16.8.45` on `feature/rm-operator-decides-leaf-outcome` since 2026-12-10
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
@@ -437,7 +437,7 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `.github` **flagged** | 2 | 0 | 6.50 | 100% | 7 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `AGENTS.md` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 29 | 0 | 2.83 | 66% | 13 | 2 |
+| `CHANGELOG.md` **flagged** | 28 | 0 | 2.89 | 68% | 13 | 2 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 2 | 0 | 5.00 | 100% | 4 | 0 |

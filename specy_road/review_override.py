@@ -19,13 +19,10 @@ object. Operator words are preserved for audit. The structured effect identifies
 settled finding and shortfall independently of prose in the entry.
 
 The bookkeeping carry (section below) decides whether a later commit leaves an approval in force.
-Operator decisions call :func:`only_planning_or_review_bookkeeping_since` without ``records`` and
-keep today's rule: this leaf's own sheet, its implementation summary and its review files, and never
-a merge. Review records pass ``records=True`` (the gate's :func:`count_at_later_commit`). That carry
-also accepts project-relative roadmap and planning paths, and a two-parent merge from the
-integration branch whose non-bookkeeping diff is unchanged. It refuses when this leaf's acceptance,
-touch zones or tier changed, when its sheet has no tier value, or when the graph or sheet cannot be
-read.
+Operator decisions allow ordinary edits to the leaf's sheet, summary and review files.
+Agent records also allow roadmap bookkeeping when the committed sheet has a recognized tier.
+Both require each intervening step to preserve the keyed leaf and its tier. A genuine stamp
+or a proved integration merge can retain an unchanged readable sheet with no tier.
 
 The command handler (``cmd_operator_decision``) lives in
 :mod:`specy_road.bundled_scripts.review_cli`: it loads the roadmap through the public loader,
@@ -49,22 +46,23 @@ from specy_road.orchestration.records.decisions import (
     DECISIONS_REL, STANDING_RULE, committed_decisions, decision_publication_commit, decisions_path,
     next_decision_id, read_decisions, standing_rule_active, write_decisions,
 )
-from specy_road.git_subprocess import git_stdout, git_text
+from specy_road.git_subprocess import git_text
 from specy_road.merged_branch import merged_into
 from specy_road.orchestration import (
     Landed, commit_ledger_entry, decision_by_id, integration_preflight, preview_ledger_entry, recorder, role_refusal,
 )
 from specy_road.operator_decision import (
-    build_approval, committed_claim, committed_project_tree, committed_root_commit, integration, offer_bound_here,
-    request_item,
+    build_approval, committed_blob, committed_claim, committed_project_tree, committed_root_commit,
+    integration, offer_bound_here, request_item,
 )
-from specy_road.git_changed_paths import diff_paths
+from specy_road.git_changed_paths import ordinary_blob_paths
+from specy_road.registry_remote_overlay_merge import PER_SHOW_TIMEOUT_S, read_registry_at_ref
 from specy_road.review_files import REVIEWS_REL, ReviewFile, project_of, reviews_dir
 from specy_road.review_policy_pin import policy_digest, policy_source
-from specy_road.review_target import full_sha
-from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
+from specy_road.review_target import full_sha, is_mark_stamp
+from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref, merge_reconciliation_problem
 from specy_road.runtime_paths import project_prefix, rebase_to_project
-from specy_road.sibling_repos import Sibling, literal_pathspec, sibling_repos
+from specy_road.sibling_repos import Sibling, sibling_repos
 from specy_road.text_sections import find_section, review_tier
 
 if TYPE_CHECKING:   # review_gate imports this module
@@ -112,8 +110,9 @@ def _applicable_rule(entry: dict, node_id: str) -> bool:
 def _outcome_applies(root: Path, entry: dict, entries: list[dict], node: dict, gate: GateResult, oid: str) -> bool:
     approval = entry["approval"]
     at = approval["effect"]["candidate"]
-    if entry["node"] != node["id"] or (at != gate.commit and not only_planning_or_review_bookkeeping_since(
-            root, node, at, gate.commit)):
+    if entry["node"] != node["id"] or (at != gate.commit and (
+            _siblings(gate, root) or not only_planning_or_review_bookkeeping_since(
+                root, node, at, gate.commit, integration_oid=oid))):
         return False
     material = request_item(entries, approval)["material"]
     if not offer_bound_here(root, policy_source(root)[0], oid, approval, material):
@@ -544,7 +543,8 @@ CARRY_NOTE = ("; approvals still count (only roadmap, planning or review bookkee
               "the reviewed commit)")
 
 # Review policy a reviewer must see. Under roadmap/, but not bookkeeping.
-_POLICY = ("roadmap/orchestration.yaml", "roadmap/git-workflow.yaml", DECISIONS_REL.as_posix())
+_POLICY = ("roadmap/orchestration.yaml", "roadmap/orchestration.local.yaml", "roadmap/git-workflow.yaml",
+           "roadmap/manifest.json", DECISIONS_REL.as_posix())
 
 
 def _leaf_files(node: dict[str, Any]) -> tuple[str, str]:
@@ -558,127 +558,55 @@ def _is_leaf_file(rel: str, node: dict[str, Any]) -> bool:
     return rel == summary or rel == handoffs or rel.startswith(f"{handoffs}/")
 
 
-def _carries_path(rel: str | None, node: dict[str, Any]) -> bool:
-    """A project-relative path the wider carry accepts. ``None`` is outside the project."""
-    if not rel or rel in _POLICY:
-        return False
-    if rel in ("roadmap.md", "roadmap-context.md") or rel.startswith(("roadmap/", "planning/")):
-        return True
-    return _is_leaf_file(rel, node)
+def protected_review_path(path: str, rel: str | None) -> bool:
+    """Whether leaf-side edits to this Git-root path require fresh evidence."""
+    return path == ".specyrd/manifest.json" or rel in _POLICY
 
 
-def _narrow_since(repo_root: Path, node: dict[str, Any], approved: str, commit: str | None) -> bool:
-    """Today's predicate: this leaf's sheet, summary and review files, and never a merge.
-
-    A missing ``commit``, a range that is not ancestral, any merge, or any other path is false.
-    """
-    if not commit:
-        return False
-    if not merged_into(repo_root, approved, commit):
-        return False
-    if git_text(["rev-list", "--merges", f"{approved}..{commit}"], repo_root):
-        return False
-    paths = diff_paths(repo_root, f"{approved}..{commit}")
+def _ordinary_carries(root: Path, parent: str, sha: str, node: dict, records: bool) -> bool | str:
+    """Apply the path allowances of this evidence type to one ordinary commit."""
+    paths = ordinary_blob_paths(root, parent, sha)
     if paths is None:
         return False
-    pd = (node.get("planning_dir") or "").strip().strip("/")
-    if not pd:
-        return False
-    prefix = project_prefix(repo_root)
+    prefix = project_prefix(root)
     for path in paths:
         rel = rebase_to_project(path, prefix)
-        if rel is None or (rel != pd and not _is_leaf_file(rel, node)):
+        if protected_review_path(path, rel):
             return False
-    return True
-
-
-def _parents(repo_root: Path, sha: str) -> list[str] | None:
-    """Parent shas of ``sha``, or ``None`` when git cannot answer."""
-    text = git_text(["rev-list", "--parents", "-n", "1", sha], repo_root)
-    if not text:
-        return None
-    parts = text.split()
-    return parts[1:] if parts[0] == sha else None
-
-
-def _on_integration(repo_root: Path, sha: str) -> bool:
-    """Whether ``sha`` is on the integration history the review policy is read from."""
-    ref, err = policy_source(repo_root)
-    if err or not ref:
-        return False
-    return merged_into(repo_root, sha, ref)
-
-
-def _diff_spec(path: str, prefix: str, node: dict[str, Any]) -> str | None:
-    """A pathspec for one non-bookkeeping path, or ``None`` when the path carries."""
-    rel = rebase_to_project(path, prefix)
-    if _carries_path(rel, node):
-        return None
-    return f":(top,literal){path}" if rel is None else literal_pathspec(rel)
-
-
-def _code_diff(repo_root: Path, left: str, right: str, node: dict[str, Any]) -> str | None:
-    """The ``--full-index`` diff of non-bookkeeping paths, or ``None`` when git cannot answer.
-
-    Bookkeeping paths are left out, including this leaf's summary and review files. Policy files
-    stay in. Both sides of a comparison use this, so equal results are byte-identical.
-    """
-    paths = diff_paths(repo_root, left, right)
-    if paths is None:
-        return None
-    prefix = project_prefix(repo_root)
-    specs = sorted({spec for path in paths if (spec := _diff_spec(path, prefix, node))})
-    if not specs:
-        return ""
-    return git_stdout(
-        ["diff", "--full-index", "--no-color", "--no-ext-diff", left, right, "--", *specs],
-        repo_root)
-
-
-def _merge_keeps_code(repo_root: Path, sha: str, node: dict[str, Any]) -> bool:
-    """A two-parent integration merge whose non-bookkeeping diff matches the first parent's."""
-    parents = _parents(repo_root, sha)
-    if not parents or len(parents) != 2:
-        return False
-    first, second = parents
-    if not _on_integration(repo_root, second):
-        return False
-    base = git_text(["merge-base", first, second], repo_root)
-    if not base:
-        return False
-    before = _code_diff(repo_root, base, first, node)
-    after = _code_diff(repo_root, second, sha, node)
-    return before is not None and before == after
-
-
-def _ordinary_carries(repo_root: Path, parent: str, sha: str, node: dict[str, Any]) -> bool:
-    paths = diff_paths(repo_root, parent, sha)
-    if paths is None:
-        return False
-    prefix = project_prefix(repo_root)
-    return all(_carries_path(rebase_to_project(path, prefix), node) for path in paths)
-
-
-def _commits_carry(repo_root: Path, approved: str, commit: str, node: dict[str, Any]) -> bool:
-    """Every first-parent commit in the range is bookkeeping, or a code-neutral integration merge.
-
-    ``--first-parent`` does not walk commits the merge brought in; the diff comparison covers those.
-    Any other merge shape, an unrelated merge, or a failed git query refuses the whole range.
-    """
-    listed = git_text(["rev-list", "--first-parent", f"{approved}..{commit}"], repo_root)
-    if listed is None:
-        return False
-    for sha in listed.split():
-        parents = _parents(repo_root, sha)
-        if not parents or len(parents) > 2:
+        if not rel:
             return False
-        if len(parents) == 2:
-            if not _merge_keeps_code(repo_root, sha, node):
-                return False
+        if rel == node.get("planning_dir") or _is_leaf_file(rel, node):
             continue
-        if not _ordinary_carries(repo_root, parents[0], sha, node):
+        if not records:
+            return False
+        if rel == "roadmap/registry.yaml":
+            before, after = (read_registry_at_ref(root, rev, PER_SHOW_TIMEOUT_S)
+                             for rev in (parent, sha))
+            if before is None or before != after:
+                return f"{sha[:12]} changed the registry outside a verified mark"
+        elif rel not in ("roadmap.md", "roadmap-context.md") and not rel.startswith(("roadmap/", "planning/")):
             return False
     return True
+
+
+def _step_carries(root: Path, node: dict, sha: str, parents: list[str],
+                  records: bool, integration_oid: str | None) -> bool | str:
+    if len(parents) == 2:
+        first, second = parents
+        ref = integration_oid or policy_source(root)[0]
+        if not ref or not merged_into(root, second, ref):
+            return False
+        problem = merge_reconciliation_problem(root, first, second, sha, node)
+        return problem or _evidence_problem(root, first, sha, node, require_tier=False, merge=True) or True
+    if len(parents) != 1:
+        return False
+    parent = parents[0]
+    if is_mark_stamp(root, sha, node):
+        return _evidence_problem(root, parent, sha, node, require_tier=False) or True
+    ordinary = _ordinary_carries(root, parent, sha, node, records)
+    if ordinary is not True:
+        return ordinary
+    return _evidence_problem(root, parent, sha, node, require_tier=records) or True
 
 
 def _node_by_key(nodes: list[dict[str, Any]], node: dict[str, Any]) -> dict[str, Any] | None:
@@ -695,30 +623,34 @@ def _sheet_text(repo_root: Path, commit: str, node: dict[str, Any]) -> str | Non
     rel = node.get("planning_dir")
     if not isinstance(rel, str) or not rel.strip() or Path(rel).is_absolute() or ".." in Path(rel).parts:
         return None
-    cwd, tree = committed_project_tree(repo_root, commit)
-    return git_stdout(["show", f"{tree}:./{rel}"], cwd)
+    try:
+        cwd, tree = committed_project_tree(repo_root, commit)
+        return committed_blob(cwd, tree, rel)
+    except ValueError:  # layout or sheet is unreadable, including a symlink or gitlink
+        return None
 
 
 def _contract_problem(before: dict[str, Any], after: dict[str, Any]) -> str | None:
-    if before.get("acceptance") != after.get("acceptance"):
-        return "this leaf's acceptance changed"
-    if before.get("touch_zones") != after.get("touch_zones"):
-        return "this leaf's touch zones changed"
+    for field in sorted(before.keys() | after.keys()):
+        if field not in before or field not in after or (
+            json.dumps(before[field], sort_keys=True) != json.dumps(after[field], sort_keys=True)
+        ):
+            return f"this leaf's {field.replace('_', ' ')} changed"
     return None
 
 
-def _carry_tier_problem(old: str, new: str) -> str | None:
+def _carry_tier_problem(old: str, new: str, require_tier: bool) -> str | None:
     """Why the sheet's tier refuses the carry. A sheet with no tier value is not eligible."""
     old_tier, new_tier = sheet_tier(old), sheet_tier(new)
     if old_tier != new_tier:
         return "this leaf's tier changed"
-    if old_tier is None:
+    if require_tier and old_tier is None:
         return "this leaf's planning sheet has no tier value"
     return None
 
 
 def _evidence_problem(repo_root: Path, approved: str, commit: str,
-                      node: dict[str, Any]) -> str | None:
+                      node: dict[str, Any], *, require_tier: bool, merge: bool = False) -> str | None:
     """Why this leaf's own contract refuses a carry the paths would allow."""
     before, after = (
         _node_by_key(load_roadmap_nodes_at_ref(*committed_project_tree(repo_root, ref)) or [], node) for ref in (approved, commit)
@@ -730,28 +662,35 @@ def _evidence_problem(repo_root: Path, approved: str, commit: str,
     old, new = _sheet_text(repo_root, approved, before), _sheet_text(repo_root, commit, after)
     if old is None or new is None:
         return "this leaf's planning sheet cannot be resolved"
-    return _carry_tier_problem(old, new)
+    if merge and sheet_tier(old) is None and git_text(
+        ["diff", "--raw", approved, commit, "--", f":(literal){before['planning_dir']}"], repo_root
+    ) != "":
+        return "this leaf's planning sheet changed across the merge"
+    return _carry_tier_problem(old, new, require_tier)
 
 
 def only_planning_or_review_bookkeeping_since(
     repo_root: Path, node: dict[str, Any], approved: str, commit: str | None, *,
-    records: bool = False,
+    records: bool = False, integration_oid: str | None = None,
 ) -> bool | str:
-    """Whether ``approved..commit`` keeps an approval.
-
-    Without ``records`` (operator decisions), today's rule: a bool, false for a merge or any path
-    other than this leaf's sheet, summary and review files. With ``records``, the wider carry: true
-    when it holds, false when the paths or a merge do not qualify, or a reason string when this
-    leaf's acceptance, zones, tier (including a sheet with no tier value), graph or sheet refuses
-    it.
-    """
-    if not records:
-        return _narrow_since(repo_root, node, approved, commit)
+    """Check every step from the evidence to the candidate along its first-parent chain."""
     if not commit or not merged_into(repo_root, approved, commit):
         return False
-    if not _commits_carry(repo_root, approved, commit, node):
-        return False
-    return _evidence_problem(repo_root, approved, commit, node) or True
+    lines = git_text(["rev-list", "--first-parent", "--reverse", "--parents",
+                      f"{approved}..{commit}"], repo_root)
+    previous = approved
+    for line in (lines or "").splitlines():
+        sha, *parents = line.split()
+        if not parents or parents[0] != previous:
+            return False
+        try:
+            verdict = _step_carries(repo_root, node, sha, parents, records, integration_oid)
+        except ValueError:  # malformed committed project manifest
+            return False
+        if verdict is not True:
+            return verdict if records else False
+        previous = sha
+    return previous == commit
 
 
 def _siblings(result: Any, repo_root: Path) -> list[Sibling]:
@@ -821,7 +760,7 @@ def count_at_later_commit(result: Any, repo_root: Path, node: dict[str, Any],
     if sha == result.commit:
         return True
     carried = only_planning_or_review_bookkeeping_since(repo_root, node, sha, result.commit,
-                                                        records=True)
+                                                        records=True, integration_oid=result.integration_oid)
     if carried is True:
         if not siblings:
             result.bookkeeping_carry = True

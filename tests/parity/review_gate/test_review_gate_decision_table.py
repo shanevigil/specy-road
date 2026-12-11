@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.support.cli import run_cli
 from tests.support.review import NODE, commit_file, make_review_repo, review_output, git
 from tests.support.extracted.review_defer import bound_ledger
 
@@ -189,6 +190,15 @@ class Leaf:
         ledger = yaml.safe_load(git(self.repo, "show", "dev:roadmap/decisions.yaml"))
         assert ledger["entries"][-1]["approval"]["action"] == "leaf-outcome"
         assert not list(self.reviews().glob("OPERATOR-*.yaml"))
+
+    def mark(self) -> None:
+        """Stamp the published operator decision through the executor command."""
+        result = run_cli(["mark-implementation-reviewed", "--yes", "--allow-missing-summary",
+                          "--repo-root", str(self.repo)], cwd=self.repo)
+        assert result.returncode == 0, result.stdout + result.stderr
+
+    def merge_integration(self) -> None:
+        git(self.repo, "merge", "--no-ff", "--no-edit", "refs/heads/dev")
 
     def run(self, step: dict[str, Any]) -> None:
         (op, arg), = step.items()

@@ -167,12 +167,20 @@ def test_the_decision_holds_across_bookkeeping_only(tmp_path: Path, capsys, path
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
     _block(repo)
     assert _decide(repo) == 0
-    commit_file(repo, SHEET, PLAIN, "sheet only")   # bookkeeping: the decision still holds
+    commit_file(repo, SHEET, (repo / SHEET).read_text().replace("Do the thing.", "Clarified."), "sheet only")   # bookkeeping: the decision still holds
     assert _status(repo, capsys)[1]["state"] == "approved"
     commit_file(repo, path, (repo / path).read_text() + "# more\n" if (repo / path).exists() else "b = 1\n", "code")
     assert _status(repo, capsys)[1]["state"] != "approved"
     _block(repo)   # the same block at the new commit counts
     assert _blockers(repo) == ["opus"]
+
+
+def test_tier_change_revokes_operator_decision(tmp_path: Path, capsys) -> None:
+    repo = make_review_repo(tmp_path, orchestration=ROSTER)
+    assert _decide(repo) == 0
+    assert _status(repo, capsys)[1]["state"] == "approved"
+    commit_file(repo, SHEET, PLAIN, "assign a tier")
+    assert _status(repo, capsys)[1]["state"] != "approved"
 
 
 @pytest.mark.slow

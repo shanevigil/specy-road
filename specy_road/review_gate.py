@@ -86,7 +86,7 @@ from specy_road.review_gate_ready import (  # noqa: F401 — public names re-exp
 from specy_road.review_model_check import model_mismatch_problem
 from specy_road.review_override import (  # noqa: F401 — only_planning_... re-exported
     tier_permission_problem,
-    CARRY_NOTE, apply_operator_decisions, count_at_later_commit,
+    CARRY_NOTE, apply_operator_decisions, count_at_later_commit, protected_review_path,
     only_planning_or_review_bookkeeping_since, review_commit,
 )
 from specy_road.review_policy_pin import (  # noqa: F401 — review_required re-exported
@@ -148,6 +148,7 @@ class GateResult:
     accepted: list[str] = field(default_factory=list)
     settlements: list[dict] = field(default_factory=list)
     integration_oid: str | None = None
+    integration_ref: str | None = None
     settlement_digest: str | None = None
     shortfall_settled: bool = False   # an honoured operator decision names the approval shortfall
 
@@ -408,6 +409,8 @@ def _fix_range_problem(repo_root: Path, node: dict[str, Any], fix: FixOf) -> str
     handoffs = f"{REVIEWS_REL.as_posix()}/{node['id']}/"
     for p in paths:
         rel = rebase_to_project(p, prefix)
+        if protected_review_path(p, rel):
+            return f"{p} changed since the approval and requires fresh evidence"
         if rel != summary and not (rel or "").startswith(handoffs) and \
                 not in_zones(zones, p, prefix):
             return f"{p} is outside the touch zones at {fix.blocked[:12]}"
@@ -519,7 +522,7 @@ def evaluate_gate(repo_root: Path, node: dict[str, Any], commit: str | None, *,
     result = GateResult(node_id=node["id"], commit=full_sha(repo_root, commit),
                         required=int(policy["reviewers_required"]),
                         distinct_families=bool(policy["reviewers_distinct_families"]),
-                        config_error=err, config=config, integration_oid=ref)
+                        config_error=err, config=config, integration_oid=ref, integration_ref=source)
     contract = compare_contract(repo_root, node, result.commit, ref)
     result.contract_problem = contract.hold(repo_root)
     node = {**node, "acceptance": (contract.reviewed or {}).get("acceptance", [])}
@@ -534,6 +537,9 @@ def evaluate_gate(repo_root: Path, node: dict[str, Any], commit: str | None, *,
             review.errors.append(f"node_id is {review.data.get('node_id')!r}, not {node['id']!r}")
         if not review.ok:
             result.invalid.append(review)
+            continue
+        if contract.milestone and review_commit(result, repo_root, review) != result.commit:
+            result.stale.append(review)
             continue
         if (at := _judged_at(result, repo_root, node, review, fix, fix_why)) is None:
             continue
@@ -643,14 +649,18 @@ def gate_holds_at_head_or_exit(repo_root: Path, node: dict[str, Any]) -> None:
     """
     target = resolve_target_or_exit(repo_root, node["id"], "HEAD")
     gate = evaluate_gate(repo_root, node, target.commit, branch=(target.entry or {}).get("branch"))
+    if gate.integration_ref:
+        print(f"Review candidate {gate.commit} against integration {gate.integration_ref} "
+              f"({gate.integration_oid})")
     if gate.passed:
         return
     print(f"error: the review approval for {node['id']} no longer holds at this commit "
           f"({gate.summary()}).", file=sys.stderr)
     for problem in gate.problems():
         print(f"  - {problem}", file=sys.stderr)
-    print(f"  Re-review, then run specy-road mark-implementation-reviewed again "
-          f"(specy-road review status {node['id']}).", file=sys.stderr)
+    print(f"  Obtain fresh evidence for {gate.commit}, then run specy-road "
+          f"mark-implementation-reviewed again (specy-road review status {node['id']}).",
+          file=sys.stderr)
     raise SystemExit(1)
 
 
