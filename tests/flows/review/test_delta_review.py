@@ -53,6 +53,24 @@ def _why(repo: Path, model: str) -> str:
     return " ".join(why for r, why in gate(repo).ineligible if r.data["model"] == model)
 
 
+@pytest.mark.parametrize("path", [
+    "roadmap/decisions.yaml", "roadmap/manifest.json", ".specyrd/manifest.json",
+    "roadmap/orchestration.local.yaml", "roadmap/git-workflow.yaml", "src/a.py",
+])
+def test_reverting_a_substantive_step_requires_fresh_evidence(tmp_path: Path, path: str) -> None:
+    repo = make_review_repo(tmp_path, orchestration=ROSTER % "")
+    reviewed = commit_file(repo, NODE["planning_dir"], SHEET % "plain", "classify leaf")
+    for model in ("opus", "sol"):
+        file(repo, model, reviewed)
+    assert gate(repo).passed
+    changed = repo / path
+    content = changed.read_text() if changed.exists() else ""
+    commit_file(repo, path, content + "\n", "intervening change")
+    git(repo, "revert", "--no-edit", "HEAD")
+    assert git(repo, "rev-parse", "HEAD^{tree}") == git(repo, "rev-parse", reviewed + "^{tree}")
+    assert not gate(repo).passed
+
+
 def test_doc_and_test_paths() -> None:
     for p in ("docs/a.md", "README.rst", "src/tests/helpers.py", "pkg/x_test.go", "test_x.py", "web/a.spec.ts"):
         assert is_doc_or_test(p), p

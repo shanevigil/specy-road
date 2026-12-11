@@ -56,6 +56,7 @@ from specy_road.generated_files import (
 from specy_road.git_subprocess import git_code, git_ok
 from specy_road.registry_remote_overlay_merge import read_registry_at_ref
 from specy_road.registry_yaml import REGISTRY_REL, registry_path, write_registry
+from specy_road.review_policy_pin import policy_source, review_required
 from specy_road.runtime_paths import project_prefix
 
 #: Branch prefix a roadmap leaf's work lives on.
@@ -332,7 +333,12 @@ def resolvable_conflict(
         return [], None, git_output
     own, bookkeeping = branch_roadmap_edits(repo, graph, codename=codename)
     if own:
-        return [], None, own_roadmap_edit_refusal(own, branch, integration_branch)
+        ref = policy_source(repo)[0] if review_required(repo) else None
+        remedy = own_roadmap_edit_refusal(own, branch, ref or integration_branch)
+        if ref and ref.startswith("refs/remotes/"):
+            remote = ref.removeprefix("refs/remotes/").split("/", 1)[0]
+            remedy += f". Refresh the selected integration ref with `git fetch {remote}` before merging"
+        return [], None, remedy
     return graph, bookkeeping, None
 
 def merge_feature_deterministically(

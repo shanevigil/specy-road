@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tests.support.review import (
     NODE,
@@ -19,6 +20,7 @@ from tests.support.review import (
     git,
 )
 from tests.support.extracted.review_cli import ONE_AI, status
+from tests.support.extracted.review_override import ROSTER
 
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate
@@ -323,3 +325,55 @@ def test_wider_carry_on_a_nested_project(tmp_path: Path, capsys, row: str) -> No
     assert any("re-review" in problem for problem in st["problems"])
     if reason := _REASONS.get(row):
         assert reason in st["policy"], st["policy"]
+
+
+@pytest.mark.parametrize("resolution", [
+    "unchanged", "drop-node", "invent-node", "claim-zones", "claim-approved", "sheet-content",
+    "sheet-mode", "sheet-symlink", "generated-index", "generated-digest",
+])
+def test_merge_resolution_cannot_invent_or_drop_reviewed_content(tmp_path: Path, resolution: str) -> None:
+    """Both families reviewed the branch before integration added a node and its sheet."""
+    repo = make_review_repo(tmp_path, orchestration=ROSTER)
+    sha = git(repo, "rev-parse", "HEAD")
+    reviews = reviews_dir(repo, NODE["id"])
+    reviews.mkdir(parents=True)
+    for model in ("opus", "sol"):
+        (reviews / f"REVIEW-{model}.md").write_text(review_text(sha, model=model))
+    assert gate_fn(repo).approval_count == 2
+    other = {**NODE, "id": "M1.2", "codename": "other", "planning_dir": "planning/M1.2_other.md",
+             "node_key": "22222222-2222-5222-8222-222222222222"}
+    chunk = repo / "roadmap/phases/M1.json"
+    sheet = repo / other["planning_dir"]
+    git(repo, "switch", "-q", "dev")
+    chunk.write_text(json.dumps({"nodes": [NODE, other]}))
+    sheet.write_text("# Follow-up\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "register follow-up")
+    git(repo, "switch", "-q", "feature/rm-thing")
+    git(repo, "merge", "--no-commit", "dev")
+    if resolution in ("drop-node", "invent-node"):
+        extra = {**other, "id": "M1.3", "node_key": "33333333-3333-5333-8333-333333333333"}
+        chunk.write_text(json.dumps({"nodes": [NODE] if resolution == "drop-node" else [NODE, other, extra]}))
+    elif resolution.startswith("claim-"):
+        path = repo / "roadmap/registry.yaml"
+        claims = yaml.safe_load(path.read_text())
+        if resolution == "claim-zones":
+            claims["entries"][0]["touch_zones"] = ["*"]
+        else:
+            claims["entries"][0]["implementation_review"] = "approved"
+        path.write_text(yaml.safe_dump(claims))
+    elif resolution == "sheet-content":
+        sheet.write_text("# Unreviewed replacement\n")
+    elif resolution == "sheet-mode":
+        sheet.chmod(0o755)
+    elif resolution == "sheet-symlink":
+        sheet.unlink()
+        sheet.symlink_to(NODE["planning_dir"])
+    elif resolution.startswith("generated-"):
+        view = "roadmap.md" if resolution == "generated-index" else "roadmap-context.md"
+        (repo / view).write_text("# Invented index\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "merge integration")
+    gate = gate_fn(repo)
+    assert gate.passed == (resolution == "unchanged")
+    assert gate.approval_count == (2 if resolution == "unchanged" else 0)
