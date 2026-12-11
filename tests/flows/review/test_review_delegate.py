@@ -197,6 +197,9 @@ def test_refusals(tmp_path: Path, capsys) -> None:
     repo, _spec = delegate_repo(tmp_path)
     assert run_fn("review", "delegate", "M1.1", "--model", "nobody", "--repo-root", str(repo)) == 1
     assert "not in the roster" in capsys.readouterr().err
+    assert run_fn("review", "delegate", "M1.1", "--model", "human", "--repo-root", str(repo)) == 1
+    assert "Only agents review" in capsys.readouterr().err
+    assert load_run(repo, "M1.1", "human") is None
     # M21.21: a generic entry with no channels.cli is refused as `prompt --channel cli` refuses it, before --resume
     assert run_fn("review", "delegate", "M1.1", "--model", "plain", "--resume", "--repo-root", str(repo)) == 1
     assert "a generic reviewer needs a roster channels.cli" in capsys.readouterr().err

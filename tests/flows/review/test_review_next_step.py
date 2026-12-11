@@ -99,6 +99,7 @@ def test_spent_no_rca_no_analyst(tmp_path: Path, capsys) -> None:
     """R2: sol is the only independent reviewer and is unavailable, so no RCA prompt is named."""
     roster = ROSTER.replace("{id: sol, family: openai, roles: [reviewer]}",
                             "{id: sol, family: openai, roles: [reviewer], available: false}")
+    roster = roster.replace("roster:\n", "roster:\n  - {id: owner, family: human, roles: [reviewer]}\n")
     assert "available: false" in roster
     b = _row(_spent(tmp_path, roster)[0], capsys, "spent_no_rca_no_analyst", "blocked")
     assert "sol" not in b["next"].split("--why")[0]

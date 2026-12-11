@@ -21,7 +21,7 @@ from specy_road.brief_acceptance import acceptance_ids
 from specy_road.integrity_removals import REQUIRED_HEADING, missing_removal_entries, target_unplanned_removals
 from specy_road.operator_decision import ReviewContract, compare_contract
 from specy_road.review_policy_pin import policy_source
-from specy_road.review_files import HUMAN, load_review
+from specy_road.review_files import load_review
 from specy_road.review_target import ReviewTarget, full_sha, milestone_open_problem, same_commit
 
 NOT_A_DEFECT = "not a defect because"
@@ -335,9 +335,8 @@ def selected_contract(root: Path, target: ReviewTarget) -> ReviewContract:
 
 
 def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[dict | None, str | None]:
-    if ns.model == HUMAN or milestone_open_problem(t):   # a milestone with an open leaf takes no record yet
-        return None, milestone_open_problem(t) or ("a human review is filed only by the interactive approve in "
-                                                   "specy-road mark-implementation-reviewed, so an agent cannot file one")
+    if why := milestone_open_problem(t):
+        return None, why
     contract = selected_contract(root, t)
     if why := contract.hold(root):
         return None, why

@@ -38,10 +38,11 @@ def test_no_reviews_fails_default_policy(tmp_path: Path) -> None:
     assert "need 1 approvals at this commit, have 0" in g.problems()
 
 
-def test_one_human_approval_passes_default_policy(tmp_path: Path) -> None:
+def test_old_human_record_contributes_zero_under_default_policy(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path)
     _review(repo, "human")
-    assert _gate(repo).passed
+    gate = _gate(repo)
+    assert not gate.passed and gate.approval_count == 0
 
 
 def test_unrostered_model_does_not_count_under_default_roster(tmp_path: Path) -> None:
@@ -125,7 +126,7 @@ def test_broken_orchestration_config_fails_closed(tmp_path: Path) -> None:
     g = _gate(repo)
     assert not g.passed
     assert g.config_error
-    assert g.approval_count == 1
+    assert g.approval_count == 0
 
 
 @pytest.mark.parametrize(("rel", "blocks"), [

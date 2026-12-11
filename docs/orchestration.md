@@ -6,7 +6,7 @@
 **Not for:** choosing models or launching a leaf on another harness — [`orchestration-models.md`](orchestration-models.md) and [`orchestration-workers.md`](orchestration-workers.md).
 
 **Must know without reading on:**
-- The executor never reviews its own leaf, and the coordinator's own session is never a reviewer; every review record attests this and the gate checks it. The one exception is the default interactive human approval in `mark-implementation-reviewed`, which writes `REVIEW-human.md` with `is_coordinator: true` by design.
+- The executor never reviews its own leaf, and the coordinator's own session is never a reviewer; every review record attests this and the gate checks it. People decide whether to accept a leaf through an operator decision. A historical human record contributes zero approvals.
 - A review is a file under `work/reviews/<NODE_ID>/` bound to one commit; any later commit (other than one touching only `roadmap/registry.yaml`) makes it stale.
 - Order: `specy-road review packet <NODE_ID>` → `specy-road review record <NODE_ID> --model <roster id> --verdict approve|block --file notes.md` → `specy-road mark-implementation-reviewed` (`--yes` never creates a review). The packet header and `review status` report a trial merge (`git merge-tree`, nothing checked out) of the integration branch into the leaf's branch: a conflict on any path outside `work/`, `roadmap/`, `planning/`, `roadmap.md` and `roadmap-context.md` means the executor merges and resolves before reviewers run, and `mark-implementation-reviewed` and `finish-this-task` refuse, before any bookkeeping commit, until it is resolved. The integration ref is the remote-tracking one as last fetched, else the local branch.
 - The policy is `roadmap/orchestration.yaml` as read from the integration branch; a feature branch cannot lower its own bar.
@@ -21,8 +21,7 @@
 
 **Related:** [`orchestration-models.md`](orchestration-models.md), [`orchestration-workers.md`](orchestration-workers.md), [`orchestration-review.md`](orchestration-review.md), [`grind-session.md`](grind-session.md).
 
-specy-road separates three roles around a roadmap leaf and prescribes how work passes
-between them — not **which** agent, IDE or vendor fills a role; a human, Claude Code, Grok Build (formerly Cursor), Codex or a local model all fit. Other tools also drive those CLIs as workers; what is specy-road's is the governance around them, set out in [Where specy-road sits](philosophy-and-scope.md#where-specy-road-sits).
+specy-road separates three roles around a roadmap leaf. People can coordinate the work and decide its outcome. Agents such as Claude Code, Grok Build (formerly Cursor), Codex or a local model can execute or review it. Other tools also drive those CLIs as workers; what is specy-road's is the governance around them, set out in [Where specy-road sits](philosophy-and-scope.md#where-specy-road-sits).
 
 - **Coordinator** — picks the leaf, creates the branch or worktree, assembles the review packet, closes the review gate, finishes the leaf, and changes roadmap status.
 - **Executor** — reads the brief, changes only the leaf's touch zones, runs the verifiers, commits, writes a hand-off file, and **stops**.
@@ -55,7 +54,7 @@ version: 1
 roster:
   - id: human
     family: human
-    roles: [coordinator, reviewer]
+    roles: [coordinator]
 policy:
   reviewers_required: 1
   reviewers_distinct_families: false
@@ -71,7 +70,7 @@ substitutions: []
 | `policy.reviewers_required` | Approving reviews needed at the commit under review. Minimum 1. |
 | `policy.reviewers_distinct_families` | Count approvals by distinct family, so two sessions of one family count once. |
 | `policy.reviewer_fresh_session` | Records must attest `fresh_session: true`. |
-| `policy.reviewer_reruns_required` | An approval counts only when `commands_rerun` lists a command the reviewer re-ran; the interactive human approval is exempt. Default `false`. A `model: human` record is trusted as written unless `signed_reviews` is on, so under unsigned policy this switch is cooperative attestation, not enforcement. |
+| `policy.reviewer_reruns_required` | An approval counts only when `commands_rerun` lists a command the reviewer re-ran. Default `false`. Under unsigned policy this is cooperative attestation. |
 | `policy.stall_after_seconds` | A `running` worker with no stdout for this long is flagged `stalled` by `worker sync` and `worker list`, with one `stalled` event per silence ([orchestration-workers.md](orchestration-workers.md#the-model)). Default `600`. |
 | `substitutions[]` | A recorded decision letting `use` review in place of a usual reviewer: `slot`, `use` (must be a roster id; its family comes from the roster), optional `scope` (non-empty list of node ids; omit for all), `decided` (does not count before this date), and an expiry — `expires_when` (prose), `expires` (date after which it stops counting), or both. |
 
@@ -89,7 +88,7 @@ For independent review by two model families:
 
 ```yaml
 roster:
-  - {id: human, family: human, roles: [coordinator, reviewer]}
+  - {id: human, family: human, roles: [coordinator]}
   - {id: claude-opus-5-5, family: anthropic, roles: [reviewer]}
   - {id: gpt-6.1-sol, family: openai, roles: [reviewer]}
   - {id: composer-2.5, family: cursor, roles: [executor]}
@@ -308,11 +307,10 @@ specy-road review record M1.2 --model claude-opus-5-5 --verdict block --file not
 - names a commit other than the one under review;
 - comes from a model that is not in the roster on the integration branch, or
   that has neither the reviewer role nor an active substitution;
-- comes from `human` — a human approves only through the interactive menu of
-  `mark-implementation-reviewed`, so an agent cannot file one.
+- names the human ID or family. Only an eligible agent can provide review evidence.
 
 It sets `family` from the roster; a `family` written in the file is ignored. When policy
-requires distinct families, it relabels every counted record `independence: same-family` or `distinct-family` as reviews arrive. It overwrites `REVIEW-<model>.md` each round and keeps a copy of every record it files under `history/`, the round history escalation counts from. A filing (`review record`, and the human approval of `mark-implementation-reviewed`) takes the leaf's review lock: it waits up to 10 seconds for another filing, and while a `review delegate` or `prompt --channel cli --run` on the same leaf holds the lock it exits 1, writing nothing, so it never voids that reviewer's run; file again when the run ends (`review status <ID>`).
+requires distinct families, it relabels every counted record `independence: same-family` or `distinct-family` as reviews arrive. It overwrites `REVIEW-<model>.md` each round and keeps a copy of every record it files under `history/`, the round history escalation counts from. A filing (`review record`) takes the leaf's review lock: it waits up to 10 seconds for another filing, and while a `review delegate` or `prompt --channel cli --run` on the same leaf holds the lock it exits 1, writing nothing, so it never voids that reviewer's run; file again when the run ends (`review status <ID>`).
 
 `review status` reports, per leaf, its review rounds (distinct reviewed commits) and the time from its first review to the latest (`n/a` with a single review). Two or more review rounds per leaf are normal under a two-family policy: the second family often blocks on something the first passed, and each fix is a new commit to review. Escalation (`escalate_review_rounds`, default 5) is what marks a loop that is not converging.
 
@@ -345,8 +343,8 @@ decision (`review operator-decision`) from the pre-finish hook refuses: only the
 
 ### Person-only commands
 
-`review defer`, `review accept-policy`, `decisions close` on a `human:` criterion, and the human
-approval and over-block operator decision of `mark-implementation-reviewed` without `--yes` are a
+`review defer`, `review accept-policy`, `decisions close` on a `human:` criterion, and the operator
+decision of `mark-implementation-reviewed` without `--yes` are a
 person's own. Each needs an interactive terminal, and each refuses, writing nothing, even at one, when
 `SPECY_ROAD_ORCHESTRATION_ROLE` is set (to any value), `SPECY_ROAD_WORKER_ID` is set (a readable
 record or not), or any harness marker (`CLAUDECODE=1`, `CODEX_THREAD_ID`, `CURSOR_AGENT=1`) is
@@ -362,7 +360,7 @@ the agent session is the coordinator; it runs `grind-session --step pickup`, han
 fresh executor sub-agent, has a **different** fresh sub-agent of a rostered reviewer model read
 `PACKET.md` and file `review record`, runs `mark-implementation-reviewed --yes` (its shell is not a
 TTY), then `grind-session --step finish`. Anything that modifies files runs before the review, since a
-later commit makes it stale. Under the default human-only roster the agent cannot close the gate; it stops and asks the human to approve in a terminal.
+later commit makes it stale. Under the default human-only roster the agent cannot close the gate; it stops and asks the operator to decide in a terminal.
 
 ## Orchestration state: the read-only snapshot
 
@@ -556,9 +554,7 @@ scaffold `AGENTS.md` repeats these rules):
 
 ## Upgrading from 0.2.x
 
-- With the review gate on, `mark-implementation-reviewed` now needs a review
-  record, and `finish-this-task` re-checks it at the current commit. Interactive use
-  works as before under the default policy, because **approve** files the human record. **`--yes` without a satisfying record now exits 1.**
+- With the review gate on, `finish-this-task` rechecks the current commit, including leaves stamped before upgrade. Legacy human records remain readable and contribute zero votes. A solo operator can use `mark-implementation-reviewed` to publish a decision and stamp the leaf. Under signed policy, configure an eligible agent signer or explicitly change the policy. An unpublished decision stays pending until it is published or reconfirmed.
 - `roadmap/orchestration.yaml` is optional; `specy-road validate
   --generate-orchestration` writes the commented starter to change the policy.
 - `work/reviews/` must be gitignored, as new scaffolds do (`specy-road

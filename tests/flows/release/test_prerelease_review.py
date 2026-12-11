@@ -9,7 +9,7 @@ from tests.support.review import NODE, commit_file, make_review_repo, review_tex
 
 from specy_road.bundled_scripts.role_prompt import run_cli_channel
 from specy_road.review_files import reviews_dir
-from specy_road.review_gate import evaluate_gate, human_approval_completes, policy_source, review_required
+from specy_road.review_gate import evaluate_gate, policy_source, review_required
 
 ROSTER = """version: 1
 roster:
@@ -82,8 +82,7 @@ def test_a_public_only_reviewer_cannot_approve_a_restricted_node(tmp_path: Path)
     assert evaluate_gate(repo, NODE, head).passed   # the same records count on a public node
 
 
-def test_the_human_approval_is_not_offered_on_a_node_the_human_may_not_process(tmp_path: Path) -> None:
-    # Follows from the reviewer sensitivity rule: an approval the gate would not count is not offered.
+def test_historical_human_record_never_counts_regardless_of_sensitivity(tmp_path: Path) -> None:
     roster = SENSITIVE.replace("{id: human, family: human, roles: [coordinator]}",
                                "{id: human, family: human, roles: [coordinator, reviewer]}")
     repo = make_review_repo(tmp_path, orchestration=roster)
@@ -93,8 +92,10 @@ def test_the_human_approval_is_not_offered_on_a_node_the_human_may_not_process(t
     d.mkdir(parents=True)
     (d / "REVIEW-wide.md").write_text(review_text(head, model="wide"))
     restricted = {**NODE, "sensitivity": "restricted"}
-    assert not human_approval_completes(repo, evaluate_gate(repo, restricted, head), restricted)
-    assert human_approval_completes(repo, evaluate_gate(repo, NODE, head), NODE)
+    (d / "REVIEW-human.md").write_text(review_text(head, model="human"))
+    for node in (restricted, NODE):
+        gate = evaluate_gate(repo, node, head)
+        assert not gate.passed and [a.model for a in gate.approvals] == ["wide"]
 
 
 def test_the_cli_channel_neither_echoes_the_prompt_nor_crashes_on_a_huge_one(tmp_path: Path, capsys) -> None:

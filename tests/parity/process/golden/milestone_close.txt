@@ -3,13 +3,17 @@ exit: 0
 --- stdout ---
 Milestone full review — [M2] at refs/heads/dev
 
-Review policy: 1/1 approvals, 0 block(s): met (commit <SHA>)
-  REVIEW-human.md: approve by human (human)
+Review policy: 2/2 distinct-family approvals, 0 block(s): met (commit <SHA>)
+  REVIEW-opus.md: approve by opus (anthropic)
+  REVIEW-sol.md: approve by sol (openai)
 
 [ok] M2 status -> Complete (all leaf descendants complete)
+notice: roster entry 'opus' in roadmap/orchestration.yaml matches no model profile by api_id, file name or alias of its id or harness_model, so its model notes never reach its prompts; no profiles under model-profiles/; add one or give the entry `profile:`
+notice: roster entry 'sonnet' in roadmap/orchestration.yaml matches no model profile by api_id, file name or alias of its id or harness_model, so its model notes never reach its prompts; no profiles under model-profiles/; add one or give the entry `profile:`
+notice: roster entry 'sol' in roadmap/orchestration.yaml matches no model profile by api_id, file name or alias of its id or harness_model, so its model notes never reach its prompts; no profiles under model-profiles/; add one or give the entry `profile:`
+notice: roster entry 'composer' in roadmap/orchestration.yaml matches no model profile by api_id, file name or alias of its id or harness_model, so its model notes never reach its prompts; no profiles under model-profiles/; add one or give the entry `profile:`
+notice: roster entry 'astra' in roadmap/orchestration.yaml matches no model profile by api_id, file name or alias of its id or harness_model, so its model notes never reach its prompts; no profiles under model-profiles/; add one or give the entry `profile:`
 OK: roadmap and registry validate.
-notice: no roadmap/orchestration.yaml, so the default policy applies: one reviewer, any family, and a roster of one human (`specy-road validate --generate-orchestration` writes an editable starter)
-notice: no roadmap/orchestration.yaml on dev, where the roster is read from, nor in the working tree, so routing uses the default roster (one human, no executor); see docs/orchestration.md to write and commit one
 Wrote <B>/roadmap.md
 Wrote <B>/roadmap-context.md (<N> bytes)
 [dev <SHA>] roadmap: M2 full review approved; status -> Complete
@@ -25,13 +29,14 @@ exit: 1
 --- stdout ---
 Milestone full review — [M2] at refs/heads/dev
 
-Review policy: 0/1 approvals, 0 block(s): not met (commit <SHA>)
-  - REVIEW-human.md: reviewed <SHA>, not the current commit — re-review
-  - need 1 approvals at this commit, have 0
+Review policy: 0/2 distinct-family approvals, 0 block(s): not met (commit <SHA>)
+  - REVIEW-opus.md: reviewed <SHA>, not the current commit — re-review
+  - REVIEW-sol.md: reviewed <SHA>, not the current commit — re-review
+  - need 2 distinct-family approvals at this commit, have 0
 
 --- stderr ---
 error: the review gate is not met, so the implementation cannot be marked reviewed.
   Inspect: specy-road review status M2
   Reviewers read: specy-road review packet M2
   Record each review: specy-road review record M2 --model <id> --verdict approve|block --file <notes.md>
-  --yes only commits an approval the recorded reviews already earned.
+  --yes only stamps a gate satisfied by agent reviews or a published decision.

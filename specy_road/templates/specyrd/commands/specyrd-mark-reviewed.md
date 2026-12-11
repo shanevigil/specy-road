@@ -1,5 +1,5 @@
 ---
-description: "Use when a leaf's review records satisfy the policy and the implementation review gate must close before finish-this-task: a human approves interactively; --yes only commits an approval already earned."
+description: "Use when a leaf's review records satisfy the policy and the implementation review gate must close before finish-this-task: the operator can decide interactively. --yes stamps a passing gate."
 ---
 
 ```bash
@@ -10,8 +10,8 @@ specy-road mark-implementation-reviewed
 Run from the **feature branch** (`feature/rm-<codename>`). Applies when **`roadmap/git-workflow.yaml`** sets **`require_implementation_review_before_finish: true`**; **`work/implementation-summary-<NODE_ID>.md`** should exist first (see `work/implementation-summary.template.md`).
 
 - The gate needs review records under `work/reviews/<NODE_ID>/` that satisfy `roadmap/orchestration.yaml` at the commit under review (`/specyrd-handoff-status` shows where you stand).
-- Default policy (one reviewer, `human` rostered): the interactive menu's **approve** files `REVIEW-human.md` and closes the gate.
-- `--yes` never creates a review; it only commits an approval the recorded reviews already earned. An agent must not approve its own work.
+- For a plain leaf under the unsigned solo default, type `accept` to publish your decision. The command checks the gate again before stamping the registry.
+- `--yes` never creates a review; it stamps only a passing gate. An agent must not approve its own work.
 - Policy and the gate switch are read from the integration branch, so editing them on this branch changes nothing.
 - Emergency without summary file: `--allow-missing-summary` (warning).
 

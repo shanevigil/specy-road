@@ -5,7 +5,7 @@ version: 1
 roster:
   - id: human
     family: human
-    roles: [coordinator, reviewer]
+    roles: [coordinator]
   - id: claude-opus-5.5
     family: anthropic
     roles: [coordinator, executor]

@@ -89,7 +89,7 @@ def _render_hold(node_id: str, hold: dict) -> list[str]:
     ]
 
 
-def _render_explanation(exp: Explanation, hold: dict | None = None, review_hold: str | None = None) -> str:
+def _render_explanation(exp: Explanation, hold: dict | None = None, review_notice: str | None = None) -> str:
     header = f"{exp.node_id}" + (f" — {exp.title}" if exp.title else "")
     lines = [header, "", exp.summary]
     if exp.waiting_on:
@@ -108,8 +108,8 @@ def _render_explanation(exp: Explanation, hold: dict | None = None, review_hold:
         ]
     if hold is not None:
         lines += _render_hold(exp.node_id, hold)
-    if review_hold is not None:
-        lines += ["", milestone_review_hold_notice(exp.node_id, review_hold)]
+    if review_notice is not None:
+        lines += ["", review_notice]
     return "\n".join(lines)
 
 
@@ -123,7 +123,8 @@ def cmd_why_blocked(ns: argparse.Namespace) -> int:
     if ns.json:
         print(json.dumps({**asdict(exp), "plan_hold": hold, "review_hold": review_hold}, indent=2))
     else:
-        print(_render_explanation(exp, hold, review_hold))
+        notice = milestone_review_hold_notice(exp.node_id, review_hold, root) if review_hold else None
+        print(_render_explanation(exp, hold, notice))
     if exp.state == "unknown":
         return EXIT_BAD_NODE
     return EXIT_BLOCKED if exp.state in ("blocked", "gated") else 0

@@ -37,6 +37,7 @@ from jsonschema import Draft202012Validator
 from specy_road import safe_write
 from specy_road.clock import utc_now
 from specy_road.git_subprocess import git_text
+from specy_road.orchestration_config import family_of, human_identity
 from specy_road.runtime_paths import specy_road_package_dir
 from specy_road.schema_revision import accepted_at_revision
 
@@ -46,8 +47,7 @@ REVIEW_PREFIX = "REVIEW-"
 RCA_PREFIX = "RCA-"
 HISTORY_DIRNAME = "history"
 PACKET_NAME = "PACKET.md"
-#: The interactive approver. A solo maintainer both coordinates and reviews, so
-#: only this model may attest ``is_coordinator: true``.
+#: Historical operator records used this id and could carry is_coordinator: true.
 HUMAN = "human"
 #: How a reviewer's harness was started (``review record --launch-mode``): ``full`` loads the
 #: repository's hooks and MCP servers, ``bare`` none (Claude Code ``--bare``), ``explicit`` only what the command names.
@@ -375,27 +375,50 @@ def archive_review(repo_root: Path, node_id: str, model: str, text: str) -> Path
     return safe_write.write(owned, path, text)
 
 
-def list_review_history(repo_root: Path, node_id: str) -> list[ReviewFile]:
-    """Every record ``review record`` has filed for the node, oldest first; a symlinked ``history/`` is not listed."""
+def list_review_history(repo_root: Path, node_id: str, config: dict[str, Any] | None = None,
+                        *, include_live: bool = False) -> list[ReviewFile]:
+    """Agent history and invalid records in filing order, optionally followed by live records.
+
+    Resolve the roster from the integration project when the caller has no gate configuration.
+    """
+    from specy_road.review_policy_pin import policy_source, project_config
+
     d = reviews_listing(repo_root, node_id) / HISTORY_DIRNAME
-    return [load_review(p) for p in sorted(d.glob("*.md"))] if d.is_dir() and not d.is_symlink() else []
+    paths = sorted(d.glob("*.md")) if d.is_dir() and not d.is_symlink() else []
+    records = [load_review(path) for path in paths]
+    if include_live:
+        records.extend(list_reviews(repo_root, node_id))
+    if not records:
+        return []
+    if config is None:
+        ref, error = policy_source(repo_root)
+        config, error = ({}, error) if error else project_config(repo_root, ref)
+        if error:
+            return [r for r in records if not r.ok]
+    return [r for r in records if not r.ok or agent_record(config, r)]
 
 
-def round_span(repo_root: Path, node_id: str) -> dict[str, Any]:
+def agent_record(config: dict[str, Any], record: ReviewFile) -> bool:
+    """A roster reassignment cannot turn a recorded operator decision into agent evidence."""
+    model = record.data["model"]
+    return not (human_identity(model, record.data.get("family"))
+                or human_identity(model, family_of(config, model)))
+
+
+def round_span(repo_root: Path, node_id: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
     """Review rounds (distinct reviewed commits) and the time from the first filed review to the latest.
 
     Read from ``history/`` (each copy is written once, so its mtime is its filing
-    time) plus each ``REVIEW-*.md`` with no copy there: ``REVIEW-human.md``, or one
-    written by hand.
+    time) plus each live agent record with no copy there.
     """
     seen, times = set(), []
-    for r, in_history in ([(r, True) for r in list_review_history(repo_root, node_id)]
-                          + [(r, False) for r in list_reviews(repo_root, node_id)]):
+    for r in list_review_history(repo_root, node_id, config, include_live=True):
         if not r.ok or r.data.get("node_id") != node_id:
             continue
         raw = r.data["commit"]   # a short and a full SHA of one commit are one round
         sha = git_text(["rev-parse", "--verify", "--quiet", f"{raw}^{{commit}}"], repo_root) or raw
-        if in_history or (r.data["model"], sha) not in seen:   # not the live copy of an archived record
+        # Count the live copy only when its archived record is absent.
+        if r.path.parent.name == HISTORY_DIRNAME or (r.data["model"], sha) not in seen:
             seen.add((r.data["model"], sha))
             times.append((r.on_disk or r.path).stat().st_mtime)
     rounds = len({sha for _model, sha in seen})

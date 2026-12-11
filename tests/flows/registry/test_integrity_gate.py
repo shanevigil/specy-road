@@ -87,15 +87,19 @@ def test_declaration_on_the_integration_branch_clears_the_finding(tmp_path: Path
 
 
 @pytest.mark.parametrize(("orchestration", "reviewer"), [
-    (None, "human"),  # the built-in roster when orchestration.yaml is absent
+    (None, None),  # the solo operator decides when orchestration.yaml is absent
     (ONE_AI, "opus"),
     (ONE_AI + "policy: {integrity_gate: false}\n", "opus"),
 ])
 def test_gate_off_or_absent_ignores_findings(
-    tmp_path: Path, orchestration: str | None, reviewer: str,
+    tmp_path: Path, orchestration: str | None, reviewer: str | None,
 ) -> None:
     repo = _leaf_removes_a_test(tmp_path, orchestration)
-    _approve(repo, model=reviewer)
+    if reviewer is None:
+        assert _exit(review_cli.main, "review", "operator-decision", "M1.1", "--decision", "approve",
+                     "--quote", "accept", "--session", "integrity-test", "--repo-root", str(repo)) == 0
+    else:
+        _approve(repo, model=reviewer)
     assert _gate(repo).passed
 
 

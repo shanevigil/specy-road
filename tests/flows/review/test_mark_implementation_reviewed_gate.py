@@ -2,21 +2,20 @@
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 
 import pytest
 import yaml
 
 from tests.support.extracted.review_cli import ONE_AI
-from tests.support.review import diverge, make_review_repo, review_text, git
+from tests.support.review import NODE, advance_dev, commit_file, diverge, git, make_review_repo, review_text
 from tests.support.extracted.review_gate import TWO_FAMILIES
 
 from specy_road.bundled_scripts import mark_implementation_reviewed as mir
 from specy_road.review_files import review_path, reviews_dir
 from specy_road.review_gate import evaluate_gate
 from specy_road.review_target import resolve_target
-from tests.support.review import commit_file
-from tests.support.extracted.folded_review_evidence import evidence_roster
 
 
 def _repo(tmp_path: Path, **kw) -> Path:
@@ -59,7 +58,7 @@ def test_yes_without_reviews_refuses(tmp_path: Path, capsys) -> None:
     assert _run(repo, "--yes") == 1
     err = capsys.readouterr().err
     assert "review gate is not met" in err
-    assert "--yes only commits an approval" in err
+    assert "--yes only stamps a gate" in err
     assert _review_state(repo) == "pending"
 
 
@@ -81,15 +80,28 @@ def test_yes_with_recorded_reviews_commits_with_trailers(tmp_path: Path, capsys)
     assert evaluate_gate(repo, target.node, target.commit).passed
 
 
-def test_interactive_human_approval_files_a_record(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_plain_solo_decision_publishes_and_stamps(tmp_path: Path, monkeypatch, capsys) -> None:
     repo = _repo(tmp_path)
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": "a")
-    assert _run(repo) == 0
-    assert "Did it." in capsys.readouterr().out   # the human approving reads the summary
-    assert review_path(repo, "M1.1", "human").is_file()
+    advance_dev(repo, NODE["planning_dir"], "## Tier\nplain\n")
+    git(repo, "merge", "-q", "--no-edit", "dev")
+    before = git(repo, "rev-parse", "dev")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": pytest.fail("stale offer prompted"))
+    assert _run(repo, "--expect", "0" * 64) == 1
+    stale = capsys.readouterr()
+    assert "the request digest differs" in stale.err and git(repo, "rev-parse", "dev") == before
+    command, = [line for line in stale.out.splitlines() if line.startswith("specy-road mark-")]
+    _, _, *args = shlex.split(command)
+    replies = iter(["accept"])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(replies))
+    assert _run(repo, *args) == 0
+    out = capsys.readouterr().out
+    assert "Did it." in out and "+print('a')" in out and "approval shortfall: need 1, have 0" in out
+    assert not review_path(repo, "M1.1", "human").exists()
+    entry, = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"]
+    assert entry["approval"]["quote"] == "accept"
     assert _review_state(repo) == "approved"
-    assert "Reviewed-by: human (human) approve" in git(repo, "log", "-1", "--format=%B")
+    assert "Reviewed-by: human" not in git(repo, "log", "-1", "--format=%B")
 
 
 def test_interactive_quit_leaves_everything_unchanged(tmp_path: Path, monkeypatch) -> None:
@@ -101,33 +113,54 @@ def test_interactive_quit_leaves_everything_unchanged(tmp_path: Path, monkeypatc
     assert _review_state(repo) == "pending"
 
 
-def test_human_cannot_stand_in_for_a_missing_second_family(tmp_path: Path, monkeypatch, capsys) -> None:
-    """With two distinct families required and none recorded, one human cannot close it."""
-    repo = _repo(tmp_path, orchestration=TWO_FAMILIES)
+@pytest.mark.parametrize("case", ["team", "trust"])
+def test_team_shortfall_and_trust_decisions_require_words(tmp_path: Path, monkeypatch, capsys, case) -> None:
+    repo = _repo(tmp_path, orchestration=TWO_FAMILIES if case == "team" else None)
+    if case == "trust":
+        advance_dev(repo, NODE["planning_dir"], "## Tier\ntrust boundary\n")
+        git(repo, "merge", "-q", "--no-edit", "dev")
+    before = git(repo, "rev-parse", "dev")
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-
-    def _no_prompt(_prompt: str = "") -> str:
-        raise AssertionError("must not prompt")
-
-    monkeypatch.setattr("builtins.input", _no_prompt)
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "accept")
     assert _run(repo) == 1
-    assert "need 2 distinct-family approvals" in capsys.readouterr().out
-    assert _review_state(repo) == "pending"
+    seen = capsys.readouterr()
+    assert "your own words" in seen.err
+    if case == "team":
+        assert "need 2 distinct-family approvals" in seen.out
+        assert "opus (anthropic)" in seen.out and "sol (openai)" in seen.out
+    assert git(repo, "rev-parse", "dev") == before and _review_state(repo) == "pending"
 
 
-def test_human_completes_the_second_family(tmp_path: Path, monkeypatch) -> None:
+def test_operator_settles_the_missing_second_family(tmp_path: Path, monkeypatch) -> None:
     repo = _repo(tmp_path, orchestration=TWO_FAMILIES)
     _record(repo, "opus")
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": "a")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "accept I accept the missing family")
     assert _run(repo) == 0
     assert _review_state(repo) == "approved"
+
+
+def test_finish_reevaluates_a_legacy_stamp(tmp_path: Path, capsys) -> None:
+    from specy_road.bundled_scripts import finish_task
+
+    repo = _repo(tmp_path)
+    before = git(repo, "rev-parse", "HEAD")
+    record = review_path(repo, NODE["id"], "human")
+    record.parent.mkdir(parents=True)
+    record.write_text(review_text(before, model="human", is_coordinator=True))
+    reg = repo / "roadmap/registry.yaml"
+    reg.write_text(reg.read_text().replace("implementation_review: pending", "implementation_review: approved"))
+    git(repo, "add", "roadmap/registry.yaml")
+    git(repo, "commit", "-qm", "chore(rm-thing): mark implementation reviewed")
+    with pytest.raises(SystemExit) as error:
+        finish_task.main(["--repo-root", str(repo)])
+    assert error.value.code == 1 and "have 0" in capsys.readouterr().err
+    assert git(repo, "rev-parse", "HEAD^") == before and record.is_file()
 
 
 def test_finish_refuses_work_committed_after_approval(tmp_path: Path, monkeypatch, capsys) -> None:
     """A fix restarts review: an approved registry row does not cover later commits."""
     from specy_road.bundled_scripts import finish_task as ft
-    from tests.support.review import NODE, commit_file
 
     repo = _repo(tmp_path, orchestration=ONE_AI)
     _record(repo, "opus")
@@ -177,7 +210,6 @@ def test_yes_refuses_while_ready_declares_blocked_on(tmp_path: Path, capsys) -> 
 
 def test_finish_refuses_a_failing_ready_verifier(tmp_path: Path, monkeypatch, capsys) -> None:
     from specy_road.bundled_scripts import finish_task as ft
-    from tests.support.review import NODE
 
     repo = _repo(tmp_path, orchestration=ONE_AI)
     _record(repo, "opus")
@@ -228,18 +260,20 @@ def test_yes_refuses_while_a_trial_merge_conflicts_on_code(tmp_path: Path, capsy
 # `mark-implementation-reviewed`; skill and stub edge cases in `refresh-stubs`; a stale brainstorm
 # decision; and `models show` printing `harness/model`.
 
-def test_a_signing_failure_is_an_error_not_a_traceback(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_signed_human_only_project_requires_an_agent_signer_or_changed_policy(tmp_path: Path, monkeypatch, capsys) -> None:
     repo = make_review_repo(tmp_path, orchestration="version: 1\nroster:\n  - {id: human, family: human, "
                             "roles: [coordinator, reviewer], public_key: 'ssh-ed25519 AAAA'}\n"
                             "policy: {reviewers_required: 1, signed_reviews: true}\n")
-    (repo / "work").mkdir()
-    (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nx\n")
+    before = git(repo, "show-ref")
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda _p="": "a")
-    with pytest.raises(SystemExit) as e:
-        mir.main(["--sign-key", str(tmp_path / "no-such-key"), "--repo-root", str(repo)])
-    assert e.value.code == 1 and "could not sign" in capsys.readouterr().err
-
+    monkeypatch.setattr("builtins.input", lambda _p="": pytest.fail("signed shortfall prompted"))
+    assert _run(repo, "--allow-missing-summary") == 1
+    error = capsys.readouterr().err
+    assert "eligible agent signer" in error and "explicitly change the review policy" in error
+    assert _run(repo, "--sign-key", str(tmp_path / "no-such-key")) == 1
+    assert "review record --sign-key PATH" in capsys.readouterr().err
+    assert git(repo, "show-ref") == before and _review_state(repo) == "pending"
+    assert not review_path(repo, "M1.1", "human").exists()
 
 
 # Evidence the gate, the packet and reconcile rely on.
@@ -250,36 +284,31 @@ def test_a_signing_failure_is_an_error_not_a_traceback(tmp_path: Path, monkeypat
 # The Markdown notes are bound to the signed front matter (`notes_sha256`); `verify` rejects a
 # mismatched identity on its own; the packet labels committed, working-tree and missing summaries
 # distinctly.
-# A wrong `--sign-key` on the interactive human approval writes nothing and the reason is printed.
+# Deprecated mark signing refuses before writing and directs agent signers to review record.
 
-def test_post_write_gate_failure_prints_its_problems(tmp_path: Path, monkeypatch, capsys) -> None:
-    """The record is written, then the gate still fails: every problem is printed, not only the generic error."""
-    repo = make_review_repo(tmp_path, orchestration=evidence_roster(None, signed=False))
-    (repo / "work").mkdir()
-    (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nx\n")
+@pytest.mark.parametrize("changed", ["verifier", "HEAD"])
+def test_post_write_gate_failure_prints_its_problems(tmp_path: Path, monkeypatch, capsys, changed) -> None:
+    """An advance or fresh hold after publication leaves the decision committed and the stamp pending."""
+    repo = _repo(tmp_path)
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda _p="": "a")
-    monkeypatch.setattr(mir, "evaluate_gate", _gate_then_stale(mir.evaluate_gate))
-    with pytest.raises(SystemExit) as e:
-        mir.main(["--repo-root", str(repo)])
+    monkeypatch.setattr("builtins.input", lambda _p="": "accept I accept the missing review")
+    resolve = mir.resolve_target_or_exit
+
+    def after_publication(root, *args, **kwargs):
+        if git(repo, "log", "-1", "--format=%s", "dev").startswith("roadmap: publish"):
+            if changed == "verifier":
+                _failing_ready(repo)
+            else:
+                commit_file(repo, "src/later.py", "x = 1\n", "advance after decision")
+        return resolve(root, *args, **kwargs)
+
+    monkeypatch.setattr(mir, "resolve_target_or_exit", after_publication)
+    assert _run(repo) == 1
     captured = capsys.readouterr()
-    assert e.value.code == 1
-    assert "[ok] wrote" in captured.out and "- need 1 approvals at this commit, have 0" in captured.err
-
-
-
-def _gate_then_stale(real):
-    """After the human record lands, pretend the branch moved on so the new record is stale."""
-    calls = {"n": 0}
-
-    def fake(repo_root, node, commit, **kw):
-        calls["n"] += 1
-        if calls["n"] >= 2 and review_path(repo_root, "M1.1", "human").exists():
-            commit_file(repo_root, "src/later.py", "x\n", "after approval")
-            commit = git(repo_root, "rev-parse", "HEAD")
-        return real(repo_root, node, commit, **kw)
-
-    return fake
+    problem = "verifier `false` exited 1" if changed == "verifier" else "need 1 approvals at this commit, have 0"
+    assert problem in captured.out and "was not stamped" in captured.err
+    assert "leaf-outcome" in git(repo, "show", "dev:roadmap/decisions.yaml")
+    assert _review_state(repo) == "pending"
 
 
 def test_the_pre_finish_hook_flow_stamps_an_earned_approval_and_refuses_an_operator_decision(

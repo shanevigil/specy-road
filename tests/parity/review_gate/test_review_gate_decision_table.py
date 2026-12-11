@@ -192,7 +192,7 @@ class Leaf:
         assert not list(self.reviews().glob("OPERATOR-*.yaml"))
 
     def mark(self) -> None:
-        """Commit the approval through the same command used by the executor."""
+        """Stamp the published operator decision through the executor command."""
         result = run_cli(["mark-implementation-reviewed", "--yes", "--allow-missing-summary",
                           "--repo-root", str(self.repo)], cwd=self.repo)
         assert result.returncode == 0, result.stdout + result.stderr

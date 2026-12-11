@@ -27,7 +27,7 @@ def test_missing_file_yields_default_policy(tmp_path: Path) -> None:
     cfg, err = oc.effective_config(tmp_path)
     assert err is None
     assert cfg["policy"] == oc.DEFAULT_POLICY
-    assert oc.is_rostered_reviewer(cfg, "human")
+    assert not oc.is_rostered_reviewer(cfg, "human")
     assert oc.family_of(cfg, "human") == "human"
 
 
@@ -56,7 +56,7 @@ def test_init_writes_the_starter_and_validate_generates_it_when_missing(tmp_path
     validate_roadmap.main()   # absent: one notice, on stdout, that the default policy applies
     out = capsys.readouterr()
     assert out.out.count(validate_roadmap.NO_ORCHESTRATION_NOTICE) == 1 and "notice:" not in out.err
-    assert "one reviewer, any family" in validate_roadmap.NO_ORCHESTRATION_NOTICE
+    assert "the operator decides leaf outcomes" in validate_roadmap.NO_ORCHESTRATION_NOTICE
     argv = ["validate", "--generate-orchestration", "--repo-root", str(tmp_path)]
     monkeypatch.setattr("sys.argv", argv)
     validate_roadmap.main()
@@ -155,6 +155,14 @@ def test_substitution_and_roster_rules(tmp_path: Path, body: str, fragment: str)
     _write(tmp_path, body)
     _data, err = oc.load_orchestration_config(tmp_path)
     assert err and fragment in err, err
+
+
+@pytest.mark.parametrize(("person", "family"), [("human", "openai"), ("owner", "human")])
+def test_substitution_cannot_assign_a_person(tmp_path: Path, person: str, family: str) -> None:
+    _write(tmp_path, _SUBS.replace("gpt-6-astra", person).replace("family: openai", f"family: {family}"))
+    cfg, err = oc.effective_config(tmp_path)
+    assert err is None
+    assert oc.substitute_for(cfg, "M2.3", person, date(2026, 2, 1)) is None
 
 
 def test_substitution_decided_in_the_future_is_not_active(tmp_path: Path) -> None:

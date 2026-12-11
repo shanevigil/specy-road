@@ -2,14 +2,18 @@ $ specy-road review --help
 exit: 0
 --- stdout ---
 usage: specy-road review [-h]
-                         {record,list,check-pre-existing,red-green,delegate,usage,defer,accept-policy,operator-decision}
+                         {status,packet,record,list,check-pre-existing,red-green,delegate,usage,defer,accept-policy,operator-decision}
                          ...
 
 positional arguments:
-  {record,list,check-pre-existing,red-green,delegate,usage,defer,accept-policy,operator-decision}
+  {status,packet,record,list,check-pre-existing,red-green,delegate,usage,defer,accept-policy,operator-decision}
+    status              Report hand-offs, review records (verdict, commit, family), and whether
+                        review policy is met; reads only
+    packet              Write work/reviews/<NODE_ID>/PACKET.md, the verification packet reviewers
+                        read
     record              Validate a reviewer's notes and file them as a review record
-    list                Print a node's filed review records and the gate evaluation; writes
-                        nothing
+    list                Deprecated: use review status (removed in the release after 0.3.1). Print
+                        a node's filed review records and the gate evaluation; writes nothing
     check-pre-existing  Re-run claimed pre-existing verifier failures twice on the integration tip
     red-green           Run the tests a leaf adds or changes at its merge base and at head
     delegate            Run a rostered reviewer on its harness and wait for its record
@@ -18,8 +22,8 @@ positional arguments:
                         entry, gate marker)
     accept-policy       Human-only: accept a review policy change made on the integration branch
                         since the leaf was claimed
-    operator-decision   Coordinator: record the operator's review decision for the commit under
-                        review, or accept with limits under a standing rule
+    operator-decision   Coordinator: publish the operator's decision for the commit under review,
+                        or accept with limits under a standing rule
 
 options:
   -h, --help            show this help message and exit

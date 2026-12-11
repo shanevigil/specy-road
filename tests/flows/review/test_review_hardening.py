@@ -229,7 +229,7 @@ def test_a_missing_integration_branch_fails_closed(tmp_path: Path) -> None:
     assert review_required(repo)
 
 
-def test_interactive_human_approval_from_a_linked_worktree(tmp_path: Path, monkeypatch) -> None:
+def test_terminal_decision_from_a_linked_worktree(tmp_path: Path, monkeypatch) -> None:
     repo = make_review_repo(tmp_path)
     git(repo, "checkout", "-q", "dev")
     wt = tmp_path / "wt"
@@ -237,13 +237,13 @@ def test_interactive_human_approval_from_a_linked_worktree(tmp_path: Path, monke
     (wt / "work").mkdir()
     (wt / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nx\n")
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda _p="": "a")
+    monkeypatch.setattr("builtins.input", lambda _p="": "accept I accept the shortfall")
     with pytest.raises(SystemExit) as e:
         mir.main(["--repo-root", str(wt)])
         raise SystemExit(0)
     assert (e.value.code or 0) == 0
-    assert (reviews_dir(repo, "M1.1") / "REVIEW-human.md").is_file()
-    assert "Reviewed-by: human" in git(wt, "log", "-1", "--format=%B")
+    assert "leaf-outcome" in git(repo, "show", "dev:roadmap/decisions.yaml")
+    assert "Reviewed-by: human" not in git(wt, "log", "-1", "--format=%B")
 
 
 def test_naming_an_unclaimed_node_exits_2(tmp_path: Path) -> None:

@@ -36,7 +36,7 @@ def _reviewer_prompt(repo: Path) -> str:
     d = reviews_dir(repo, "M1.1")
     d.mkdir(parents=True, exist_ok=True)
     (d / PACKET_NAME).write_text("# Review packet: `M1.1`\n", encoding="utf-8")
-    text, _prof, err = role_prompt.build_prompt(repo, "M1.1", role="reviewer", model="human")
+    text, _prof, err = role_prompt.build_prompt(repo, "M1.1", role="reviewer", model="sol")
     assert err is None, err
     return text
 
@@ -133,6 +133,8 @@ def test_lesson_flags_are_refused_where_they_do_not_apply(
 
 def test_reviewer_prompt_carries_every_lesson(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
+    _, _, error = role_prompt.build_prompt(repo, "M1.1", role="reviewer", model="human")
+    assert error and "Only agents review" in error
     assert HEADING not in _reviewer_prompt(repo)
     assert _add(repo, "A retry must not repeat a side effect", node="M11.9") == 0
     assert _add(repo, "A reviewer prompt names its commit") == 0

@@ -183,10 +183,10 @@ def test_constitution_and_quickstarts_carry_the_exceptions() -> None:
     principles = (REPO / "constitution" / "principles.md").read_text(encoding="utf-8")
     assert "The coordination CLI never calls a model or search API" in principles
     assert "`review-node`" in principles and "GUI" in principles
-    assert "`is_coordinator: true`" in principles
-    assert "only for an approval those records already earned" in principles
+    assert "only agents review" in principles
+    assert "published decisions before stamping" in principles
     orchestration = (REPO / "docs" / "orchestration.md").read_text(encoding="utf-8")
-    assert "`REVIEW-human.md` with `is_coordinator: true` by design" in orchestration
+    assert "People decide whether to accept a leaf" in orchestration
     assert "slices still to come" not in orchestration
     dev = (REPO / "docs" / "dev-workflow.md").read_text(encoding="utf-8")
     assert "the one exception is the documented manual claim path" in dev

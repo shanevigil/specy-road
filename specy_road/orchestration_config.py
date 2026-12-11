@@ -1,8 +1,7 @@
 """Load and validate ``roadmap/orchestration.yaml``: roster, review policy, substitutions.
 
 Orchestration is part of the core contract, but the file is optional: a repo
-without one gets :data:`DEFAULT_CONFIG` — one reviewer, any family, a roster of
-one human — so upgrading does not strand a solo maintainer.
+without one gets :data:`DEFAULT_CONFIG` with a solo operator and no agent reviewers.
 """
 
 from __future__ import annotations
@@ -48,7 +47,7 @@ DEFAULT_POLICY: dict[str, Any] = {
 }
 DEFAULT_CONFIG: dict[str, Any] = {
     "version": 1,
-    "roster": [{"id": "human", "family": "human", "roles": ["coordinator", "reviewer"]}],
+    "roster": [{"id": "human", "family": "human", "roles": ["coordinator"]}],
     "policy": dict(DEFAULT_POLICY),
     "substitutions": [],
 }
@@ -340,9 +339,24 @@ def family_of(config: dict[str, Any], model_id: str) -> str | None:
     return entry.get("family") if entry else None
 
 
+OPERATOR_ROLE_MESSAGE = "Only agents review. Use mark-implementation-reviewed to decide the leaf."
+
+
+def human_identity(model_id: str, family: str | None) -> bool:
+    """A person can decide a leaf even when an old roster still assigns them a reviewer role."""
+    return model_id.casefold() == "human" or (family or "").casefold() == "human"
+
+
+def has_agent_reviewers(config: dict[str, Any], node_id: str) -> bool:
+    """Whether this node has a configured reviewer, including unavailable agents and substitutes."""
+    return any(is_rostered_reviewer(config, entry["id"]) or substitute_for(config, node_id, entry["id"])
+               for entry in config["roster"])
+
+
 def is_rostered_reviewer(config: dict[str, Any], model_id: str) -> bool:
     entry = roster_entry(config, model_id)
-    return bool(entry) and "reviewer" in (entry.get("roles") or [])
+    return bool(entry and "reviewer" in (entry.get("roles") or [])
+                and not human_identity(model_id, entry.get("family")))
 
 
 def active_substitutions(
@@ -360,7 +374,8 @@ def active_substitutions(
         expires = sub.get("expires")
         if expires and str(expires) < day:
             continue
-        out.append(sub)
+        if not human_identity(sub["use"], family_of(config, sub["use"])):
+            out.append(sub)
     return out
 
 

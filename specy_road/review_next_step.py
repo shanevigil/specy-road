@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
 from specy_road.orchestration.orchestrate_plan import guidance_problem, is_available
+from specy_road.orchestration_config import is_rostered_reviewer
 from specy_road.review_defer_rules import rca_deferral
 from specy_road.review_files import HUMAN, PACKET_NAME, ReviewFile, latest_ready, reviews_dir
 
@@ -135,6 +136,7 @@ def _available(repo_root: Path, config: dict[str, Any], role: str, exclude: set[
     """Rostered ids with ``role`` that :func:`orchestrate_plan.is_available` allows and the guidance-bypass rule does
     not exclude (:func:`orchestrate_plan.guidance_problem`, M21.44): the rules prompt applies."""
     return [e["id"] for e in config.get("roster") or [] if role in (e.get("roles") or [])
+            and (role != "reviewer" or is_rostered_reviewer(config, e["id"]))
             and e.get("id") not in exclude and e.get("id") != HUMAN and is_available(e)
             and not guidance_problem(repo_root, config, e)]
 

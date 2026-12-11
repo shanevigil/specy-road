@@ -118,7 +118,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.42` Prove roadmap reconciliation `reviewed-roadmap-merge` — task — **Complete**
     - `M16.8.43` Propagate child roles and identify direct callers `prompt-child-orchestration-role` — task — **Complete**
     - `M16.8.44` Resolve trusted review tier `committed-review-tier` — task — **Complete**
-    - `M16.8.45` Operator leaf decisions and solo closure `operator-decides-leaf-outcome` — task — **Not Started**
+    - `M16.8.45` Operator leaf decisions and solo closure `operator-decides-leaf-outcome` — task — **Complete**
     - `M16.8.46` Committed deferral and criterion answers `committed-deferrals-and-criteria` — task — **Not Started**
     - `M16.8.47` Confirm a policy batch `confirm-displayed-policy-change` — task — **Complete**
     - `M16.8.48` Quoted execution and audit `record-quoted-acceptance` — task — **Not Started**
@@ -425,7 +425,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.45` on `feature/rm-operator-decides-leaf-outcome` since 2026-12-10
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
@@ -439,22 +438,24 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 2 | 0 | 6.50 | 100% | 7 | 0 |
-| `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
+| `.specyrd` **flagged** | 2 | 0 | 2.50 | 100% | 15 | 0 |
 | `AGENTS.md` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 28 | 0 | 2.89 | 68% | 13 | 2 |
+| `CHANGELOG.md` **flagged** | 27 | 0 | 2.93 | 67% | 13 | 2 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
+| `constitution` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `constraints` **flagged** | 2 | 0 | 5.00 | 100% | 4 | 0 |
-| `docs` **flagged** | 31 | 0 | 2.68 | 65% | 22 | 1 |
+| `docs` **flagged** | 32 | 0 | 2.69 | 66% | 37 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
 | `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
 | `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
 | `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
-| `schemas` **flagged** | 1 | 0 | 3.00 | 100% | 2 | 0 |
+| `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
+| `schemas` **flagged** | 2 | 0 | 3.00 | 100% | 17 | 0 |
 | `scripts` **flagged** | 3 | 0 | 4.00 | 100% | 8 | 0 |
-| `specy_road` **flagged** | 38 | 0 | 2.45 | 58% | 16 | 2 |
-| `suggested_prompts` **flagged** | 5 | 0 | 2.20 | 80% | 4 | 0 |
-| `tests` **flagged** | 42 | 0 | 2.67 | 60% | 28 | 2 |
+| `specy_road` **flagged** | 38 | 0 | 2.47 | 58% | 31 | 2 |
+| `suggested_prompts` **flagged** | 6 | 0 | 2.33 | 83% | 19 | 0 |
+| `tests` **flagged** | 42 | 0 | 2.69 | 60% | 43 | 2 |
 | `tools` **flagged** | 3 | 0 | 4.00 | 100% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.

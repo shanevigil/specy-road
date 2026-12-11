@@ -23,9 +23,10 @@ from pathlib import Path
 
 import yaml
 
+from tests.support.extracted.review_gate import TWO_FAMILIES
 from tests.support.milestone import make_milestone_repo
 from tests.parity.support import cli_env, normalise
-from tests.support.review import NODE, commit_file, make_review_repo, git
+from tests.support.review import NODE, commit_file, make_review_repo, git, review_text
 
 GOLDEN = Path(__file__).resolve().parent / "golden"
 
@@ -55,18 +56,14 @@ def _two_repos(tmp: Path) -> dict[str, Path]:
 
 
 def _milestone_reviewed(tmp: Path) -> dict[str, Path]:
-    """Milestone ``M2`` with both leaves landed and a human approval at the ``dev`` tip."""
-    root = make_milestone_repo(tmp / "b")
+    """Milestone M2 with both leaves landed and two agent families approving the tip."""
+    root = make_milestone_repo(tmp / "b", orchestration=TWO_FAMILIES)
     d = root / "work" / "reviews" / "M2"
     d.mkdir(parents=True)
-    record = {"node_id": "M2", "model": "human", "date": "2026-11-02", "verdict": "approve",
-              "commit": git(root, "rev-parse", "dev"), "acceptance": {},
-              "findings": {"correctness": [], "regression": [], "boundary": [],
-                           "test_integrity": []},
-              "commands_rerun": [], "required_changes": [], "fresh_session": True,
-              "authored_fix": False, "is_coordinator": False}
-    front = yaml.safe_dump(record, sort_keys=False)
-    (d / "REVIEW-human.md").write_text(f"---\n{front}---\nnotes\n")
+    tip = git(root, "rev-parse", "dev")
+    for model in ("opus", "sol"):
+        text = review_text(tip, model=model, node_id="M2", acceptance={})
+        (d / f"REVIEW-{model}.md").write_text(text, encoding="utf-8")
     return {"b": root}
 
 

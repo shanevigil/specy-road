@@ -81,7 +81,7 @@ def _print_hold(repo_root: Path, nodes: list[dict]) -> Callable[[str], str | Non
         if why:
             reviews_dir(repo_root, ancestor).mkdir(parents=True, exist_ok=True)   # handoff status lists it
             print(f"[hold] {ancestor} rolled up to Complete but {why}; its status is unchanged.")
-            print(milestone_review_next_steps(ancestor))
+            print(milestone_review_next_steps(ancestor, why, repo_root))
         return why
 
     return held

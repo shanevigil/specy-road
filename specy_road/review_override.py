@@ -129,7 +129,9 @@ def _outcome_applies(root: Path, entry: dict, entries: list[dict], node: dict, g
         return False
     if entry["channel"] != "standing-rule":
         return True
-    if material.get("tier") not in ("plain", "behavioural"):
+    cited = material["evidence"]
+    if (material.get("tier") not in ("plain", "behavioural")
+            or evidence_problem(gate.config, set(), set(), cited[:2], cited[2:])):
         return False
     rule = decision_by_id(entries, approval["rule_id"]) or {}
     return (_applicable_rule(rule, node["id"]) and rule["why_now"] == approval["quote"]
@@ -229,7 +231,7 @@ def evidence_problem(config: dict[str, Any], parties: set[str], blockers: set[st
                      rcas: list[dict[str, str]], alignments: list[dict[str, str]]) -> str | None:
     """Two RCAs by two roster families, neither a party to the leaf; two alignment reviews by two
     roster families, neither an RCA analyst nor a blocking reviewer."""
-    from specy_road.orchestration_config import family_of
+    from specy_road.orchestration_config import family_of, human_identity
 
     analysts = {c["model"] for c in rcas}
     for flag, cited, barred, who in (
@@ -240,6 +242,8 @@ def evidence_problem(config: dict[str, Any], parties: set[str], blockers: set[st
         families = [family_of(config, c["model"]) for c in cited]
         if None in families:
             return f"{flag}: {cited[families.index(None)]['model']} is not on the roster"
+        if any(human_identity(c["model"], family) for c, family in zip(cited, families)):
+            return f"{flag}: only agent evidence can satisfy a standing rule"
         if families[0] == families[1]:
             return f"{flag}: both are of family {families[0]!r}; cite two roster families"
         if bad := [c["model"] for c in cited if c["model"] in barred]:

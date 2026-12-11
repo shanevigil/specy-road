@@ -5,7 +5,7 @@ the same ``HEAD``:
 
 * **Tally.** ``mark-implementation-reviewed`` writes one ``Review-tally:`` trailer beside the ``Reviewed-by`` lines
   (:func:`tally_trailers`). Its rounds, blocks, findings and approvals come from the review history merged with the
-  very records the passing gate counted (so an interactive human approval with no history copy is a round), plus
+  very records the passing gate counted (so an agent record with no history copy is a round), plus
   test-integrity findings and RCA escalations.
 * **Population.** A completed leaf is a **finish merge**: a ``Merge branch 'feature/rm-<codename>' into
   <integration branch>`` commit (as ``finish-this-task`` writes it, the branch named by ``roadmap/git-workflow.yaml``
@@ -56,7 +56,7 @@ def _counted_rounds(repo_root: Path, gate: Any, history: list[Any]) -> dict[str,
     no history copy is still a round and one with a copy is not counted twice."""
     from specy_road.review_target import full_sha
 
-    rounds = {rnd.commit: {r.data["model"]: r for r in rnd.records} for rnd in history}
+    rounds = {rnd.commit: {r.data["model"]: r for r in rnd.records} for rnd in history if rnd.records}
     for counted in gate.approvals + gate.blocks:
         raw = counted.review.data["commit"]
         rounds.setdefault(full_sha(repo_root, raw) or raw, {})[counted.model] = counted.review
