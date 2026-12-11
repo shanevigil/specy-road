@@ -118,7 +118,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.42` Prove roadmap reconciliation `reviewed-roadmap-merge` — task — **Complete**
     - `M16.8.43` Propagate child roles and identify direct callers `prompt-child-orchestration-role` — task — **Complete**
     - `M16.8.44` Resolve trusted review tier `committed-review-tier` — task — **Complete**
-    - `M16.8.45` Operator leaf decisions and solo closure `operator-decides-leaf-outcome` — task — **Not Started**
+    - `M16.8.45` Operator leaf decisions and solo closure `operator-decides-leaf-outcome` — task — **Complete**
     - `M16.8.46` Committed deferral and criterion answers `committed-deferrals-and-criteria` — task — **Not Started**
     - `M16.8.47` Confirm a policy batch `confirm-displayed-policy-change` — task — **Complete**
     - `M16.8.48` Quoted execution and audit `record-quoted-acceptance` — task — **Not Started**
@@ -421,7 +421,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.45` on `feature/rm-operator-decides-leaf-outcome` since 2026-12-10
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
@@ -437,7 +436,7 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `.github` **flagged** | 2 | 0 | 6.50 | 100% | 7 | 0 |
 | `.specyrd` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `AGENTS.md` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 28 | 0 | 2.89 | 68% | 13 | 2 |
+| `CHANGELOG.md` **flagged** | 29 | 0 | 2.83 | 66% | 13 | 2 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constraints` **flagged** | 2 | 0 | 5.00 | 100% | 4 | 0 |

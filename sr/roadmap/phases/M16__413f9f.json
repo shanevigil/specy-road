@@ -152,7 +152,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.45_operator-decides-leaf-outcome_35fa88f5-7262-4d5e-b280-887f2fd85d8e.md",
       "sibling_order": 41,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Operator leaf decisions and solo closure",
       "touch_zones": [
         "specy_road/cli_usage.py",
