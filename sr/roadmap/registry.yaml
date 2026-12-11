@@ -81,33 +81,6 @@ entries:
     started: '2026-11-30'
     owner: savigil
     implementation_review: pending
-  - codename: reviewed-roadmap-merge
-    node_id: M16.8.42
-    branch: feature/rm-reviewed-roadmap-merge
-    touch_zones:
-      - specy_road/review_override.py
-      - specy_road/review_target.py
-      - specy_road/review_gate.py
-      - specy_road/git_changed_paths.py
-      - specy_road/roadmap_load_at_ref.py
-      - specy_road/finish_land_roadmap_graph.py
-      - specy_road/finish_land_deterministic.py
-      - specy_road/operator_decision.py
-      - specy_road/sibling_repos.py
-      - specy_road/bundled_scripts/mark_implementation_reviewed.py
-      - tests/flows/review/test_sheet_edits_keep_approvals.py
-      - tests/flows/review/test_review_override.py
-      - tests/flows/review/test_sibling_repo_approvals.py
-      - tests/flows/review/test_delta_review.py
-      - tests/flows/finish/test_finish_land_roadmap_graph.py
-      - tests/parity/review_gate/cases/gate_rows.yaml
-      - tests/parity/review_gate/test_review_gate_decision_table.py
-      - docs/orchestration-review.md
-      - docs/dev-workflow.md
-    started: '2026-12-10'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-11T05:37:35+00:00'
   - codename: operator-decides-leaf-outcome
     node_id: M16.8.45
     branch: feature/rm-operator-decides-leaf-outcome

@@ -115,7 +115,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.39` Warn when a Codex worker runs without project-local hooks `codex-worker-project-hooks-warning` — task — **Complete**
     - `M16.8.40` Classify Cursor shell denials from direct refusal diagnostics `cursor-shell-denial-evidence` — task — **Complete**
     - `M16.8.41` Committed authority and schema `committed-leaf-decisions` — task — **Complete**
-    - `M16.8.42` Prove roadmap reconciliation `reviewed-roadmap-merge` — task — **Not Started**
+    - `M16.8.42` Prove roadmap reconciliation `reviewed-roadmap-merge` — task — **Complete**
     - `M16.8.43` Propagate child roles and identify direct callers `prompt-child-orchestration-role` — task — **Complete**
     - `M16.8.44` Resolve trusted review tier `committed-review-tier` — task — **Complete**
     - `M16.8.45` Operator leaf decisions and solo closure `operator-decides-leaf-outcome` — task — **Not Started**
@@ -420,7 +420,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
-- `M16.8.42` on `feature/rm-reviewed-roadmap-merge` since 2026-12-10
 - `M16.8.45` on `feature/rm-operator-decides-leaf-outcome` since 2026-12-10
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
