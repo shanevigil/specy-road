@@ -42,6 +42,40 @@
         "suggested_prompts/bootstrap-roadmap.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: Add `docs/terminology.md`, the one terms list for this repository. One table with columns Term, Applies to, Meaning and Avoid. Seed it with: review, reviewer and review verdict (agents only); approve and approval (people only); decide and operator decision (people only); the roles operator, maintainer, coordinator, executor, planner and reviewer; and the roadmap and landing words leaf, node, milestone, gate, land and claim. It states the rule in one sentence: the word review is reserved for agents and the word approve for people (operator 2026-12-11). It names the known exceptions until the 0.3.2 rename: the review-record verdict value `approve` and the policy line 'distinct-family approvals'. AGENTS.md (load order) and docs/orchestration.md link to it.",
+        "A2: Clarify rule. The repo AGENTS.md and the consumer rules template `specy_road/templates/specyrd/agents-rules.md` say: use the terms list's words; when a person's message uses one of its terms loosely or ambiguously (for example asks an agent to approve something, or calls a person's sign-off a review), the agent asks which is meant, quoting the word, before acting on that part, and does not infer. Extend the existing agents-rules content test to assert the rule ships in an `init`-generated AGENTS block.",
+        "A3: Add `scripts/check_terminology.py` on the pattern of `scripts/check_clones.py` and `scripts/check_test_private_imports.py`. It reads the Avoid phrases from the `docs/terminology.md` table (single source; no second list), scans tracked text under docs/, constitution/, suggested_prompts/, specy_road/templates/ and README.md, AGENTS.md and CLAUDE.md (never sr/ or CHANGELOG.md history), matches whole phrases case-insensitively, and prints file:line, the phrase and the preferred term. Existing hits go in a committed baseline `scripts/terminology_baseline.txt`, so only new hits fail. Wire it into `.pre-commit-config.yaml` beside the other lean checks and extend `tests/repo/test_lean_gates.py`: it passes on this repo with the committed baseline, and fails on a temp copy with one new Avoid phrase while a baselined one still passes.",
+        "A4: List the check with the other gates: the AGENTS.md Gates line, docs/toolkit-development.md and docs/contributor-guide.md.",
+        "A5: Out of scope: renaming the verdict value `approve`, CLI or JSON output strings, and rewriting existing prose; M16.8.8 rewrites the release docs against the list and shrinks the baseline. No configurability: no per-repo term overrides or severity levels.",
+        "A6: Estimated net change: +150 to +260 lines. Informational."
+      ],
+      "codename": "terms-list",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.58",
+      "node_key": "0ef50bec-189e-47a8-8d62-e17b00054a65",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.58_terms-list_0ef50bec-189e-47a8-8d62-e17b00054a65.md",
+      "sibling_order": 55,
+      "status": "Not Started",
+      "title": "One terms list, kept consistent, and agents ask when a person's wording is ambiguous",
+      "touch_zones": [
+        "docs/terminology.md",
+        "AGENTS.md",
+        "docs/orchestration.md",
+        "specy_road/templates/specyrd/agents-rules.md",
+        "scripts/check_terminology.py",
+        "scripts/terminology_baseline.txt",
+        ".pre-commit-config.yaml",
+        "tests/repo/test_lean_gates.py",
+        "docs/toolkit-development.md",
+        "docs/contributor-guide.md",
+        "tests/flows/init/test_agents_md_block.py"
+      ],
+      "type": "task"
     }
   ]
 }
