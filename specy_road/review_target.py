@@ -22,15 +22,18 @@ from __future__ import annotations
 import json
 import sys
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from specy_road.errors import SpecyError, inherited_init
 from specy_road.roadmap_chunk_utils import find_chunk_path
 from specy_road.roadmap_graph import load_roadmap
-from specy_road.git_subprocess import git_stdout, git_text, local_branch_exists
+from specy_road.git_changed_paths import diff_paths
+from specy_road.git_subprocess import git_stdout, git_text, local_branch_exists, run_bytes
 from specy_road.git_workflow_config import resolve_integration_defaults
-from specy_road.registry_yaml import REGISTRY_REL, read_registry, registry_path
+from specy_road.registry_remote_overlay_merge import PER_SHOW_TIMEOUT_S, read_registry_at_ref
+from specy_road.registry_yaml import REGISTRY_REL, dump_registry_text, read_registry, registry_path
 from specy_road.roadmap_json import nodes_from_chunk_doc
 from specy_road.runtime_paths import project_prefix
 
@@ -142,15 +145,69 @@ def _is_mark_stamp(repo_root: Path, sha: str, registry: str, codename: str) -> b
     One parent, only the registry changed, and exactly the subject
     ``mark-implementation-reviewed`` writes.
     """
-    if not full_sha(repo_root, f"{sha}^1") or full_sha(repo_root, f"{sha}^2"):
-        return False
-    subject = git_text(["log", "-1", "--format=%s", sha], repo_root)
+    header = git_text(["log", "-1", "--format=%s%n%P", sha], repo_root) or ""
+    subject, _, parents = header.partition("\n")
     stamp = f"chore(rm-{codename}): {MARK_SUBJECT}"
-    return subject == stamp and _changed_by(repo_root, sha) == [registry]
+    return (subject == stamp and len(parents.split()) == 1
+            and diff_paths(repo_root, parents, sha) == [registry])
+
+
+def _stamp_row(doc: dict | None, node: dict) -> dict | None:
+    """The unique row that the mark command updates for this claimed leaf."""
+    rows = (doc or {}).get("entries")
+    if not isinstance(rows, list):
+        return None
+    matches = [row for row in rows if isinstance(row, dict) and (
+        row.get("codename") == node["codename"] or row.get("node_id") == node.get("id"))]
+    if len(matches) != 1:
+        return None
+    row = matches[0]
+    if (row.get("codename"), row.get("node_id"), row.get("branch")) == (
+        node["codename"], node.get("id", row.get("node_id")), f"feature/rm-{node['codename']}"
+    ):
+        return row
+    return None
+
+
+def is_mark_stamp(root: Path, sha: str, node: dict) -> bool:
+    """Recognize the mark command's exact registry rewrite, including its unchanged file mode."""
+    registry = project_prefix(root) + REGISTRY_REL.as_posix()
+    if not _is_mark_stamp(root, sha, registry, node.get("codename")):
+        return False
+    modes = git_text(["diff", "--raw", "--no-abbrev", f"{sha}^", sha], root)
+    if not modes or modes.split()[:2] not in ([":100644", "100644"], [":100755", "100755"]):
+        return False
+    before, after = (read_registry_at_ref(root, rev, PER_SHOW_TIMEOUT_S)
+                     for rev in (f"{sha}^", sha))
+    original, stamped = _stamp_row(before, node), _stamp_row(after, node)
+    if original is None or stamped is None or original == stamped:
+        return False
+    trailer = git_text(["log", "-1", "--format=%(trailers:key=Review-tally,valueonly)", sha], root)
+    if not trailer or not trailer.startswith(f"{original.get('node_id')} "):
+        return False
+    when = stamped.get("implementation_review_at")
+    if not isinstance(when, str) or not when.endswith("+00:00"):
+        return False
+    try:
+        if datetime.fromisoformat(when).isoformat(timespec="seconds") != when:
+            return False
+    except ValueError:
+        return False
+    original.update(implementation_review="approved", implementation_review_at=when)
+    blob = run_bytes(["cat-file", "blob", f"{sha}:{registry}"], root)
+    return blob.ok and blob.out == dump_registry_text(before).encode("utf-8")
+
+
+def _claimed_candidate(root: Path, node: dict, tip: str, base: str | None) -> str | None:
+    """Keep the merge itself visible and strip only genuine, trailing stamps."""
+    while tip and tip != base and is_mark_stamp(root, tip, node):
+        tip = full_sha(root, f"{tip}^")
+    return tip
 
 
 def reviewed_commit(
-    repo_root: Path, ref: str, base: str | None, codename: str | None = None
+    repo_root: Path, ref: str, base: str | None, codename: str | None = None, *,
+    node: dict | None = None,
 ) -> str | None:
     """The newest commit on ``ref`` that changed more than ``roadmap/registry.yaml``.
 
@@ -160,8 +217,10 @@ def reviewed_commit(
     gate's own commit does not turn every review stale. Falls back to the tip
     when nothing past ``base`` changed real files.
 
-    With ``codename``, the trailing run of that leaf's own mark stamps is
-    dropped first and the rule applies to what is left, so the target is the
+    Given the claimed node or its codename in a project, only its verified trailing stamps
+    are removed. For a codename in a standalone registry without a graph,
+    the trailing run of that leaf's own mark stamps is dropped first and the
+    rule applies to what is left, so the target is the
     same before and after ``mark-implementation-reviewed`` even when nothing
     past registration changed real files (a leaf whose code lives only in
     sibling repositories). Dropping stamps down to ``base`` returns ``base``.
@@ -169,6 +228,12 @@ def reviewed_commit(
     tip = full_sha(repo_root, ref)
     if not tip:
         return None
+    if node is None and codename and git_text(
+        ["cat-file", "-e", f"{tip}:./roadmap/manifest.json"], repo_root
+    ) is not None:
+        node = {"codename": codename}
+    if node is not None:
+        return _claimed_candidate(repo_root, node, tip, base)
     # git names changed paths from the repository root; the registry sits
     # under the project prefix in the nested layout.
     registry = project_prefix(repo_root) + REGISTRY_REL.as_posix()
@@ -313,7 +378,7 @@ def resolve_target(
     if not full_sha(repo_root, use_ref):
         raise ReviewTargetError(f"cannot resolve {use_ref!r} to a commit")
     base = git_text(["merge-base", bref, use_ref], repo_root) if bref else None
-    commit = reviewed_commit(repo_root, use_ref, base, node.get("codename"))
+    commit = reviewed_commit(repo_root, use_ref, base, node=node)
     return ReviewTarget(node, nodes, entry, use_ref, commit, bref, base,
                         committed_zones=_zones_at(repo_root, node_id, commit))
 

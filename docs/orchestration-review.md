@@ -6,27 +6,21 @@ How records count, `Reviewed-by` trailers, signed reviews, `review status`, and 
 review record only when:
 
 - it validates, and its `node_id` is this node;
-- its `commit` resolves, through git, to the commit under review — any later
-  commit makes it stale, so a substantive fix restarts every review. Trailing
-  commits that touch only `roadmap/registry.yaml` are skipped, so claim
-  bookkeeping does not move the commit under review; a merge still does,
-  including `git merge -s ours`. An earlier approval still counts when every
-  path since it, after the project-prefix rebase, is project-relative
-  `roadmap/**` except `roadmap/orchestration.yaml` and `roadmap/git-workflow.yaml`,
-  `planning/**`, `roadmap.md`, `roadmap-context.md`, this leaf's
-  `work/implementation-summary-<NODE_ID>.md`, or a file under
-  `work/reviews/<NODE_ID>/`. It also counts across a two-parent merge whose
-  second parent is on the integration history the policy is read from, when the
-  non-bookkeeping `git diff --full-index` from the merge base of the two parents
-  to the first parent is byte-identical to the diff from the second parent to
-  the merge. Any other merge shape, a second parent off that history, or a
-  failed git query refuses the whole range. The carry is refused, and
-  `review status` gives the reason, when this leaf's acceptance or touch zones
-  (the node is found by `node_key` across a chunk or sheet move) or the parsed
-  value under its sheet's `## Tier` heading differs, when that sheet has no
-  tier value, or when the graph or the sheet cannot be read. Another
-  node's acceptance and zones are bookkeeping. `review status` says so on the
-  policy line;
+- its `commit` resolves to the reviewed implementation. The gate skips the leaf's
+  genuine trailing registry stamp and displays the merge commit when a merge is
+  the candidate. Earlier evidence keeps its original SHA. Each intervening
+  first-parent step must preserve the keyed leaf record and its parsed tier.
+  A tier-bearing agent record may carry across ordinary roadmap, planning,
+  own-summary and review bookkeeping. Leaf-side edits to policy, the decisions
+  ledger, either project manifest or the tracked orchestration overlay require
+  fresh evidence. An operator decision permits ordinary edits to the leaf's
+  own sheet, summary and review files. A substantive intervening commit voids
+  the carry even if a later commit reverts it.
+  A two-parent integration merge must preserve both parents' independent work,
+  including file modes, keyed roadmap records, claims and sheets. Generated
+  views must agree with the reconciled roadmap. An unchanged, readable sheet
+  without a tier qualifies across a proved merge or genuine stamp. An ordinary
+  standalone edit still requires a recognized tier for agent records;
 - its model is a rostered reviewer, or the substitute in an active substitution that covers this
   node; its family comes from the roster, and its roster `may_process` includes the node's `sensitivity`;
 - no other record from the same model already counts — one vote per model, and
@@ -234,7 +228,7 @@ false` turns the rule off everywhere.
 The first line under `## Tier` names `plain`, `behavioural`, `trust`, or `trust boundary`. The two trust spellings are equivalent. The label can use Markdown emphasis and can be followed by an explanation, as in `**plain** — docs only`, `trust boundary; gate`, or `behavioural work changes output`.
 
 - **Fix check and standing rules.** The gate resolves the leaf's display ID, stable key and planning sheet on the committed integration ref. Only a recognized plain or behavioural tier qualifies. Each action still requires its usual evidence.
-- **Bookkeeping carry.** The approved commit and the candidate must have the same recognized tier. A missing or unknown value leaves the approval stale.
+- **Bookkeeping carry.** Ordinary agent carry requires the same recognized tier. A proved integration merge and a genuine registry stamp can preserve evidence on an unchanged, readable sheet without a tier.
 
 The dispatcher separately raises its routing tier based on the changed paths.
 

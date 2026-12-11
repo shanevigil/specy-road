@@ -267,6 +267,12 @@ rows:
     policy: {reviewers_required: 2}
     steps: [{review: {model: opus}}, {operator: {}}]
     expect: {passed: true, approvals: 1, problems: 0, required: 2}
+  - id: operator-decision-carries-across-the-registry-stamp
+    branch: shortfall_settled
+    roster: team
+    policy: {reviewers_required: 2}
+    steps: [{operator: {}}, {mark: {}}, {merge_integration: {}}]
+    expect: {passed: true, approvals: 0, problems: 0, required: 2}
   - id: published-operator-decision-under-signed-reviews
     branch: shortfall_settled
     roster: human

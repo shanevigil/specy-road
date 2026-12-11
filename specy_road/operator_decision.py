@@ -338,7 +338,7 @@ def settlement_claim(root: Path, oid: str, source: str, expected: dict, branch: 
     except ReviewTargetError as exc:
         raise ValueError(str(exc)) from exc
     base = git_text(["merge-base", oid, target], root)
-    if not base or reviewed_commit(root, target, base) != candidate:
+    if not base or reviewed_commit(root, target, base, node=node) != candidate:
         raise ValueError(f"the review candidate on {branch} changed; inspect the current decision offer")
     return node, claim, registration
 

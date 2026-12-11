@@ -530,6 +530,28 @@ def test_approvals_at_the_registration_survive_the_mark_stamp(tmp_path: Path, mo
     assert _finish(repo) == 0
 
 
+@pytest.mark.parametrize("extra", ["claim", "mode", "subject-only", "invalid-date"])
+def test_an_unverified_stamp_stales_approvals(tmp_path: Path, extra: str) -> None:
+    repo = _registered_leaf(tmp_path, THREE_AI, siblings=True)
+    for model in ("opus", "gpt"):
+        _approve(repo, model)
+    assert _mark(repo) == 0
+    registry = repo / "roadmap/registry.yaml"
+    if extra == "claim":
+        registry.write_text(registry.read_text().replace("  - src", "  - docs"))
+    elif extra == "mode":
+        registry.chmod(0o755)
+    elif extra == "invalid-date":
+        text = registry.read_text()
+        date = next(line for line in text.splitlines() if "implementation_review_at:" in line)
+        invalid = "    implementation_review_at: '2026-15-35T00:00:00+00:00'"
+        registry.write_text(text.replace(date, invalid))
+    git(repo, "add", "roadmap/registry.yaml")
+    message = ("-m", STAMP) if extra == "subject-only" else ("--no-edit",)
+    git(repo, "commit", "-q", "--amend", *message)
+    assert not _status_met(repo)
+
+
 @pytest.mark.parametrize("source_commit", [False, True])
 def test_an_operator_decision_at_the_registration_survives_the_stamp(tmp_path: Path, monkeypatch,
                                                                      source_commit: bool) -> None:

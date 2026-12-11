@@ -16,6 +16,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
+from specy_road.review_files import load_review, review_path
+from specy_road.review_target import resolve_target
+from tests.support.extracted.review_override import ROSTER
 from specy_road.roadmap_chunk_utils import load_json_chunk, write_json_chunk
 from tests.helpers import REPO, script_subprocess_env
 from tests.support.review import (
@@ -24,6 +28,7 @@ from tests.support.review import (
     git_root_relative,
     make_layout_finish_repo,
     prepare_layout_merge_mode_remote,
+    review_text,
     git,
 )
 from tests.support.extracted.finish_merge_mode import merge_mode_finish_repo
@@ -280,3 +285,131 @@ def test_a_conflicted_chunk_keeps_the_leaf_complete_or_stops(
     )
     assert "Complete status was applied again" in message
     _assert_generated_files_current(project)
+
+
+def _run(repo: Path, *args: str) -> str:
+    result = _cli(repo, *args)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return result.stdout
+
+
+def _add_task(project: Path, node_id: str, title: str) -> None:
+    _run(project, "add-node", "--id", node_id, "--type", "task", "--parent-id", "M1",
+         "--title", title, "--touch-zone", "src", "--acceptance", "The module exists.")
+
+
+def _claimed_project(tmp_path: Path) -> Path:
+    """Start with the installed scaffold and a claimed add-node task under a nested root."""
+    repo = tmp_path / "checkout"
+    git(tmp_path, "init", "-q", "-b", "main", str(repo))
+    git(repo, "config", "user.email", "t@example.com")
+    git(repo, "config", "user.name", "Tester")
+    project = repo / "sr"
+    init = run_cli(["init", "project", str(project)], cwd=repo)
+    assert init.returncode == 0, init.stdout + init.stderr
+    roster = yaml.safe_load(ROSTER)
+    roster["policy"].update(reviewers_required=2, reviewers_distinct_families=True)
+    (project / "roadmap/orchestration.yaml").write_text(yaml.safe_dump(roster))
+    workflow = project / "roadmap/git-workflow.yaml"
+    settings = yaml.safe_load(workflow.read_text())
+    settings.update(on_complete="merge", land="local")
+    workflow.write_text(yaml.safe_dump(settings))
+    _add_task(project, "M1.2", "Thing")
+    sheet = next((project / "planning").glob("M1.2_thing_*.md"))
+    sheet.write_text("# Thing\n\n## Intent\n\nBuild the module.\n\n## Approach\n\nAdd src/a.py.\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "author roadmap")
+    _run(project, "do-next-available-task", "--local", "--under", "M1.2")
+    _add_task(project, "M1.3", "Feature follow up")
+    (project / "src").mkdir()
+    (project / "src/a.py").write_text("answer = 1\n")
+    git(project, "add", ".")
+    git(project, "commit", "-qm", "implement module and add follow-up")
+    return project
+
+
+def _reconcile_project(project: Path) -> str:
+    """Merge both independently added records, retain their sheets, and regenerate the views."""
+    chunk = project / "roadmap/phases/M1.json"
+    ours = load_json_chunk(chunk)
+    incoming = json.loads(git(project, "show", "main:sr/roadmap/phases/M1.json"))["nodes"]
+    merge = subprocess.run(["git", "merge", "--no-commit", "--no-ff", "refs/heads/main"],
+                           cwd=project, capture_output=True, text=True)
+    assert merge.returncode == 1, merge.stdout + merge.stderr
+    assert "roadmap/phases/M1.json" in merge.stdout
+    write_json_chunk(chunk, [*ours, next(node for node in incoming if node["id"] == "M1.4")])
+    for command in ("export", "digest"):
+        _run(project, command)
+    git(project, "add", ".")
+    git(project, "commit", "-qm", "reconcile both follow-ups")
+    return git(project, "rev-parse", "HEAD")
+
+
+def _record_evidence(project: Path, tmp_path: Path, evidence: str, reviewed: str) -> None:
+    """File either two eligible agent reviews or a single operator settlement."""
+    if evidence == "decision":
+        _run(project, "review", "operator-decision", "M1.2", "--decision", "approve",
+             "--quote", "accept this implementation", "--session", "operator-session")
+    else:
+        for model in ("opus", "sol"):
+            notes = tmp_path / f"notes-{model}.md"
+            notes.write_text(review_text(reviewed, model=model, node_id="M1.2",
+                                         acceptance={"A1": "pass"}))
+            _run(project, "review", "record", "M1.2", "--model", model, "--verdict", "approve",
+                 "--file", str(notes))
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("evidence", "stamp_first", "source_at"), [
+    ("agents", True, None), ("agents", False, None),
+    ("decision", True, None), ("decision", False, None),
+    ("decision", True, "before"), ("decision", True, "after"),
+])
+def test_finish_across_reviewed_roadmap_merge(
+    tmp_path: Path, monkeypatch, evidence: str, stamp_first: bool, source_at: str | None,
+) -> None:
+    """The same evidence authorizes either ordering of a real stamp and neutral reconciliation."""
+
+    monkeypatch.delenv(ROLE_ENV, raising=False)
+    project = _claimed_project(tmp_path)
+    reviewed = git(project, "rev-parse", "HEAD")
+    git(project, "switch", "-q", "main")
+    _add_task(project, "M1.4", "Integration follow up")
+    git(project, "add", ".")
+    git(project, "commit", "-qm", "add integration follow-up")
+    git(project, "switch", "-q", "feature/rm-thing")
+    _record_evidence(project, tmp_path, evidence, reviewed)
+    mark = ("mark-implementation-reviewed", "--yes", "--allow-missing-summary")
+    if stamp_first:
+        _run(project, *mark)
+        refusal = _cli(project, "finish-this-task")
+        assert refusal.returncode == 1, refusal.stdout + refusal.stderr
+        assert "git merge refs/heads/main" in refusal.stderr
+    if source_at == "before":
+        commit_file(project, "src/a.py", "answer = 2\n", "change reviewed code")
+    candidate = _reconcile_project(project)
+    if source_at == "after":
+        commit_file(project, "src/a.py", "answer = 3\n", "change reconciled code")
+    if not stamp_first:
+        _run(project, *mark)
+    if evidence == "agents":
+        for model in ("opus", "sol"):
+            assert load_review(review_path(project, "M1.2", model)).data["commit"] == reviewed
+    else:
+        ledger = yaml.safe_load(git(project, "show", "refs/heads/main:sr/roadmap/decisions.yaml"))
+        outcomes = [entry["approval"] for entry in ledger["entries"]
+                    if entry.get("approval", {}).get("action") == "leaf-outcome"]
+        assert [outcome["effect"]["candidate"] for outcome in outcomes] == [reviewed]
+    if not source_at:
+        assert resolve_target(project, "M1.2", "HEAD").commit == candidate
+    finish = _cli(project, "finish-this-task")
+    if source_at:
+        assert finish.returncode == 1, finish.stdout + finish.stderr
+        assert "review approval for M1.2 no longer holds" in finish.stderr
+        assert "fresh evidence" in finish.stderr
+        return
+    assert finish.returncode == 0, finish.stdout + finish.stderr
+    assert candidate in finish.stdout and "refs/heads/main" in finish.stdout
+    landed = json.loads(git(project, "show", "main:sr/roadmap/phases/M1.json"))["nodes"]
+    assert {node["id"] for node in landed} >= {"M1.3", "M1.4"}
+    assert next(node["status"] for node in landed if node["id"] == "M1.2") == "Complete"
