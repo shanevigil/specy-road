@@ -21,7 +21,7 @@ from specy_road.orchestration.records.decision_publication import (
     DecisionProposal, commit_ledger_entry, integration_destination, preview_ledger_entry, recorder,
 )
 from specy_road.orchestration.records.decisions import (
-    add_entry, close_entry, decisions_path, read_decisions, write_decisions,
+    add_entry, close_entry, decision_by_id, decisions_path, read_decisions, write_decisions,
 )
 from specy_road.milestone_lock import assert_pm_nodes_not_milestone_locked
 from specy_road.review_caller import direct_person_refusal
@@ -237,7 +237,7 @@ def _record(root: Path, node_id: str, rca: Any, ids: dict,
     close_entry(root, entry["id"], answer, decided_by="operator", channel="terminal")
     path = decisions_path(root)
     doc = read_decisions(path)
-    closed = next(e for e in doc["entries"] if e["id"] == entry["id"])
+    closed = decision_by_id(doc["entries"], entry["id"])
     closed["approval"] = approval
     write_decisions(path, doc)
     return closed

@@ -14,7 +14,7 @@ from jsonschema import Draft202012Validator
 from specy_road.operator_decision import (
     canonical_digest, committed_claim, committed_project_tree, committed_root_commit, integration, request_item,
 )
-from specy_road.orchestration.records.decisions import committed_decisions, decision_publication_commit
+from specy_road.orchestration.records.decisions import committed_decisions, decision_by_id, decision_publication_commit
 from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
 from specy_road.review_policy_pin import policy_source
 from specy_road.review_files import RCA_PREFIX, ReviewFile, reviews_dir, reviews_listing
@@ -438,9 +438,10 @@ def rca_deferral(repo_root: Path, node_id: str, rca_name: str) -> list[str] | No
 def deferral_in_effect(repo_root: Path, node_id: str, m: Marker) -> list[str]:
     """Compatibility lookup for a historical marker naming a now-committed deferral."""
     ref, _ = policy_source(repo_root)
-    for rca, entry in _applied(repo_root, node_id, ref, full_sha(repo_root, ref)):
-        if entry["id"] == m.data["decision"] and rca.path.name == m.data["rca"]:
-            return []
+    applied = _applied(repo_root, node_id, ref, full_sha(repo_root, ref))
+    entries = [entry for rca, entry in applied if rca.path.name == m.data["rca"]]
+    if decision_by_id(entries, m.data["decision"]):
+        return []
     return [f"{m.name}: no matching published deferral"]
 
 
