@@ -112,7 +112,7 @@ entries:
     started: '2026-12-11'
     owner: savigil
     implementation_review: approved
-    implementation_review_at: '2026-12-12T08:14:53+00:00'
+    implementation_review_at: '2026-12-12T18:44:36+00:00'
   - codename: terms-list
     node_id: M16.8.58
     branch: feature/rm-terms-list
