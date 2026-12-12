@@ -328,6 +328,8 @@ entries:
       - suggested_prompts/bootstrap-roadmap.md
       - tests/flows/review/test_sibling_repo_approvals.py
       - tests/repo/test_enforced_rules_pointers.py
+      - tests/flows/finish/test_finish_land_roadmap_graph.py
+      - tests/flows/registry/test_integrity_gate.py
     started: '2026-12-12'
     owner: savigil
     implementation_review: pending
