@@ -14,7 +14,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.18_an-operator-decision-carries-across-the-registry-stamp-mark_5e1a9fe5-a09f-43c8-8334-77ec1c2fc963.md",
       "sibling_order": 14,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "An operator decision carries across the registry stamp mark-implementation-reviewed writes",
       "touch_zones": [
         "specy_road/review_override.py",
