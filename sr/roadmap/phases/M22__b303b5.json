@@ -233,40 +233,6 @@
     },
     {
       "acceptance": [
-        "A review delegated with --worktree records sibling heads from that checkout, and the same record gives the same gate answer from the main checkout and the leaf worktree",
-        "Only sibling repositories the leaf's touch zones name can make a record stale: a moved or dirty unrelated sibling does not, and a moved or dirty named one still does",
-        "review list says stale, with the reason, rather than 'not the current commit' when the commit matches, and counts a block on file",
-        "tests/test_sibling_heads_worktree.py covers both evaluation points, an unrelated dirty sibling, a named moved sibling and the list wording; CHANGELOG [Unreleased] entry"
-      ],
-      "codename": "sibling-heads-come-from-the-reviewed-checkout",
-      "dependencies": [
-        "992a07fe-018e-4ff0-adc5-1675c130adb6",
-        "e129232c-a131-477e-bb91-12699f010034",
-        "855d9738-4b87-480b-8404-d6a1aa85c714",
-        "ac3ad49e-21e0-4e99-afd3-f91340af713a"
-      ],
-      "id": "M23.1",
-      "node_key": "181434e9-497e-4969-9329-3659d4fc0908",
-      "parent_id": "M23",
-      "planning_dir": "planning/M23.1_sibling-heads-come-from-the-reviewed-checkout_181434e9-497e-4969-9329-3659d4fc0908.md",
-      "sibling_order": 0,
-      "status": "Not Started",
-      "title": "Sibling heads come from the reviewed checkout and only the leaf's repositories can stale a review",
-      "touch_zones": [
-        "specy_road/review_rejected.py",
-        "specy_road/review_bookkeeping.py",
-        "specy_road/sibling_repos.py",
-        "specy_road/review_delegate.py",
-        "specy_road/review_gate_ready.py",
-        "specy_road/bundled_scripts/review_cli.py",
-        "tests/test_sibling_heads_worktree.py",
-        "docs/orchestration-review.md",
-        "CHANGELOG.md"
-      ],
-      "type": "task"
-    },
-    {
-      "acceptance": [
         "With fixed commit dates, on a repository where main has a dependency edge, a side branch removes it, main then takes one more roadmap commit, and a non-fast-forward merge keeps the removal: digest writes byte-identical roadmap-context.md when .specyrd/cache/roadmap-history.json is absent and when that file was produced by indexing the side branch before the merge. The file contains exactly one 'stopped depending on' line for that edge, dated with the merge commit. digest --check exits 0 and does not modify the file",
         "Indexing main before that merge, then again after it, writes that same file. A cache at the merge commit with an older cache_version and no removal event is rebuilt to that same file; CACHE_VERSION is bumped. A cached commit on HEAD's first-parent line is appended to; any other ancestor, including a merged side-branch tip, is a full rebuild, and docs/roadmap-history.md says so",
         "tests/test_digest_cold_warm.py drives the three cache states above in one table through render_digest or the digest CLI, calling clear_memo before each state; the side-branch cache row fails on the code before the fix. A second checkout of the merge commit with no history cache renders the same file. No sleeps, network or harness. CHANGELOG [Unreleased] entry"
@@ -460,7 +426,7 @@
     },
     {
       "acceptance": [
-        "An approval carries when every path in `approved..commit`, after the existing project-prefix rebase, is one of: project-relative `roadmap/**` except `roadmap/orchestration.yaml` and `roadmap/git-workflow.yaml`; `planning/**`; `roadmap.md`; `roadmap-context.md`; this leaf's `work/implementation-summary-<id>.md`; a file under `work/reviews/<id>/`. It also carries across a two-parent merge M, first parent P and second parent I on the policy-resolved integration history, when the non-bookkeeping full-index diffs merge-base(P,I)..P and I..M, with the same diff options and exclusions, are byte-identical; any other merge shape, an unrelated-branch merge or a failed git query refuses the carry for the whole range. Only only_planning_or_review_bookkeeping_since widens, and only for review records: count_at_later_commit's sibling-head logic (M23.1) and M22.51's operator-decision carry keep today's rule",
+        "An approval carries when every path in `approved..commit`, after the existing project-prefix rebase, is one of: project-relative `roadmap/**` except `roadmap/orchestration.yaml` and `roadmap/git-workflow.yaml`; `planning/**`; `roadmap.md`; `roadmap-context.md`; this leaf's `work/implementation-summary-<id>.md`; a file under `work/reviews/<id>/`. It also carries across a two-parent merge M, first parent P and second parent I on the policy-resolved integration history, when the non-bookkeeping full-index diffs merge-base(P,I)..P and I..M, with the same diff options and exclusions, are byte-identical; any other merge shape, an unrelated-branch merge or a failed git query refuses the carry for the whole range. Only only_planning_or_review_bookkeeping_since widens, and only for review records: count_at_later_commit's sibling-head logic (M16.8.65) and M22.51's operator-decision carry keep today's rule",
         "The carry is refused when this leaf's `acceptance` or `touch_zones` (resolved by node_key across chunk and sheet moves) or the parsed tier value in its sheet's `## Tier` section differs between the approved and target commits, when that sheet has no tier value, or when either graph or sheet cannot be resolved, and handoff status gives the reason; another node's acceptance and zones are bookkeeping. Tests extend tests/test_sheet_edits_keep_approvals.py with the rows of the sheet test table on a temporary repo whose project root is a subdirectory, and the unrelated-merge tests in tests/test_review_hardening.py still pass; CHANGELOG"
       ],
       "codename": "review-wider-carry",

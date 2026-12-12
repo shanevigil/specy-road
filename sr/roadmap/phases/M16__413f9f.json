@@ -23,7 +23,7 @@
       "node_key": "608e1429-58be-43cf-bf2b-41ad89e85477",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.42_reviewed-roadmap-merge_608e1429-58be-43cf-bf2b-41ad89e85477.md",
-      "sibling_order": 38,
+      "sibling_order": 36,
       "status": "Complete",
       "title": "Prove roadmap reconciliation",
       "touch_zones": [
@@ -63,7 +63,7 @@
       "node_key": "cde11f2e-83e2-455a-b75a-924afddbfe4e",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.43_prompt-child-orchestration-role_cde11f2e-83e2-455a-b75a-924afddbfe4e.md",
-      "sibling_order": 39,
+      "sibling_order": 37,
       "status": "Complete",
       "title": "Propagate child roles and identify direct callers",
       "touch_zones": [
@@ -115,7 +115,7 @@
       "node_key": "04256797-5d36-49ef-84ee-5c4f6d9fd97d",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.44_committed-review-tier_04256797-5d36-49ef-84ee-5c4f6d9fd97d.md",
-      "sibling_order": 40,
+      "sibling_order": 38,
       "status": "Complete",
       "title": "Resolve trusted review tier",
       "touch_zones": [
@@ -151,7 +151,7 @@
       "node_key": "35fa88f5-7262-4d5e-b280-887f2fd85d8e",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.45_operator-decides-leaf-outcome_35fa88f5-7262-4d5e-b280-887f2fd85d8e.md",
-      "sibling_order": 41,
+      "sibling_order": 39,
       "status": "Complete",
       "title": "Operator leaf decisions and solo closure",
       "touch_zones": [
@@ -254,7 +254,7 @@
       "node_key": "874938b7-bbb0-46f2-b0e7-f5a99d379b52",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.46_committed-deferrals-and-criteria_874938b7-bbb0-46f2-b0e7-f5a99d379b52.md",
-      "sibling_order": 42,
+      "sibling_order": 40,
       "status": "Not Started",
       "title": "Committed deferral and criterion answers",
       "touch_zones": [
@@ -318,7 +318,7 @@
         "removed-test: tests/flows/review/test_review_policy_pin.py::test_an_acceptance_counts_only_for_its_node_and_digests[accepted digest mismatch]"
       ],
       "planning_dir": "planning/M16.8.47_confirm-displayed-policy-change_56b125af-5360-4107-bfb6-77f1aee98cbc.md",
-      "sibling_order": 43,
+      "sibling_order": 41,
       "status": "Complete",
       "title": "Confirm a policy batch",
       "touch_zones": [
@@ -361,7 +361,7 @@
       "node_key": "dfb6934d-994c-421d-8fbf-717f74ffed74",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.48_record-quoted-acceptance_dfb6934d-994c-421d-8fbf-717f74ffed74.md",
-      "sibling_order": 44,
+      "sibling_order": 42,
       "status": "Not Started",
       "title": "Quoted execution and audit",
       "touch_zones": [
@@ -416,7 +416,7 @@
       "node_key": "f00c9bcc-8dca-43c9-a9b9-45dfbcdffa66",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.49_finish-publish-after-land_f00c9bcc-8dca-43c9-a9b9-45dfbcdffa66.md",
-      "sibling_order": 45,
+      "sibling_order": 43,
       "status": "Complete",
       "title": "Publish feature after strict landing",
       "touch_zones": [
@@ -454,7 +454,7 @@
       "node_key": "33cc959d-9159-400a-a3ac-3b4641e78602",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.56_nested-repo-warning-and-load-order_33cc959d-9159-400a-a3ac-3b4641e78602.md",
-      "sibling_order": 54,
+      "sibling_order": 51,
       "status": "Complete",
       "title": "Review and validation recognize same-repository worktrees, and the agent load order renders correctly",
       "touch_zones": [

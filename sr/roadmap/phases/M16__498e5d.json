@@ -21,7 +21,7 @@
       "node_key": "498e5d02-cc2a-47d9-bbef-91f230c9f6e0",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.57_pin-review-rules-only_498e5d02-cc2a-47d9-bbef-91f230c9f6e0.md",
-      "sibling_order": 51,
+      "sibling_order": 49,
       "status": "Not Started",
       "title": "Keep claims and settlements valid across scheduling edits",
       "touch_zones": [
@@ -65,7 +65,7 @@
       "node_key": "0ef50bec-189e-47a8-8d62-e17b00054a65",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.58_terms-list_0ef50bec-189e-47a8-8d62-e17b00054a65.md",
-      "sibling_order": 55,
+      "sibling_order": 52,
       "status": "Not Started",
       "title": "Reserve review for agents and approval for people throughout the toolkit",
       "touch_zones": [
@@ -283,7 +283,7 @@
       "node_key": "a7e1bf4a-f2b2-4b2b-9052-d2a2a6222038",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.59_verdict-pass-block_a7e1bf4a-f2b2-4b2b-9052-d2a2a6222038.md",
-      "sibling_order": 56,
+      "sibling_order": 53,
       "status": "Not Started",
       "title": "File agent verdicts as pass or block and preserve historical evidence",
       "touch_zones": [
@@ -362,7 +362,7 @@
       "node_key": "f8970bb7-269b-4bf4-8eb9-b9d0d04a204e",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.62_naming-mapping-gate_f8970bb7-269b-4bf4-8eb9-b9d0d04a204e.md",
-      "sibling_order": 57,
+      "sibling_order": 54,
       "status": "Not Started",
       "title": "Gate: naming experiment complete and command mapping recorded",
       "touch_zones": [],
@@ -386,7 +386,7 @@
       "node_key": "353ee2ec-3422-4e50-81b5-3d1593f7f585",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.61_command-names_353ee2ec-3422-4e50-81b5-3d1593f7f585.md",
-      "sibling_order": 58,
+      "sibling_order": 55,
       "status": "Not Started",
       "title": "Apply the maintainer's chosen command and argument names",
       "touch_zones": [
@@ -412,7 +412,7 @@
       "node_key": "d1c6dfb9-0d37-416d-8d2d-9faea194873e",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.63_retry-reviewed-finish_d1c6dfb9-0d37-416d-8d2d-9faea194873e.md",
-      "sibling_order": 59,
+      "sibling_order": 56,
       "status": "Not Started",
       "title": "Finish lands a reviewed fix on the same leaf after a failed landing",
       "touch_zones": [
@@ -423,6 +423,48 @@
         "specy_road/finish_land_integration.py",
         "specy_road/finish_land_deterministic.py",
         "tests/flows/finish/test_finish_merge_mode.py"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: On a generic roster, `orchestrate plan --json` assigns every eligible leaf to an eligible unflagged executor when the alternative is a cheaper flagged executor. Exercise signing omitted, false, and true, including a committed opt-in and enough leaves for a full `--spread` rotation. JSON `notes` and the text plan identify the skipped entry, its recorded guidance bypass, and the reason for preferring the selected executor.",
+        "A2: With only a flagged executor otherwise eligible, absence of committed opt-in yields `executor: null`, an actionable exclusion, a staffing problem, and exit 1. With opt-in and a staffable leaf, the plan succeeds, selects that executor, and explains the risk and why it was needed. An unavailable, wrong-class, sensitivity-ineligible, or below-threshold unflagged entry cannot suppress that fallback.",
+        "A3: For each reviewer requirement, prefer an eligible unflagged reviewer over a higher-scoring opted-in flagged reviewer who could fill the same slot. An opted-in flagged reviewer may fill a remaining distinct-family slot or a strong-review item that the unflagged candidates cannot satisfy. JSON identifies the selected reviewers and the reason for the skip or fallback. Without opt-in it reports the actual shortfall. Preserve executor independence, active substitutions, and coordinator eligibility for a multi-role entry.",
+        "A4: With signing off or on, `worker delegate`, `review delegate`, and `prompt --channel cli --run` refuse an explicitly named flagged executor or reviewer without committed opt-in. Each exits 1 with both roster-preflight and harness markers absent. Stderr identifies the entry, matched model, observation, and remedy: commit `allow_guidance_bypass_model: true` on that entry in the integration branch’s `roadmap/orchestration.yaml`, and push when routing reads the remote ref. With opt-in, each otherwise valid invocation reaches the harness and emits exactly one guidance-bypass warning on stderr naming the entry, model, observation date, harness, and accepted risk. An unflagged control launches silently with respect to guidance bypass.",
+        "A5: Plain `prompt` refuses a flagged executor, reviewer, or `rca` without opt-in before writing the requested output. An otherwise valid opted-in prompt-only invocation writes its output and emits zero launch warnings. A coordinator prompt remains eligible. With signing off or on and a readable pinned roster, `validate` and `doctor` each print one guidance warning per flagged executor or reviewer entry, including a multi-role entry only once. The line identifies exclusion and the committed remedy, or the opted-in risk.",
+        "A6: An existing rc6 roster gets the rule through a bundled alias or a differently named entry’s `harness_model`, even when the project profile omits the observation. A worktree-only opt-in in `orchestrate plan --roster-from-worktree` cannot authorize it, and local `roster_add` rejects the key. If the guidance-source read fails under unsigned policy, a known bundled match is refused even with an apparent opt-in. The refusal names the model and read error and directs the adopter to restore the pinned read. For an unflagged control, that guidance-source failure alone adds no unsigned exclusion. Signed read failures retain their fail-closed behavior. Preserve signed unreadable-argument handling, resume checks, and the existing signed and unsigned evidence-counting rules."
+      ],
+      "codename": "guidance-bypass-routing",
+      "dependencies": [
+        "a7e1bf4a-f2b2-4b2b-9052-d2a2a6222038"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.64",
+      "node_key": "be18ba5d-8817-46c4-b290-97c4e45c1c09",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.64_guidance-bypass-routing_be18ba5d-8817-46c4-b290-97c4e45c1c09.md",
+      "sibling_order": 57,
+      "status": "Not Started",
+      "title": "Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass",
+      "touch_zones": [
+        "specy_road/orchestration/orchestrate_assign.py",
+        "specy_road/orchestration/orchestrate_plan.py",
+        "specy_road/orchestration/workers/worker_ops.py",
+        "specy_road/review_delegate.py",
+        "specy_road/bundled_scripts/role_prompt.py",
+        "specy_road/orchestration/roster_profile_check.py",
+        "tests/flows/review/test_guidance_bypass_roles.py",
+        "tests/flows/worker/test_model_profile_aliases.py",
+        "docs/orchestration.md",
+        "docs/orchestration-harness-launch.md",
+        "docs/orchestration-workers.md",
+        "docs/orchestration-models.md",
+        "docs/orchestration-review.md",
+        "specy_road/templates/project/schemas/orchestration.schema.json",
+        "specy_road/templates/project/model-profiles/README.md",
+        "sr/schemas/orchestration.schema.json",
+        "sr/model-profiles/README.md"
       ],
       "type": "task"
     }

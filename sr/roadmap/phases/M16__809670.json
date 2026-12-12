@@ -23,7 +23,7 @@
       "node_key": "8096700d-cdfb-4f0f-80e1-51482dab33b1",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.50_one-operator-handoff_8096700d-cdfb-4f0f-80e1-51482dab33b1.md",
-      "sibling_order": 46,
+      "sibling_order": 44,
       "status": "Not Started",
       "title": "One handoff and batch settlement",
       "touch_zones": [
@@ -98,7 +98,7 @@
       "node_key": "4693b999-ddce-4de9-b4e6-cde648199326",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.51_acceptance-at-reviewed-commit_4693b999-ddce-4de9-b4e6-cde648199326.md",
-      "sibling_order": 47,
+      "sibling_order": 45,
       "status": "Complete",
       "title": "Compare the reviewed and integration contract",
       "touch_zones": [
@@ -142,7 +142,7 @@
       "node_key": "af594bb2-9876-4809-8032-e83763eea4c9",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.52_pm-approval-handoff_af594bb2-9876-4809-8032-e83763eea4c9.md",
-      "sibling_order": 48,
+      "sibling_order": 46,
       "status": "Not Started",
       "title": "PM approval handoff",
       "touch_zones": [
@@ -185,7 +185,7 @@
       "node_key": "70a52963-f619-40a7-a500-6be78ca54ca9",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.53_agent-review-fixtures_70a52963-f619-40a7-a500-6be78ca54ca9.md",
-      "sibling_order": 49,
+      "sibling_order": 47,
       "status": "Complete",
       "title": "Re-roster incidental human fixtures",
       "touch_zones": [
@@ -313,7 +313,7 @@
       "node_key": "413f9f57-e435-4f8e-9366-73d78d5361c4",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.41_committed-leaf-decisions_413f9f57-e435-4f8e-9366-73d78d5361c4.md",
-      "sibling_order": 37,
+      "sibling_order": 35,
       "status": "Complete",
       "title": "Committed authority and schema",
       "touch_zones": [
@@ -388,7 +388,7 @@
       "node_key": "15e88209-49be-421e-8565-afa376f79221",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.54_hand-filed-agent-evidence_15e88209-49be-421e-8565-afa376f79221.md",
-      "sibling_order": 50,
+      "sibling_order": 48,
       "status": "Complete",
       "title": "Identify hand-filed agent evidence and reserve review for agents",
       "touch_zones": [

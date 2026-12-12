@@ -23,7 +23,7 @@
       "node_key": "a6cbaac4-954f-42dc-811b-81b9edb6922c",
       "parent_id": "M23",
       "planning_dir": "planning/M23.6_roster-core-and-run-block_a6cbaac4-954f-42dc-811b-81b9edb6922c.md",
-      "sibling_order": 5,
+      "sibling_order": 4,
       "status": "Not Started",
       "title": "Roster entries split into core fields and a typed run: block, read in both forms",
       "touch_zones": [
@@ -68,7 +68,7 @@
       "node_key": "66711ba8-3d38-427a-bf76-fdc3989e0c75",
       "parent_id": "M23",
       "planning_dir": "planning/M23.7_roster-upgrade-to-run-block_66711ba8-3d38-427a-bf76-fdc3989e0c75.md",
-      "sibling_order": 6,
+      "sibling_order": 5,
       "status": "Not Started",
       "title": "upgrade migrates rosters to core fields plus run:",
       "touch_zones": [
@@ -468,7 +468,7 @@
       "node_key": "0e0501e3-55b0-4636-9a02-a0c150ac3729",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.38_codex-linked-worktree-handoff_0e0501e3-55b0-4636-9a02-a0c150ac3729.md",
-      "sibling_order": 34,
+      "sibling_order": 32,
       "status": "Complete",
       "title": "Give a linked-worktree Codex executor the narrow handoff grant",
       "touch_zones": [

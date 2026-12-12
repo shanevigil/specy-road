@@ -136,6 +136,8 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.61` | Apply the maintainer's chosen command and argument names | task | Agentic-led | Not Started |
 | `M16.8.62` | Gate: naming experiment complete and command mapping recorded | gate | Human-led | Not Started |
 | `M16.8.63` | Finish lands a reviewed fix on the same leaf after a failed landing | task | Agentic-led | Not Started |
+| `M16.8.64` | Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass | task | Agentic-led | Not Started |
+| `M16.8.65` | At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
@@ -340,7 +342,6 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M22.94` | Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed | gate | Human-led | Not Started |
 | `M22.95` | Gate: first release published from the public repository | gate | Human-led | Not Started |
 | `M23` | Post-0.3.1 field feedback | phase | — | Not Started |
-| `M23.1` | Sibling heads come from the reviewed checkout and only the leaf's repositories can stale a review | task | — | Not Started |
 | `M23.2` | Gate: the release that shipped the M16 aliases is out and the maintainer closes the alias window | gate | Human-led | Not Started |
 | `M23.3` | After the alias window: delete the deprecated command aliases, config-form fallbacks and re-export shims | task | Agentic-led | Not Started |
 | `M23.4` | checks: entries scoped to touch zones block a merge when they fail (held M15.23's purpose) | task | Agentic-led | Not Started |

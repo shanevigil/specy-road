@@ -409,7 +409,7 @@
       "node_key": "0d5308a4-197b-469e-a6b5-a1f616de8e0a",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.36_route-criterion-block-to-owner_0d5308a4-197b-469e-a6b5-a1f616de8e0a.md",
-      "sibling_order": 32,
+      "sibling_order": 31,
       "status": "Complete",
       "title": "Surface an impossible A# at pickup or on its first counting review block",
       "touch_zones": [
@@ -446,7 +446,7 @@
       "node_key": "aaca2677-3e54-4ef2-b4d9-0b8119e588c5",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.55_preserve-committed-summaries_aaca2677-3e54-4ef2-b4d9-0b8119e588c5.md",
-      "sibling_order": 53,
+      "sibling_order": 50,
       "status": "Complete",
       "title": "Upgrade preserves committed implementation summaries",
       "touch_zones": [

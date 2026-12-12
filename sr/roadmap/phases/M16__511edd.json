@@ -59,7 +59,7 @@
       "node_key": "449eeb3e-1874-4b25-841c-2b1fed8e2363",
       "parent_id": "M23",
       "planning_dir": "planning/M23.4_checks-entries-scoped-to-touch-zones-block-a-merge-when-they-fail-held-m15-23-s-purpose_449eeb3e-1874-4b25-841c-2b1fed8e2363.md",
-      "sibling_order": 3,
+      "sibling_order": 2,
       "status": "Not Started",
       "title": "checks: entries scoped to touch zones block a merge when they fail (held M15.23's purpose)",
       "touch_zones": [
@@ -134,7 +134,7 @@
       "node_key": "e8394512-cb8d-4a53-9206-936dbe2a67d2",
       "parent_id": "M23",
       "planning_dir": "planning/M23.5_one-check-assignment-decides-eligibility-for-every-launch-and-for-the-gate_e8394512-cb8d-4a53-9206-936dbe2a67d2.md",
-      "sibling_order": 4,
+      "sibling_order": 3,
       "status": "Not Started",
       "title": "One check_assignment decides eligibility for every launch and for the gate",
       "touch_zones": [
@@ -165,7 +165,7 @@
       "node_key": "b198c24c-78e4-4336-8b94-1289d80826de",
       "parent_id": "M23",
       "planning_dir": "planning/M23.8_the-guard-classifier-becomes-three-rule-tables-with-every-verdict-unchanged_b198c24c-78e4-4336-8b94-1289d80826de.md",
-      "sibling_order": 7,
+      "sibling_order": 6,
       "status": "Not Started",
       "title": "The guard classifier becomes three rule tables with every verdict unchanged",
       "touch_zones": [
@@ -384,7 +384,7 @@
       "node_key": "ba91d59c-88b5-417e-893b-9948a9431ecb",
       "parent_id": "M23",
       "planning_dir": "planning/M23.2_gate-the-release-that-shipped-the-m16-aliases-is-out-and-the-maintainer-closes-the-alias-window_ba91d59c-88b5-417e-893b-9948a9431ecb.md",
-      "sibling_order": 1,
+      "sibling_order": 0,
       "status": "Not Started",
       "title": "Gate: the release that shipped the M16 aliases is out and the maintainer closes the alias window",
       "touch_zones": [],
@@ -410,7 +410,7 @@
       "node_key": "d0c9dfae-8a1b-46f5-9e40-0686ecb1a67d",
       "parent_id": "M23",
       "planning_dir": "planning/M23.3_after-the-alias-window-delete-the-deprecated-command-aliases-config-form-fallbacks-and-re-export-shims_d0c9dfae-8a1b-46f5-9e40-0686ecb1a67d.md",
-      "sibling_order": 2,
+      "sibling_order": 1,
       "status": "Not Started",
       "title": "After the alias window: delete the deprecated command aliases, config-form fallbacks and re-export shims",
       "touch_zones": [
@@ -467,7 +467,7 @@
       "node_key": "024fbea8-2eca-4fe4-be94-f4cbc1941458",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.40_cursor-shell-denial-evidence_024fbea8-2eca-4fe4-be94-f4cbc1941458.md",
-      "sibling_order": 36,
+      "sibling_order": 34,
       "status": "Complete",
       "title": "Classify Cursor shell denials from direct refusal diagnostics",
       "touch_zones": [
