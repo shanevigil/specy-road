@@ -68,6 +68,7 @@
       "status": "Not Started",
       "title": "Apply the maintainer's chosen command and argument names",
       "touch_zones": [
+        "sr/work/implementation-summary-M16.8.61.md",
         "docs/agentic-sandbox-runbook.md",
         "docs/dev-workflow.md",
         "docs/git-workflow.md",
