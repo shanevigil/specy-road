@@ -256,7 +256,10 @@
         "specy_road/workflow_prefs.py",
         "suggested_prompts/bootstrap-governance.md",
         "suggested_prompts/bootstrap-roadmap.md",
-        "docs/toolkit-development.md"
+        "docs/toolkit-development.md",
+        "tests/sandbox/pm_gui_orchestration/browser_check.py",
+        "tests/sandbox/pm_gui_orchestration/CHECKLIST.md",
+        "gui/pm-gantt/src/orchestrationSnapshot.test.ts"
       ],
       "type": "task"
     },
