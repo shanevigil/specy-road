@@ -111,6 +111,10 @@ def test_claim_pins_the_policy_at_head_and_keeps_the_subject(tmp_path: Path) -> 
 # (case, orchestration at claim, edit on dev after the claim, expected problem text or None for a pass)
 GATE_CASES = [
     ("unchanged", TWO_FAMILIES, None, None),
+    ("filing policy spelling changed",
+     TWO_FAMILIES.replace("policy: {", "policy: {count_human_filed_reviews: true, "),
+     (ORCH, TWO_FAMILIES.replace("policy: {", "policy: {count_unsigned_hand_filed_evidence: true, ")),
+     "policy.count_unsigned_hand_filed_evidence"),
     ("cr1 roster gains reviewer", TWO_FAMILIES, (ORCH, CR1_ROSTER),
      'roster composer.roles ["executor"] -> ["executor","reviewer"]'),
     ("public_key changed", KEYED, (ORCH, KEYED.replace("AAAAone", "AAAAtwo")), "roster opus.public_key"),

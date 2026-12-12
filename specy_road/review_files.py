@@ -302,8 +302,12 @@ def review_semantic_errors(data: dict[str, Any], acceptance_ids: list[str] | Non
     return errs
 
 
-def load_review(path: Path, acceptance_ids: list[str] | None = None) -> ReviewFile:
+def load_review(path: Path, acceptance_ids: list[str] | None = None, *, filing_notes: bool = False) -> ReviewFile:
+    """Read a stored record, or strip filer-owned attestations from incoming notes before validation."""
     data, body, errs = _read(path)
+    if filing_notes:
+        data.pop("human_filed", None)
+        data.pop("filed_by_hand", None)
     if not errs:
         errs = _schema_errors(data, "review-record.schema.json", path)
     if not errs:

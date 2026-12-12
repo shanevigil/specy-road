@@ -37,29 +37,18 @@ delimit (one inside a regular-expression literal) are not seen.
 
 from __future__ import annotations
 
-import ast
-import json
 import re
-from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 
-from tests.parity.command_map import command_map_rows
+from tests.support.user_facing_text import (
+    SHIPPED_TEXTS, deprecated_invocations, paragraphs, user_facing_literals,
+)
 from tests.support.same.declared_package_data_d6ce072f444e import declared_package_data
 
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = REPO / "specy_road"
-
-
-def deprecated_invocations() -> list[str]:
-    """Each deprecated form without its ``specy-road`` prefix, longest first."""
-    olds = {
-        row["old"].removeprefix("specy-road").strip()
-        for row in command_map_rows()
-        if row["old"] and "deprecated alias" in row["allowed"]
-    }
-    return sorted(olds, key=len, reverse=True)
 
 
 OLDS = deprecated_invocations()
@@ -90,21 +79,13 @@ QUOTED = re.compile(rf"(?:specy-road\s+|`)({_ANY}){_END}")
 NAMED = re.compile(rf"(?<![\w-])({_ANY}){_END}", re.IGNORECASE)
 
 
-def _paragraphs(text: str) -> Iterator[tuple[int, str]]:
-    start = 0
-    for gap in re.finditer(r"\n\s*\n", text):
-        yield start, text[start:gap.start()]
-        start = gap.end()
-    yield start, text[start:]
-
-
 def hint_spans(text: str) -> list[tuple[int, str]]:
     """``(offset, invocation)`` for each hint in ``text``, in order (the rule above).
 
     A name two clauses match (``run specy-road refresh-stubs``) counts once.
     """
     found: dict[int, str] = {}
-    for base, paragraph in _paragraphs(text):
+    for base, paragraph in paragraphs(text):
         if "deprecated" not in paragraph.lower():
             found |= {base + m.start(1): m.group(1) for m in QUOTED.finditer(paragraph)}
         found |= {base + m.start(1) + n.start(1): n.group(1)
@@ -118,65 +99,10 @@ def hints_in_text(text: str) -> list[str]:
     return [name for _at, name in hint_spans(text)]
 
 
-def _docstrings(tree: ast.Module) -> set[int]:
-    kinds = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-    return {
-        id(node.body[0].value) for node in ast.walk(tree)
-        if isinstance(node, kinds) and node.body and isinstance(node.body[0], ast.Expr)
-        and isinstance(node.body[0].value, ast.Constant)
-    }
-
-
-def _help_docstring_modules(trees: dict[str, ast.Module]) -> set[str]:
-    """Modules whose own docstring is shown as help: read as ``__doc__`` or imported as it."""
-    shown = set()
-    for name, tree in trees.items():
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Name) and node.id == "__doc__":
-                shown.add(name)
-            if isinstance(node, ast.ImportFrom) and any(a.name == "__doc__" for a in node.names):
-                shown.add(node.module or "")
-    return shown
-
-
-def _scanned(tree: ast.Module, docstring_is_help: bool) -> list[ast.Constant]:
-    """The module's string literals the rule reads: not a ``prog=`` value, and not a docstring
-    unless it is the module's own and shown as help outside a deprecated alias's parser."""
-    progs = {id(k.value): k.value for k in ast.walk(tree)
-             if isinstance(k, ast.keyword) and k.arg == "prog"}
-    alias_help = any(
-        isinstance(v, ast.Constant) and str(v.value).removeprefix("specy-road ") in OLDS
-        for v in progs.values()
-    )
-    skipped = progs.keys() | _docstrings(tree)
-    if docstring_is_help and not alias_help and ast.get_docstring(tree) is not None:
-        skipped -= {id(tree.body[0].value)}
-    return [n for n in ast.walk(tree)
-            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skipped]
-
-
 def package_hints(sources: dict[str, str]) -> list[tuple[str, int, str]]:
-    """``(module, line, invocation)`` for each hint in ``sources`` (module name -> source)."""
-    trees = {name: ast.parse(source) for name, source in sources.items()}
-    shown = _help_docstring_modules(trees)
-    return [
-        (name, node.lineno, hint)
-        for name, tree in trees.items()
-        for node in _scanned(tree, name in shown)
-        for hint in hints_in_text(node.value)
-    ]
-
-
-_JS_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'|`(?:[^`\\]|\\.)*`')
-_JSON_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"')
-
-#: How a shipped file splits into ``(offset, text)`` pieces the rule reads, by suffix; any other
-#: suffix is read whole. A JSON string is decoded; it holds no raw newline, so its line is kept.
-SHIPPED_TEXTS: dict[str, Callable[[str], list[tuple[int, str]]]] = {
-    ".js": lambda raw: [(m.start() + 1, m.group(0)[1:-1]) for m in _JS_STRING.finditer(raw)],
-    ".json": lambda raw: [(m.start() + 1, json.loads(m.group(0)))
-                          for m in _JSON_STRING.finditer(raw)],
-}
+    """Each deprecated hint with its module name and literal's first source line."""
+    return [(name, line, hint) for name, line, text in user_facing_literals(sources, OLDS)
+            for hint in hints_in_text(text)]
 
 
 def shipped_file_hints(suffix: str, raw: str) -> list[tuple[int, str]]:

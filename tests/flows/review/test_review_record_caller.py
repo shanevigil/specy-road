@@ -1,7 +1,7 @@
 """``review record`` files only under the caller's own model (M21.31, CR1).
 
 The caller is a worker (``SPECY_ROAD_WORKER_ID``), one harness marker, or unidentified; an unidentified caller
-attests with ``--human-filed``, and the gate counts that record only signed or under
+attests with ``--filed-by-hand``, and the gate counts that record only signed or under
 ``policy.count_human_filed_reviews``. ``review delegate`` files through ``file_review`` and is not checked.
 """
 
@@ -73,8 +73,8 @@ def _filed(repo: Path, model: str) -> dict:
     (CURSOR, SOL, None, f"{SOL} is a codex roster entry and this command runs under cursor"),         # CR1 r3
     ({}, SOL, "composer-2.5", "runs under a worker of composer-2.5"),
     (CLAUDE, OPUS, "composer-2.5", "runs under a worker of composer-2.5"),   # the worker wins over its marker
-    ({**CURSOR, **CLAUDE}, OPUS, None, "--human-filed"),   # two markers: unidentified
-    ({}, OPUS, None, "--human-filed"),
+    ({**CURSOR, **CLAUDE}, OPUS, None, "--filed-by-hand"),   # two markers: unidentified
+    ({}, OPUS, None, "--filed-by-hand"),
 ])
 def test_a_caller_that_is_not_the_model_is_refused_and_writes_nothing(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, env, model, worker, says) -> None:
@@ -130,20 +130,28 @@ def test_an_attestation_must_be_one_non_empty_line(tmp_path: Path, monkeypatch: 
     repo = make_review_repo(tmp_path, orchestration=_roster())
     _env(monkeypatch, {})
     before = _tree(repo)
-    assert _record(repo, OPUS, "--human-filed", attest) == 1
-    assert "--human-filed takes one non-blank line" in capsys.readouterr().err
+    assert _record(repo, OPUS, "--filed-by-hand", attest) == 1
+    assert "--filed-by-hand takes one non-blank line" in capsys.readouterr().err
     assert _tree(repo) == before
 
 
-@pytest.mark.parametrize("extra", [(), ("--human-filed", "alice, pasted notes")])
+@pytest.mark.parametrize("extra", [(), ("--filed-by-hand", "alice, pasted notes")])
 def test_the_models_own_harness_files_and_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys,
                                                  extra) -> None:
     repo = make_review_repo(tmp_path, orchestration=_roster())
     _env(monkeypatch, CLAUDE)
     assert _record(repo, OPUS, *extra) == 0
-    assert "human_filed" not in _filed(repo, OPUS)
-    assert ("--human-filed ignored" in capsys.readouterr().err) == bool(extra)
+    assert {"filed_by_hand", "human_filed"}.isdisjoint(_filed(repo, OPUS))
+    assert ("--filed-by-hand ignored" in capsys.readouterr().err) == bool(extra)
     assert handoff_status_node(repo, capsys)["policy_met"]
+
+
+@pytest.mark.parametrize("values", [("", "old"), ("new", ""), ("same", "same")])
+def test_filing_with_both_flags_writes_nothing(tmp_path: Path, values: tuple[str, str]) -> None:
+    repo = make_review_repo(tmp_path, orchestration=_roster())
+    before = _tree(repo)
+    assert _record(repo, OPUS, "--filed-by-hand", values[0], "--human-filed", values[1]) == 2
+    assert _tree(repo) == before
 
 
 def test_the_workers_own_model_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
@@ -156,16 +164,29 @@ def test_the_workers_own_model_files(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 @pytest.mark.parametrize("attest", ["  alice, notes pasted from a claude.ai chat ", "Alice\tpasted independent review",
                                     "Zoë \x07 by hand", os.fsdecode(b"me \xff, by hand")])
+@pytest.mark.parametrize("flag,key", [("--filed-by-hand", "count_unsigned_hand_filed_evidence"),
+                                       ("--human-filed", "count_human_filed_reviews")])
 @pytest.mark.parametrize("count_human", [False, True])
 def test_a_hand_filed_record_counts_only_under_the_policy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys,
-                                                         count_human: bool, attest: str) -> None:
-    repo = make_review_repo(tmp_path, orchestration=_roster(count_human=count_human))
+                                                         count_human: bool, attest: str, flag: str, key: str) -> None:
+    repo = make_review_repo(tmp_path, orchestration=_roster(count_human=count_human).replace("count_human_filed_reviews", key))
     _env(monkeypatch, {})
-    assert _record(repo, OPUS, "--human-filed", attest) == 0   # any one non-blank line, as A2 says
-    assert _filed(repo, OPUS)["human_filed"] == attest.strip()
-    st = handoff_status_node(repo, capsys)
+    assert _record(repo, OPUS, flag, attest) == 0
+    warnings = [line for line in capsys.readouterr().err.splitlines() if line.startswith("warning:")]
+    assert len(warnings) == int(flag == "--human-filed")
+    assert all("--filed-by-hand" in line and "the release after 0.3.1" in line for line in warnings)
+    path = review_path(repo, "M1.1", OPUS)
+    history, = (path.parent / "history").glob("*.md")
+    assert path.read_bytes() == history.read_bytes()
+    assert "human_filed" not in _filed(repo, OPUS)
+    assert _filed(repo, OPUS)["filed_by_hand"] == attest.strip()
+    run_review_cli("review", "status", "M1.1", "--json", "--repo-root", str(repo))
+    status = capsys.readouterr()
+    assert not status.err
+    st = json.loads(status.out)["nodes"][0]
+    assert all("count_human_filed_reviews" not in problem for problem in st["problems"])
     assert st["policy_met"] is count_human
-    said = "filed by hand (human_filed) and unsigned; policy.count_human_filed_reviews is off"
+    said = "filed by hand and unsigned; policy.count_unsigned_hand_filed_evidence is off"
     assert any(said in p for p in st["problems"]) is not count_human
 
 
@@ -175,8 +196,8 @@ def test_a_signed_hand_filed_record_counts(tmp_path: Path, monkeypatch: pytest.M
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", OPUS, "-f", str(key)], check=True)
     repo = make_review_repo(tmp_path, orchestration=_roster(opus_pub=Path(f"{key}.pub").read_text().strip()))
     _env(monkeypatch, {})
-    assert _record(repo, OPUS, "--human-filed", "alice, by hand", "--sign-key", str(key)) == 0
-    assert _filed(repo, OPUS)["human_filed"] == "alice, by hand"
+    assert _record(repo, OPUS, "--filed-by-hand", "alice, by hand", "--sign-key", str(key)) == 0
+    assert _filed(repo, OPUS)["filed_by_hand"] == "alice, by hand"
     assert handoff_status_node(repo, capsys)["policy_met"]
 
 
@@ -208,7 +229,7 @@ def test_review_delegate_from_a_cursor_coordinator_files_the_codex_reviewer_and_
     _env(monkeypatch, CURSOR)   # the coordinator runs under Cursor; the reviewer is a codex entry
     assert run_review_cli("review", "delegate", "M1.1", "--model", SOL, "--backoff", "0",
                           "--repo-root", str(repo)) == 0
-    assert "human_filed" not in _filed(repo, SOL)
+    assert {"filed_by_hand", "human_filed"}.isdisjoint(_filed(repo, SOL))
     assert handoff_status_node(repo, capsys)["policy_met"]
 
 
@@ -216,8 +237,8 @@ def test_the_paste_prompt_keeps_the_plain_line_and_adds_the_human_sentence(tmp_p
     repo, _spec = delegate_repo(tmp_path)
     pasted = role_prompt.build_prompt(repo, "M1.1", role="reviewer", model="opus", read_back=False)[0]
     line = next(x for x in pasted.splitlines() if "`specy-road review record M1.1 --model opus" in x)
-    assert "--human-filed" not in line
-    assert "A human filing the verdict from a terminal with no harness marker adds `--human-filed \"<who and why>\"`" \
+    assert "--filed-by-hand" not in line
+    assert "A person filing an agent's verdict from a terminal with no harness marker adds `--filed-by-hand \"<who and why>\"`" \
         in pasted
 
 

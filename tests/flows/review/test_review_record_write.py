@@ -207,7 +207,7 @@ def test_the_output_schema_is_the_record_schema_less_what_specy_road_fills() -> 
     schema = output_schema()
     assert set(schema["properties"]) == set(record["properties"]) - {
         "family", "independence", "notes_sha256", "signature", "launch_mode", "sibling_heads", "harness_model",
-        "model_mismatch", "human_filed"} | {"notes"}
+        "model_mismatch", "human_filed", "filed_by_hand"} | {"notes"}
     assert schema["required"] == [*record["required"], "notes"] and schema["additionalProperties"] is False
 
 
@@ -423,6 +423,20 @@ def _submit(repo: Path, model: str, body: str, **extra) -> int:
     path.write_text(front + "---\n" + body, encoding="utf-8")
     return run_review_cli("review", "record", "M1.1", "--model", model, "--verdict", verdict, "--file", str(path),
                           "--repo-root", str(repo))
+
+
+@pytest.mark.parametrize("flag", ["--human-filed", "--filed-by-hand"])
+def test_only_the_filing_option_supplies_the_attestation(tmp_path: Path, flag: str) -> None:
+    repo = make_review_repo(tmp_path, orchestration=_TWO)
+    notes = tmp_path / "agent.md"
+    notes.write_text(review_text(git(repo, "rev-parse", "HEAD"), model="opus",
+                                 human_filed=None, filed_by_hand={"unexpected": "type"}))
+    args = ("review", "record", "M1.1", "--model", "opus", "--verdict", "approve", "--file", str(notes),
+            "--repo-root", str(repo))
+    assert run_review_cli(*args, flag, "  Transcribed agent notes  ") == 0
+    stored = rf.load_review(rf.review_path(repo, "M1.1", "opus"))
+    assert stored.ok and stored.data["filed_by_hand"] == "Transcribed agent notes"
+    assert "human_filed" not in stored.data
 
 
 def _says_empty(text: str) -> None:

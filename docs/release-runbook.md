@@ -89,8 +89,8 @@ Steps **2.12** and **2.12a** are conditional on repository
 configuration. Intended Settings (keep in sync; a waiting job
 reports as in-progress, not blocked):
 
-- `testpypi`: no required reviewers (RCs publish unattended)
-- `pypi`: required reviewer (finals to the immutable index pause)
+- `testpypi`: RCs publish unattended
+- `pypi`: requires approval before finals publish to the immutable index
 - `RELEASE_TAG_TOKEN`: optional. Unset → step 2.12 applies.
 
 Confirm before starting:
@@ -122,7 +122,7 @@ public repository.
 | 2.10 | Land the PR (when CI is CLEAN/MERGEABLE) by squash or by merge | agent | `gh pr merge --squash` or `gh pr merge --merge`, on the public repository. Either is accepted when no WIP commit is reachable from public `main`. The public tag is the commit this landing creates on `main`. |
 | 2.11 | Wait for `main-release-tag-gate.yml` `tag-main-commit` job | agent | watch the workflow. |
 | 2.12 | **Re-push the tag** so `release-publish.yml` triggers | **user, only when `RELEASE_TAG_TOKEN` is unset** | GitHub anti-recursion: a tag created by `GITHUB_TOKEN` does **not** fire downstream workflows. With the secret configured the gate pushes the tag as a different identity and the publish starts on its own; the job's own notice says which path it took. **Do not** re-push if a publish run has already started. See §6, footgun ④. |
-| 2.12a | **Approve the deployment** if the target environment has required reviewers | **user, finals only (`pypi`)** | The `pypi` environment requires a reviewer; `testpypi` does not. The publish job sits in `waiting`, not `failed`, so nothing alerts you. See §6, footgun ⑨. |
+| 2.12a | **Approve the deployment** if the target environment requires approval | **user, finals only (`pypi`)** | The `pypi` environment requires approval; `testpypi` does not. The publish job sits in `waiting`, not `failed`, so nothing alerts you. See §6, footgun ⑨. |
 | 2.13 | Verify `release-publish.yml` ran and `Publish to PyPI` (or `TestPyPI`) succeeded | agent | `gh run watch` on the new tag. |
 | 2.14 | Smoke-install from PyPI/TestPyPI in a fresh venv; verify `__version__` | agent | catches bad wheels. |
 | 2.16 | Fast-forward private `dev` to the source commit with `git merge --ff-only` | agent | only when `dev` is an ancestor of that commit; otherwise stop and follow the recovery in A.4. |
@@ -524,9 +524,8 @@ After the landing:
    git push origin v0.2.0-rc1
    ```
 
-   See §6, footgun ④. RCs (`testpypi`) have no required reviewer
-   and do not pause after the workflow starts. Finals do — see
-   B.3 and footgun ⑨.
+   See §6, footgun ④. RCs (`testpypi`) publish unattended. Finals pause for
+   approval (B.3 and footgun ⑨).
 
 3. **The agent verifies** `release-publish.yml` ran successfully:
 
@@ -689,9 +688,9 @@ The next step runs the export in the private development repository's export ins
 Identical to A.3 with these adjustments:
 
 - The tag is `v0.2.0` (not `-rcN`).
-- The `pypi` environment requires a reviewer (step 2.12a). After
-  the publish job appears, a listed reviewer approves **Review
-  deployments** on the run page. Do not treat `waiting` as a hang.
+- The `pypi` environment requires approval (step 2.12a). After
+  the publish job appears, a person listed under “Required reviewers” approves the deployment
+  using “Review deployments” on the run page. Do not treat `waiting` as a hang.
 - Smoke install from real PyPI:
 
   ```bash
@@ -794,22 +793,20 @@ distribution` are green, but the publish job shows a clock icon and
 `gh run view` reports `status=waiting`, **not** `failed`. Nothing looks
 wrong at a glance and no notification is sent.
 
-**Cause:** the target environment has **required reviewers**, so the
-deployment is paused for approval. Intended policy: `pypi` (finals)
-has a reviewer; `testpypi` (RCs) does not.
+**Cause:** the target environment requires approval. The `pypi` environment
+pauses finals for approval. RCs on `testpypi` publish unattended.
 
 ```bash
 gh api repos/<owner>/<repo>/actions/runs/<run-id>/pending_deployments \
   --jq '.[] | "env=\(.environment.name) can_approve=\(.current_user_can_approve) reviewers=\([.reviewers[].reviewer.login]|join(","))"'
 ```
 
-**Fix:** a listed reviewer approves from the run page ("Review
-deployments"). Only they can — anyone else sees
+**Fix:** a person listed under “Required reviewers” approves the deployment
+on the run page using “Review deployments”. Only they can — anyone else sees
 `current_user_can_approve: false`.
 
-**To change the gate:** Settings → Environments → add or remove
-**Required reviewers**. Then update step 2.12a so the matrix matches
-reality. Do not leave `pypi` without a reviewer: a PyPI upload cannot
+**To change the gate:** Settings → Environments → edit “Required reviewers”.
+Then update step 2.12a so the matrix matches reality. Keep approval required for `pypi` because a PyPI upload cannot
 be deleted or replaced.
 
 ### ⑤ `tag-main-commit` "No PR found for commit" race

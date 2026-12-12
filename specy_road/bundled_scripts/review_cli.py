@@ -720,10 +720,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_ref_arg(rec)
     rec.add_argument("--sign-key", metavar="PATH", help="Sign the record with this OpenSSH private key (ssh-keygen -Y sign)")
     rec.add_argument("--launch-mode", choices=REVIEW_LAUNCH_MODES, help="How your harness was started; stored on the record")
-    rec.add_argument("--human-filed", metavar="WHO_AND_WHY",
-                     help="Required when no harness or worker is identified (a human filing by hand): one non-blank line saying "
-                          "who files this and why; stored as human_filed, which counts only signed or under "
-                          "policy.count_human_filed_reviews")
+    review_caller.add_filed_by_hand_args(rec)
     add_repo_root_arg(rec)
     rec.set_defaults(func=cmd_review_record_locked)
     for name, about, fn in (("list", f"Deprecated: use review status (removed in {ALIASES_REMOVED_IN}). Print a "

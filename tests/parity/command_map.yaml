@@ -226,3 +226,6 @@ rows:
   - old: specy-road review
     new: specy-road review
     allowed: "Describe the operator decision as a published leaf outcome."
+  - old: specy-road review record --human-filed
+    new: specy-road review record --filed-by-hand
+    allowed: "Keep --human-filed as a hidden deprecated alias for --filed-by-hand."

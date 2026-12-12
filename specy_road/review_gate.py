@@ -67,7 +67,7 @@ from specy_road.orchestration import (
     node_sensitivity,
 )
 from specy_road.orchestration_config import (
-    family_of, human_identity, is_rostered_reviewer, roster_entry, routing_problem,
+    HAND_FILED_POLICY, family_of, human_identity, is_rostered_reviewer, roster_entry, routing_problem,
     substitute_for,
 )
 from specy_road.operator_decision import compare_contract
@@ -200,7 +200,7 @@ def _signature_problem(config: dict[str, Any], model: str, review: ReviewFile) -
 
     A present signature is always verified (tampering is caught even with the
     policy off); a missing one matters only when ``signed_reviews`` is on, or the
-    record is ``human_filed`` and ``count_human_filed_reviews`` is off.
+    record was filed by hand and unsigned hand-filed evidence is excluded.
     """
     sig = review.data.get("signature")
     entry = roster_entry(config, model) or {}
@@ -213,8 +213,9 @@ def _signature_problem(config: dict[str, Any], model: str, review: ReviewFile) -
     if config["policy"].get("signed_reviews"):
         return ("policy requires signed reviews (signature missing); file it with "
                 "`review record --sign-key`")
-    if review.data.get("human_filed") and not config["policy"].get("count_human_filed_reviews"):
-        return "filed by hand (human_filed) and unsigned; policy.count_human_filed_reviews is off"
+    hand_filed = review.data.get("filed_by_hand") or review.data.get("human_filed")
+    if hand_filed and not config["policy"].get(HAND_FILED_POLICY):
+        return "filed by hand and unsigned; policy.count_unsigned_hand_filed_evidence is off"
     return None
 
 

@@ -341,7 +341,7 @@ def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[d
     if why := contract.hold(root):
         return None, why
     t = replace(t, node={**t.node, "acceptance": (contract.reviewed or {}).get("acceptance", [])})
-    rec = load_review(Path(ns.file), acceptance_ids(t.node))
+    rec = load_review(Path(ns.file), acceptance_ids(t.node), filing_notes=True)
     if not rec.ok:
         return None, f"{ns.file}: " + "; ".join(rec.errors)
     for key, want in (("node_id", ns.node_id), ("model", ns.model), ("verdict", ns.verdict)):
