@@ -32,7 +32,6 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from specy_road.cli import warn_deprecated
 from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
 from specy_road.orchestration_config import effective_config, roster_entry
 from specy_road.review_policy_pin import policy_source
@@ -119,7 +118,7 @@ def refusal(repo_root: Path, ns: Any) -> str | None:
     """Why ``ns`` (``review record``'s arguments) may not file under ``ns.model``, else ``None``. For a matching
     identified caller a ``--filed-by-hand`` is dropped from ``ns`` with a note, so it is not stored."""
     if getattr(ns, "human_filed", None) is not None:
-        warn_deprecated("review record --human-filed", "review record --filed-by-hand")
+        ns.warn_deprecated("review record --human-filed", "review record --filed-by-hand")
     try:
         who = caller(repo_root)
     except CallerError as e:

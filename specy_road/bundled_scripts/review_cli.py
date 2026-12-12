@@ -722,7 +722,7 @@ def build_parser() -> argparse.ArgumentParser:
     rec.add_argument("--launch-mode", choices=REVIEW_LAUNCH_MODES, help="How your harness was started; stored on the record")
     review_caller.add_filed_by_hand_args(rec)
     add_repo_root_arg(rec)
-    rec.set_defaults(func=cmd_review_record_locked)
+    rec.set_defaults(func=cmd_review_record_locked, warn_deprecated=warn_deprecated)
     for name, about, fn in (("list", f"Deprecated: use review status (removed in {ALIASES_REMOVED_IN}). Print a "
                                      "node's filed review records and the gate evaluation; writes nothing",
                              cmd_review_list),
