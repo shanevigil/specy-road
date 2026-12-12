@@ -255,7 +255,8 @@
         "specy_road/templates/specyrd/commands/specyrd-sync.md",
         "specy_road/workflow_prefs.py",
         "suggested_prompts/bootstrap-governance.md",
-        "suggested_prompts/bootstrap-roadmap.md"
+        "suggested_prompts/bootstrap-roadmap.md",
+        "docs/toolkit-development.md"
       ],
       "type": "task"
     },

@@ -303,6 +303,7 @@ entries:
       - specy_road/workflow_prefs.py
       - suggested_prompts/bootstrap-governance.md
       - suggested_prompts/bootstrap-roadmap.md
+      - docs/toolkit-development.md
     started: '2026-12-11'
     owner: savigil
     implementation_review: pending
