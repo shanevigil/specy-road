@@ -351,10 +351,10 @@ due.
   - `validate` refuses a dependency cycle through inherited group
     dependencies; `remove-dependency` on a dependency the node does not list
     exits 1; explicit codenames over 64 characters are refused.
-  - `review record` files only under the caller's own model. A review you
-    file by hand from a terminal needs `--human-filed "<who and why>"`, and the
-    gate counts it only when it is signed or the integration branch sets
-    `policy.count_human_filed_reviews: true`
+  - `review record` checks the caller against the agent’s roster entry. A person filing
+    that agent’s notes from a plain terminal adds `--filed-by-hand "<who and why>"`, and the
+    gate checks the signature when present. Unsigned evidence counts only if the integration
+    branch allows unsigned reviews and sets `policy.count_unsigned_hand_filed_evidence: true`
     ([who may file](orchestration-review.md#who-may-file-a-review-record)).
   - A leaf's review policy is pinned when it is claimed. If the roster or
     review policy changes on the integration branch after the claim, the gate
@@ -367,7 +367,7 @@ due.
     first.
   - Run `specy-road upgrade`. It refreshes the schemas (for the new optional
     keys such as `max_fix_rounds`, `escalate_when_converging`,
-    `count_human_filed_reviews`, `cursor_force` and `harness_bin`) and
+    `count_unsigned_hand_filed_evidence`, `cursor_force` and `harness_bin`) and
     regenerates a drifted `roadmap-context.md` (and a tracked `roadmap.md`),
     so `digest --check` passes without a separate step.
     See [Upgrading](upgrading.md).

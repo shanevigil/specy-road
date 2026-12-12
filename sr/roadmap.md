@@ -93,7 +93,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.15` | Release runbook and promotion tooling match how this line is released | task | Agentic-led | Complete |
 | `M16.8.16` | Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row | task | Agentic-led | Complete |
 | `M16.8.17` | brainstorm start does not silently reopen a session, and docs say what the scaffold ignores | task | Agentic-led | Complete |
-| `M16.8.18` | An operator decision carries across the registry stamp mark-implementation-reviewed writes | task | Agentic-led | Not Started |
+| `M16.8.18` | An operator decision carries across the registry stamp mark-implementation-reviewed writes | task | Agentic-led | Complete |
 | `M16.8.19` | pyproject.toml declares its license as an SPDX string | task | Agentic-led | Complete |
 | `M16.8.20` | A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded | task | Mixed | Complete |
 | `M16.8.21` | A repeatable clean-environment run of the harness rows on the host | task | Mixed | Complete |
@@ -127,7 +127,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.51` | Compare the reviewed and integration contract | task | Agentic-led | Complete |
 | `M16.8.52` | PM approval handoff | task | Agentic-led | Not Started |
 | `M16.8.53` | Re-roster incidental human fixtures | task | Agentic-led | Complete |
-| `M16.8.54` | Identify hand-filed agent evidence and reserve review for agents | task | Agentic-led | Not Started |
+| `M16.8.54` | Identify hand-filed agent evidence and reserve review for agents | task | Agentic-led | Complete |
 | `M16.8.55` | Upgrade preserves committed implementation summaries | task | Agentic-led | Complete |
 | `M16.8.56` | Review and validation recognize same-repository worktrees, and the agent load order renders correctly | task | Agentic-led | Complete |
 | `M16.8.57` | Keep claims and settlements valid across scheduling edits | task | Agentic-led | Not Started |
@@ -135,6 +135,9 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.59` | File agent verdicts as pass or block and preserve historical evidence | task | Agentic-led | Not Started |
 | `M16.8.61` | Apply the maintainer's chosen command and argument names | task | Agentic-led | Not Started |
 | `M16.8.62` | Gate: naming experiment complete and command mapping recorded | gate | Human-led | Not Started |
+| `M16.8.63` | Finish lands a reviewed fix on the same leaf after a failed landing | task | Agentic-led | Not Started |
+| `M16.8.64` | Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass | task | Agentic-led | Not Started |
+| `M16.8.65` | At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
@@ -339,7 +342,6 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M22.94` | Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed | gate | Human-led | Not Started |
 | `M22.95` | Gate: first release published from the public repository | gate | Human-led | Not Started |
 | `M23` | Post-0.3.1 field feedback | phase | — | Not Started |
-| `M23.1` | Sibling heads come from the reviewed checkout and only the leaf's repositories can stale a review | task | — | Not Started |
 | `M23.2` | Gate: the release that shipped the M16 aliases is out and the maintainer closes the alias window | gate | Human-led | Not Started |
 | `M23.3` | After the alias window: delete the deprecated command aliases, config-form fallbacks and re-export shims | task | Agentic-led | Not Started |
 | `M23.4` | checks: entries scoped to touch zones block a merge when they fail (held M15.23's purpose) | task | Agentic-led | Not Started |
@@ -352,5 +354,6 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M23.13` | A delta review packet carries the required test-removal check, so a delta approve is not refused | task | Agentic-led | Not Started |
 | `M23.14` | Remove the stale vulture whitelist entry left by the private-to-public renames | task | Agentic-led | Not Started |
 | `M23.16` | 0.3.2 earmark: a coordination API service for several developers' orchestrators and their PMs, alongside git | task | Human-led | Not Started |
+| `M23.17` | 0.3.2 earmark: review packets and the operator queue as private reading pages, with Claude artifacts as one place to publish them | task | Human-led | Not Started |
 
 Chunk files (authoritative definitions): see [`roadmap/manifest.json`](roadmap/manifest.json) `includes` (e.g. [`roadmap/phases/`](roadmap/phases/)).

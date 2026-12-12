@@ -9,8 +9,8 @@ specy-road mark-implementation-reviewed
 
 Run from the **feature branch** (`feature/rm-<codename>`). Applies when **`roadmap/git-workflow.yaml`** sets **`require_implementation_review_before_finish: true`**; **`work/implementation-summary-<NODE_ID>.md`** should exist first (see `work/implementation-summary.template.md`).
 
-- The gate needs review records under `work/reviews/<NODE_ID>/` that satisfy `roadmap/orchestration.yaml` at the commit under review (`/specyrd-handoff-status` shows where you stand).
-- For a plain leaf under the unsigned solo default, type `accept` to publish your decision. The command checks the gate again before stamping the registry.
+- Agent reviewers file records under `work/reviews/<NODE_ID>/` that satisfy `roadmap/orchestration.yaml` at the commit under review (`/specyrd-handoff-status` shows where you stand).
+- For a plain leaf under the unsigned solo default, type `accept` to publish your decision. Your decision contributes zero review votes. The command checks the gate again before stamping the registry.
 - `--yes` never creates a review; it stamps only a passing gate. An agent must not approve its own work.
 - Policy and the gate switch are read from the integration branch, so editing them on this branch changes nothing.
 - Emergency without summary file: `--allow-missing-summary` (warning).

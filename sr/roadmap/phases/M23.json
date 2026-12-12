@@ -27,7 +27,7 @@
       "node_key": "f7d4bb84-3c19-4dd8-abe2-9604fbd3e487",
       "parent_id": "M23",
       "planning_dir": "planning/M23.10_multi-operator-brainstorm_f7d4bb84-3c19-4dd8-abe2-9604fbd3e487.md",
-      "sibling_order": 9,
+      "sibling_order": 7,
       "status": "Not Started",
       "title": "Run the multi-operator brainstorm for 0.3.2 (two or more operators on several machines, plus a PM in the PM GUI)",
       "touch_zones": [
@@ -50,7 +50,7 @@
       "node_key": "537e61c5-c23b-4132-ac56-91d4da439380",
       "parent_id": "M23",
       "planning_dir": "planning/M23.11_the-post-run-zone-check-counts-only-the-leaf-s-own-commits-not_537e61c5-c23b-4132-ac56-91d4da439380.md",
-      "sibling_order": 10,
+      "sibling_order": 8,
       "status": "Not Started",
       "title": "The post-run zone check counts only the leaf's own commits, not integration commits a merge brings in",
       "touch_zones": [
@@ -73,7 +73,7 @@
       "node_key": "96d4edeb-989e-4817-b811-e808a315300a",
       "parent_id": "M23",
       "planning_dir": "planning/M23.13_a-delta-review-packet-carries-the-required-test-removal-check-so_96d4edeb-989e-4817-b811-e808a315300a.md",
-      "sibling_order": 12,
+      "sibling_order": 9,
       "status": "Not Started",
       "title": "A delta review packet carries the required test-removal check, so a delta approve is not refused",
       "touch_zones": [
@@ -96,7 +96,7 @@
       "node_key": "a81cedd7-bfce-4a4e-9b7c-903b330210b4",
       "parent_id": "M23",
       "planning_dir": "planning/M23.14_remove-the-stale-vulture-whitelist-entry-left-by-the-private-to_a81cedd7-bfce-4a4e-9b7c-903b330210b4.md",
-      "sibling_order": 13,
+      "sibling_order": 10,
       "status": "Not Started",
       "title": "Remove the stale vulture whitelist entry left by the private-to-public renames",
       "touch_zones": [
@@ -119,9 +119,30 @@
       "node_key": "65ac4286-b7d7-48b2-9d04-b6356bf92bc8",
       "parent_id": "M23",
       "planning_dir": "planning/M23.16_0-3-2-earmark-a-coordination-api-service-for-several-developers_65ac4286-b7d7-48b2-9d04-b6356bf92bc8.md",
-      "sibling_order": 14,
+      "sibling_order": 11,
       "status": "Not Started",
       "title": "0.3.2 earmark: a coordination API service for several developers' orchestrators and their PMs, alongside git",
+      "touch_zones": [],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "human: the maintainer's earmark (2026-12-11) is carried into the 0.3.2 plan: M23.10 takes it as a maintainer seed, and the plan that comes out either promotes it to build leaves or records why not",
+        "The plan keeps a page a reading surface only: approval stays with the CLI and TTY, or a human chat reply that an agent records as the person's quote",
+        "The plan makes the page harness-neutral (a self-contained HTML file any tool can show), names its commit so a stale page is visible, and scans it for identity data and secrets before it leaves the machine"
+      ],
+      "codename": "review-pages-earmark",
+      "dependencies": [
+        "f7d4bb84-3c19-4dd8-abe2-9604fbd3e487"
+      ],
+      "execution_milestone": "Human-led",
+      "id": "M23.17",
+      "node_key": "7e084a2b-8647-4997-9f88-3229337ceccf",
+      "parent_id": "M23",
+      "planning_dir": "planning/M23.17_review-pages-earmark_7e084a2b-8647-4997-9f88-3229337ceccf.md",
+      "sibling_order": 12,
+      "status": "Not Started",
+      "title": "0.3.2 earmark: review packets and the operator queue as private reading pages, with Claude artifacts as one place to publish them",
       "touch_zones": [],
       "type": "task"
     }

@@ -291,7 +291,7 @@ a counted block, or a trust-boundary judgment requires the operator's own words.
 
 ## Who may file a review record
 
-`specy-road review record --model <M>` files only under the caller's own model. Before it takes the review lock or
+`specy-road review record --model <M>` files a verdict under the reviewing agent’s roster id. Before it takes the review lock or
 writes anything, it identifies the caller from the environment, never from anything the caller types:
 
 - **A worker.** `SPECY_ROAD_WORKER_ID` set (specy-road sets it for the harness it launches) must name a readable
@@ -302,17 +302,22 @@ writes anything, it identifies the caller from the environment, never from anyth
   (agent 2026.11.05). `M`'s roster entry must run on that `harness`; an entry with no `harness`, or `generic`,
   matches none. A refusal reads "`<M>` is a `<harness>` roster entry and this command runs under `<caller>`; file a
   review only under your own model id (AGENTS.md, Review roles); nothing was written".
-- **Unidentified** (no marker, or two or more): a human filing from a plain terminal, for example pasted notes, adds
-  `--human-filed "<who and why>"`: one non-blank line (no line break of any kind; anything else on the line, a tab
-  included, is kept), stored stripped as `human_filed` and covered by a signature. The gate
-  counts such a record only when its signature verifies against the roster `public_key`, or when
-  `policy.count_human_filed_reviews: true` (default false) on the integration branch; otherwise it is listed as
-  "filed by hand (human_filed) and unsigned; policy.count_human_filed_reviews is off". An identified matching caller
-  that passes the flag gets a note, and nothing is stored.
+- **Unidentified** (no marker, or two or more): a person filing an eligible agent’s notes from a plain terminal adds
+  `--filed-by-hand "<who and why>"`: one non-blank line naming who filed the verdict and why. The writer trims surrounding
+  whitespace, preserves characters within the line (including tabs), and stores it as `filed_by_hand`.
+  A signature covers this field and must verify against the agent’s roster `public_key`.
+  Unsigned hand-filed evidence counts only if the integration branch sets
+  `policy.count_unsigned_hand_filed_evidence: true` (default false) and allows unsigned reviews.
+  An identified matching caller that passes the flag gets a note and files without the attestation.
+
+The deprecated inputs `--human-filed` and `count_human_filed_reviews` remain aliases for
+`--filed-by-hand` and `count_unsigned_hand_filed_evidence` until the release after 0.3.1.
+Use one spelling of each. Older records keep their `human_filed` field and any signature over it.
+The gate reads that field as well as `filed_by_hand`.
 
 `review delegate` and `prompt --channel cli --run` file through the run itself and are not checked, whatever harness
-the coordinator runs in. The paste-channel reviewer prompt keeps the plain `review record` line and says a human
-filing from a terminal adds `--human-filed`. Like READY, the check is cooperative: a caller that sets a marker or
+the coordinator runs in. The paste-channel reviewer prompt keeps the plain `review record` line and says a person
+filing the agent’s verdict from a plain terminal adds `--filed-by-hand`. Like READY, the check is cooperative: a caller that sets a marker or
 writes a worker record can pass it, and two models on one harness are not told apart; `signed_reviews` is the strong
 check.
 

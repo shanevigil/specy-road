@@ -15,7 +15,7 @@
 - every terminal and slash command, and what pickup commits, pushes and refuses → "Quick reference", "Agents and registration", "Your role in the system"
 - automated and manual start, rollup branches, `grind-session`, abort, finish steps → "The task loop"
 - `feature/rm-<codename>` naming, fixes after merge, reopening a node → "Branch model", "After merge: fix, refactor, or hardening", "Re-doing or re-opening a roadmap item"
-- what CI gates versus what a review session does → "Senior or maintainer review", "CI gates vs optional session review", "Optional: quality and compliance passes"
+- what CI gates versus what a review session does → "Senior or maintainer decisions on changes", "CI gates vs optional session review", "Optional: quality and compliance passes"
 - how to read the brief and prompt → "Reading the task's planning sheet"
 - parallel agents, worktrees, hard dependencies → "Multi-agent coordination"
 
@@ -208,7 +208,7 @@ Run from the feature branch when implementation is complete.
 If **`roadmap/git-workflow.yaml`** sets **`require_implementation_review_before_finish: true`** (default in new `specy-road init project` scaffolds), use this order:
 
 1. **Write** `work/implementation-summary-<NODE_ID>.md` (Summary, Changes, Verification, optional **## Walkthrough**) and commit it on the feature branch: it is what reviewers judge. **`finish-this-task`** archives a committed summary to **`work/done/implementation-summary-<NODE_ID>.md`** in its bookkeeping commit (brief and prompt are still removed). Use `work/implementation-summary.template.md` as a starting point.
-2. **Review** — reviewers read **`specy-road review packet <NODE_ID>`** and file verdicts with **`specy-road review record`** (see [orchestration.md](orchestration.md)). The packet inlines at most **`--max-diff-lines`** lines of diff (default 1500): past the cap it keeps the first changed files whole, lists every remaining path with its `+`/`-` line counts, and writes the full diff to **`work/reviews/<NODE_ID>/DIFF.patch`**, which it names so a reviewer opens it only when the summary is not enough. `--max-diff-lines 0` means no cap and no `DIFF.patch`; a packet under the cap is unchanged. Then the developer runs **`specy-road mark-implementation-reviewed`** on the feature branch. It prints the summary (only its path under `--yes`) and the review policy status, and commits **`implementation_review: approved`** in `roadmap/registry.yaml` once the recorded reviews satisfy `roadmap/orchestration.yaml` at the current commit. Under the default policy (one reviewer, `human` rostered) the interactive menu's **approve** files the human review and closes the gate in one step. **`--yes` never creates a review**: it only commits an approval the recorded reviews already earned. Emergency without a summary file: `--allow-missing-summary` (loud warning). If the integration branch moved on and a trial merge of it into your branch conflicts on code (anything outside `work/`, `roadmap/`, `planning/`, `roadmap.md`, `roadmap-context.md`), the packet and `review status` name the files (they report a bookkeeping-only conflict too, labelled as not blocking): `git merge` the integration branch and resolve **before** reviewers run, because `mark-implementation-reviewed` and `finish-this-task` refuse until you do, and the merge commit makes earlier reviews stale.
+2. **Review** — reviewers read **`specy-road review packet <NODE_ID>`** and file verdicts with **`specy-road review record`** (see [orchestration.md](orchestration.md)). The packet inlines at most **`--max-diff-lines`** lines of diff (default 1500): past the cap it keeps the first changed files whole, lists every remaining path with its `+`/`-` line counts, and writes the full diff to **`work/reviews/<NODE_ID>/DIFF.patch`**, which it names so a reviewer opens it only when the summary is not enough. `--max-diff-lines 0` means no cap and no `DIFF.patch`; a packet under the cap is unchanged. Then the developer runs **`specy-road mark-implementation-reviewed`** on the feature branch. It prints the summary (only its path under `--yes`) and the review policy status, and commits **`implementation_review: approved`** in `roadmap/registry.yaml` once the recorded reviews satisfy `roadmap/orchestration.yaml` at the current commit. Under the unsigned solo default, a person can type **accept** in the interactive menu to publish a decision and stamp the gate before finish. **`--yes` never creates a review**: it stamps a passing gate. Emergency without a summary file: `--allow-missing-summary` (loud warning). If the integration branch moved on and a trial merge of it into your branch conflicts on code (anything outside `work/`, `roadmap/`, `planning/`, `roadmap.md`, `roadmap-context.md`), the packet and `review status` name the files (they report a bookkeeping-only conflict too, labelled as not blocking): `git merge` the integration branch and resolve **before** reviewers run, because `mark-implementation-reviewed` and `finish-this-task` refuse until you do, and the merge commit makes earlier reviews stale.
 
    If finish reports conflicting roadmap edits, merge the exact integration ref it prints into the feature branch. Keep the independent records and sheets from both parents and regenerate the roadmap views. Run finish again. If the gate identifies a substantive change, obtain evidence for the new candidate.
 
@@ -317,11 +317,11 @@ rollup branch is proven merged (`specy-road milestone status`). If a stored
 `edit-node` command; it never fails, because the rollup is what every reader *and*
 dependency satisfaction use. `--no-phase-status-warn` is deprecated and ignored.
 
-## Senior or maintainer review
+## Senior or maintainer decisions on changes
 
-Code review, refactors, and hardening PRs are a normal **human** layer on top of
-contracts and CI. They are **not** a substitute for green CI or a second “PM sign-off”
-gate — see [pm-workflow.md](pm-workflow.md). A maintainer may open a `fix/` branch after
+Agents review changes against the contracts and CI runs the checks. A maintainer
+uses the findings to decide whether to merge, request a refactor, or open a hardening PR
+(see [pm-workflow.md](pm-workflow.md)). A maintainer may open a `fix/` branch after
 merge to bring code up to standards without a new roadmap node; that stays lightweight
 and out of `registry.yaml` unless the PM tracks it.
 
@@ -332,7 +332,7 @@ every time — and block merge when that is team policy: lint, typecheck, tests,
 dependency or security scans, etc. Document those commands in `docs/` (or your app
 repo’s canonical place) so humans and agents run what CI runs.
 
-**Optional agent or senior sessions** (architecture audits, scoped review prompts,
+**Optional agent review sessions** (architecture audits, scoped review prompts,
 coverage-gap reports) are **judgment-heavy** and context-heavy. Use them **before** or
 **after** merge as needed; they complement CI rather than replacing it. Do not assume
 every repo will run LLM-style audits inside the pipeline — reserve CI for what can be

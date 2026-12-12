@@ -89,6 +89,7 @@ def _reported_lines(golden: Path) -> list[str]:
 #: manifest's recorded version (the stub refresh) and a missing roadmap.md (the generated-files
 #: step). Nothing else may differ.
 ALLOWED_ADDED = {
+    "would write schemas/registry.schema.json": "specy_road/templates/project/schemas/registry.schema.json",
     "would write schemas/harness-facts.schema.json":
         "specy_road/templates/project/schemas/harness-facts.schema.json",
     "would write .specyrd/manifest.json (updated)": "specy_road/bundled_scripts/refresh_stubs.py",

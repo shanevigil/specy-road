@@ -14,8 +14,8 @@ name: Release publish
 #               environment=testpypi
 #   Publishing on the development repository is turned off in the cutover checklist.
 #   - GitHub:   Settings -> Environments -> 'pypi' (tag rule 'v*.*.*';
-#               required reviewer: yes — finals to the immutable index pause)
-#               and 'testpypi' (tag rule 'v*.*.*'; no reviewers — RCs publish
+#               requires approval before finals publish to the immutable index)
+#               and 'testpypi' (tag rule 'v*.*.*'; RCs publish
 #               unattended). Keep docs/release-runbook.md step 2.12a in sync:
 #               a waiting job reports as in-progress, not blocked.
 #   - GitHub:   Settings -> Secrets -> RELEASE_TAG_TOKEN (optional PAT / App
@@ -217,8 +217,8 @@ jobs:
           repository-url: https://test.pypi.org/legacy/
           attestations: true
 
-  # 4b. Publish to PyPI (finals only). The 'pypi' GitHub environment can
-  # require a human reviewer; that is configured in repo Settings, not here.
+  # 4b. Publish to PyPI (finals only). The 'pypi' environment requires
+  # deployment approval, configured under “Required reviewers” in repo Settings.
   publish-pypi:
     name: Publish to PyPI
     if: needs.resolve.outputs.target == 'pypi'

@@ -14,7 +14,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.18_an-operator-decision-carries-across-the-registry-stamp-mark_5e1a9fe5-a09f-43c8-8334-77ec1c2fc963.md",
       "sibling_order": 14,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "An operator decision carries across the registry stamp mark-implementation-reviewed writes",
       "touch_zones": [
         "specy_road/review_override.py",
@@ -480,7 +480,7 @@
       "node_key": "2b8a9d12-425c-4e38-bc2d-fabaa6eb40da",
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.39_codex-worker-project-hooks-warning_2b8a9d12-425c-4e38-bc2d-fabaa6eb40da.md",
-      "sibling_order": 35,
+      "sibling_order": 33,
       "status": "Complete",
       "title": "Warn when a Codex worker runs without project-local hooks",
       "touch_zones": [

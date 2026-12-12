@@ -3,7 +3,7 @@ exit: 0
 --- stdout ---
 usage: specy-road review record [-h] --model MODEL --verdict {approve,block} --file FILE
                                 [--ref REF] [--sign-key PATH] [--launch-mode {full,bare,explicit}]
-                                [--human-filed WHO_AND_WHY] [--repo-root DIR]
+                                [--filed-by-hand WHO_AND_WHY] [--repo-root DIR]
                                 node_id
 
 positional arguments:
@@ -18,10 +18,10 @@ options:
   --sign-key PATH       Sign the record with this OpenSSH private key (ssh-keygen -Y sign)
   --launch-mode {full,bare,explicit}
                         How your harness was started; stored on the record
-  --human-filed WHO_AND_WHY
-                        Required when no harness or worker is identified (a human filing by hand):
-                        one non-blank line saying who files this and why; stored as human_filed,
-                        which counts only signed or under policy.count_human_filed_reviews
+  --filed-by-hand WHO_AND_WHY
+                        When filing an agent's verdict from an unidentified terminal, say who
+                        files it and why in one non-blank line. Unsigned evidence counts only
+                        under policy.count_unsigned_hand_filed_evidence.
   --repo-root DIR       Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
                         .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git
                         root, else the current directory).

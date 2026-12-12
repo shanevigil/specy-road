@@ -1,0 +1,50 @@
+{
+  "nodes": [
+    {
+      "acceptance": [
+        "A1: Delegation records the reviewed checkout. From main, run `review delegate <ID> --worktree <leaf-wt>` with an eligible fake reviewer. Give main and the leaf different commits at the same covered sibling path, `app`. The filed record contains the leaf’s `app` SHA. Changing only main’s copy leaves the positive review current. With the remaining requirements satisfied, `review status <ID> --json` reports `policy_met` from both checkouts, and `mark-implementation-reviewed --yes` succeeds in the leaf.",
+        "A2: The adopter can finish and land. Put an ignored, dirty personal clone in main, omit it from the leaf, and commit a real implementation change in a product zone elsewhere. Delegate from main into the leaf. Both status calls, mark in the leaf, and ordinary `finish-this-task` in merge mode with `land: local` succeed. After mark and before finish, status still names the original implementation SHA. After finish, integration contains that implementation, the leaf is Complete and deregistered, and the personal clone retains its changes. After the leaf worktree is removed, run `review status <ID> --ref <reviewed-sha> --json` from main. The positive record still counts at that SHA because its effective zones cover no sibling repository. At the same reviewed SHA, adding, moving, removing or dirtying an unrelated clone leaves the positive record current. An empty effective zone list covers no siblings. Explicit-ref status after deregistration",
+        "A3: A covered sibling must be verifiable. For `app/src.py`, a clean `app` at the recorded HEAD counts. A changed HEAD, dirt at the same HEAD, unreadable Git status or HEAD, a missing recorded HEAD, or removal of `app` withholds the positive vote from both checkouts. When `app` exists only in main at filing time, delegation into the leaf refuses the positive record and identifies `app`. Exercise `app`, a path inside it, the Git-root spelling `sr/app/src.py` for a nested project, and the near miss `app2`.",
+        "A4: Status explains the actual result and preserves blocks. For a positive record stale at the same root SHA, `review status` and `review list` identify the affected record, sibling path and cause in text and JSON. The diagnostic names the leaf’s `touch_zones` and `roadmap/git-workflow.yaml`’s `nested_repos` setting. With one otherwise eligible, unsettled same-commit `block`, the count remains one and the gate stays unmet after a covered sibling moves, disappears or becomes dirty. Existing signature, eligibility and settlement requirements still apply.",
+        "A5: The writer owns the binding. Direct `review record` binds its filing checkout. Delegated filing binds the reviewer’s actual checkout. Reviewer JSON and direct-file front matter cannot choose the binding or inject heads, including when the measured map is empty. The stored binding contains no absolute path. A signed record verifies from either checkout, and changing only its binding invalidates the signature. At the reviewed SHA, an unavailable bound checkout withholds the positive vote **only when the record’s effective zones cover a sibling repository**. For a covered `app`, status from any available checkout identifies `app` and requests re-review if the bound checkout is gone, its linked-worktree identifier now resolves to a different branch, or historical evidence lacks the provenance needed to verify `app`. For identifier reuse, give the replacement’s `app` the recorded HEAD and keep it clean so the diagnostic identifies the branch mismatch. Reading the historical record preserves its bytes.",
+        "A6: A genuinely later candidate retains both carry restrictions. Through `review status`, advance the candidate with a real summary-only commit after filing. Where the evaluating checkout sees an unconfigured independent sibling, the positive record cannot carry, even if that sibling falls outside the zones. Preserve the passing bookkeeping case with only a linked worktree of the root repository, the refusal when previously recorded sibling evidence disappears, and the `fix_of` refusal with an unconfigured sibling present. These cases use a different candidate SHA from the review. A genuine mark stamp is covered by A2."
+      ],
+      "codename": "sibling-heads-come-from-the-reviewed-checkout",
+      "dependencies": [
+        "855d9738-4b87-480b-8404-d6a1aa85c714",
+        "992a07fe-018e-4ff0-adc5-1675c130adb6",
+        "a7e1bf4a-f2b2-4b2b-9052-d2a2a6222038",
+        "ac3ad49e-21e0-4e99-afd3-f91340af713a",
+        "be18ba5d-8817-46c4-b290-97c4e45c1c09",
+        "e129232c-a131-477e-bb91-12699f010034"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.65",
+      "node_key": "181434e9-497e-4969-9329-3659d4fc0908",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.65_sibling-heads-come-from-the-reviewed-checkout_181434e9-497e-4969-9329-3659d4fc0908.md",
+      "sibling_order": 58,
+      "status": "Not Started",
+      "title": "At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout",
+      "touch_zones": [
+        "specy_road/sibling_repos.py",
+        "specy_road/review_delegate.py",
+        "specy_road/review_record_write.py",
+        "specy_road/review_rejected.py",
+        "specy_road/review_answer.py",
+        "specy_road/review_files.py",
+        "specy_road/schemas/review-record.schema.json",
+        "specy_road/review_override.py",
+        "specy_road/review_gate.py",
+        "specy_road/review_run_status.py",
+        "specy_road/bundled_scripts/review_cli.py",
+        "tests/flows/review/test_sibling_repo_approvals.py",
+        "tests/flows/review/test_review_delegate.py",
+        "tests/flows/review/test_review_record_write.py",
+        "docs/orchestration-review.md",
+        "docs/git-workflow.md"
+      ],
+      "type": "task"
+    }
+  ]
+}

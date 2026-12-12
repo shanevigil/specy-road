@@ -93,7 +93,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.15` Release runbook and promotion tooling match how this line is released `release-runbook-and-promotion-tooling-match-how-this-line-is` — task — **Complete**
     - `M16.8.16` Hints and messages name current commands, and registry-prune stays the command that removes a stale registry row `hints-and-messages-name-current-commands-and-registry-prune` — task — **Complete**
     - `M16.8.17` brainstorm start does not silently reopen a session, and docs say what the scaffold ignores `brainstorm-start-does-not-silently-reopen-a-session-and-docs-say` — task — **Complete**
-    - `M16.8.18` An operator decision carries across the registry stamp mark-implementation-reviewed writes `an-operator-decision-carries-across-the-registry-stamp-mark` — task — **Not Started**
+    - `M16.8.18` An operator decision carries across the registry stamp mark-implementation-reviewed writes `an-operator-decision-carries-across-the-registry-stamp-mark` — task — **Complete**
     - `M16.8.19` pyproject.toml declares its license as an SPDX string `pyproject-toml-declares-its-license-as-an-spdx-string` — task — **Complete**
     - `M16.8.20` A nested project root can keep specy-road's block out of the git-root CLAUDE.md, and this checkout is upgraded `a-nested-project-root-can-keep-specy-road-s-block-out-of-the-git` — task — **Complete**
     - `M16.8.21` A repeatable clean-environment run of the harness rows on the host `a-repeatable-clean-environment-run-of-the-harness-rows-on-the` — task — **Complete**
@@ -127,7 +127,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.51` Compare the reviewed and integration contract `acceptance-at-reviewed-commit` — task — **Complete**
     - `M16.8.52` PM approval handoff `pm-approval-handoff` — task — **Not Started**
     - `M16.8.53` Re-roster incidental human fixtures `agent-review-fixtures` — task — **Complete**
-    - `M16.8.54` Identify hand-filed agent evidence and reserve review for agents `hand-filed-agent-evidence` — task — **Not Started**
+    - `M16.8.54` Identify hand-filed agent evidence and reserve review for agents `hand-filed-agent-evidence` — task — **Complete**
     - `M16.8.57` Keep claims and settlements valid across scheduling edits `pin-review-rules-only` — task — **Not Started**
     - `M16.8.55` Upgrade preserves committed implementation summaries `preserve-committed-summaries` — task — **Complete**
     - `M16.8.56` Review and validation recognize same-repository worktrees, and the agent load order renders correctly `nested-repo-warning-and-load-order` — task — **Complete**
@@ -135,6 +135,9 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.59` File agent verdicts as pass or block and preserve historical evidence `verdict-pass-block` — task — **Not Started**
     - `M16.8.62` Gate: naming experiment complete and command mapping recorded `naming-mapping-gate` — gate — **Not Started**
     - `M16.8.61` Apply the maintainer's chosen command and argument names `command-names` — task — **Not Started**
+    - `M16.8.63` Finish lands a reviewed fix on the same leaf after a failed landing `retry-reviewed-finish` — task — **Not Started**
+    - `M16.8.64` Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass `guidance-bypass-routing` — task — **Not Started**
+    - `M16.8.65` At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout `sibling-heads-come-from-the-reviewed-checkout` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -339,7 +342,6 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M20.1` Posture advisor: plan the M20 leaves from the research `plan-m20-from-research` — task — **Not Started**
   - `M20.2` Probe each reviewer harness for instruction-file leakage into fresh sessions `fresh-reviewer-leak-probe` — task — **Not Started**
 - `M23` Post-0.3.1 field feedback `post-0-3-1-field-feedback` — phase — **Not Started**
-  - `M23.1` Sibling heads come from the reviewed checkout and only the leaf's repositories can stale a review `sibling-heads-come-from-the-reviewed-checkout` — task — **Not Started**
   - `M23.2` Gate: the release that shipped the M16 aliases is out and the maintainer closes the alias window `gate-the-release-that-shipped-the-m16-aliases-is-out-and-the-maintainer-closes-the-alias-window` — gate — **Not Started**
   - `M23.3` After the alias window: delete the deprecated command aliases, config-form fallbacks and re-export shims `after-the-alias-window-delete-the-deprecated-command-aliases-config-form-fallbacks-and-re-export-shims` — task — **Not Started**
   - `M23.4` checks: entries scoped to touch zones block a merge when they fail (held M15.23's purpose) `checks-entries-scoped-to-touch-zones-block-a-merge-when-they-fail-held-m15-23-s-purpose` — task — **Not Started**
@@ -352,6 +354,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M23.13` A delta review packet carries the required test-removal check, so a delta approve is not refused `a-delta-review-packet-carries-the-required-test-removal-check-so` — task — **Not Started**
   - `M23.14` Remove the stale vulture whitelist entry left by the private-to-public renames `remove-the-stale-vulture-whitelist-entry-left-by-the-private-to` — task — **Not Started**
   - `M23.16` 0.3.2 earmark: a coordination API service for several developers' orchestrators and their PMs, alongside git `0-3-2-earmark-a-coordination-api-service-for-several-developers` — task — **Not Started**
+  - `M23.17` 0.3.2 earmark: review packets and the operator queue as private reading pages, with Claude artifacts as one place to publish them `review-pages-earmark` — task — **Not Started**
 
 ## Open gates
 
@@ -424,9 +427,8 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.46` on `feature/rm-committed-deferrals-and-criteria` since 2026-12-11
-- `M16.8.54` on `feature/rm-hand-filed-agent-evidence` since 2026-12-11
+- `M16.8.58` on `feature/rm-terms-list` since 2026-12-11
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
@@ -439,26 +441,24 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `.github` **flagged** | 2 | 0 | 6.50 | 100% | 7 | 0 |
+| `.github` **flagged** | 3 | 0 | 4.67 | 67% | 7 | 0 |
 | `.specyrd` **flagged** | 2 | 0 | 2.50 | 100% | 15 | 0 |
 | `AGENTS.md` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
 | `CHANGELOG.md` **flagged** | 27 | 0 | 2.93 | 67% | 13 | 2 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `constitution` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `constraints` **flagged** | 2 | 0 | 5.00 | 100% | 4 | 0 |
-| `docs` **flagged** | 32 | 0 | 2.69 | 66% | 37 | 1 |
+| `docs` **flagged** | 33 | 0 | 2.64 | 64% | 37 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
-| `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
-| `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
-| `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
+| `pyproject.toml` **flagged** | 2 | 0 | 4.50 | 100% | 1 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 2 | 0 | 3.00 | 100% | 17 | 0 |
 | `scripts` **flagged** | 3 | 0 | 4.00 | 100% | 8 | 0 |
-| `specy_road` **flagged** | 38 | 0 | 2.47 | 58% | 31 | 2 |
-| `suggested_prompts` **flagged** | 6 | 0 | 2.33 | 83% | 19 | 0 |
-| `tests` **flagged** | 42 | 0 | 2.69 | 60% | 43 | 2 |
+| `specy_road` **flagged** | 39 | 0 | 2.44 | 56% | 31 | 2 |
+| `suggested_prompts` **flagged** | 7 | 0 | 2.14 | 71% | 19 | 0 |
+| `tests` **flagged** | 42 | 0 | 2.62 | 57% | 38 | 2 |
 | `tools` **flagged** | 3 | 0 | 4.00 | 100% | 0 | 0 |
+| `constitution` | 2 | 0 | 2.00 | 50% | 15 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

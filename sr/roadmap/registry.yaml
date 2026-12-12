@@ -70,17 +70,6 @@ entries:
     started: '2026-11-05'
     owner: savigil
     implementation_review: pending
-  - codename: an-operator-decision-carries-across-the-registry-stamp-mark
-    node_id: M16.8.18
-    branch: feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark
-    touch_zones:
-      - specy_road/review_override.py
-      - tests/flows/review/test_review_override.py
-      - tests/parity/review_gate/cases/gate_rows.yaml
-      - CHANGELOG.md
-    started: '2026-11-30'
-    owner: savigil
-    implementation_review: pending
   - codename: committed-deferrals-and-criteria
     node_id: M16.8.46
     branch: feature/rm-committed-deferrals-and-criteria
@@ -124,81 +113,201 @@ entries:
     owner: savigil
     implementation_review: approved
     implementation_review_at: '2026-12-12T08:14:53+00:00'
-  - codename: hand-filed-agent-evidence
-    node_id: M16.8.54
-    branch: feature/rm-hand-filed-agent-evidence
+  - codename: terms-list
+    node_id: M16.8.58
+    branch: feature/rm-terms-list
     touch_zones:
-      - specy_road/orchestration_config.py
-      - specy_road/review_caller.py
-      - specy_road/review_rejected.py
-      - specy_road/review_answer.py
-      - specy_road/review_gate.py
-      - specy_road/agent_rule_provenance.md
-      - specy_road/cli_usage.py
-      - specy_road/review_record_rules.py
-      - specy_road/bundled_scripts/review_cli.py
-      - specy_road/bundled_scripts/validate_roadmap.py
-      - specy_road/bundled_scripts/role_prompt.py
-      - specy_road/bundled_scripts/mark_implementation_reviewed.py
-      - specy_road/schemas/review-record.schema.json
-      - specy_road/templates/project/schemas/orchestration.schema.json
-      - specy_road/templates/project/schemas/git-workflow.schema.json
-      - specy_road/templates/project/schemas/registry.schema.json
-      - specy_road/templates/project/roadmap/orchestration.yaml
-      - specy_road/templates/project/docs/supply-chain-security.md
-      - specy_road/templates/project/roadmap/git-workflow.yaml
-      - specy_road/templates/specyrd/agents-rules.md
-      - specy_road/templates/specyrd/commands/specyrd-do-next-task.md
-      - specy_road/templates/specyrd/commands/specyrd-finish.md
-      - specy_road/templates/specyrd/commands/specyrd-grind-session.md
-      - specy_road/templates/specyrd/commands/specyrd-mark-reviewed.md
-      - specy_road/templates/specyrd/commands/specyrd-review-record.md
+      - docs/terminology.md
+      - AGENTS.md
+      - CLAUDE.md
       - constitution/principles.md
       - sr/constitution/principles.md
+      - sr/AGENTS.md
+      - sr/.specyrd/AGENTS.md
+      - sr/schemas/orchestration.schema.json
+      - specy_road/agent_rule_provenance.md
+      - specy_road/agents_md_block.py
+      - specy_road/templates/specyrd/agents-md-block.md
+      - specy_road/templates/specyrd/agents-rules.md
+      - specy_road/templates/specyrd/commands/specyrd-mark-reviewed.md
+      - specy_road/bundled_scripts/do_next_prompt.py
+      - specy_road/schemas/review-record.schema.json
+      - specy_road/templates/project/schemas/orchestration.schema.json
+      - specy_road/pm_gantt_static/
+      - tests/unit/test_specyrd_init_guide_block.py
+      - tests/flows/init/
+      - tests/flows/review/
+      - tests/gui/
+      - tests/parity/process/
+      - tests/parity/records/
+      - tests/parity/golden/help/
+      - tests/repo/test_enforced_rules_pointers.py
+      - tests/repo/test_person_role_wording.py
+      - sr/work/implementation-summary-M16.8.58.md
+      - .github/workflows/pr-conventions.yml
+      - .github/workflows/release-publish.yml
+      - constitution/purpose.md
+      - docs/acceptance-evidence.md
+      - docs/agentic-sandbox-runbook.md
+      - docs/archiving.md
+      - docs/brainstorming.md
+      - docs/contributor-guide.md
       - docs/dev-workflow.md
-      - docs/install-and-usage.md
+      - docs/git-workflow-parallel-prs.md
+      - docs/git-workflow-preferences.md
       - docs/git-workflow.md
-      - docs/orchestration.md
-      - docs/orchestration-review.md
+      - docs/grind-session.md
+      - docs/install-and-usage.md
+      - docs/orchestration-harness-launch.md
+      - docs/orchestration-models.md
       - docs/orchestration-quality.md
+      - docs/orchestration-review.md
+      - docs/orchestration-reviewer-output.md
+      - docs/orchestration-workers.md
+      - docs/orchestration.md
+      - docs/philosophy-and-scope.md
+      - docs/pm-gui.md
+      - docs/pm-workflow.md
+      - docs/release-runbook.md
       - docs/roadmap-authoring.md
       - docs/supply-chain-security.md
-      - docs/contributor-guide.md
-      - docs/release-runbook.md
       - docs/whats-new.md
-      - docs/upgrading.md
+      - gui/pm-gantt/src/api.ts
+      - gui/pm-gantt/src/components/BrainstormDrawer.tsx
+      - gui/pm-gantt/src/components/EditModal.tsx
+      - gui/pm-gantt/src/components/GroupSiblingsModal.tsx
+      - gui/pm-gantt/src/components/LeafOrchestrationDetail.tsx
+      - gui/pm-gantt/src/components/OrchestrationDrawer.tsx
+      - gui/pm-gantt/src/components/PlanningSheetDiffPane.tsx
+      - gui/pm-gantt/src/components/PublishRoadmapModal.tsx
+      - gui/pm-gantt/src/components/StatusModal.tsx
+      - gui/pm-gantt/src/grindStatus.ts
+      - gui/pm-gantt/src/index.css
+      - gui/pm-gantt/src/orchestrationSnapshot.ts
+      - gui/pm-gantt/src/pmDecision.ts
+      - specy_road/behaviour_changes.py
+      - specy_road/brainstorm_prompt.py
+      - specy_road/bundled_scripts/brainstorm_fields.py
+      - specy_road/bundled_scripts/brainstorm_verify.py
+      - specy_road/bundled_scripts/do_next_available.py
+      - specy_road/bundled_scripts/finish_task.py
+      - specy_road/bundled_scripts/mark_implementation_reviewed.py
+      - specy_road/bundled_scripts/models_cli.py
+      - specy_road/bundled_scripts/open_milestone_pr.py
+      - specy_road/bundled_scripts/orchestrate_cli.py
+      - specy_road/bundled_scripts/orchestration_guard_cli.py
+      - specy_road/bundled_scripts/review_cli.py
+      - specy_road/bundled_scripts/review_node.py
+      - specy_road/bundled_scripts/review_packet.py
+      - specy_road/bundled_scripts/roadmap_crud_argparse.py
+      - specy_road/bundled_scripts/role_prompt.py
+      - specy_road/bundled_scripts/validate_roadmap_checks.py
+      - specy_road/bundled_scripts/worker_cli.py
+      - specy_road/cli_usage.py
+      - specy_road/finish_modes.py
+      - specy_road/finish_work_artifacts.py
+      - specy_road/git_workflow_config.py
+      - specy_road/grind_status.py
+      - specy_road/gui_app.py
+      - specy_road/integrity_gate.py
+      - specy_road/integrity_removals.py
+      - specy_road/milestone_review_hold.py
+      - specy_road/on_complete_pickup.py
+      - specy_road/operator_decision.py
+      - specy_road/operator_prompt.py
+      - specy_road/orchestration/guard/tool_call_guard_adapters.py
+      - specy_road/orchestration/orchestrate_assign.py
+      - specy_road/orchestration/records/chore_records.py
+      - specy_road/orchestration/records/decision_publication.py
+      - specy_road/orchestration/records/decisions.py
+      - specy_road/orchestration/records/review_lessons.py
+      - specy_road/orchestration/role_prompt_rca.py
+      - specy_road/orchestration/state.py
+      - specy_road/orchestration/workers/worker_adapter_base.py
+      - specy_road/orchestration/workers/worker_adapters.py
+      - specy_road/orchestration/workers/worker_lease.py
+      - specy_road/orchestration/workers/worker_process.py
+      - specy_road/orchestration_routing.py
+      - specy_road/review_answer.py
+      - specy_road/review_caller.py
+      - specy_road/review_defer_cli.py
+      - specy_road/review_delegate.py
+      - specy_road/review_files.py
+      - specy_road/review_gate.py
+      - specy_road/review_gate_ready.py
+      - specy_road/review_lock.py
+      - specy_road/review_next_step.py
+      - specy_road/review_override.py
+      - specy_road/review_policy_pin.py
+      - specy_road/review_pre_existing.py
+      - specy_road/review_rca.py
+      - specy_road/review_record_rules.py
+      - specy_road/review_record_write.py
+      - specy_road/review_rejected.py
+      - specy_road/review_signing.py
+      - specy_road/review_tally.py
+      - specy_road/review_target.py
+      - specy_road/reviewer_run_failure.py
+      - specy_road/rework_rca.py
+      - specy_road/schema_revision.py
+      - specy_road/schemas/archive.schema.json
+      - specy_road/schemas/handoff.schema.json
+      - specy_road/sibling_repos.py
+      - specy_road/specyrd_skills.py
+      - specy_road/templates/planning-node/gate-sheet.md.template
+      - specy_road/templates/project/docs/model-profiles-research-notes.md
+      - specy_road/templates/project/docs/supply-chain-security.md
+      - specy_road/templates/project/model-profiles/README.md
+      - specy_road/templates/project/model-profiles/anthropic-claude/claude-fable-5-1.md
+      - specy_road/templates/project/model-profiles/anthropic-claude/claude-fable-5-2.md
+      - specy_road/templates/project/model-profiles/anthropic-claude/claude-fable-5.md
+      - specy_road/templates/project/model-profiles/anthropic-claude/claude-opus-5-5.md
+      - specy_road/templates/project/model-profiles/anthropic-claude/claude-opus-5.md
+      - specy_road/templates/project/model-profiles/cursor-composer/composer-2.5.md
+      - specy_road/templates/project/model-profiles/cursor-composer/composer-2.md
+      - specy_road/templates/project/model-profiles/deepseek/deepseek-v4.1-flash-1017.md
+      - specy_road/templates/project/model-profiles/deepseek/deepseek-v4.1-flash-20260910.md
+      - specy_road/templates/project/model-profiles/github-copilot/copilot-gemini-4-argon.md
+      - specy_road/templates/project/model-profiles/google-antigravity/agy-gemini-4-argon-high.md
+      - specy_road/templates/project/model-profiles/google-gemini/gemini-3.8-flash.md
+      - specy_road/templates/project/model-profiles/google-gemini/gemini-4-argon.md
+      - specy_road/templates/project/model-profiles/harness-facts.yaml
+      - specy_road/templates/project/model-profiles/meta-muse/muse-spark-1.3.md
+      - specy_road/templates/project/model-profiles/meta-muse/muse-wonder-1.0.md
+      - specy_road/templates/project/model-profiles/openai-gpt/gpt-5.6-sol.md
+      - specy_road/templates/project/model-profiles/openai-gpt/gpt-6-sol.md
+      - specy_road/templates/project/model-profiles/openai-gpt/gpt-6.1-sol.md
+      - specy_road/templates/project/model-profiles/openai-gpt/gpt-6.1-terra.md
+      - specy_road/templates/project/model-profiles/openai-gpt/gpt-6.2-astra.md
+      - specy_road/templates/project/model-profiles/openai-gpt/gpt-6.2-sol.md
+      - specy_road/templates/project/model-profiles/spacexai-grok/grok-4.6.md
+      - specy_road/templates/project/model-profiles/spacexai-grok/grok-4.7.md
+      - specy_road/templates/project/planning/M1.1_project-setup_b2c3d4e5-f6a7-4890-b123-456789abcdef.md
+      - specy_road/templates/project/planning/README.md
+      - specy_road/templates/project/roadmap/git-workflow.yaml
+      - specy_road/templates/project/roadmap/orchestration.yaml
+      - specy_road/templates/project/schemas/decisions.schema.json
+      - specy_road/templates/project/schemas/git-workflow.schema.json
+      - specy_road/templates/project/schemas/registry.schema.json
+      - specy_road/templates/project/schemas/roadmap.schema.json
+      - specy_road/templates/project/work/README.md
+      - specy_road/templates/project/work/review-record.template.md
+      - specy_road/templates/specyrd/commands/specyrd-brainstorm.md
+      - specy_road/templates/specyrd/commands/specyrd-finish.md
+      - specy_road/templates/specyrd/commands/specyrd-grind-session.md
+      - specy_road/templates/specyrd/commands/specyrd-handoff-status.md
+      - specy_road/templates/specyrd/commands/specyrd-orchestrate.md
+      - specy_road/templates/specyrd/commands/specyrd-prompt.md
+      - specy_road/templates/specyrd/commands/specyrd-review-packet.md
+      - specy_road/templates/specyrd/commands/specyrd-review-record.md
+      - specy_road/templates/specyrd/commands/specyrd-sync.md
+      - specy_road/workflow_prefs.py
       - suggested_prompts/bootstrap-governance.md
       - suggested_prompts/bootstrap-roadmap.md
-      - .github/workflows/release-publish.yml
-      - tests/support/user_facing_text.py
-      - tests/flows/review/test_review_record_caller.py
-      - tests/flows/review/test_review_record_write.py
-      - tests/flows/review/test_review_concurrent_writers.py
-      - tests/flows/review/test_review_policy_pin.py
-      - tests/flows/orchestrate/test_orchestration_config.py
-      - tests/repo/test_no_deprecated_command_hints.py
-      - tests/repo/test_person_role_wording.py
-      - tests/unit/test_specyrd_init_guide_block.py
-      - tests/parity/command_map.yaml
-      - tests/parity/test_command_surface.py
-      - tests/parity/golden/help/specy-road__review__record.txt
-      - tests/parity/review_gate/cases/gate_rows.yaml
-      - tests/parity/review_gate/cases/policy_keys.yaml
-      - tests/parity/test_generated_outputs.py
-      - tests/parity/golden/upgrade/rc3-dry-run.txt
-      - tests/parity/golden/help/specy-road.txt
-      - tests/parity/golden/help/specy-road__mark-implementation-reviewed.txt
-      - tests/parity/orchestration_state/golden/abandoned.txt
-      - tests/parity/orchestration_state/golden/chore_worker.txt
-      - tests/parity/orchestration_state/golden/exited_clean.txt
-      - tests/parity/orchestration_state/golden/exited_failed.txt
-      - tests/parity/orchestration_state/golden/fresh_manual_claim.txt
-      - tests/parity/orchestration_state/golden/live_worker.txt
-      - tests/parity/orchestration_state/golden/manual_presence.txt
-      - tests/parity/orchestration_state/golden/review_no_worker.txt
-      - tests/parity/orchestration_state/golden/two_worktrees.txt
-      - tests/parity/orchestration_state/golden/unreadable_worker_state.txt
-      - specy_road/review_files.py
+      - docs/toolkit-development.md
+      - tests/sandbox/pm_gui_orchestration/browser_check.py
+      - tests/sandbox/pm_gui_orchestration/CHECKLIST.md
+      - gui/pm-gantt/src/orchestrationSnapshot.test.ts
     started: '2026-12-11'
     owner: savigil
     implementation_review: pending

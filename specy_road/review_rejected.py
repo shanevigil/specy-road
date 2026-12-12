@@ -17,6 +17,7 @@ from specy_road import safe_write
 from specy_road.clock import utc_now, utc_now_iso
 from specy_road.orphaned_claims import relative_age
 from specy_road.orchestration_config import OPERATOR_ROLE_MESSAGE, human_identity, substitute_for
+from specy_road.review_caller import filed_by_hand
 from specy_road.review_files import (
     HISTORY_DIRNAME, archive_review, list_reviews, project_of, render_front_matter, review_path, reviews_dir,
     write_review,
@@ -224,9 +225,8 @@ def _review_record_signed_data(ns: Any, root: Path, rec: dict, gate: Any, entry:
     data = {**rec["data"], "commit": gate.commit, NOTES_KEY: notes_digest(rec["body"]), **sibling_heads_field(root)}
     if ns.launch_mode:   # before signing: the signature covers it
         data["launch_mode"] = ns.launch_mode
-    data.pop("human_filed", None)   # only the --human-filed flag sets it (review_caller)
-    if human := getattr(ns, "human_filed", None):   # file_review's Namespace has none
-        data["human_filed"] = human.strip()
+    if attestation := filed_by_hand(ns):
+        data["filed_by_hand"] = attestation.strip()
     data = stamp_review_toolkit_version(data)
     policy = gate.config["policy"]
     if ns.sign_key:

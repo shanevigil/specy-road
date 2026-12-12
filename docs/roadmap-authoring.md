@@ -307,7 +307,7 @@ Milestone-level (`execution_milestone`) reflects the dominant work type for the 
 
 **Before (mixed — do not do this):** One task that combines a design choice ("document semantics") with implementation — agents stall or guess on the undecided part.
 
-**After (separated — do this):** `human-gate` Decide overlap semantics and record decision → `agentic` Implement the rule per spec → `human` Acceptance review.
+**After (separated — do this):** `human-gate` Decide overlap semantics and record decision → `agentic` Implement the rule per spec → `human` Decide whether to accept the result.
 
 ## Writing implementable `agentic` tasks
 
