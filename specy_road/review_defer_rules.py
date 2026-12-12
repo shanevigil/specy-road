@@ -1,22 +1,9 @@
-"""Deferring new-input-class findings to a follow-up leaf: the one qualification rule and the marker
-file.
-
-An RCA record of type ``defer_findings`` proposes moving blocking findings whose **input class** is
-new to a follow-up leaf. :func:`qualify_deferral` holds every rule that decides whether a set of
-items may be deferred, and is the only place they live: ``specy-road review defer`` calls it before
-writing anything, and the gate (:func:`apply_deferrals`) calls it again on every applied marker each
-time it evaluates, from the same evidence (:func:`deferral_evidence`). A ``DEFERRAL-<round>.yaml``
-marker is a cache of what a human applied, never an authority: it is shape-checked where it is read
-(:func:`load_markers`), a malformed one resolves nothing and is reported, and a block counts as
-resolved only while the marker is in effect (:func:`deferral_in_effect`): bound to the valid RCA it
-names and to the closed decision ``review defer`` recorded for it in ``roadmap/decisions.yaml``,
-with items that still qualify. The fix-round budget's next step is
-:mod:`specy_road.review_next_step`.
-"""
+"""Qualify proposed review deferrals and verify their published integration receipts."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import hashlib
+from dataclasses import dataclass, field, replace
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -24,9 +11,14 @@ from typing import TYPE_CHECKING, Any
 import yaml
 from jsonschema import Draft202012Validator
 
-from specy_road.orchestration.records.decisions import decisions_path, read_decisions
-from specy_road.review_files import RCA_PREFIX, ReviewFile, reviews_dir
-from specy_road.review_target import same_commit
+from specy_road.operator_decision import (
+    canonical_digest, committed_claim, committed_project_tree, committed_root_commit, integration, request_item,
+)
+from specy_road.orchestration.records.decisions import committed_decisions, decision_publication_commit
+from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
+from specy_road.review_policy_pin import policy_source
+from specy_road.review_files import RCA_PREFIX, ReviewFile, reviews_dir, reviews_listing
+from specy_road.review_target import full_sha, same_commit
 
 if TYPE_CHECKING:   # review_gate imports this module
     from specy_road.review_gate import GateResult
@@ -98,11 +90,23 @@ class Evidence:
 def deferral_evidence(repo_root: Path, node_id: str, source: str, covers: int) -> Evidence:
     """The one way both callers build :class:`Evidence`, from
     :func:`specy_road.review_rca.loop_state`."""
+    ev = _loop_evidence(repo_root, node_id, source, covers)
+    ref, _ = policy_source(repo_root)
+    for rca, entry in _applied(repo_root, node_id, ref, full_sha(repo_root, ref), ev):
+        ev.markers.append(_receipt_marker(rca, entry))
+    return ev
+
+
+def _loop_evidence(root: Path, node_id: str, source: str, covers: int) -> Evidence:
     from specy_road.review_rca import loop_state   # review_rca imports this module
 
-    loop = loop_state(repo_root, node_id)
-    markers, bad = load_markers(repo_root, node_id)
-    return Evidence(loop.rounds, [r for r in loop.rcas if r.ok], markers, source, covers, bad)
+    loop = loop_state(root, node_id)
+    return Evidence(loop.rounds, [r for r in loop.rcas if r.ok], [], source, covers, loop.marker_problems)
+
+
+def _receipt_marker(rca: ReviewFile, entry: dict) -> Marker:
+    """Expose a committed disposition to the earlier-input-class qualification rule."""
+    return Marker(entry["id"], {"rca": rca.path.name, "deferred": rca.data["deferred_findings"]})
 
 
 def _earlier_classes(ev: Evidence, before: int) -> list[tuple[str, str]]:
@@ -260,93 +264,200 @@ def answer_item(x: dict[str, Any]) -> str:
             f"{x['acceptance_id']}, input class {x['input_class']!r})")
 
 
-_ITEM_KEYS = ("reviewer", "finding", "category", "acceptance_id", "input_class")
+def follow_up_groups(items: list[dict]) -> dict[str, list[str]]:
+    """Collect distinct normalized acceptance lines for each proposed sibling."""
+    groups: dict[str, list[str]] = {}
+    for item in items:
+        lines = groups.setdefault(" ".join(item["follow_up_title"].split()), [])
+        criterion = " ".join(item["follow_up_acceptance"].split())
+        if criterion not in lines:
+            lines.append(criterion)
+    return groups
 
 
-def _items_match(repo_root: Path, ours: list[dict[str, Any]], theirs: list[dict[str, Any]]) -> bool:
-    """One to one: equal on :data:`_ITEM_KEYS`, and commits that name the same commit."""
-    free = list(theirs)
-    for x in ours:
-        hit = next((y for y in free if all(x[k] == y.get(k) for k in _ITEM_KEYS)
-                    and same_commit(repo_root, str(x["commit"]), str(y.get("commit")))), None)
-        if hit is None:
+def deferral_material(root: Path, oid: str, leaf: dict, rca: ReviewFile, ev: Evidence) -> dict:
+    """The exact committed leaf, qualified rounds, and planned follow-up contracts offered."""
+    items = rca.data["deferred_findings"]
+    return {"node": leaf["id"], "title": leaf["title"], "contract": leaf.get("acceptance", []),
+            "project": committed_root_commit(root, oid),
+            "qualified_rounds": sorted({round_of(ev.rounds, x["commit"]) + 1 for x in items}),
+            "followups": [{"parent": leaf.get("parent_id") or "(root)", "title": title, "acceptance": lines}
+                          for title, lines in follow_up_groups(items).items()]}
+
+
+def effect_finding(root: Path, item: dict, followup_node: dict) -> dict:
+    """Bind one proposed finding to its full reviewed commit and follow-up identity."""
+    sha = full_sha(root, item["commit"])
+    if not sha:
+        raise ValueError(f"unknown or ambiguous reviewed commit {item['commit']}")
+    return {key: item[key] for key in ("reviewer", "category", "finding", "input_class")} | {
+        "commit": sha, "criterion": item["acceptance_id"],
+        "followup_id": followup_node["id"], "followup_key": followup_node["node_key"],
+    }
+
+
+def deferral_provenance(ev: Evidence, rca: ReviewFile) -> list[dict]:
+    """Identify the exact RCA and qualification evidence in stable round and reviewer order."""
+    records = [(rca.path.name, rca)]
+    records += [(f"round {number}/{r.data['model']}", r)
+                for number, rnd in enumerate(ev.rounds[:ev.covers], 1)
+                for r in sorted(rnd.records, key=lambda x: x.data["model"])]
+    records += [(r.path.name, r) for r in ev.rcas if r.data["trigger"]["round"] < ev.covers]
+    return [{"source_class": label, "byte_digest": hashlib.sha256((r.on_disk or r.path).read_bytes()).hexdigest()}
+            for label, r in records]
+
+
+def _followups_at(root: Path, node_id: str, oid: str, items: list[dict],
+                  expected_ids: dict[str, str]) -> tuple[dict, dict[str, dict]]:
+    """Read the source node and the exact sibling contracts from a committed graph."""
+    nodes = load_roadmap_nodes_at_ref(*committed_project_tree(root, oid)) or []
+    leaf, = [n for n in nodes if n.get("id") == node_id and n.get("node_key")]
+    follows = {}
+    for title, lines in follow_up_groups(items).items():
+        matches = [n for n in nodes if n.get("parent_id") == leaf.get("parent_id") and n.get("type") == "task"
+                   and n.get("id") != node_id and n.get("title") == title and n.get("node_key")
+                   and n.get("acceptance") == lines and n.get("id") == expected_ids[title]]
+        follows[title], = matches
+    return leaf, follows
+
+
+def _typed_receipt(root: Path, node_id: str, oid: str, source: str, entry: dict, entries: list[dict],
+                   ev: Evidence, rca: ReviewFile) -> bool:
+    approval = entry["approval"]
+    if approval["action"] != "defer-findings":
+        return False
+    effect = approval["effect"]
+    items = rca.data["deferred_findings"]
+    provenance = deferral_provenance(ev, rca)
+    if (effect["rca_digest"] != provenance[0]["byte_digest"] or approval.get("provenance") != provenance
+            or effect["round"] != ev.covers or effect["author"] != rca.data["model"]
+            or len(effect["findings"]) != len(items)):
+        return False
+    titles = [" ".join(x["follow_up_title"].split()) for x in items]
+    ids = {title: f["followup_id"] for title, f in zip(titles, effect["findings"], strict=True)}
+    leaf, follows = _followups_at(root, node_id, oid, items, ids)
+    material = request_item(entries, approval)["material"]
+    node, claim, registration = committed_claim(root, oid, leaf)
+    return (approval["source_ref"] == f"refs/heads/{integration(source)[1]}"
+            and approval["node_key"] == node["node_key"] and approval.get("claim_branch") == claim.get("branch")
+            and approval.get("registration_commit") == registration
+            and approval["item_key"] == f"{rca.path.name}:{canonical_digest(provenance)}"
+            and material == deferral_material(root, oid, leaf, rca, ev)
+            and effect["findings"] == [effect_finding(root, x, follows[t]) for x, t in zip(items, titles, strict=True)])
+
+
+def _legacy_receipt(root: Path, node_id: str, oid: str, entry: dict, rca: ReviewFile) -> bool:
+    """Match the historical writer's entire disposition, including the published sibling contracts."""
+    if "channel" in entry or "decided_by" in entry:
+        return False
+    options = [{"label": "defer", "effect": "the follow-up leaf owns the findings; the gate stops counting "
+                "those blocks at their commit"}, {"label": "keep fixing", "effect": "the findings stay "
+                "must-fix in this leaf"}]
+    expected = {"options": options, "recommendation": "defer", "default_if_unanswered": "keep fixing",
+                "recommendation_reason": "the findings name input classes no earlier round named",
+                "why_now": f"{rca.path.name} recommends defer_findings: {rca.data['recommended_action']['instructions']}"}
+    if any(entry.get(k) != v for k, v in expected.items()):
+        return False
+    items = rca.data["deferred_findings"]
+    prefix, sep, rest = entry["answer"].partition(f" from {rca.path.name}: ")
+    if not sep or not prefix.startswith("Deferred by ") or not prefix.removeprefix("Deferred by ").strip():
+        return False
+    ids = {}
+    for index, item in enumerate(items):
+        full = {**item, "commit": full_sha(root, item["commit"])}
+        start = f"{answer_item(full)} -> "
+        if not full["commit"] or not rest.startswith(start):
             return False
-        free.remove(hit)
-    return not free
+        dest, separator, rest = rest[len(start):].partition("; ")
+        title = " ".join(item["follow_up_title"].split())
+        if ids.setdefault(title, dest) != dest or bool(separator) != (index + 1 < len(items)):
+            return False
+    expected_summary = f"Defer {len(items)} review finding(s) of {node_id} to {', '.join(sorted(set(ids.values())))}"
+    if entry["summary"] != expected_summary or not (published := decision_publication_commit(root, oid, entry)):
+        return False
+    original, prior = _followups_at(root, node_id, published, items, ids)
+    leaf, current = _followups_at(root, node_id, oid, items, ids)
+    return (original["node_key"] == leaf["node_key"]
+            and all(prior[t]["node_key"] == current[t]["node_key"] for t in ids))
 
 
-def _decision_problems(repo_root: Path, node_id: str, m: Marker) -> list[str]:
-    """Why the decision ``m`` names is not the closed one ``review defer`` recorded for this
-    deferral."""
-    did, rca = m.data["decision"], m.data["rca"]
+def deferral_receipt(root: Path, node_id: str, rca: ReviewFile, ev: Evidence, ref: str,
+                     oid: str, entries: list[dict] | None = None) -> dict | None:
+    """Return the committed disposition which still qualifies this RCA at the named destination."""
+    if not rca.ok or rca.data["recommended_action"]["type"] != "defer_findings":
+        return None
+    if qualify_deferral(rca.data["deferred_findings"], ev):
+        return None
+    if entries is None:
+        entries = committed_decisions(root, oid)["entries"]
+    for entry in entries:
+        if (entry.get("node"), entry.get("kind"), entry.get("status")) != (node_id, "decision", "closed"):
+            continue
+        try:
+            if "approval" in entry:
+                valid = _typed_receipt(root, node_id, oid, ref, entry, entries, ev, rca)
+            else:
+                valid = _legacy_receipt(root, node_id, oid, entry, rca)
+        except (OSError, ValueError):
+            continue   # missing/ambiguous node or unreadable qualification evidence
+        if valid:
+            return entry
+    return None
+
+
+def _applied(root: Path, node_id: str, ref: str | None, oid: str | None,
+             ev: Evidence | None = None) -> list[tuple[ReviewFile, dict]]:
+    if not ref or not oid or not any(reviews_listing(root, node_id).glob(f"{RCA_PREFIX}*.md")):
+        return []
     try:
-        doc = read_decisions(decisions_path(repo_root))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError):
-        return [f"decision {did}: the ledger cannot be read"]
-    entries = doc.get("entries") if isinstance(doc, dict) else None
-    e = next((e for e in entries or [] if isinstance(e, dict) and e.get("id") == did), None)
-    if e is None or e.get("status") != "closed" or e.get("node") != node_id or \
-            e.get("kind") != "decision":
-        return [f"decision {did} is no closed decision of {node_id}"]
-    answer = str(e.get("answer") or "")
-    if (not str(e.get("why_now") or "").startswith(f"{rca} recommends defer_findings")
-            or not answer.startswith("Deferred by ") or f"from {rca}:" not in answer):
-        return [f"decision {did} was not recorded by `review defer` for {rca}"]
-    return [f"decision {did} does not name {answer_item(x)}" for x in m.items
-            if answer_item(x) not in answer]
-
-
-def deferral_in_effect(repo_root: Path, node_id: str, m: Marker) -> list[str]:
-    """Why the shape-valid marker ``m`` (:func:`load_markers`) is not in effect; empty when it is.
-    The only place that decides it: the RCA it names is valid, recommends ``defer_findings`` at the
-    marker's round and defers exactly the marker's items; its decision is the closed one ``review
-    defer`` recorded for those items (:func:`answer_item`); and :func:`qualify_deferral` accepts the
-    items now."""
-    ev = deferral_evidence(repo_root, node_id, m.data["rca"], m.data["round"])
-    ev.markers = [o for o in ev.markers if o.name != m.name]
-    rca = next((r for r in ev.rcas if r.path.name == m.data["rca"]), None)
-    if rca is None:
-        out = [f"{m.data['rca']} is no valid RCA record of {node_id}"]
-    elif (rca.data["recommended_action"]["type"] != "defer_findings"
-          or int(rca.data["trigger"]["round"]) != m.data["round"]):
-        out = [f"{rca.path.name} is no defer_findings record of round {m.data['round']}"]
-    elif not _items_match(repo_root, m.items, rca.data.get("deferred_findings") or []):
-        out = [f"its items are not {rca.path.name}'s deferred_findings"]
-    else:
-        out = _decision_problems(repo_root, node_id, m) or qualify_deferral(m.items, ev)
-    return [f"{m.name}: {p}" for p in out]
+        entries = committed_decisions(root, oid)["entries"]
+    except ValueError:
+        return []
+    if not any(e.get("node") == node_id and e["kind"] == "decision" and e["status"] == "closed" for e in entries):
+        return []
+    ev = replace(ev, markers=[]) if ev else _loop_evidence(root, node_id, "", 0)
+    applied = []
+    for rca in sorted(ev.rcas, key=lambda r: int(r.data["trigger"]["round"])):
+        ev.source, ev.covers = rca.path.name, int(rca.data["trigger"]["round"])
+        entry = deferral_receipt(root, node_id, rca, ev, ref, oid, entries)
+        if entry:
+            applied.append((rca, entry))
+            ev.markers.append(_receipt_marker(rca, entry))
+    return applied
 
 
 def rca_deferral(repo_root: Path, node_id: str, rca_name: str) -> list[str] | None:
-    """The marker beside ``rca_name``: ``None`` when there is none, ``[]`` when it is in effect for
-    that record (:func:`deferral_in_effect`), else why it is not."""
-    path = marker_path(repo_root, node_id, rca_name)
-    if not path.exists():
-        return None
-    good, bad = load_markers(repo_root, node_id)
-    m = next((m for m in good if m.name == path.name), None)
-    if m is None:
-        return ([b for b in bad if b.startswith(path.name + ":")]
-                or [f"{path.name}: unreadable deferral marker"])
-    if m.data["rca"] != Path(rca_name).name:
-        return [f"{path.name}: names {m.data['rca']}, not {Path(rca_name).name}"]
-    return deferral_in_effect(repo_root, node_id, m)
+    """An empty list marks a qualified integration decision for the named RCA."""
+    ref, _ = policy_source(repo_root)
+    for rca, _entry in _applied(repo_root, node_id, ref, full_sha(repo_root, ref)):
+        if rca.path.name == Path(rca_name).name:
+            return []
+    return None
+
+
+def deferral_in_effect(repo_root: Path, node_id: str, m: Marker) -> list[str]:
+    """Compatibility lookup for a historical marker naming a now-committed deferral."""
+    ref, _ = policy_source(repo_root)
+    for rca, entry in _applied(repo_root, node_id, ref, full_sha(repo_root, ref)):
+        if entry["id"] == m.data["decision"] and rca.path.name == m.data["rca"]:
+            return []
+    return [f"{m.name}: no matching published deferral"]
 
 
 def apply_deferrals(repo_root: Path, result: GateResult) -> None:
-    """Move a counted block to ``ineligible`` when a valid marker names its reviewer and commit and
-    is in effect (:func:`deferral_in_effect`). Without a marker naming the block, neither the ledger
-    nor the history is read."""
-    markers = load_markers(repo_root, result.node_id)[0] if result.blocks else []
-    verdicts: dict[str, bool] = {}   # marker name -> it is in effect
-    for b in list(result.blocks):
-        naming = [m for m in markers if any(x["reviewer"] == b.model and same_commit(
-            repo_root, x["commit"], str(b.review.data["commit"])) for x in m.items)]
-        for m in naming:
-            if m.name not in verdicts:
-                verdicts[m.name] = not deferral_in_effect(repo_root, result.node_id, m)
-        ok = [m for m in naming if verdicts[m.name]]
-        if ok:
-            result.blocks.remove(b)
-            result.ineligible.append(
-                (b.review, "deferred by " + ", ".join(m.data["decision"] for m in ok)))
+    """Remove only reviewer/commit pairs covered by a fully qualified committed receipt."""
+    if not result.blocks or not any(reviews_listing(repo_root, result.node_id).glob(f"{RCA_PREFIX}*.md")):
+        return
+    ev = _loop_evidence(repo_root, result.node_id, "", 0)
+    applied = _applied(repo_root, result.node_id, result.integration_ref, result.integration_oid, ev)
+    for block in list(result.blocks):
+        idx = round_of(ev.rounds, block.review.data["commit"])
+        historical = next((r for r in ev.rounds[idx].records if r.data["model"] == block.model), None
+                          ) if idx is not None else None
+        if not historical or any(historical.data.get(k) != block.review.data.get(k) for k in ("findings", "acceptance")):
+            continue   # another filing at the same SHA cannot acquire the original block's disposition
+        ids = [entry["id"] for rca, entry in applied if any(x["reviewer"] == block.model and same_commit(
+            repo_root, x["commit"], block.review.data["commit"]) for x in rca.data["deferred_findings"])]
+        if ids:
+            result.blocks.remove(block)
+            result.ineligible.append((block.review, "deferred by " + ", ".join(ids)))

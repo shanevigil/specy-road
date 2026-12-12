@@ -71,7 +71,7 @@ _SOURCES: dict[str, tuple[str, ...]] = {
     "records.decisions": (
         "DECISIONS_REL", "LOCAL", "PREFERENCE", "SHARED", "STANDING_RULE", "active_preferences",
         "add_entry", "add_preference", "close_entry", "close_shared_criterion", "committed_decisions",
-        "load_checked_decisions", "load_local_decisions", "coordinator_decision_lines",
+        "load_checked_decisions", "load_local_decisions", "coordinator_decision_lines", "legacy_criterion_matches",
         "decision_by_id", "decisions_path", "format_open_entry", "format_preference", "load_merged", "next_free_id",
         "open_questions", "read_decisions", "next_decision_id", "write_decisions",
     ),
@@ -143,7 +143,7 @@ __all__ = [
     "tool_call_guard_adapters", "tool_call_guard_shapes", "unavailability_reason",
     "unavailable_prompt_error", "unmatched_roster_ids", "usage", "usage_json_payload",
     "usage_lines", "warn_garden_due", "warn_lines", "worker_ops", "workers_dir", "write_entries",
-    "next_decision_id", "write_decisions", "zone_overlaps",
+    "legacy_criterion_matches", "next_decision_id", "write_decisions", "zone_overlaps",
     "Landed", "commit_ledger_entry", "decision_lock", "integration_destination", "integration_preflight",
     "preview_ledger_entry", "recorder", "role_refusal",
 ]

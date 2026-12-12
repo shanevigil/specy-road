@@ -225,9 +225,23 @@ def cmd_list(ns: argparse.Namespace) -> int:
     return 0
 
 
+def _require_person(root: Path, decision_id: str) -> str:
+    """Require a person at their own terminal before a criterion operation."""
+    why = direct_person_refusal(root)
+    if why or not sys.stdin.isatty():
+        raise ValueError(f"{decision_id} is a person's decision: use your interactive terminal "
+                         "or the PM GUI's Status window")
+    who = recorder(root)
+    if not who:
+        raise ValueError("set git user.name and user.email to record a criterion decision")
+    return who
+
+
 def cmd_close(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
     try:
+        if ns.expect is not None or ns.answer is None:
+            _require_person(root, ns.decision_id)
         local, errors = load_local_decisions(root)
         if errors:
             raise ValueError(errors[0])
@@ -247,54 +261,73 @@ def cmd_close(ns: argparse.Namespace) -> int:
         if target["kind"] in _AUTHORIZING and (why := role_refusal()):
             raise ValueError(why)
         return _close_target(root, ns, target, ref=ref, oid=oid)
-    except ValueError as e:
-        print(f"error: {e}", file=sys.stderr)
+    except (ValueError, EOFError) as e:
+        print(f"error: {e or 'no confirmation received'}", file=sys.stderr)
         return 1
 
 
-def _confirm_criterion(root: Path, target: dict, answer: str, local: bool,
-                       ref: str | None, oid: str | None) -> tuple[dict | None, str]:
-    """Check caller and schema before showing the person's criterion and proposed answer."""
-    if not sys.stdin.isatty() or direct_person_refusal(root):
-        raise ValueError(f"{target['id']} is a person's decision: use your interactive terminal "
-                         "or the PM GUI's Status window")
-    who = recorder(root)
-    if not who:
-        raise ValueError("set git user.name and user.email to record a criterion decision")
-    material = None
-    if not ref:
-        text = _criterion_text(root, target["node"], target["criterion"])
-    else:
-        material = criterion_material(root, target, oid)
-        text = material["criterion_text"]
+def _confirm_criterion(root: Path, target: dict, proposed: str | None, expect: str | None,
+                       ref: str | None, oid: str | None) -> tuple[dict | None, str, str]:
+    """Validate and display the exact question before collecting or confirming the answer."""
+    who = _require_person(root, target["id"])
+    material = criterion_material(root, target, oid) if ref else None
+    if material:
+        digest = None
 
         def preview(_tree: Path, project: Path) -> None:
-            close_shared_criterion(project, target, f"{answer} (recorded by {who})",
-                                   channel=TERMINAL, recorder=who, ref=ref, expected_material=material, quote=answer)
+            nonlocal digest
+            words = proposed or "interactive answer"
+            entry = close_shared_criterion(project, target, f"{words} (recorded by {who})",
+                                           channel=TERMINAL, recorder=who, ref=ref, expected_material=material,
+                                           quote=words, prefilled=proposed is not None, origin=root)
+            digest = entry["approval"]["request_digest"]
 
         preview_ledger_entry(root, oid, preview)
-    print(f"node: {target['node']}\n{target['criterion']}: {text}\nanswer: {answer}")
-    where = "private" if local else "shared integration"
-    if input(f"Record your words in the {where} ledger? [y/N] ").strip().lower() != "y":
-        raise ValueError(f"nothing recorded; {target['id']} stays open")
-    return material, who
+        print(f"Integration: {ref}  Request: {digest}")
+        if expect is not None and expect != digest:
+            raise ValueError("the criterion request digest differs; inspect the current offer")
+    elif expect is not None:
+        raise ValueError("--expect needs a shared criterion on integration")
+    if material is None:
+        material = {"criterion_text": _criterion_text(root, target["node"], target["criterion"])}
+    print(f"{format_open_entry(target)}\n{target['criterion']}: {material['criterion_text']}")
+    return material, who, _criterion_reply(proposed, target["id"])
+
+
+def _criterion_reply(proposed: str | None, decision_id: str) -> str:
+    """Collect a new answer once or confirm the words supplied on the command line."""
+    if proposed is None:
+        reply = input("Type accept followed by your answer: ").strip()
+        accepted, _, answer = reply.partition(" ")
+        if accepted == "accept" and answer.strip():
+            return answer.strip()
+    elif proposed:
+        print(f"answer: {proposed}")
+        if input("Record your words in the ledger? [y/N] ").strip().lower() == "y":
+            return proposed
+    raise ValueError(f"nothing recorded; {decision_id} stays open")
 
 
 def _close_target(root: Path, ns: argparse.Namespace, target: dict, *, local: bool = False,
                   ref: str | None = None, oid: str | None = None) -> int:
     """Confirm a criterion once, then compare its question on each publication attempt."""
-    answer = ns.answer.strip()
+    words = ns.answer.strip() if ns.answer is not None else None
     material, who = None, None
     if target.get("criterion"):
-        material, who = _confirm_criterion(root, target, ns.answer.strip(), local, ref, oid)
-        answer += f" (recorded by {who})"
+        material, who, words = _confirm_criterion(root, target, words, ns.expect, ref, oid)
+    elif words is None or ns.expect is not None:
+        raise ValueError("ordinary decisions close with --answer; --expect applies only to a shared criterion")
+    answer = f"{words} (recorded by {who})" if who else words
 
     def close(project: Path) -> dict:
-        if material:
-            if direct_person_refusal(root) or recorder(root) != who:
-                raise ValueError("caller identity changed during confirmation")
+        if who and _require_person(root, target["id"]) != who:
+            raise ValueError("caller identity changed during confirmation")
+        if material and ref:
             return close_shared_criterion(project, target, answer, channel=TERMINAL, recorder=who,
-                                          ref=ref, expected_material=material, quote=ns.answer.strip())
+                                          ref=ref, expected_material=material, quote=words,
+                                          prefilled=ns.answer is not None, origin=root)
+        if material and material["criterion_text"] != _criterion_text(project, target["node"], target["criterion"]):
+            raise ValueError("the criterion changed during confirmation")
         doc = read_decisions(decisions_path(project, local))
         if target not in doc["entries"]:
             raise ValueError(f"{ns.decision_id} changed since it was read")
@@ -364,12 +397,12 @@ def build_parser() -> argparse.ArgumentParser:
     add_repo_root_arg(lst)
     lst.set_defaults(func=cmd_list_any)
 
-    close = dsub.add_parser("close", help="Publish the answer to a shared entry on integration; an entry with a criterion closes only "
-                                          "at a person's interactive terminal, after a y/N prompt")
+    close = dsub.add_parser("close", help="Publish an answer on integration; a person can enter a criterion "
+                                          "answer at the terminal")
     close.add_argument("decision_id", metavar="ID")
-    close.add_argument("--answer", required=True,
-                       help="The answer; for an entry with a criterion, shown to you with the criterion for y/N, "
-                            "then recorded with your git identity")
+    close.add_argument("--answer", help="Required for an ordinary question; optional for an interactive "
+                                        "criterion, where a supplied answer is shown for confirmation")
+    close.add_argument("--expect", metavar="HASH", help="Require this shared criterion request digest")
     add_repo_root_arg(close)
     close.set_defaults(func=cmd_close)
     return p

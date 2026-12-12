@@ -84,18 +84,30 @@ class Landed:
     error: str | None = None
 
 
-def _commit_proposal(tree: Path, tip: str, rel: str, message: str) -> tuple[str | None, str | None]:
-    """Commit the proposed ledger bytes, then verify the parent and complete tree after hooks."""
-    blob = git_text(["hash-object", "--no-filters", "--", rel], tree)
-    if not blob or git_code(["add", "--", rel], tree)[0]:
-        return None, f"could not stage {rel}"
-    paths = git_out(["diff", "--cached", "--name-only", "--no-renames", "-z", tip], tree)
-    if paths == "":
+@dataclasses.dataclass
+class DecisionProposal:
+    """A ledger entry and the exact project files its approved effect produced."""
+    entry: dict
+    files: set[Path]
+
+
+def _commit_proposal(tree: Path, tip: str, files: set[Path], message: str) -> tuple[str | None, str | None]:
+    """Verify each proposed blob and the complete committed tree after hooks."""
+    paths = sorted(path.relative_to(tree).as_posix() for path in files)
+    blobs = {rel: git_text(["hash-object", "--no-filters", "--", rel], tree) for rel in paths}
+    if not all(blobs.values()) or git_code(["add", "--", *paths], tree)[0]:
+        return None, "could not stage the validated decision proposal"
+    changed = git_out(["diff", "--cached", "--name-only", "--no-renames", "-z", tip], tree)
+    if git_out(["diff", "--name-only", "-z"], tree) != "":
+        return None, "the decision writer changed tracked files outside the validated proposal"
+    if changed == "":
         return tip, None
-    if paths != rel + "\0" or git_text(["rev-parse", f":{rel}"], tree) != blob:
-        return None, f"the staged proposal differs from the validated ledger {rel}"
+    if changed is None or set(changed.rstrip("\0").split("\0")) - set(paths) or any(
+        git_text(["rev-parse", f":{rel}"], tree) != blob for rel, blob in blobs.items()
+    ):
+        return None, "the staged proposal differs from the validated ledger or follow-ups"
     expected = git_text(["write-tree"], tree)
-    code, text = git_code(["commit", "-q", "-m", message, "--", rel], tree)
+    code, text = git_code(["commit", "-q", "-m", message, "--", *paths], tree)
     if code:
         return None, f"the decision commit failed: {text}"
     new = full_sha(tree, "HEAD")
@@ -127,7 +139,8 @@ def _prepare_ledger(root: Path, tip: str, out: Landed, write: Callable, message:
     """Validate and commit one proposed ledger mutation at a detached integration tip."""
     def prepare(tree: Path, project: Path) -> str | None:
         existing = committed_decisions(project, tip)["entries"]
-        entry = write(project)
+        proposal = write(project)
+        entry = proposal.entry if isinstance(proposal, DecisionProposal) else proposal
         digest = entry.get("approval", {}).get("request_digest")
         if offered_digest and digest != offered_digest:
             return "the decision material changed during publication; review the new offer"
@@ -135,8 +148,10 @@ def _prepare_ledger(root: Path, tip: str, out: Landed, write: Callable, message:
         if prior:
             out.entry, out.commit = prior, tip
             return None
-        rel = (project / DECISIONS_REL).relative_to(tree).as_posix()
-        new, error = _commit_proposal(tree, tip, rel, message(entry))
+        files = {project / DECISIONS_REL}
+        if isinstance(proposal, DecisionProposal):
+            files.update(proposal.files)
+        new, error = _commit_proposal(tree, tip, files, message(entry))
         if error:
             return error
         if entry not in committed_decisions(project, new)["entries"]:

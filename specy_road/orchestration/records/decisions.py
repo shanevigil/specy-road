@@ -177,6 +177,34 @@ def decision_publication_commit(root: Path, oid: str, entry: dict) -> str | None
     return publication
 
 
+def legacy_criterion_matches(root: Path, oid: str, entry: dict, node: dict, text: str) -> bool:
+    """Bind an older person-channel closure through its original open question and contract."""
+    from specy_road.operator_decision import committed_claim, human_criteria
+    from specy_road.review_target import full_sha
+
+    if (entry.get("kind") != "human-action" or entry.get("status") != "closed"
+            or entry.get("decided_by") != "operator" or entry.get("channel") not in ("terminal", "pm-gui")
+            or entry.get("node") != node["id"] or not entry.get("answer")):
+        return False
+    publication = decision_publication_commit(root, oid, entry)
+    parent = full_sha(root, f"{publication}^") if publication else None
+    if not parent:
+        return False
+    expected = {k: v for k, v in entry.items() if k not in ("answer", "closed", "decided_by", "channel")}
+    expected["status"] = "open"
+    try:
+        prior = committed_decisions(root, parent)["entries"]
+        if [e for e in prior if e["id"] == entry["id"]] != [expected]:
+            return False
+        for revision in (parent, publication):
+            historical, _, _ = committed_claim(root, revision, {"id": entry["node"], "node_key": node["node_key"]})
+            if human_criteria(historical).get(entry["criterion"]) != text:
+                return False
+    except ValueError:
+        return False
+    return True
+
+
 def schema_errors(doc: Any, schema_path: Path | None = None) -> list[str]:
     path = schema_path or bundled_schema_path()
     if not path.is_file():
@@ -638,11 +666,16 @@ def next_free_id(root: Path, prefix: str) -> str:
 
 
 def close_shared_criterion(project: Path, target: dict, answer: str, *, channel: str,
-                           recorder: str, ref: str, expected_material: dict, quote: str) -> dict:
+                           recorder: str, ref: str, expected_material: dict, quote: str,
+                           prefilled: bool = True, origin: Path | None = None) -> dict:
     """Bind a person's answer to the same question and criterion shown before confirmation."""
     from specy_road.git_subprocess import git_text
     from specy_road.operator_decision import build_approval, criterion_material
 
+    if origin is not None:
+        overlay, errors = load_local_decisions(origin)
+        if errors or decision_by_id(overlay["entries"], target["id"]):
+            raise ValueError("the question's destination changed during confirmation")
     oid = git_text(["rev-parse", "HEAD"], project)
     path = decisions_path(project)
     doc = read_decisions(path)
@@ -654,7 +687,7 @@ def close_shared_criterion(project: Path, target: dict, answer: str, *, channel:
         raise ValueError(f"{target['id']} or its criterion changed; review the new question")
     # Keep the original open question as shown, independent of the mutable ledger entry.
     material["question"] = dict(entry)
-    if channel == "terminal":
+    if channel == "terminal" and prefilled:
         material["proposed_answer"] = quote
     _close(entry, answer)
     entry.update(decided_by="operator", channel=channel)

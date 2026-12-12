@@ -278,7 +278,7 @@ def _commit_answer(
         _refuse_option_at(project, eid, option)
         if material:
             return close_shared_criterion(project, entry, answer, channel=PM_GUI, recorder=recorder(root),
-                                          ref=ref, expected_material=material, quote=words)
+                                          ref=ref, expected_material=material, quote=words, origin=root)
         current = decision_by_id(read_decisions(decisions_path(project))["entries"], eid)
         if current != entry:
             raise ValueError(f"{eid} changed on integration; reload the question")

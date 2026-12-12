@@ -155,7 +155,7 @@ def facts(repo_root: Path, config: dict[str, Any], loop: LoopState, node_id: str
         rca = NON_DEFER
     elif record is not None and (not_in_effect := rca_deferral(repo_root, node_id, record.path.name)) == []:
         rca = DEFER_APPLIED
-    elif record is not None:   # no marker, or one not in effect (its problems join the refusal)
+    elif record is not None:   # no qualifying decision published for this record
         why = [applicable_record(repo_root, node_id, str(record.path))[1], *(not_in_effect or [])]
         rca, refused = DEFER_UNAPPLIED, "; ".join(w for w in why if w) or None
     ready = latest_ready(repo_root, node_id) if budget is not None else None

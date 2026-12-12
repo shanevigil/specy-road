@@ -14,6 +14,7 @@ from tests.support.extracted.review_defer import (
     item,
     record,
     two_fail_round,
+    forge_closed_deferral,
     write_rca,
     bound_ledger,
     human,
@@ -71,13 +72,7 @@ def test_review_defer_and_the_gate_agree(tmp_path: Path, capsys, human, case: st
 
     forged = make_review_repo(tmp_path / "gate", orchestration=ROSTER + BUDGET)
     covers, items = _case(forged, case)
-    write_rca(forged, record(covers, items))
-    commits = {x["commit"]: git(forged, "rev-parse", x["commit"]) for x in items if x["reviewer"] == "opus"}
-    deferred = [{k: x[k] for k in ("reviewer", "finding", "category", "acceptance_id", "input_class")}
-                | {"commit": commits.get(x["commit"], x["commit"])} for x in items]
-    (forged / "roadmap" / "decisions.yaml").write_text(yaml.safe_dump(bound_ledger(f"RCA-{covers}.md", deferred)))
-    (reviews_dir(forged, "M1.1") / f"DEFERRAL-{covers}.yaml").write_text(yaml.safe_dump({
-        "node_id": "M1.1", "rca": f"RCA-{covers}.md", "round": covers, "decision": "D9", "deferred": deferred}))
+    forge_closed_deferral(forged, items, covers)
     head = git(forged, "rev-parse", "HEAD")
     gate_ok = "opus" not in [b.model for b in evaluate_gate(forged, NODE, head).blocks]
     assert (defer_ok, gate_ok) == ((case == "eligible"),) * 2, capsys.readouterr().err

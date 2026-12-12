@@ -17,8 +17,11 @@ rows:
     new: specy-road finish-this-task --migrate-open-questions
     allowed: "Recover legacy feature-branch questions in a separate, non-landing mode."
   - old: specy-road decisions close
-    new: specy-road decisions close
-    allowed: "Describe closing a shared entry on integration."
+    new: specy-road decisions close --expect
+    allowed: "Confirm the displayed criterion-answer digest and prompt for an omitted criterion answer."
+  - old: specy-road review defer
+    new: specy-road review defer --expect
+    allowed: "Confirm the displayed deferral digest and publish the follow-ups on integration."
   - old: ""
     new: specy-road worker recover
     allowed: "M22.39: new `worker recover W` subcommand (end a stalled worker, keep its work, resume its session)"
@@ -33,7 +36,7 @@ rows:
     allowed: "M22.51: new `review operator-decision` subcommand (the coordinator publishes the operator decision and records the session on integration)"
   - old: specy-road review
     new: specy-road review
-    allowed: "M22.51: `review --help` describes operator-decision as publishing on integration"
+    allowed: "Describe publication on integration for operator-decision and defer"
   - old: specy-road decisions add
     new: specy-road decisions add
     allowed: "M22.51: `decisions add --kind` gains standing-rule; --why, --id and --expires help name it, and shared questions are published on integration"
@@ -48,7 +51,7 @@ rows:
     allowed: "M22.69: `decisions add --criterion A#` opens a human-action entry for a leaf's `human:` acceptance criterion"
   - old: specy-road decisions
     new: specy-road decisions
-    allowed: "M22.69: `decisions --help`'s add and close descriptions identify shared publication on integration and the terminal confirmation for criteria"
+    allowed: "M22.69: `decisions --help`'s add and close descriptions identify shared publication on integration and interactive answers to human criteria"
   - old: specy-road doctor --fix
     new: specy-road doctor --prune --kind
     allowed: "M16.4.1: `doctor --prune` (with `--kind branches|worktrees|registry|stashes`) is the one cleanup path; `--fix` is a hidden deprecated alias of `--prune`"

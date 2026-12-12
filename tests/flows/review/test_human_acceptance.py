@@ -10,6 +10,7 @@ a planning-sheet ``A#:`` line no longer counts, since any agent can write it.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -146,6 +147,17 @@ def test_an_untyped_closure_on_the_integration_branch_cannot_decide_a_criterion(
     assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == ["A2"]
 
 
+def test_legacy_answer_requires_the_historical_open_question_and_same_criterion(tmp_path: Path) -> None:
+    repo = _human_repo(tmp_path)
+    git(repo, "checkout", "-q", "dev")
+    commit_file(repo, LEDGER, _ledger(_entry()), "ask the person")
+    commit_file(repo, LEDGER, _ledger(_closed()), "record the answer")
+    assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == []
+    replacement = {**HUMAN_NODE, "acceptance": ["a.py exists", "human: choose the archive format"]}
+    commit_file(repo, CHUNK, json.dumps({"nodes": [replacement]}), "reuse A2")
+    assert undecided_human_items(repo, replacement, "refs/heads/dev") == ["A2"]
+
+
 def test_the_pm_gui_answer_decides_the_criterion(tmp_path: Path, monkeypatch, capsys) -> None:
     """F9: the GUI's own close path, committed and pushed on the integration branch only."""
     monkeypatch.delenv(ROLE_ENV, raising=False)   # the manual coordinator
@@ -264,6 +276,21 @@ def test_a_person_at_a_terminal_closes_the_criterion(
     assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == []
 
 
+def test_interactive_answer_uses_the_digest_of_the_unanswered_question(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo = _criterion_repo(tmp_path)
+    monkeypatch.delenv(ROLE_ENV, raising=False)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    args = ["decisions", "close", "H1", "--repo-root", str(repo), "--expect"]
+    assert _cli(*args, "0" * 64) == 1
+    digest = re.search(r"Request: ([a-f0-9]{64})", capsys.readouterr().out).group(1)
+    monkeypatch.setattr("builtins.input", lambda prompt: "accept use the second wording")
+    assert _cli(*args, digest) == 0
+    entry = yaml.safe_load(git(repo, "show", f"dev:{LEDGER}"))["entries"][0]
+    assert entry["approval"]["request_digest"] == digest
+    assert entry["approval"]["quote"] == "use the second wording"
+    assert "proposed_answer" not in entry["approval"]["request"]["items"][0]["material"]
+
+
 @pytest.mark.parametrize("scope", [{"project": "f" * 40}, {"source_ref": "refs/heads/other-branch"}],
                          ids=["other-project", "other-source"])
 def test_an_answer_bound_elsewhere_decides_nothing(tmp_path: Path, monkeypatch, scope: dict) -> None:
@@ -279,15 +306,23 @@ def test_an_answer_bound_elsewhere_decides_nothing(tmp_path: Path, monkeypatch, 
     assert undecided_human_items(repo, HUMAN_NODE, "refs/heads/dev") == ["A2"]
 
 
-def test_criterion_changed_during_confirmation_stays_open(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("change", ["text", "options", "destination"])
+def test_criterion_changed_during_confirmation_stays_open(tmp_path: Path, monkeypatch, change: str) -> None:
     repo = _criterion_repo(tmp_path)
     monkeypatch.delenv(ROLE_ENV, raising=False)
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
 
     def confirm(_prompt):
         git(repo, "checkout", "-q", "dev")
-        node = {**HUMAN_NODE, "acceptance": ["a.py exists", "human: approve a different release"]}
-        commit_file(repo, CHUNK, json.dumps({"nodes": [node]}), "Change the criterion")
+        if change == "text":
+            node = {**HUMAN_NODE, "acceptance": ["a.py exists", "human: approve a different release"]}
+            commit_file(repo, CHUNK, json.dumps({"nodes": [node]}), "Change the criterion")
+        elif change == "options":
+            doc = yaml.safe_load((repo / LEDGER).read_text())
+            doc["entries"][0]["options"][0]["effect"] = "different consequences"
+            commit_file(repo, LEDGER, yaml.safe_dump(doc), "Change the answer options")
+        else:
+            (repo / "roadmap/decisions.local.yaml").write_text(_ledger(_entry()))
         git(repo, "checkout", "-q", "feature/rm-thing")
         return "y"
 
