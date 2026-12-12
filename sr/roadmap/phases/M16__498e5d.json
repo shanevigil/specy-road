@@ -269,7 +269,8 @@
         "tests/unit/test_review_answer.py",
         "tests/unit/test_review_delegate_repair.py",
         "gui/pm-gantt/src/pmDecision.test.ts",
-        "specy_road/bundled_scripts/upgrade.py"
+        "specy_road/bundled_scripts/upgrade.py",
+        "tests/sandbox/pm_gui_orchestration/sandbox_setup.py"
       ],
       "type": "task"
     },
