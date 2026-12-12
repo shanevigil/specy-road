@@ -273,3 +273,61 @@ entries:
     started: '2026-12-11'
     owner: savigil
     implementation_review: pending
+  - codename: one-operator-handoff
+    node_id: M16.8.50
+    branch: feature/rm-one-operator-handoff
+    touch_zones:
+      - specy_road/operator_prompt.py
+      - specy_road/operator_decision.py
+      - specy_road/review_next_step.py
+      - specy_road/review_override.py
+      - specy_road/review_policy_pin.py
+      - specy_road/review_defer_cli.py
+      - specy_road/grind_status.py
+      - specy_road/review_gate.py
+      - specy_road/review_lock.py
+      - specy_road/nested_repos.py
+      - specy_road/orchestration/state.py
+      - specy_road/orchestration/grind/grind_session.py
+      - specy_road/bundled_scripts/review_cli.py
+      - specy_road/bundled_scripts/mark_implementation_reviewed.py
+      - specy_road/bundled_scripts/finish_task.py
+      - specy_road/bundled_scripts/decisions_cli.py
+      - specy_road/bundled_scripts/review_packet.py
+      - specy_road/orchestration/__init__.py
+      - tests/repo/test_import_layers.py
+      - specy_road/templates/specyrd/agents-rules.md
+      - specy_road/agent_rule_provenance.md
+      - sr/.specyrd/AGENTS.md
+      - tests/flows/init/test_agents_md_block.py
+      - specy_road/templates/specyrd/agents-md-block.md
+      - specy_road/templates/specyrd/commands/specyrd-handoff-status.md
+      - specy_road/templates/specyrd/commands/specyrd-mark-reviewed.md
+      - specy_road/templates/specyrd/commands/specyrd-grind-session.md
+      - specy_road/templates/specyrd/commands/specyrd-finish.md
+      - specy_road/templates/specyrd/commands/specyrd-orchestrate.md
+      - tests/flows/review/test_review_next_step.py
+      - tests/flows/review/test_review_override.py
+      - tests/flows/review/test_review_policy_pin.py
+      - tests/flows/review/test_human_acceptance.py
+      - tests/flows/review/test_review_defer.py
+      - tests/flows/review/test_review_evidence.py
+      - tests/flows/review/test_mark_implementation_reviewed_gate.py
+      - tests/flows/review/test_refusals_name_their_fix.py
+      - tests/flows/orchestrate/test_grind_status.py
+      - tests/flows/orchestrate/test_orchestration_snapshot_v2.py
+      - tests/parity/test_review_map.py
+      - tests/parity/review_gate/cases/gate_rows.yaml
+      - tests/parity/review_gate/test_review_gate_decision_table.py
+      - tests/parity/command_map.yaml
+      - tests/parity/golden/help/specy-road__review__operator-decision.txt
+      - tests/parity/golden/help/specy-road__review__status.txt
+      - docs/orchestration-review.md
+      - docs/grind-session.md
+      - suggested_prompts/bootstrap-agents-md.md
+      - suggested_prompts/bootstrap-roadmap.md
+      - tests/flows/review/test_sibling_repo_approvals.py
+      - tests/repo/test_enforced_rules_pointers.py
+    started: '2026-12-12'
+    owner: savigil
+    implementation_review: pending
