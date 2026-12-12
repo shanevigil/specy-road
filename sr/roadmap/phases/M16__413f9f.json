@@ -255,7 +255,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.46_committed-deferrals-and-criteria_874938b7-bbb0-46f2-b0e7-f5a99d379b52.md",
       "sibling_order": 40,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Committed deferral and criterion answers",
       "touch_zones": [
         "specy_road/review_defer_cli.py",
