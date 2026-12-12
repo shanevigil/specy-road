@@ -270,6 +270,11 @@ entries:
       - tests/flows/orchestrate/test_milestone_full_review.py
       - tests/flows/worker/test_roster_availability.py
       - tests/flows/finish/test_finish_land_roadmap_graph.py
+      - tests/flows/orchestrate/test_orchestration_snapshot_v2.py
+      - tests/flows/worker/test_dynamic_routing_reviewers.py
+      - tests/unit/test_review_answer.py
+      - tests/unit/test_review_delegate_repair.py
+      - gui/pm-gantt/src/pmDecision.test.ts
     started: '2026-12-11'
     owner: savigil
     implementation_review: pending
