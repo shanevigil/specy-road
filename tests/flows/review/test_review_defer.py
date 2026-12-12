@@ -6,6 +6,7 @@ from tests.support import REPO
 import importlib
 import json
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -19,8 +20,6 @@ from tests.support.extracted.review_cli import ready
 from tests.support.same.run_651387813ee4 import run
 from tests.support.extracted.review_rca import ROSTER, block_round, status
 
-from specy_road.roadmap_load import load_roadmap
-from specy_road.review_defer_rules import answer_item
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate
 from specy_road.rework_rca import governing_rca
@@ -28,14 +27,12 @@ from tests.support.extracted.review_defer import (
     BUDGET,
     ROSTER4,
     Tty,
-    forge_closed_deferral,
     item as item_fn,
     record,
     review,
     two_fail_round,
     untouched,
     write_rca,
-    bound_ledger,
     human,
 )
 
@@ -134,16 +131,28 @@ def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(tmp
     rca = write_rca(repo, record(2, [item_fn(head[:12])]))
     capsys.readouterr()
     assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 0
-    new = next(n for n in load_roadmap(repo)["nodes"] if n["id"] != "M1.1")
-    assert new.get("parent_id") == NODE["parent_id"] and f"[ok] added {new['id']}" in capsys.readouterr().out
+    published = git(repo, "rev-parse", "dev")
+    graph = json.loads(git(repo, "show", "dev:roadmap/phases/M1.json"))
+    new = next(n for n in graph["nodes"] if n["id"] != "M1.1")
+    assert new.get("parent_id") == NODE["parent_id"] and new["id"] in capsys.readouterr().out
     assert (new["title"], new["acceptance"], new["status"]) == (
         "Handle CRLF input", ["CRLF input parses like LF"], "Not Started")
-    entry = yaml.safe_load((repo / "roadmap" / "decisions.yaml").read_text())["entries"][0]
+    paths = git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", published).splitlines()
+    assert {"roadmap/decisions.yaml", "roadmap/phases/M1.json", "roadmap.md",
+            "roadmap-context.md", new["planning_dir"]} <= set(paths)
+    entry = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"][0]
     assert (entry["kind"], entry["node"], entry["status"]) == ("decision", "M1.1", "closed")
-    for part in ("T <t@e.com>", "round 2/opus: CRLF input still warns", "'CRLF line endings'", f"-> {new['id']}"):
-        assert part in entry["answer"]
-    marker = yaml.safe_load((reviews_dir(repo, "M1.1") / "DEFERRAL-2.yaml").read_text())
-    assert (marker["decision"], marker["deferred"][0]["commit"]) == (entry["id"], head)
+    assert (entry["channel"], entry["decided_by"]) == ("terminal", "operator")
+    effect = entry["approval"]["effect"]
+    finding, = effect["findings"]
+    assert (effect["round"], finding["commit"], finding["followup_key"]) == (2, head, new["node_key"])
+    assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 0
+    assert git(repo, "rev-parse", "dev") == published
+    clone = tmp_path / "second"
+    git(tmp_path, "clone", "-q", str(repo), str(clone))
+    shutil.copytree(reviews_dir(repo, "M1.1"), reviews_dir(clone, "M1.1"),
+                    ignore=shutil.ignore_patterns("DEFERRAL-*"), dirs_exist_ok=True)
+    assert [b.model for b in evaluate_gate(clone, NODE, head).blocks] == ["sonnet"]
     gate = evaluate_gate(repo, NODE, head)
     assert [b.model for b in gate.blocks] == ["sonnet"]   # another reviewer's block still counts
     assert any(r.data["model"] == "opus" and why == f"deferred by {entry['id']}" for r, why in gate.ineligible)
@@ -160,15 +169,44 @@ def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(tmp
 
 
 @pytest.mark.slow
-def test_an_open_or_missing_decision_does_not_resolve_the_block(tmp_path: Path, human) -> None:
+def test_deferral_refuses_evidence_changed_while_confirming(tmp_path, capsys, human, monkeypatch):
+    repo = make_review_repo(tmp_path, orchestration=ROSTER + BUDGET)
+    two_fail_round(repo, 1, correctness=False)
+    head = git(repo, "rev-parse", "HEAD")
+    first = write_rca(repo, record(1, [item_fn(head)]))
+    before = git(repo, "rev-parse", "dev")
+    args = ("review", "defer", "M1.1", "--rca", str(first), "--repo-root", str(repo))
+    assert run(*args, "--expect", "0" * 64) == 1
+    assert "expected" in capsys.readouterr().err
+
+    def change_evidence(_prompt):
+        first.write_text(first.read_text() + "New evidence after the offer.\n")
+        return "y"
+
+    monkeypatch.setattr("builtins.input", change_evidence)
+    assert run(*args) == 1
+    assert "changed" in capsys.readouterr().err
+    assert git(repo, "rev-parse", "dev") == before
+    untouched(repo)
+
+
+@pytest.mark.slow
+def test_a_missing_decision_requires_reconfirmation_and_reuses_the_followup(tmp_path: Path, human) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER + BUDGET)
     block_round(repo, 1)
     two_fail_round(repo, 2, correctness=False)   # opus: boundary 'CRLF input still warns', A1 fails
     head = git(repo, "rev-parse", "HEAD")
     rca = write_rca(repo, record(2, [item_fn(head)]))
     assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 0
-    (repo / "roadmap" / "decisions.yaml").unlink()
+    original_graph = git(repo, "rev-parse", "dev:roadmap/phases/M1.json")
+    git(repo, "checkout", "-q", "dev")
+    git(repo, "rm", "roadmap/decisions.yaml")
+    git(repo, "commit", "-qm", "Remove decision")
+    git(repo, "checkout", "-q", "feature/rm-thing")
     assert [b.model for b in evaluate_gate(repo, NODE, head).blocks] == ["opus"]
+    assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 0
+    assert git(repo, "rev-parse", "dev:roadmap/phases/M1.json") == original_graph
+    assert not evaluate_gate(repo, NODE, head).blocks
 
 
 def test_refuses_an_input_class_an_earlier_record_named(tmp_path: Path, capsys, human) -> None:
@@ -242,29 +280,28 @@ def _edit_yaml(path: Path, edit) -> None:
 
 
 def _unrelated(repo: Path, d: Path, ledger: Path) -> None:
-    _edit_yaml(ledger, lambda doc: doc["entries"].append({**doc["entries"][0], "id": "D99", "why_now": "w",
-                                                         "answer": "Use blue for the button."}))
-    _edit_yaml(d / "DEFERRAL-2.yaml", lambda m: m.update(decision="D99"))
+    _edit_yaml(ledger, lambda doc: doc["entries"][0].update(kind="decision", why_now="w",
+                                                           answer="Use blue for the button."))
+    _edit_yaml(ledger, lambda doc: doc["entries"][0].pop("approval"))
 
 
 def _rewrite(repo: Path, d: Path, item: dict) -> None:
-    """RCA-2 and its marker rewritten to ``item``, same finding text; the decision left as recorded."""
+    """Replace the RCA while leaving the committed decision as confirmed."""
     write_rca(repo, record(2, [item]))
-    _edit_yaml(d / "DEFERRAL-2.yaml", lambda m: m["deferred"][0].update(reviewer=item["reviewer"],
-                                                                         commit=item["commit"]))
 
 
-UNBOUND = {   # each leaves the named reviewer's block counted at HEAD (and the marker not in effect)
+UNBOUND = {
     "unrelated_decision": ("opus", _unrelated),
     "decision_on_another_node": ("opus", lambda r, d, l: _edit_yaml(
         l, lambda doc: doc["entries"][0].update(node="M9.9"))),
     "open_decision": ("opus", lambda r, d, l: _edit_yaml(l, lambda doc: doc["entries"][0].update(status="open"))),
     "missing_rca": ("opus", lambda r, d, l: (d / "RCA-2.md").unlink()),
-    "rca_of_another_round": ("opus", lambda r, d, l: _edit_yaml(d / "DEFERRAL-2.yaml", lambda m: m.update(round=3))),
+    "rca_of_another_round": ("opus", lambda r, d, l: _edit_yaml(
+        l, lambda doc: doc["entries"][0]["approval"]["effect"].update(round=3))),
     "rca_other_findings": ("opus", lambda r, d, l: write_rca(r, record(2, [item_fn(
         git(r, "rev-parse", "HEAD"), input_class="CRLF in headers")]))),
-    "marker_altered": ("opus", lambda r, d, l: _edit_yaml(
-        d / "DEFERRAL-2.yaml", lambda m: m["deferred"][0].update(input_class="CRLF in headers"))),
+    "effect_altered": ("opus", lambda r, d, l: _edit_yaml(
+        l, lambda doc: doc["entries"][0]["approval"]["effect"]["findings"][0].update(input_class="CRLF in headers"))),
     "replayed_to_another_reviewer": ("sonnet", lambda r, d, l: _rewrite(
         r, d, item_fn(git(r, "rev-parse", "HEAD"), reviewer="sonnet"))),
     "replayed_to_another_commit": ("opus", lambda r, d, l: _rewrite(
@@ -274,9 +311,9 @@ UNBOUND = {   # each leaves the named reviewer's block counted at HEAD (and the 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("case", sorted(UNBOUND))
-def test_a_marker_not_bound_to_its_decision_and_rca_resolves_nothing(tmp_path: Path, capsys, human,
+def test_a_deferral_not_bound_to_its_decision_and_rca_resolves_nothing(tmp_path: Path, capsys, human,
                                                                      case: str) -> None:
-    """Only the marker ``review defer`` wrote, for the RCA and decision it recorded, is in effect."""
+    """Only a committed decision matching the recorded RCA settles its block."""
     repo = make_review_repo(tmp_path, orchestration=ROSTER4 + BUDGET)
     two_fail_round(repo, 1, correctness=False)   # opus: the same CRLF finding in both rounds
     two_fail_round(repo, 2, correctness=False)
@@ -290,7 +327,11 @@ def test_a_marker_not_bound_to_its_decision_and_rca_resolves_nothing(tmp_path: P
     assert status(repo, capsys)[1]["fix_round_budget"]["state"] == "spent_defer_applied_no_executor"
     assert governing_rca(repo, "M1.1", [b.review for b in gate.blocks]).name == "RCA-2.md"
     model, tamper = UNBOUND[case]
-    tamper(repo, reviews_dir(repo, "M1.1"), repo / "roadmap" / "decisions.yaml")
+    integration = tmp_path / "integration"
+    git(repo, "worktree", "add", "-q", str(integration), "dev")
+    tamper(repo, reviews_dir(repo, "M1.1"), integration / "roadmap/decisions.yaml")
+    if git(integration, "status", "--porcelain"):
+        git(integration, "commit", "-qm", "Alter decision", "--", "roadmap/decisions.yaml")
     gate = evaluate_gate(repo, NODE, head)
     assert model in [b.model for b in gate.blocks]
     b = status(repo, capsys)[1].get("fix_round_budget") or {}

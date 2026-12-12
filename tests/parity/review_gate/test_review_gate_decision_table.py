@@ -20,7 +20,6 @@ import yaml
 
 from tests.support.cli import run_cli
 from tests.support.review import NODE, commit_file, make_review_repo, review_output, git
-from tests.support.extracted.review_defer import bound_ledger
 
 from specy_road.bundled_scripts import review_cli
 from specy_road.registration_pickup_commit import registration_commit_message
@@ -166,7 +165,7 @@ class Leaf:
         (self.reviews() / f"READY-{agent}.md").write_text(render_front_matter(data), encoding="utf-8")
 
     def defer(self, **finding: str) -> None:
-        """RCA-2 proposing to defer opus's block at HEAD, the decision ``review defer`` closes, and its marker."""
+        """Confirm the deferral in a terminal and publish the decision and follow-up on dev."""
         item = {**finding, "reviewer": "opus", "commit": self.sha()}
         rca = {"node_id": NODE_ID, "model": "sol", "date": "2026-11-04",
                "trigger": {"rule": "forced", "acceptance_ids": [], "round": 2, "reason": "fix-round budget spent"},
@@ -176,9 +175,13 @@ class Leaf:
                                       "requires_human_approval": True},
                "deferred_findings": [{**item, "follow_up_title": "Handle it", "follow_up_acceptance": "It works"}]}
         (self.reviews() / "RCA-2.md").write_text(render_front_matter(rca, "reasoning\n"), encoding="utf-8")
-        (self.repo / "roadmap" / "decisions.yaml").write_text(yaml.safe_dump(bound_ledger("RCA-2.md", [item])))
-        (self.reviews() / "DEFERRAL-2.yaml").write_text(yaml.safe_dump(
-            {"node_id": NODE_ID, "rca": "RCA-2.md", "round": 2, "decision": "D9", "deferred": [item]}))
+        with pytest.MonkeyPatch.context() as mp, pytest.raises(SystemExit) as result:
+            mp.setattr("sys.stdin.isatty", lambda: True)
+            mp.setattr("builtins.input", lambda prompt: "y")
+            review_cli.main(["review", "defer", NODE_ID, "--rca", "RCA-2.md", "--repo-root", str(self.repo)])
+        assert result.value.code == 0
+        ledger = yaml.safe_load(git(self.repo, "show", "dev:roadmap/decisions.yaml"))
+        assert ledger["entries"][-1]["approval"]["action"] == "defer-findings"
 
     def operator(self, quote: str = "approved") -> None:
         """The coordinator records the operator's ``approve`` for the commit at HEAD (role unset)."""

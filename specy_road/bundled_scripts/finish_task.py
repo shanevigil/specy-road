@@ -51,6 +51,7 @@ from specy_road.generated_files import (
 from specy_road.git_subprocess import git_code, git_run, git_stdout, git_text, working_tree_clean
 from specy_road.errors import SpecyError
 from specy_road.orchestration import DECISIONS_REL, committed_decisions, integration_destination, next_decision_id, write_decisions
+from specy_road.orchestration import legacy_criterion_matches
 from specy_road.merged_branch import merged_into
 from specy_road.nested_repos import in_temp_worktree, move_ref
 from specy_road.git_workflow_config import (
@@ -324,14 +325,23 @@ def undecided_human_items(root: Path, node: dict, integration_ref: str | None, h
     contract = human_criteria(authoritative)
     decided = set()
     for entry in entries:
+        aid = entry.get("criterion")
+        if aid not in human or contract.get(aid) != human[aid]:
+            continue
         approval = entry.get("approval", {})
+        if not approval and legacy_criterion_matches(root, oid, entry, node, human[aid]):
+            decided.add(aid)
+            continue
         if approval.get("action") != "criterion-answer" or approval["node_key"] != node.get("node_key"):
             continue
         item = request_item(entries, approval)
-        aid = entry["criterion"]
-        if not offer_bound_here(root, ref, oid, approval, item["material"]):
+        material = item["material"]
+        if not offer_bound_here(root, ref, oid, approval, material):
             continue
-        if entry["node"] == node["id"] and item["material"]["criterion_text"] == human.get(aid) == contract.get(aid):
+        question = material["question"]
+        if (entry["node"] == question.get("node") == material["node"] == node["id"]
+                and approval["node_key"] == material["node_key"] and material["criterion_text"] == human[aid]
+                and question.get("criterion") == aid and question.get("id") == entry["id"]):
             decided.add(aid)
     return [aid for aid in human if aid not in decided]
 

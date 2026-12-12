@@ -66,7 +66,7 @@ def test_r1_a_deferral_covering_every_finding_of_the_block_resolves_it(tmp_path:
     assert evaluate_gate(repo, NODE, head).blocks == []
 
 
-def test_r2_no_marker_means_the_ledger_is_never_read(tmp_path: Path, capsys) -> None:
+def test_r2_malformed_feature_ledger_does_not_change_the_gate(tmp_path: Path, capsys) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
     block_round(repo, 1)
     (repo / "roadmap" / "decisions.yaml").write_text("entries: [\n")
@@ -87,8 +87,8 @@ def test_r3_a_later_record_is_not_earlier_evidence(tmp_path: Path, capsys, human
     capsys.readouterr()
     assert run("review", "defer", "M1.1", "--rca", str(rca1), "--repo-root", str(repo)) == 0, \
         capsys.readouterr().err
-    marker = yaml.safe_load((reviews_dir(repo, "M1.1") / "DEFERRAL-1.yaml").read_text())
-    assert marker["round"] == 1
+    ledger = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))
+    assert ledger["entries"][-1]["approval"]["effect"]["round"] == 1
 
 
 @pytest.mark.slow
@@ -149,7 +149,8 @@ def test_r5_a_failed_roadmap_write_is_rolled_back(tmp_path: Path, capsys, human,
         raise ValueError("ledger write failed")
     monkeypatch.setattr(review_defer_cli, "close_entry", boom)   # after the follow-up leaf and the open entry
     assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 1
-    assert "could not apply RCA-2.md; nothing was written: ledger write failed" in capsys.readouterr().err
+    assert "ledger write failed" in capsys.readouterr().err
+    untouched(repo)
     assert {p: p.read_bytes() for p in (repo / "roadmap").rglob("*") if p.is_file()} == before
     assert not list(reviews_dir(repo, "M1.1").glob("DEFERRAL-*"))
 
@@ -179,27 +180,18 @@ def test_round2_r1_items_bind_to_original_findings(tmp_path: Path, capsys, human
 
 
 @pytest.mark.slow
-def test_round2_r2_a_marker_write_failure_rolls_back_everything(tmp_path: Path, capsys, human) -> None:
-    import os
-
-    if os.geteuid() == 0:
-        pytest.skip("root ignores directory permissions")
+def test_round2_r2_a_rejected_commit_rolls_back_everything(tmp_path: Path, capsys, human) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER + BUDGET)
     block_round(repo, 1)
     two_fail_round(repo, 2, correctness=False)
     rca = write_rca(repo, record(2, [item_fn(git(repo, "rev-parse", "HEAD"))]))
-    d = reviews_dir(repo, "M1.1")
-    before = {p: p.read_bytes() for p in (repo / "roadmap").rglob("*") if p.is_file()}
-    sheets = sorted((repo / "planning").rglob("*"))
-    d.chmod(0o555)   # readable, not writable: the marker write fails after the roadmap writes
-    try:
-        capsys.readouterr()
-        assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 1
-    finally:
-        d.chmod(0o755)
-    assert "could not apply RCA-2.md; nothing was written" in capsys.readouterr().err
-    assert {p: p.read_bytes() for p in (repo / "roadmap").rglob("*") if p.is_file()} == before
-    assert sorted((repo / "planning").rglob("*")) == sheets
+    before = git(repo, "rev-parse", "dev")
+    hook = repo / ".git/hooks/pre-commit"
+    hook.write_text("#!/bin/sh\necho 'reject deferral' >&2\nexit 1\n")
+    hook.chmod(0o755)
+    assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 1
+    assert "reject deferral" in capsys.readouterr().err
+    assert git(repo, "rev-parse", "dev") == before
     untouched(repo)
 
 

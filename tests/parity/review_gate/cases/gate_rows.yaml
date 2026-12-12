@@ -22,8 +22,8 @@
 #   ready: {agent, exit?, blocked_on?}
 #                                     a READY-<agent>.md at HEAD written with render_front_matter
 #   defer: {finding, category, acceptance_id, input_class}
-#                                     an RCA-2 defer_findings record, the closed decision `review defer` records
-#                                     and its DEFERRAL-2 marker, for opus's block at HEAD
+#                                     publish the typed deferral and its follow-up on integration
+#                                     for the RCA-2 record of opus's block at HEAD
 #   operator: {quote?}                `specy-road review operator-decision --decision approve` (role unset): the
 #                                     typed decision published on integration, for the commit at HEAD
 # A roster entry's `public_key: "@key:<name>"` is the public half of a key the test generates.
