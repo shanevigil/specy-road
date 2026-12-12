@@ -27,6 +27,7 @@ from specy_road.orchestration import (
 )
 from specy_road.review_caller import direct_person_refusal
 from specy_road.review_override import OPERATOR, commit_ledger_entry, free_decision_id, recorder, role_refusal
+from specy_road.review_policy_pin import policy_source
 from specy_road.review_target import full_sha
 from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
@@ -250,14 +251,19 @@ def cmd_close(ns: argparse.Namespace) -> int:
             return _close_target(root, ns, target, local=True)
         ref = oid = None
         if full_sha(root, "HEAD"):
-            ref = integration_destination(root, coordinator=False)
+            # Classify the entry from the committed local integration view. Publication
+            # fetches and rechecks the entry after any required person confirmation.
+            ref, problem = policy_source(root)
+            if problem:
+                raise ValueError(problem)
             oid = full_sha(root, ref)
             doc = committed_decisions(root, oid)
         else:
             doc = load_checked_decisions(root) or {"entries": []}
         target = decision_by_id(doc["entries"], ns.decision_id)
         if not target or target["status"] != "open":
-            raise ValueError(f"no open decision {ns.decision_id!r} on integration")
+            raise ValueError(f"no open decision {ns.decision_id!r} on integration; "
+                             "if it was just published elsewhere, fetch and retry")
         if target["kind"] in _AUTHORIZING and (why := role_refusal()):
             raise ValueError(why)
         return _close_target(root, ns, target, ref=ref, oid=oid)

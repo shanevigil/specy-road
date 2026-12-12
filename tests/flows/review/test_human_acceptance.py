@@ -234,6 +234,11 @@ def test_a_criterion_close_refused_writes_nothing(tmp_path: Path, monkeypatch, c
                                                   identity) -> None:
     repo = _criterion_repo(tmp_path)
     before = git(repo, "rev-parse", "dev")
+    if role == "reviewer":
+        git(repo, "remote", "add", "origin", str(repo))
+        git(repo, "fetch", "origin")
+        git(repo, "remote", "set-head", "origin", "dev")
+        git(repo, "branch", "fetch-probe", "dev")
     monkeypatch.setattr("sys.stdin.isatty", lambda: tty)
     monkeypatch.setattr("builtins.input", lambda _p="": reply)
     if role is None:
@@ -244,6 +249,9 @@ def test_a_criterion_close_refused_writes_nothing(tmp_path: Path, monkeypatch, c
         _unset_identity(repo, monkeypatch)
     assert _close(repo) == 1
     assert git(repo, "rev-parse", "dev") == before
+    if role == "reviewer":
+        assert "person's decision" in capsys.readouterr().err
+        assert not git(repo, "for-each-ref", "refs/remotes/origin/fetch-probe")
 
 
 @pytest.mark.parametrize("integration_prefix", ["", "moved/"])
