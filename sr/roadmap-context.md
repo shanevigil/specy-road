@@ -127,7 +127,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.51` Compare the reviewed and integration contract `acceptance-at-reviewed-commit` — task — **Complete**
     - `M16.8.52` PM approval handoff `pm-approval-handoff` — task — **Not Started**
     - `M16.8.53` Re-roster incidental human fixtures `agent-review-fixtures` — task — **Complete**
-    - `M16.8.54` Identify hand-filed agent evidence and reserve review for agents `hand-filed-agent-evidence` — task — **Not Started**
+    - `M16.8.54` Identify hand-filed agent evidence and reserve review for agents `hand-filed-agent-evidence` — task — **Complete**
     - `M16.8.57` Keep claims and settlements valid across scheduling edits `pin-review-rules-only` — task — **Not Started**
     - `M16.8.55` Upgrade preserves committed implementation summaries `preserve-committed-summaries` — task — **Complete**
     - `M16.8.56` Review and validation recognize same-repository worktrees, and the agent load order renders correctly `nested-repo-warning-and-load-order` — task — **Complete**
@@ -427,7 +427,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.46` on `feature/rm-committed-deferrals-and-criteria` since 2026-12-11
-- `M16.8.54` on `feature/rm-hand-filed-agent-evidence` since 2026-12-11
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
@@ -440,26 +439,24 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `.github` **flagged** | 2 | 0 | 6.50 | 100% | 7 | 0 |
+| `.github` **flagged** | 3 | 0 | 4.67 | 67% | 7 | 0 |
 | `.specyrd` **flagged** | 2 | 0 | 2.50 | 100% | 15 | 0 |
 | `AGENTS.md` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
 | `CHANGELOG.md` **flagged** | 27 | 0 | 2.93 | 67% | 13 | 2 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `constitution` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `constraints` **flagged** | 2 | 0 | 5.00 | 100% | 4 | 0 |
-| `docs` **flagged** | 32 | 0 | 2.69 | 66% | 37 | 1 |
+| `docs` **flagged** | 33 | 0 | 2.64 | 64% | 37 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
-| `pyproject.toml` **flagged** | 3 | 0 | 4.33 | 100% | 6 | 0 |
-| `requirements-ci.in` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
-| `requirements-ci.txt` **flagged** | 1 | 0 | 4.00 | 100% | 5 | 0 |
+| `pyproject.toml` **flagged** | 2 | 0 | 4.50 | 100% | 1 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 2 | 0 | 3.00 | 100% | 17 | 0 |
 | `scripts` **flagged** | 3 | 0 | 4.00 | 100% | 8 | 0 |
-| `specy_road` **flagged** | 38 | 0 | 2.47 | 58% | 31 | 2 |
-| `suggested_prompts` **flagged** | 6 | 0 | 2.33 | 83% | 19 | 0 |
-| `tests` **flagged** | 42 | 0 | 2.69 | 60% | 43 | 2 |
+| `specy_road` **flagged** | 39 | 0 | 2.44 | 56% | 31 | 2 |
+| `suggested_prompts` **flagged** | 7 | 0 | 2.14 | 71% | 19 | 0 |
+| `tests` **flagged** | 42 | 0 | 2.62 | 57% | 38 | 2 |
 | `tools` **flagged** | 3 | 0 | 4.00 | 100% | 0 | 0 |
+| `constitution` | 2 | 0 | 2.00 | 50% | 15 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

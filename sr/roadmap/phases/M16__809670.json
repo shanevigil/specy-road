@@ -389,7 +389,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.54_hand-filed-agent-evidence_15e88209-49be-421e-8565-afa376f79221.md",
       "sibling_order": 50,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Identify hand-filed agent evidence and reserve review for agents",
       "touch_zones": [
         "specy_road/orchestration_config.py",

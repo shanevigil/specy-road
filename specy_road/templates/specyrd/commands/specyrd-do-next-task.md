@@ -27,7 +27,7 @@ This will:
 
 Open `work/prompt-<NODE_ID>.md` in your agent. Plan, implement, commit incrementally.
 
-When **`require_implementation_review_before_finish`** is **true**, write `work/implementation-summary-<NODE_ID>.md`, then a human runs `/specyrd-mark-reviewed`, then `/specyrd-finish`. Otherwise use `/specyrd-finish` (or `specy-road finish-this-task`) when done.
+When **`require_implementation_review_before_finish`** is **true**, write `work/implementation-summary-<NODE_ID>.md`, then run `/specyrd-mark-reviewed` after agents file their verdicts or the operator is ready to decide. Once the gate passes, run `/specyrd-finish`. Otherwise use `/specyrd-finish` (or `specy-road finish-this-task`) when done.
 
 Multiple devs or agents can each run this concurrently — the registry prevents
 double-claiming.

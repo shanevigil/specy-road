@@ -6,7 +6,7 @@
 **Not for:** the exact local audit commands — [`contributor-guide.md`](contributor-guide.md#supply-chain--dependency-audits).
 
 **Must know without reading on:**
-- Do not auto-upgrade or replace a dependency; humans merge after review.
+- Do not auto-upgrade or replace a dependency. A person decides each merge after the checks.
 - After editing dependencies in `pyproject.toml`, regenerate the lock: `pip-compile requirements-ci.in -o requirements-ci.txt`. A single security pin to the lowest fixed version is the one allowed hand edit.
 - Report `pip-audit -r requirements-ci.txt` results separately from unscoped host findings; never mix them in one severity list.
 - Prefer official registries; flag git URLs, floating versions and install-time scripts.
@@ -23,7 +23,7 @@
 
 **Related:** [`contributor-guide.md`](contributor-guide.md), [`install-and-usage.md`](install-and-usage.md), [`../README.md`](../README.md).
 
-This document describes how the **specy-road** toolkit repository approaches dependency risk: what is automated in CI, what maintainers run locally, and what requires human review. It applies to **Python** (this package and its dev dependencies) and **npm** (the PM Gantt UI under `gui/pm-gantt/`).
+This document describes how the **specy-road** toolkit repository approaches dependency risk: what is automated in CI, what maintainers run locally, and what a person checks by hand. It applies to **Python** (this package and its dev dependencies) and **npm** (the PM Gantt UI under `gui/pm-gantt/`).
 
 ## Scope
 
@@ -56,7 +56,7 @@ For each dependency, the audit should:
 |--------|------------------------|
 | PyPA Advisory Database / PyPI advisories, **OSV**, GitHub Advisory Database | **[pip-audit](https://pypi.org/project/pip-audit/)** (Python environment) — consult upstream docs for the exact advisory pipelines. |
 | npm advisory data, **OSV**, GitHub Advisory Database | **`npm audit`** on the Gantt tree; optional second pass with **[OSV-Scanner](https://google.github.io/osv-scanner/)** on lockfiles (see CI). |
-| OpenSSF malicious-packages corpus | Overlaps with **OSV** for many entries; **no single OSS tool** replaces judgment — use periodic manual review and optional commercial feeds (below). |
+| OpenSSF malicious-packages corpus | Overlaps with **OSV** for many entries; **no single OSS tool** replaces judgment — use a periodic manual check (the checklist below) and optional commercial feeds (below). |
 | Optional supplemental intelligence | Socket, Phylum, ReversingLabs, or equivalent — **not** required for this repo; adopt if your organization mandates them. |
 
 ### Policy rules
@@ -65,7 +65,7 @@ For each dependency, the audit should:
 - Treat **third-party mirrors**, **ad hoc tarballs**, **git URLs**, and **unpinned floating versions** as higher risk unless explicitly approved.
 - Flag **npm lifecycle scripts** (especially `preinstall` / `install` / `postinstall` / `prepare`) and **Python setup/build hooks** when they execute shell commands, download remote content, alter credentials, or touch sensitive files.
 - Flag dependencies with **recent compromise reports** even if a CVE is not yet assigned.
-- **Do not** auto-upgrade or replace dependencies until findings are reviewed (Dependabot may open PRs; **humans** merge after review).
+- Dependabot may open PRs. **Do not** auto-upgrade or replace dependencies. A person decides each merge after the checks.
 
 ## What is automated vs manual
 
@@ -73,7 +73,7 @@ For each dependency, the audit should:
 |------|------|--------|
 | **CI** | `pip-audit` on the **frozen** install from `requirements-ci.txt`; `npm ci` + `npm audit --omit=dev` + `npm run lint` (Gantt); optional OSV-Scanner on lockfiles; lockfile-lint for npm | Gates merges to protected branches |
 | **Local** | Same commands as [contributor-guide.md](contributor-guide.md#supply-chain--dependency-audits) | Run before release or when changing dependencies |
-| **Periodic / release** | Human review using the checklist below | Typosquatting, maintainer churn, script review, rumors before CVEs |
+| **Periodic / release** | A person works through the checklist below | Typosquatting, maintainer churn, script review, rumors before CVEs |
 | **Optional vendor** | Socket, Phylum, etc. | Org policy |
 
 ## Frozen Python resolution (maintainers)
@@ -97,7 +97,7 @@ recompile pulls unrelated upgrades across the whole tree, which is the wrong ris
 to take when the goal is closing one advisory — especially mid-release, where it
 would conflate dependency churn with the change under test. Fold the pin into the
 next full recompile. Dependabot PRs remain the route for routine upgrades, and a
-human still reviews each one.
+person still decides each one.
 
 **Install** like CI:
 

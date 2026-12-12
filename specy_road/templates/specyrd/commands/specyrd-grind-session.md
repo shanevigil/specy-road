@@ -74,7 +74,7 @@ are lost, so re-run `--step pickup` (it reports `resumed` for the same leaf)
 and dispatch a fresh executor. Grok Build (formerly Cursor) and Codex have no auto-continue: re-run
 `--step pickup` when the chat resumes. `/loop` and scheduled wake-ups run only
 inside a live session and are blocked by the same limit, so they cannot restart
-a session; use them only to poll, for example while a human reviews.
+a session; use them only to poll, for example while an agent reviews.
 
 Step mode does not take `--implement-mode hook`, `--implement-cmd` or `--plan`.
 `--max-leaves` and `--max-cycles` do not apply;

@@ -25,12 +25,15 @@ ORCHESTRATION_REL = Path("roadmap") / "orchestration.yaml"
 ORCHESTRATION_LOCAL_REL = Path("roadmap") / "orchestration.local.yaml"
 AVAILABILITY_OVERLAY_KEYS = frozenset({"available", "paused_until", "unavailable_until"})
 
+HAND_FILED_POLICY = "count_unsigned_hand_filed_evidence"
+LEGACY_HAND_FILED_POLICY = "count_human_filed_reviews"
+
 DEFAULT_POLICY: dict[str, Any] = {
     "reviewers_required": 1,
     "reviewers_distinct_families": False,
     "reviewer_fresh_session": True,
     "signed_reviews": False,
-    "count_human_filed_reviews": False,
+    HAND_FILED_POLICY: False,
     "reviewer_reruns_required": False,
     "max_workers": 2,
     "escalate_same_acceptance_blocks": 3,
@@ -103,8 +106,21 @@ def _dates_to_iso(raw: dict[str, Any]) -> None:
                 entry[key] = entry[key].replace(microsecond=0).isoformat()
 
 
+def hand_filed_key_notice(data: dict[str, Any] | None) -> str | None:
+    """The validate notice for the deprecated spelling in the raw working-tree policy."""
+    if LEGACY_HAND_FILED_POLICY in ((data or {}).get("policy") or {}):
+        return ("notice: roadmap/orchestration.yaml uses policy.count_human_filed_reviews, read until "
+                "the release after 0.3.1; rename it policy.count_unsigned_hand_filed_evidence once every "
+                "checkout runs this specy-road (a committed rename is a review-policy change: claimed "
+                "leaves need review accept-policy).")
+    return None
+
+
 def _semantic_error(raw: dict[str, Any]) -> str | None:
     """Rules the schema cannot express."""
+    policy = raw.get("policy") or {}
+    if LEGACY_HAND_FILED_POLICY in policy and HAND_FILED_POLICY in policy:
+        return f"policy: use only {HAND_FILED_POLICY}; {LEGACY_HAND_FILED_POLICY} is its deprecated spelling"
     ids = [e.get("id") for e in raw.get("roster") or []]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
@@ -115,7 +131,7 @@ def _semantic_error(raw: dict[str, Any]) -> str | None:
                 f"substitutions/{i}/use: {sub.get('use')!r} must be a roster entry, "
                 "so its family comes from the roster and not from the review file"
             )
-    for i, item in enumerate((raw.get("policy") or {}).get("strong_review") or []):
+    for i, item in enumerate(policy.get("strong_review") or []):
         if missing := [m for m in item.get("require_one_of") or [] if m not in ids]:
             return f"policy/strong_review/{i}/require_one_of: {', '.join(map(repr, missing))} must be roster entries"
     return _date_error(raw)
@@ -281,7 +297,10 @@ def effective_config(repo_root: Path, ref: str | None = None) -> tuple[dict[str,
         out = copy.deepcopy(DEFAULT_CONFIG)
     else:
         out = copy.deepcopy(data)
-        out["policy"] = {**DEFAULT_POLICY, **(data.get("policy") or {})}
+        policy = out.get("policy") or {}
+        if LEGACY_HAND_FILED_POLICY in policy:
+            policy[HAND_FILED_POLICY] = policy.pop(LEGACY_HAND_FILED_POLICY)
+        out["policy"] = {**DEFAULT_POLICY, **policy}
         out.setdefault("roster", [])
         out.setdefault("substitutions", [])
     overlay, overlay_err = load_availability_overlay(repo_root)

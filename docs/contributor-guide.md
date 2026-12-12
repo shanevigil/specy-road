@@ -160,10 +160,10 @@ maintainer setup:
    `https://test.pypi.org/manage/account/publishing/` with environment
    `testpypi`.
 3. **GitHub:** Settings → Environments → `pypi` (tag rule `v*.*.*`;
-   **required reviewer** — finals to the immutable index pause) and
-   `testpypi` (tag rule `v*.*.*`; **no reviewers** — RCs publish
+   requires approval before finals publish to the immutable index) and
+   `testpypi` (tag rule `v*.*.*`; RCs publish
    unattended). Keep [`release-runbook.md`](release-runbook.md)
-   step 2.12a in sync with whatever reviewers are actually set.
+   step 2.12a in sync with the approval settings for each environment.
 
 Renaming the workflow file or the environments will break publishing
 until the trust on `pypi.org` and `test.pypi.org` is updated. The
@@ -410,7 +410,7 @@ npm audit --omit=dev
 ```
 
 Dependabot, in the private development repository, opens weekly PRs for pip, npm, and GitHub Actions against
-`dev`; review before merge. They must target `dev` rather than the
+`dev`. A person checks the findings and decides each merge. They must target `dev` rather than the
 default branch, because `main-release-tag-gate.yml` rejects any PR to
 `main` that carries no `release: vX.Y.Z` marker.
 

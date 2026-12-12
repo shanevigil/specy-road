@@ -35,7 +35,7 @@ Since the split, specy-road writes its full rule set to `.specyrd/AGENTS.md` (re
 
 | Kind of text in your `AGENTS.md` | Where it goes | Example |
 | -------------------------------- | ------------- | ------- |
-| Repository-specific specy-road policy: how *this* repo uses the toolkit | Move to `.specyrd/AGENTS.team.md` | "Our integration branch is `dev`; leaves under M4 need a review from Alice and Bob before finish." |
+| Repository-specific specy-road policy: how *this* repo uses the toolkit | Move to `.specyrd/AGENTS.team.md` | "Our integration branch is `dev`; leaves under M4 need approvals from two agent families before finish." |
 | Project rules: build, test, style, domain, architecture | Stay in the root `AGENTS.md` | "Run `make test` before committing; money amounts are integer cents." |
 | Generic specy-road mechanics, which `.specyrd/AGENTS.md` now holds: the load order, pickup, finish, review steps | Delete | "Run `specy-road do-next-available-task` to claim a leaf, then `finish-this-task` when done." |
 

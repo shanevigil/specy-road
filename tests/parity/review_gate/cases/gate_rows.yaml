@@ -344,6 +344,72 @@ rows:
     policy: {count_human_filed_reviews: true}
     steps: [{review: {model: opus, fields: {human_filed: "T, filing by hand for the table"}}}]
     expect: {passed: true, approvals: 1, problems: 0}
+  - id: filed-by-hand-unsigned-policy-false
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: false}
+    steps: [{review: {model: opus, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: filed-by-hand-unsigned-policy-true
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true}
+    steps: [{review: {model: opus, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: filed-by-hand-unsigned-policy-true-signature-required
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true, signed_reviews: true}
+    steps: [{review: {model: opus, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: human-filed-opus-policy-false
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: false}
+    steps: [{review: {model: opus, sign: opus, fields: {human_filed: "Operator transcribed agent notes"}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: human-filed-opus-policy-true
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true}
+    steps: [{review: {model: opus, sign: opus, fields: {human_filed: "Operator transcribed agent notes"}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: human-filed-stranger-policy-false
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: false}
+    steps: [{review: {model: opus, sign: stranger, fields: {human_filed: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: human-filed-stranger-policy-true
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true}
+    steps: [{review: {model: opus, sign: stranger, fields: {human_filed: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: filed-by-hand-opus-policy-false
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: false}
+    steps: [{review: {model: opus, sign: opus, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: filed-by-hand-opus-policy-true
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true}
+    steps: [{review: {model: opus, sign: opus, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: filed-by-hand-stranger-policy-false
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: false}
+    steps: [{review: {model: opus, sign: stranger, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: filed-by-hand-stranger-policy-true
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true}
+    steps: [{review: {model: opus, sign: stranger, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
   - id: reruns-required-missing
     branch: ineligible
     roster: team

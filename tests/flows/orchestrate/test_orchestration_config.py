@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import json
+import shlex
 from datetime import date
 from pathlib import Path
 
 import pytest
 
 from tests.helpers import DOGFOOD
+from tests.support.cli import run_cli
+from tests.support.milestone import make_milestone_repo
+from tests.support.review import git
 
 from specy_road import orchestration_config as oc
+from specy_road.roadmap_load import load_roadmap
+from specy_road.validate_roadmap_runner import no_orchestration_notice
 from specy_road.bundled_scripts.validate_roadmap import validate_orchestration_contract
 
 TEMPLATE = (
@@ -202,3 +209,86 @@ def test_roster_harness_and_policy_max_workers(tmp_path: Path) -> None:
     assert "harness" in (oc.load_orchestration_config(tmp_path)[1] or "")
     _write(tmp_path, "version: 1\npolicy: {max_workers: 0}\n")
     assert "max_workers" in (oc.load_orchestration_config(tmp_path)[1] or "")
+
+
+@pytest.mark.parametrize("key", [None, "count_human_filed_reviews", "count_unsigned_hand_filed_evidence"])
+def test_hand_filed_policy_in_validate_and_plan(tmp_path: Path, key: str | None) -> None:
+    git(tmp_path, "init", "-q", "-b", "main")
+    assert run_cli(["init", "project", str(tmp_path)], cwd=tmp_path).returncode == 0
+    path = tmp_path / "roadmap" / "orchestration.yaml"
+    if key:
+        _write(tmp_path, f"version: 1\npolicy: {{{key}: true}}\n")
+    else:
+        path.unlink()
+    git(tmp_path, "add", ".")
+    git(tmp_path, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "scaffold")
+    original = path.read_bytes() if key else None
+
+    checked = run_cli(["validate", "--strict"], cwd=tmp_path)
+    assert checked.returncode == 0, checked.stderr
+    notices = [line for line in checked.stdout.splitlines() if "count_human_filed_reviews" in line]
+    expected = ("notice: roadmap/orchestration.yaml uses policy.count_human_filed_reviews, read until "
+                "the release after 0.3.1; rename it policy.count_unsigned_hand_filed_evidence once every "
+                "checkout runs this specy-road (a committed rename is a review-policy change: claimed "
+                "leaves need review accept-policy).")
+    assert notices == ([expected] if key == "count_human_filed_reviews" else [])
+    assert "None" not in checked.stdout.splitlines()
+    plan = run_cli(["orchestrate", "plan", "--json"], cwd=tmp_path)
+    assert not plan.stderr
+    policy = json.loads(plan.stdout)["policy"]
+    cfg, err = oc.effective_config(tmp_path, "main")
+    assert err is None and policy == cfg["policy"]
+    assert policy["count_unsigned_hand_filed_evidence"] is bool(key)
+    assert "count_human_filed_reviews" not in policy
+    assert (path.read_bytes() if path.exists() else None) == original
+
+
+def test_duplicate_hand_filed_keys_refuse_validation_and_gate(tmp_path: Path) -> None:
+    root = make_milestone_repo(tmp_path, orchestration="version: 1\npolicy: "
+                               "{count_human_filed_reviews: false, count_unsigned_hand_filed_evidence: false}\n")
+    checked = run_cli(["validate"], cwd=root)
+    assert checked.returncode == 1 and "use only count_unsigned_hand_filed_evidence" in checked.stderr
+    gate = run_cli(["review", "status", "M2", "--json"], cwd=root)
+    node = json.loads(gate.stdout)["nodes"][0]
+    assert not node["policy_met"] and gate.returncode == 1
+    assert any("use only count_unsigned_hand_filed_evidence" in problem for problem in node["problems"])
+
+
+def milestone_close_outcome(root: Path) -> tuple:
+    """Exercise the advertised administrative close and collect the roster-dependent CLI surfaces."""
+    checked = run_cli(["validate"], cwd=root)
+    validation = checked.stdout
+    if not (root / "roadmap/orchestration.yaml").exists():
+        notice = no_orchestration_notice(root)
+        assert notice and notice in validation
+        validation = validation.replace(notice + "\n", "", 1)
+    why = run_cli(["why-blocked", "M2"], cwd=root)
+    before = json.loads(run_cli(["why-blocked", "M2", "--json"], cwd=root).stdout)
+    assert before["review_hold"]
+    info = json.loads(run_cli(["review", "status", "M2", "--json"], cwd=root).stdout)["nodes"][0]
+    person = next((row for row in info["reviewer_eligibility"] if row["model"] == "human"), None)
+
+    mark = run_cli(["mark-implementation-reviewed", "M2", "--yes"], cwd=root)
+    status = next(n["status"] for n in load_roadmap(root)["nodes"] if n["id"] == "M2")
+    files = sorted(p.name for p in (root / "work/reviews/M2").glob("*"))
+    assert (mark.returncode, status, files) == (1, "Not Started", [])
+    line, = [line for line in why.stdout.splitlines() if "edit-node M2 --set status=Complete" in line]
+    command = line[line.index("specy-road "):].split("`", 1)[0].removesuffix(".")
+    assert run_cli(shlex.split(command)[1:], cwd=root).returncode == 0
+    assert next(n["status"] for n in load_roadmap(root)["nodes"] if n["id"] == "M2") == "Complete"
+    assert json.loads(run_cli(["why-blocked", "M2", "--json"], cwd=root).stdout)["review_hold"] is None
+    return (checked.returncode, validation.replace(str(root), "<ROOT>"), why.stdout.replace(str(root), "<ROOT>"),
+            before, info["policy_met"], info["problems"], person, mark.returncode, status, files,
+            command.replace(str(root), "<ROOT>"))
+
+
+@pytest.fixture(scope="module")
+def default_milestone_outcome(tmp_path_factory: pytest.TempPathFactory) -> tuple:
+    return milestone_close_outcome(make_milestone_repo(tmp_path_factory.mktemp("default-roster")))
+
+
+@pytest.mark.parametrize("roles", ["coordinator", "coordinator, reviewer"])
+def test_solo_milestone_close_matches_the_default_roster(tmp_path: Path, roles: str,
+                                                          default_milestone_outcome: tuple) -> None:
+    roster = f"version: 1\nroster: [{{id: human, family: human, roles: [{roles}]}}]\n"
+    assert milestone_close_outcome(make_milestone_repo(tmp_path, orchestration=roster)) == default_milestone_outcome

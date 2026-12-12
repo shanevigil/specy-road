@@ -91,11 +91,16 @@
         },
         "count_human_filed_reviews": {
           "type": "boolean",
-          "description": "When true, an unsigned review record filed by hand (human_filed: `review record --human-filed` from a caller with no harness marker or worker id) counts toward the gate. When false, such a record counts only when its signature verifies. Default false."
+          "deprecated": true,
+          "description": "Deprecated spelling of count_unsigned_hand_filed_evidence, accepted until the release after 0.3.1."
+        },
+        "count_unsigned_hand_filed_evidence": {
+          "type": "boolean",
+          "description": "When true, an eligible agent's unsigned verdict filed with review record --filed-by-hand counts unless signed_reviews requires a signature. By default, hand-filed evidence counts only with a verified signature."
         },
         "reviewer_reruns_required": {
           "type": "boolean",
-          "description": "When true, an approving review record counts only if its commands_rerun lists at least one command the reviewer re-ran. A block is never affected. Default false."
+          "description": "When true, an approving review record counts only if its commands_rerun lists at least one command the reviewer re-ran. A block is never affected. An operator decision is separate from the agent’s review record. Default false."
         },
         "max_workers": {
           "type": "integer",

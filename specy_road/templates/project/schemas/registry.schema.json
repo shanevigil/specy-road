@@ -42,7 +42,7 @@
         "implementation_review": {
           "type": "string",
           "enum": ["pending", "approved"],
-          "description": "When require_implementation_review_before_finish is set, tracks human review before finish-this-task."
+          "description": "When require_implementation_review_before_finish is set, tracks whether the implementation gate has been approved before finish-this-task."
         },
         "implementation_review_at": {
           "type": "string",

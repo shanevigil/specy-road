@@ -40,7 +40,7 @@
     },
     "require_implementation_review_before_finish": {
       "type": "boolean",
-      "description": "When true, finish-this-task requires a human-approved implementation review in registry.yaml and work/implementation-summary-<NODE_ID>.md before closing the task."
+      "description": "When true, finish-this-task requires the implementation gate to be approved in registry.yaml and work/implementation-summary-<NODE_ID>.md before closing the task."
     },
     "require_implementation_before_finish": {
       "type": "boolean",
