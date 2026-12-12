@@ -390,6 +390,37 @@
         "tests/repo/test_enforced_rules_pointers.py"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: With a two-family review policy, fail the configured land check under auto. Verify the feature is Complete and deregistered while integration still holds the claim. Merge integration into the feature, commit a test fix, and file two eligible reviews for the new candidate through review record --ref. The acknowledged merge retry exits 0. Git shows the reviewed feature tip in the checked integration merge, the leaf Complete, its claim removed once, and one completion commit. Repeating finish adds no commit.",
+        "A2: In that flow, retry with only the old 2/2, with one current family, and after a further substantive commit supersedes a current 2/2. Each retry exits nonzero, preserves the feature work and integration tip, and names the candidate and a usable review command with --ref. An unsettled current block also prevents landing.",
+        "A3: Even with current reviews, retry refuses a branch lacking its own valid finish transition for the same registration, or new work appended after that finish already landed. A copied commit subject or another leaf’s deregistration cannot authorize landing. Verify the destination and remote refs on refusal.",
+        "A4: With current reviews and a second failing land check, retry exits nonzero and preserves the reviewed feature tip and destination. Once the check passes, the same tip lands under both local and push landing modes. The push case publishes the merge commit on which the check ran.",
+        "A5: On a first strict finish with tracked edits in the integration checkout, finish refuses before deregistration and preserves those edits. Once the owner clears the checkout, genuine repeated marks on the still-claimed leaf preserve its existing review target, and finish succeeds. A subsequent source edit requires evidence current for the changed candidate."
+      ],
+      "codename": "retry-reviewed-finish",
+      "dependencies": [
+        "a7e1bf4a-f2b2-4b2b-9052-d2a2a6222038"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.63",
+      "node_key": "d1c6dfb9-0d37-416d-8d2d-9faea194873e",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.63_retry-reviewed-finish_d1c6dfb9-0d37-416d-8d2d-9faea194873e.md",
+      "sibling_order": 59,
+      "status": "Not Started",
+      "title": "Finish lands a reviewed fix on the same leaf after a failed landing",
+      "touch_zones": [
+        "specy_road/bundled_scripts/finish_task.py",
+        "specy_road/feature_rm_registry.py",
+        "specy_road/finish_modes.py",
+        "specy_road/finish_land_local.py",
+        "specy_road/finish_land_integration.py",
+        "specy_road/finish_land_deterministic.py",
+        "tests/flows/finish/test_finish_merge_mode.py"
+      ],
+      "type": "task"
     }
   ]
 }

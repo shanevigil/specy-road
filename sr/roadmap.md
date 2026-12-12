@@ -135,6 +135,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.59` | File agent verdicts as pass or block and preserve historical evidence | task | Agentic-led | Not Started |
 | `M16.8.61` | Apply the maintainer's chosen command and argument names | task | Agentic-led | Not Started |
 | `M16.8.62` | Gate: naming experiment complete and command mapping recorded | gate | Human-led | Not Started |
+| `M16.8.63` | Finish lands a reviewed fix on the same leaf after a failed landing | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
