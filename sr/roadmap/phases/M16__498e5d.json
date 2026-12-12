@@ -259,7 +259,12 @@
         "docs/toolkit-development.md",
         "tests/sandbox/pm_gui_orchestration/browser_check.py",
         "tests/sandbox/pm_gui_orchestration/CHECKLIST.md",
-        "gui/pm-gantt/src/orchestrationSnapshot.test.ts"
+        "gui/pm-gantt/src/orchestrationSnapshot.test.ts",
+        "docs/upgrading.md",
+        "tests/unit/test_milestone_review_hold_notice.py",
+        "tests/flows/orchestrate/test_milestone_full_review.py",
+        "tests/flows/worker/test_roster_availability.py",
+        "tests/flows/finish/test_finish_land_roadmap_graph.py"
       ],
       "type": "task"
     },
