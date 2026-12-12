@@ -127,7 +127,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.51` | Compare the reviewed and integration contract | task | Agentic-led | Complete |
 | `M16.8.52` | PM approval handoff | task | Agentic-led | Not Started |
 | `M16.8.53` | Re-roster incidental human fixtures | task | Agentic-led | Complete |
-| `M16.8.54` | Identify hand-filed agent evidence and reserve review for agents | task | Agentic-led | Not Started |
+| `M16.8.54` | Identify hand-filed agent evidence and reserve review for agents | task | Agentic-led | Complete |
 | `M16.8.55` | Upgrade preserves committed implementation summaries | task | Agentic-led | Complete |
 | `M16.8.56` | Review and validation recognize same-repository worktrees, and the agent load order renders correctly | task | Agentic-led | Complete |
 | `M16.8.57` | Keep claims and settlements valid across scheduling edits | task | Agentic-led | Not Started |

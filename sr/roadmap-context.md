@@ -127,7 +127,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.51` Compare the reviewed and integration contract `acceptance-at-reviewed-commit` — task — **Complete**
     - `M16.8.52` PM approval handoff `pm-approval-handoff` — task — **Not Started**
     - `M16.8.53` Re-roster incidental human fixtures `agent-review-fixtures` — task — **Complete**
-    - `M16.8.54` Identify hand-filed agent evidence and reserve review for agents `hand-filed-agent-evidence` — task — **Not Started**
+    - `M16.8.54` Identify hand-filed agent evidence and reserve review for agents `hand-filed-agent-evidence` — task — **Complete**
     - `M16.8.57` Keep claims and settlements valid across scheduling edits `pin-review-rules-only` — task — **Not Started**
     - `M16.8.55` Upgrade preserves committed implementation summaries `preserve-committed-summaries` — task — **Complete**
     - `M16.8.56` Review and validation recognize same-repository worktrees, and the agent load order renders correctly `nested-repo-warning-and-load-order` — task — **Complete**
@@ -426,7 +426,6 @@ Do not pick these up.
 
 - `M16.8.18` on `feature/rm-an-operator-decision-carries-across-the-registry-stamp-mark` since 2026-11-30
 - `M16.8.46` on `feature/rm-committed-deferrals-and-criteria` since 2026-12-11
-- `M16.8.54` on `feature/rm-hand-filed-agent-evidence` since 2026-12-11
 - `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
 - `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
 - `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
