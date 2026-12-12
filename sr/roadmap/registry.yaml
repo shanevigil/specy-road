@@ -122,7 +122,8 @@ entries:
       - specy_road/orchestration/records/decision_publication.py
     started: '2026-12-11'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-12T08:13:06+00:00'
   - codename: hand-filed-agent-evidence
     node_id: M16.8.54
     branch: feature/rm-hand-filed-agent-evidence
