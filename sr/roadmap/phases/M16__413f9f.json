@@ -291,7 +291,8 @@
         "docs/orchestration-review.md",
         "docs/roadmap-authoring.md",
         "docs/pm-gui.md",
-        "suggested_prompts/bootstrap-roadmap.md"
+        "suggested_prompts/bootstrap-roadmap.md",
+        "specy_road/orchestration/records/decision_publication.py"
       ],
       "type": "task"
     },
