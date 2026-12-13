@@ -139,7 +139,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.64` | Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass | task | Agentic-led | Not Started |
 | `M16.8.65` | At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout | task | Agentic-led | Not Started |
 | `M16.8.66` | Keep the worker lease when the observer cannot establish process death | task | Agentic-led | Not Started |
-| `M16.8.67` | Show the coordinator's presence ID and carry it across shells and hooks | task | Agentic-led | Not Started |
+| `M16.8.67` | Show the coordinator's presence ID and carry it across shells and hooks | task | Agentic-led | Complete |
 | `M16.8.68` | Show the executor's first-turn input and include an explicit coordinator note | task | Agentic-led | Not Started |
 | `M16.8.69` | Count executed reviewer commands separately from inspections and refused attempts | task | Agentic-led | Not Started |
 | `M16.8.70` | Give each delegated worker its own presence ID and retire the correct session | task | Agentic-led | Not Started |

@@ -271,17 +271,3 @@ entries:
     started: '2026-12-12'
     owner: savigil
     implementation_review: pending
-  - codename: coordinator-presence-identity
-    node_id: M16.8.67
-    branch: feature/rm-coordinator-presence-identity
-    touch_zones:
-      - specy_road/orchestration/guard/session_presence.py
-      - specy_road/bundled_scripts/session_cli.py
-      - specy_road/templates/specyrd/hooks/README.md
-      - tests/flows/worker/test_session_presence.py
-      - tests/cli/test_session_guard.py
-      - sr/work/implementation-summary-M16.8.67.md
-    started: '2026-12-12'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-13T02:39:07+00:00'
