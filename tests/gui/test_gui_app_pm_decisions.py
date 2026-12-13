@@ -118,6 +118,9 @@ def test_an_approval_over_a_block_is_m22_67s_record_with_the_channel(tmp_path: P
         assert part in e["answer"]
     assert (e["status"], e["kind"], e["decided_by"], e["channel"]) == ("closed", "decision", "operator", "pm-gui")
     assert e["approval"]["locator"].startswith("pm-gui ")
+    gate = c.get("/api/orchestration").json()["leaves"]["M1.1"]["gate"]
+    assert gate["approvals"] == 0
+    assert gate["settlements"] == [f"D1 on {e['approval']['source_ref']} @ {tip}"]
     assert not list(reviews_dir(lay.run, "M1.1").glob("OPERATOR-*.yaml"))
     assert (lay.leaf / "roadmap" / "registry.yaml").read_bytes() == registry   # the coordinator stamps it
     assert evaluate_gate(lay.leaf, NODE, head, branch="feature/rm-thing").passed
@@ -262,6 +265,7 @@ def test_an_unpublished_closure_cannot_hide_the_shared_question(tmp_path: Path, 
 ANSWER_REFUSALS = {   # (option, words, id, setup after the report) -> status
     "empty_words": (("A", "  ", "D1", None), 400),
     "multiline_words": (("A", "ship A\nnow", "D1", None), 400),   # no one-line sheet record could match it
+    "reworded_on_origin": (("A", "ship A", "D1", lambda lay, tmp: _on_origin(lay, tmp, summary="Ship B instead?")), 409),
     "options_changed_on_origin": (("A", "ship A", "D1", _options_changed_on_origin), 400),
     "not_a_label": (("C", "ship C", "D1", None), 400),
     "unknown_id": (("A", "ship A", "D9", None), 400),
@@ -281,6 +285,29 @@ def test_an_answer_refusal_records_nothing(tmp_path: Path, monkeypatch, case: st
     before = lay.snapshot()
     r = answer(client(), eid, option, words)
     assert r.status_code == status, r.text
+    assert r.json()["status"] == "pending"
+    assert lay.snapshot() == before
+
+
+def test_changed_criterion_keeps_the_displayed_question_open(tmp_path: Path, monkeypatch) -> None:
+    lay = layout(tmp_path, monkeypatch)
+    chunk = "roadmap/phases/M1.json"
+    graph = json.loads((lay.run / chunk).read_text())
+    node = graph["nodes"][0]
+    node["acceptance"][1] = "human: choose the format"
+    lay.on_dev(chunk, json.dumps(graph), "ask about the format")
+    with_questions(lay, question("D1", kind="human-action", criterion="A2"))
+    c = client()
+    report = c.get("/api/grind-status", params={"until": "M1.1"}).json()
+    entry, = report["decisions"]["ledger"]
+    node["acceptance"][1] = "human: choose the retention period"
+    lay.on_dev(chunk, json.dumps(graph), "replace the criterion")
+    before = lay.snapshot()
+    response = c.post("/api/pm-decisions", headers={DECISION_CODE_HEADER: CODE}, json={
+        "kind": "answer", "id": entry["id"], "expect": entry["request_digest"],
+        "option": "A", "words": "use the first format",
+    })
+    assert response.status_code == 409 and response.json()["status"] == "pending"
     assert lay.snapshot() == before
 
 
@@ -293,16 +320,22 @@ def _second_block(lay: Layout, _tmp: Path) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("case", ["empty_words", "multiline_words", "stale_commit", "stale_settles"])
+@pytest.mark.parametrize("case", ["empty_words", "multiline_words", "stale_commit", "stale_settles", "missing_digest"])
 def test_an_approval_refusal_records_nothing(tmp_path: Path, monkeypatch, case: str) -> None:
     lay = layout(tmp_path, monkeypatch)
     block(lay)
     c = client()
-    offer = leaf_offer(c)
+    report = c.get("/api/grind-status", params={"until": "M1.1"}).json()
+    offer = next(item for item in report["held"] + report["active"] if item["id"] == "M1.1")
+    digest = next(g["member_digests"]["M1.1"] for g in report["groups"] if "member_digests" in g)
     {"stale_commit": _moved, "stale_settles": _second_block}.get(case, lambda *_a: None)(lay, tmp_path)
     before = lay.snapshot()
     words = {"empty_words": "", "multiline_words": "false\r\nalarm"}.get(case, "false alarm")
-    r = approve(c, offer, words=words)
+    r = c.post("/api/pm-decisions", headers={DECISION_CODE_HEADER: CODE}, json={
+        "kind": "approve-over-block", "node_id": offer["id"], "commit": offer["commit"],
+        "settles": offer["settles"], "words": words, "expect": None if case == "missing_digest" else digest,
+    })
+    assert r.json()["status"] == "pending"
     assert r.status_code == (400 if case.endswith("_words") else 409), r.text
     assert lay.snapshot() == before
 
@@ -348,4 +381,5 @@ def test_a_refused_push_records_nothing(tmp_path: Path, monkeypatch) -> None:
     before = lay.snapshot()
     r = approve(c, offer)
     assert r.status_code == 400 and "git push origin" in r.json()["detail"], r.text
+    assert r.json()["status"] == "pending"
     assert lay.snapshot() == before and c.get("/api/health").status_code == 200

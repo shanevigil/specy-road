@@ -62,7 +62,7 @@
       "claimed": true,
       "status": "Not Started",
       "review": "waiting",
-      "commit": "fedcba9876543210fedcba9876543210fedcba98",
+      "commit": "60d23182d7119395b6e7b9af0de1bbf1991158f6",
       "can_approve_over_block": false,
       "settles": [
         "approval shortfall: need 1, have 0"
@@ -143,7 +143,8 @@
         "default_if_unanswered": "json after the deadline",
         "needed_by": null,
         "pros_cons": "not recorded: the decisions schema has no field for them",
-        "ledger": "shared"
+        "ledger": "shared",
+        "request_digest": "d906332a2d500b30ce381bbd5f1a99a18fe792b274b5965a7194a2984bc6a2ea"
       }
     ],
     "ledger_outside_scope": [
@@ -193,5 +194,78 @@
       "record": "work/brainstorm-broken.yaml",
       "field": "unreadable: cannot read work/brainstorm-broken.yaml: while parsing a flow node"
     }
-  ]
+  ],
+  "groups": [
+    {
+      "request": {
+        "version": 1,
+        "items": [
+          {
+            "action": "leaf-outcome",
+            "node_key": "e84e5339-ce8c-5b30-9774-11b8746755a8",
+            "source_ref": "refs/heads/dev",
+            "item_key": "e84e5339-ce8c-5b30-9774-11b8746755a8",
+            "claim_branch": "feature/rm-m1-3",
+            "effect": {
+              "candidate": "60d23182d7119395b6e7b9af0de1bbf1991158f6",
+              "disposition": "approve",
+              "limits": [],
+              "blocks": [],
+              "need": 1,
+              "have": 0
+            },
+            "material": {
+              "node": "M1.3",
+              "title": "Leaf M1.3",
+              "contract": [
+                "it works"
+              ],
+              "policy_digest": "c862cb67c540a9795a49f0bfaf3afbff283a561bb6f2a6d72523d71d9e189af7",
+              "evidence": [],
+              "sheet": "planning/M1.3.md",
+              "tier": null,
+              "eligible": [],
+              "project": "b0356a675a7e5e9cd0a225dc75c12bfdf42802b3",
+              "approvals": [],
+              "signed": false,
+              "verifier": [],
+              "strong": [],
+              "policy_pin": null,
+              "would_pass": true
+            }
+          }
+        ],
+        "skips": []
+      },
+      "request_digest": "487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f",
+      "argv": [
+        "specy-road",
+        "review",
+        "operator-decision",
+        "M1.3",
+        "--decision",
+        "approve",
+        "--repo-root",
+        "/project",
+        "--expect",
+        "487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f"
+      ],
+      "lines": [
+        "Context: M1.3 Leaf M1.3 (feature/rm-m1-3 @ 60d23182d7119395b6e7b9af0de1bbf1991158f6)",
+        "Passing reviews: 0/1.",
+        "Counted reviewers: none",
+        "Eligible reviewers: none",
+        "What changed: src/M1.3.py | 1 +\n 1 file changed, 1 insertion(+)",
+        "Sources: b0356a675a7e5e9cd0a225dc75c12bfdf42802b3 to 60d23182d7119395b6e7b9af0de1bbf1991158f6. pat: work on m1-3",
+        "Reason: Reason not recorded.",
+        "Effect: record approve. Gate after settlement: met.",
+        "Alternative: keep reviewing. Cancel before publication to leave the ledger unchanged.",
+        "specy-road review operator-decision M1.3 --decision approve --repo-root /project --expect 487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f"
+      ],
+      "member_digests": {
+        "M1.3": "487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f"
+      }
+    }
+  ],
+  "offer_errors": []
 }
