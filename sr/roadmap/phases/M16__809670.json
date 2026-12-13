@@ -80,7 +80,9 @@
         "tests/repo/test_enforced_rules_pointers.py",
         "tests/flows/registry/test_integrity_gate.py",
         "specy_road/bundled_scripts/grind_session_args.py",
-        "tests/flows/finish/test_finish_land_roadmap_graph.py"
+        "tests/flows/finish/test_finish_land_roadmap_graph.py",
+        "docs/terminology.md",
+        "tests/parity/process/golden/two_roots.txt"
       ],
       "type": "task"
     },
