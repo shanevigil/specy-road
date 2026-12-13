@@ -133,7 +133,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.56` Review and validation recognize same-repository worktrees, and the agent load order renders correctly `nested-repo-warning-and-load-order` — task — **Complete**
     - `M16.8.58` Reserve review for agents and approval for people throughout the toolkit `terms-list` — task — **Not Started**
     - `M16.8.59` File agent verdicts as pass or block and preserve historical evidence `verdict-pass-block` — task — **Not Started**
-    - `M16.8.62` Gate: naming experiment complete and command mapping recorded `naming-mapping-gate` — gate — **Not Started**
+    - `M16.8.62` Gate: naming experiment complete and command mapping recorded `naming-mapping-gate` — gate — **Complete**
     - `M16.8.61` Apply the maintainer's chosen command and argument names `command-names` — task — **Not Started**
     - `M16.8.63` Finish lands a reviewed fix on the same leaf after a failed landing `retry-reviewed-finish` — task — **Not Started**
     - `M16.8.64` Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass `guidance-bypass-routing` — task — **Not Started**
@@ -364,7 +364,6 @@ Work behind these is deliberately held back until they clear.
 - `M16.8.6 Gate: the maintainer has tried the release candidate in their dependent projects` — **Not Started**
 - `M16.8.9 Gate: ready to tag 0.3.1` — **Not Started**
 - `M16.8.10 Gate: 0.3.1 tagged` — **Not Started**
-- `M16.8.62 Gate: naming experiment complete and command mapping recorded` — **Not Started**
 - `M22.94 Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed` — **Not Started**
 - `M22.95 Gate: first release published from the public repository` — **Not Started**
 - `M23.2 Gate: the release that shipped the M16 aliases is out and the maintainer closes the alias window` — **Not Started**
