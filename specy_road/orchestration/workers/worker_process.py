@@ -207,7 +207,17 @@ def _harness_observation(rec: WorkerRecord) -> tuple[str, str]:
 
 
 def harness_alive(rec: WorkerRecord) -> bool:
-    """The recorded harness or group survives, or cannot be ruled out."""
+    """Return whether the recorded harness or its group may still be alive.
+
+    In the launcher's process scope, a matching start time identifies the harness
+    even after the wrapper exits. Other live processes count by group membership:
+    the wrapper started a session with its PID as the group ID, and a new session
+    leader can reuse that ID only after the entire group is gone.
+
+    Unknown liveness also returns True to retain ownership. This can happen when
+    the observer cannot establish the launch scope, verify the harness start time,
+    or enumerate the group. Signalling requires separate identity verification.
+    """
     if not (rec.pgid or rec.harness_pid):
         return False
     return (_scope_observation(rec) or _harness_observation(rec))[0] != "gone"
