@@ -68,6 +68,7 @@ entries:
       - tests/fixtures/orchestration_snapshot_v2.json
       - docs/pm-gui.md
       - tests/support/extracted/gui_app_pm_decisions.py
+      - tests/parity/orchestration_state/golden/
     started: '2026-12-13'
     owner: savigil
     implementation_review: pending
