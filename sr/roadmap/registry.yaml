@@ -30,4 +30,5 @@ entries:
       - tests/parity/orchestration_state/golden/
     started: '2026-12-13'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-13T23:27:52+00:00'
