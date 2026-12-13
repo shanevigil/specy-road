@@ -6,6 +6,7 @@ from tests.support import REPO
 import importlib
 import json
 import os
+import shlex
 import shutil
 import sys
 import time
@@ -130,11 +131,17 @@ def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(tmp
     head = git(repo, "rev-parse", "HEAD")
     rca = write_rca(repo, record(2, [item_fn(head[:12])]))
     capsys.readouterr()
-    assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 0
+    assert run("review", "status", "M1.1", "--json", "--repo-root", str(repo)) == 1
+    groups = json.loads(capsys.readouterr().out)["groups"]
+    offered, = [g for g in groups if g["request"]["items"][0]["action"] == "defer-findings"]
+    assert run(*offered["argv"][1:]) == 0
     published = git(repo, "rev-parse", "dev")
     graph = json.loads(git(repo, "show", "dev:roadmap/phases/M1.json"))
     new = next(n for n in graph["nodes"] if n["id"] != "M1.1")
-    assert new.get("parent_id") == NODE["parent_id"] and new["id"] in capsys.readouterr().out
+    shown = capsys.readouterr().out
+    assert new.get("parent_id") == NODE["parent_id"] and new["id"] in shown
+    assert all(label in shown for label in ("Context:", "What changed:", "Reason:", "Effect:", "Alternative:"))
+    command, = [line for line in shown.splitlines() if line.startswith("specy-road review defer ")]
     assert (new["title"], new["acceptance"], new["status"]) == (
         "Handle CRLF input", ["CRLF input parses like LF"], "Not Started")
     paths = git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", published).splitlines()
@@ -143,6 +150,8 @@ def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(tmp
     entry = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"][0]
     assert (entry["kind"], entry["node"], entry["status"]) == ("decision", "M1.1", "closed")
     assert (entry["channel"], entry["decided_by"]) == ("terminal", "operator")
+    assert shlex.split(command) == ["specy-road", "review", "defer", "M1.1", "--rca", rca.name,
+                                    "--repo-root", str(repo), "--expect", entry["approval"]["request_digest"]]
     effect = entry["approval"]["effect"]
     finding, = effect["findings"]
     assert (effect["round"], finding["commit"], finding["followup_key"]) == (2, head, new["node_key"])

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """CLI for `specy-road review status|packet|record|delegate` and `specy-road ready`.
 
-``review status`` is what a coordinator polls: for each node with a
-``work/reviews/<NODE_ID>/`` directory it reports the READY hand-off, every
+``review status`` reports registered claims and nodes with a handoff directory.
+For each it reports the READY hand-off, every
 review record, and whether the review policy is met at the commit under
 review. Given one node it also prints what ``review list`` printed that the report above does not
 (each record's commit, stale and invalid records, RCA records, the gate line), and ``--json`` adds
@@ -16,7 +16,7 @@ deferral (:mod:`review_defer_cli`, human-only). ``review accept-policy`` accepts
 change made since the claim (:mod:`review_policy_pin`, human-only); ``--all-open`` confirms the
 readable changes in one integration commit and names each unavailable claim branch. Skips with nothing to accept exit 1. ``review
 operator-decision`` records an operator's decision about the review gate, or the coordinator's acceptance with
-limits under a standing operator rule (:mod:`specy_road.review_override`, coordinator only).
+limits under a standing operator rule (:mod:`specy_road.review_override`).
 ``review record`` validates one reviewer's notes, fills in the family from the roster, labels
 same-family independence, and files the record as ``REVIEW-<model>.md`` beside the READY file,
 keeping a copy under ``history/``. It refuses a passing review whose findings or notes name a defect with
@@ -35,6 +35,7 @@ import argparse
 import contextlib
 import io
 import json
+import shlex
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,7 +71,7 @@ from specy_road.review_override import (
     ACCEPT_WITH_LIMITS,
     APPROVE,
     _coordinator_problem,
-    publish_settlement,
+    publish_settlement, leaf_member, outcome_group, publish_leaf_group, outcome_receipt,
     blocks_to_settle,
     recorder,
     role_refusal,
@@ -376,31 +377,76 @@ def _status_or_error(root: Path, nid: str, ref: str | None = None) -> dict[str, 
         return {"node_id": nid, "state": "error", "error": msg}
 
 
+def open_outcome_groups(root, selected, disposition=APPROVE):
+    """Read scoped active claims without creating handoff directories or fetching refs."""
+    from specy_road.operator_decision import committed_yaml
+    from specy_road.review_target import full_sha
+    from specy_road.review_policy_pin import policy_source
+
+    ref, _ = policy_source(root)
+    oid = full_sha(root, ref) if ref else None
+    if not oid:
+        return [], [], []
+    ids = [c["node_id"] for c in committed_yaml(root, oid, "roadmap/registry.yaml").get("entries") or []]
+    members, errors, pins = [], [], []
+    for nid in sorted(set(ids) if selected is None else set(ids).intersection(selected)):
+        try:
+            member = leaf_member(root, nid, ref, oid, disposition)
+            if member[2].policy_pin:
+                pins.append(nid)
+            if not member[2].passed:
+                members.append(member)
+        except (ValueError, ReviewTargetError) as exc:
+            errors.append(f"{nid}: {exc}")
+    groups = [outcome_group(root, members, disposition)] if members else []
+    if pins:
+        from specy_road.operator_prompt import policy_status
+        try:
+            groups.extend(policy_status(root, pins))
+        except (ValueError, ReviewTargetError) as exc:
+            errors.append(str(exc))
+    from specy_road.operator_prompt import criterion_status
+    from specy_road.review_defer_cli import deferral_status
+    try:
+        groups.extend(criterion_status(root, selected, ref, oid))
+        groups.extend(deferral_status(root, sorted(set(ids) if selected is None else selected), ref, oid))
+    except (ValueError, ReviewTargetError) as exc:
+        errors.append(str(exc))
+    return ids, groups, errors
+
+
 def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
     """The hand-off report; with ``records`` and one node, ``review list``'s lines and payload
     too."""
     root = resolve_repo_root(ns)
-    if ns.ref and not ns.node_id:
-        return _fail("--ref names one node's branch or commit; give the node id too", 2)
-    node_ids = [ns.node_id] if ns.node_id else node_ids_with_reviews(root)
+    selected = ns.node_id if records else ([ns.node_id] if ns.node_id else [])
+    if ns.ref and len(selected) != 1:
+        return _fail("--ref names one node's branch or commit; give one node id", 2)
+    claims, groups, errors = open_outcome_groups(root, selected or None, ns.decision) if records and not ns.ref else ([], [], [])
+    node_ids = selected or sorted(set(node_ids_with_reviews(root)).union(claims))
+    single = selected[0] if len(selected) == 1 else None
     out = [_status_or_error(root, nid, ns.ref) for nid in node_ids]
     sessions = list_sessions(root)
     workers = list_records(root, active_only=True)
     if ns.json:
         payload = {"sessions": [s.to_dict() for s in sessions], "workers": [w.to_dict() for w in workers],
                    "nodes": out, "orphaned_claims": orphaned_claims(root)}
-        if records and ns.node_id:
-            payload["records"] = review_list_payload(root, ns.node_id, ns.ref)
+        if records:
+            payload.update(groups=groups, offer_errors=errors)
+        if records and single:
+            payload["records"] = review_list_payload(root, single, ns.ref)
         print(json.dumps(payload, indent=2))
     else:
         lines = _handoff_lines(root, out, sessions, workers)
-        if records and ns.node_id:
+        if records and single:
             seen = {line.strip() for line in lines}
-            lines += [line for line in _review_list_lines(root, ns.node_id, ns.ref) if line.strip() not in seen]
-        print("\n".join(lines))
+            lines += [line for line in _review_list_lines(root, single, ns.ref) if line.strip() not in seen]
+        for group in groups:
+            lines.extend(group["lines"])
+        print("\n".join([*lines, *errors]))
     # A sweep only reports. For one named node a polling script reads the exit:
     # 0 gate met (or Complete), 1 not met, 2 undeterminable; `state` says which.
-    return _EXIT.get(out[0]["state"], 1) if ns.node_id else 0
+    return _EXIT.get(out[0]["state"], 1) if single else 0
 
 
 def _handoff_lines(root: Path, out: list[dict[str, Any]], sessions: list[Any], workers: list[Any]) -> list[str]:
@@ -601,15 +647,19 @@ def add_accept_policy_parser(rsub: Any) -> None:
 def _form_problem(ns: argparse.Namespace) -> str | None:
     """Why the flags are neither the operator form (``--quote``) nor the coordinator form
     (``--rule``)."""
+    if ns.rule is not None and not ns.rule.strip():
+        return "--rule needs a standing-rule ID"
     if ns.rule is None:
         if ns.rca or ns.alignment or ns.limit:
             return "--rca, --alignment and --limit belong to the coordinator form (--rule)"
-        if not (ns.quote or "").strip():
+        if ns.quote is not None and not ns.quote.strip():
             return "--quote is empty: give the operator's words as they said them, or the coordinator form --rule"
     elif ns.quote is not None:
         return "--quote and --rule are two forms; give one"
     elif ns.decision != ACCEPT_WITH_LIMITS:
         return f"the coordinator form (--rule) records only --decision {ACCEPT_WITH_LIMITS}"
+    if ns.rule is None and ns.quote is None:
+        return "--session belongs to a quoted or standing-rule decision" if ns.session is not None else None
     if not (ns.session or "").strip():
         return "--session is empty: name the session the operator decided in"
     return None
@@ -621,6 +671,24 @@ def cmd_operator_decision(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
     if why := _form_problem(ns):
         return _fail(why)
+    if len(set(ns.node_ids)) != len(ns.node_ids):
+        return _fail("give each leaf only once", 2)
+    if ns.quote is not None and not ns.expect:
+        remedy = ["specy-road", "review", "status", *ns.node_ids, "--decision", ns.decision,
+                  "--repo-root", str(root.resolve())]
+        return _fail("a quoted decision requires --expect; inspect the offer: " + shlex.join(remedy))
+    if not ns.rule:
+        try:
+            return _operator_group(root, ns)
+        except (ValueError, ReviewTargetError, review_lock.ReviewRunBusy, safe_write.SafeWriteError) as exc:
+            return _fail(str(exc))
+    if len(ns.node_ids) != 1 or ns.expect:
+        return _fail("--rule requires one leaf and does not take --expect", 2)
+    ns.node_id = ns.node_ids[0]
+    return _standing_rule_decision(root, ns)
+
+
+def _standing_rule_decision(root, ns):
     ns.source_ref, why = integration_preflight(root)
     if why:
         return _fail(why)
@@ -635,11 +703,9 @@ def cmd_operator_decision(ns: argparse.Namespace) -> int:
     gate = evaluate_gate(root, t.node, t.commit, branch=(t.entry or {}).get("branch"))
     sha = gate.commit
     blocks = blocks_to_settle(root, gate, sha)
-    cited: list[dict[str, str]] = []
-    if ns.rule:
-        why, cited = _coordinator_problem(root, ns, gate, t.node, blocks)
-        if why:
-            return _fail(why)
+    why, cited = _coordinator_problem(root, ns, gate, t.node, blocks)
+    if why:
+        return _fail(why)
     landed, settles = publish_settlement(root, ns, gate, t.node, (t.entry or {}).get("branch"), who, cited)
     if landed.error:
         return _fail(landed.error)
@@ -648,13 +714,72 @@ def cmd_operator_decision(ns: argparse.Namespace) -> int:
     return 0
 
 
+def _operator_group(root, ns):
+    from specy_road.review_target import full_sha
+
+    direct = ns.quote is None
+    if direct and (not sys.stdin.isatty() or review_caller.direct_person_refusal(root)):
+        return _fail("direct confirmation requires a person's own interactive terminal")
+    ref, why = integration_preflight(root)
+    if why:
+        return _fail(why)
+    oid = full_sha(root, ref)
+    who = recorder(root)
+    members = [leaf_member(root, nid, ref, oid, ns.decision, ns.expect) for nid in ns.node_ids]
+    group = outcome_group(root, members, ns.decision)
+    if ns.expect is not None and ns.expect != group["request_digest"]:
+        return _fail("the request digest differs; inspect the current decision offer")
+    if prior := outcome_receipt(root, oid, group):
+        return _report_group(root, prior, group)
+    if direct:
+        ns.quote = _confirm_group(group, ref, who)
+        if ns.quote is None:
+            print("Cancelled. Nothing recorded.")
+            return 0
+        ns.session = "interactive terminal"
+    with contextlib.ExitStack() as locks:
+        for nid in sorted(ns.node_ids):
+            locks.enter_context(review_lock.review_run_lock(reviews_dir(root, nid), wait=review_lock.FILING_WAIT))
+        result = publish_leaf_group(root, ns, ref, group["request_digest"],
+                                    "terminal" if direct else "coordinator-transcription", who)
+    if result.error:
+        return _fail(result.error)
+    return _report_group(root, result, group)
+
+
+def _confirm_group(group, ref, who):
+    """Read the person's response once, after presenting the full publication scope."""
+    print(*group["lines"], sep="\n")
+    print(f"Your words will be published on {ref}, recorded by {who}.")
+    try:
+        reply = input("Type accept followed by your words for the shared ledger, or q to cancel: ").strip()
+    except EOFError:
+        return None
+    if not reply or reply == "q":
+        return None
+    verb, _, words = reply.partition(" ")
+    if verb != "accept":
+        raise ValueError("expected accept or q")
+    return words.strip() or verb
+
+
+def _report_group(root, result, group):
+    ids = ", ".join(i["material"]["node"] for i in group["request"]["items"])
+    print(f"[ok] decision {result.entry['id']} published on {result.where} at {result.commit} | "
+          f"{ids} | request {group['request_digest']} | stamps pending")
+    print(shlex.join(["specy-road", "mark-implementation-reviewed", "--yes", "--recorded-batch",
+                      result.commit, "--repo-root", str(root.resolve())]))
+    return 0
+
+
 def add_operator_decision_parser(rsub: Any) -> None:
-    sp = rsub.add_parser("operator-decision", help="Coordinator: publish the operator's decision for the "
-                                                   "commit under review, or accept with limits under a standing rule")
-    sp.add_argument("node_id")
+    sp = rsub.add_parser("operator-decision", help="Confirm a leaf decision group directly or record a quoted decision; "
+                                                   "accept one leaf with limits under a standing rule")
+    sp.add_argument("node_ids", nargs="+", metavar="NODE_ID")
+    sp.add_argument("--expect", metavar="HASH", help="Bind the displayed group; required with --quote")
     sp.add_argument("--decision", required=True, choices=[APPROVE, ACCEPT_WITH_LIMITS])
     sp.add_argument("--quote", help="The operator's words, as they said them (operator form)")
-    sp.add_argument("--session", required=True, help="The session the operator decided in, recorded with the published quote")
+    sp.add_argument("--session", help="Session locator; required with --quote or --rule")
     sp.add_argument("--rule", metavar="ID", help="Coordinator form: an open standing-rule entry in "
                                                  "roadmap/decisions.yaml; only --decision accept-with-limits")
     sp.add_argument("--rca", action="append", default=[], metavar="MODEL=PATH",
@@ -671,7 +796,12 @@ def _add_status_parser(subparsers: Any, about: str, func: Any) -> None:
     """``review status`` and its deprecated alias ``handoff status``: one node or every node,
     ``--json``, ``--ref``."""
     st = subparsers.add_parser("status", help=about)
-    st.add_argument("node_id", nargs="?", help="One node (default: every node under work/reviews/)")
+    if func is cmd_review_status:
+        st.add_argument("node_id", nargs="*", metavar="NODE_ID", help="Selected nodes (default: all open claims and handoffs)")
+        st.add_argument("--decision", choices=[APPROVE, ACCEPT_WITH_LIMITS], default=APPROVE,
+                        help="Disposition for the displayed operator offer")
+    else:
+        st.add_argument("node_id", nargs="?", help="One node (default: every node under work/reviews/)")
     add_json_arg(st, help="Machine-readable output for polling")
     add_ref_arg(st)
     add_repo_root_arg(st)
@@ -710,7 +840,7 @@ def build_parser() -> argparse.ArgumentParser:
     review = sub.add_parser("review", help="Manage agent review records and publish operator decisions")
     rsub = review.add_subparsers(dest="review_cmd", required=True)
     _add_status_parser(rsub, "Report hand-offs, review records (verdict, commit, family), and whether review "
-                             "policy is met; reads only", cmd_review_status)
+                             "policy is met; display grouped operator commands without writing", cmd_review_status)
     _add_packet_parser(rsub)
     rec = rsub.add_parser("record", help="Validate a reviewer's notes and file them as a review record")
     rec.add_argument("node_id")

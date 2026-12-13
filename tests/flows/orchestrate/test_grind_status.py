@@ -314,8 +314,9 @@ def test_a_blocked_claimed_leaf_says_whether_the_pm_can_approve_over_the_block(
     assert leaf["settles"] == [block_item("opus", head, findings), shortfall_text(*shortfall)]
 
 
-def test_status_runs_no_trial_merge_and_handoff_still_reports_the_conflict(tmp_path: Path, capsys) -> None:
-    repo = make_review_repo(tmp_path)
+def test_status_runs_no_trial_merge_and_handoff_still_reports_the_conflict(tmp_path_factory, capsys) -> None:
+    # The report includes an absolute checkout selector; keep its path independent of the test name.
+    repo = make_review_repo(tmp_path_factory.mktemp("conflict"))
     diverge(repo, "code")
     capsys.readouterr()
     with pytest.raises(SystemExit):
@@ -527,7 +528,7 @@ def test_status_fetches_nothing_and_writes_only_the_history_cache(tmp_path: Path
 def test_json_is_one_object_naming_its_checkout(tmp_path: Path, capsys) -> None:
     repo = make_repo(tmp_path, SCOPE_GRAPH)
     r = status(repo, capsys, "--until", "M1.1")
-    assert set(r) == {"generated_at", "source", "goal", "scope", "totals", "held", "active", "ready", "waiting",
+    assert set(r) == {"groups", "offer_errors", "generated_at", "source", "goal", "scope", "totals", "held", "active", "ready", "waiting",
                       "awaiting_merge", "not_pickable", "estimate", "decisions", "sessions", "missing"}
     assert set(r["estimate"]) == {"method", "inputs", "earliest", "latest", "reason"}
     assert set(r["decisions"]) == {"ledger", "ledger_outside_scope", "held", "gui_pending"}

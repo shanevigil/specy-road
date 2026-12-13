@@ -11,7 +11,7 @@ from pathlib import Path
 from specy_road.git_subprocess import git_text
 from specy_road.operator_decision import (
     build_approval, canonical_digest, committed_claim, committed_root_commit, committed_yaml,
-    integration, newest_registration_commit,
+    criterion_material, integration, newest_registration_commit,
 )
 from specy_road.orchestration.records.decision_publication import (
     commit_ledger_entry, integration_destination, recorder,
@@ -24,7 +24,7 @@ from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate, reviewer_reasons
 from specy_road.review_lock import FILING_WAIT, review_run_lock
 from specy_road.review_policy_pin import (
-    _asked_because, _pin_state, policy_changes, policy_digest, read_acceptance,
+    _asked_because, _pin_state, policy_changes, policy_digest, policy_source, read_acceptance,
 )
 from specy_road.review_target import ReviewTargetError, default_ref, full_sha, reviewed_commit
 
@@ -167,28 +167,58 @@ def _display(root, offer, ids, override):
     for lines, names in sorted(offer.groups.items(), key=lambda pair: min(pair[1])):
         print(", ".join(names) + ":")
         print(*lines, sep="\n")
+    group = _policy_card(root, offer, ids, override)
+    print(*group["lines"], sep="\n")
+
+
+def _policy_card(root, offer, ids, override):
+    """Render the canonical items and the exact command that confirms this selection."""
+    lines = []
     for item in offer.request["items"]:
         material, effect = item["material"], item["effect"]
-        print(f"{material['node']} {material['title']} ({item['claim_branch']} @ {item['registration_commit']})")
-        print(f"Pinned source {effect['policy_source']}: {effect['old_digest']} -> {effect['new_digest']}")
+        strength, count, reviewers, gate = material["consequences"][1:]
+        lines.extend([f"{material['node']} {material['title']}",
+                      f"Context: {item['claim_branch']} @ {item['registration_commit']}. {reviewers}",
+                      f"Sources: pinned policy {effect['policy_source']}; "
+                      f"{effect['old_digest']} -> {effect['new_digest']}"])
         for change in material["changes"]:
             subject = git_text(["show", "-s", "--format=%s", change["commit"]], root)
             body = git_text(["show", "-s", "--format=%b", change["commit"]], root)
             values = [json.dumps(change[k], sort_keys=True, ensure_ascii=False) for k in ("old", "new")]
-            print(f"  {change['key'].replace(' ', '.', 1)}: {values[0]} -> {values[1]} "
-                  f"at {change['commit']}: {subject}")
-            print(body or "Reason not recorded.")
-        print("Eligible reviewers:", ", ".join(material["eligibility"]) or "none")
-        # The persisted count is part of the request digest. Translate only its display label.
-        strength, count, reviewers, gate = material["consequences"][1:]
-        print(strength, count.replace(" approvals.", " passing reviews."), reviewers, gate, sep="\n")
-    print(f"Request digest: {offer.digest}")
+            lines.append(f"What changed: {change['key'].replace(' ', '.', 1)}: {values[0]} -> {values[1]}")
+            lines.append(f"Reason: integration commit {change['commit']} — {subject}. "
+                         f"{body or 'Reason not recorded.'}")
+        lines.extend(["Eligible reviewers: " + (", ".join(material["eligibility"]) or "none"),
+                      f"Effect: use the displayed policy for this claim. {strength}",
+                      count.replace(" approvals.", " passing reviews."), gate,
+                      "Alternative: leave the pin in place. Press Enter to cancel."])
+    lines.append(f"Request digest: {offer.digest}")
+    command = ["specy-road", "review", "accept-policy", *(sorted(set(ids)) or ["--all-open"])]
+    if override:
+        command += ["--ref", override]
+    command.extend(["--repo-root", str(root.resolve()), "--expect", offer.digest])
     if offer.approvals:
-        command = ["specy-road", "review", "accept-policy", *(sorted(set(ids)) or ["--all-open"])]
-        if override:
-            command += ["--ref", override]
-        print(shlex.join([*command, "--repo-root", str(root.resolve()), "--expect", offer.digest]))
+        lines.append(shlex.join(command))
+    return {"request": offer.request, "request_digest": offer.digest, "lines": lines, "argv": command}
 
+
+def policy_status(root: Path, ids: list[str]) -> list[dict]:
+    """Reconstruct pending, scoped policy cards without fetching or prompting."""
+    if not ids:
+        return []
+    ref, error = policy_source(root)
+    if error:
+        raise ValueError(error)
+    if not ref:
+        return []
+    oid = full_sha(root, ref)
+    offer = _scan(root, ref, oid, ids, None)
+    if not offer.approvals:
+        return []
+    pending = [item["material"]["node"] for item in offer.request["items"]]
+    if set(ids) != set(pending):
+        offer = _scan(root, ref, oid, pending, None)
+    return [_policy_card(root, offer, pending, None)]
 
 
 def _append_batch(project, root, approvals):
@@ -268,3 +298,41 @@ def _publish_offer(root, ref, offer, ids, override):
         raise ValueError(landed.error)
     _receipt(root, landed.commit, landed.entry, ref)
     return 0
+
+def criterion_card(root, target, material, proposed, digest, ref):
+    """Present the question with the same prefilled answer and digest as its retry."""
+    entry_id, criterion = target["id"], target["criterion"]
+    lines = [f"Context: {target['node']} {criterion}: {material['criterion_text']}",
+             f"Sources: {entry_id} in {ref or 'local ledger'} — {target['summary']}",
+             f"What changed: closing {entry_id} records your choice for {criterion}.",
+             f"Reason: {target['why_now']}"]
+    lines.extend(f"Option: {option['label']} — {option['effect']}" for option in target["options"])
+    lines.extend([f"Recommendation: {target['recommendation']} — {target['recommendation_reason']}",
+                  f"Effect: your answer resolves {criterion}. Alternative: leave {entry_id} open "
+                  f"({target['default_if_unanswered']}). Press Enter to cancel."])
+    command = ["specy-road", "decisions", "close", entry_id, "--repo-root", str(root.resolve())]
+    if proposed is not None:
+        command.extend(["--answer", proposed])
+    if digest:
+        command.extend(["--expect", digest])
+    return {"request_digest": digest, "lines": [*lines, shlex.join(command)], "argv": command}
+
+
+def criterion_status(root, selected, ref, oid):
+    """Reconstruct open shared criterion offers from their immutable integration entries."""
+    groups = []
+    for entry in committed_decisions(root, oid)["entries"]:
+        if entry["status"] != "open" or not entry.get("criterion"):
+            continue
+        if selected is not None and entry["node"] not in selected:
+            continue
+        material = criterion_material(root, entry, oid)
+        approval = build_approval(action="criterion-answer", node_key=material["node_key"],
+                                  claim_branch=material.pop("claim_branch"),
+                                  registration_commit=material.pop("registration_commit"),
+                                  source_ref=ref, observed_oid=oid, item_key=entry["id"], material=material,
+                                  effect={"criterion": entry["criterion"]},
+                                  recorder="", quote="", locator="terminal")
+        card = criterion_card(root, entry, material, None, approval["request_digest"], ref)
+        groups.append({**card, "request": approval["request"]})
+    return groups

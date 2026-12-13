@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import shlex
 from pathlib import Path
 
@@ -100,8 +101,75 @@ def test_plain_solo_decision_publishes_and_stamps(tmp_path: Path, monkeypatch, c
     assert not review_path(repo, "M1.1", "human").exists()
     entry, = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"]
     assert entry["approval"]["quote"] == "accept"
+    account = (repo / "work/implementation-summary-M1.1.md").read_bytes()
+    assert entry["approval"]["provenance"] == [{"source_class": "executor’s local account, uncommitted",
+                                                "byte_digest": hashlib.sha256(account).hexdigest()}]
     assert _review_state(repo) == "approved"
     assert "Reviewed-by: human" not in git(repo, "log", "-1", "--format=%B")
+
+
+def test_recorded_batch_resumes_a_claim_from_another_checkout(tmp_path: Path, monkeypatch, capsys) -> None:
+    from specy_road import review_lock
+    from specy_road.review_override import over_block_preflight, record_over_block
+    from tests.support.review import make_layout_finish_repo
+
+    top, repo = make_layout_finish_repo(tmp_path, "nested")
+    checkout = tmp_path / "coordinator"
+    git(top, "worktree", "add", "-q", str(checkout), "dev")
+    coordinator = checkout / repo.relative_to(top)
+    branch = "feature/rm-thing"
+    before = git(repo, "rev-parse", "HEAD")
+    gate = evaluate_gate(repo, NODE, before, branch=branch)
+    gate, ref, why = over_block_preflight(repo, NODE, gate, branch)
+    assert not why
+    result = record_over_block(repo, NODE, gate, ref, "I accept the shortfall", branch, session="test terminal")
+    assert not result.landed.error
+    oid = result.landed.commit
+    args = ("--yes", "--recorded-batch", oid)
+
+    assert _run(coordinator, "--recorded-batch", oid) == 2
+    assert _run(coordinator, "--yes", "--recorded-batch", before) == 1
+    side = git(coordinator, "commit-tree", f"{oid}^{{tree}}", "-p", f"{oid}^", "-m", "a copy of the receipt")
+    git(coordinator, "merge", "-q", "--no-ff", "-m", "merge independent work", side)
+    handoff = reviews_dir(repo, "M1.1")
+    assert not handoff.exists()
+    assert _run(coordinator, "--yes", "--recorded-batch", side, "--allow-missing-summary") == 1
+    assert not handoff.exists() and git(repo, "rev-parse", "HEAD") == before
+    commit_file(coordinator, "doc.txt", "separate change", "document usage")
+    integration_tip = git(coordinator, "rev-parse", "HEAD")
+    assert _run(coordinator, "--yes", "--recorded-batch", integration_tip) == 1
+    git(repo, "switch", "-q", "--detach")
+    assert _run(coordinator, *args) == 1
+    assert "no checked-out worktree" in capsys.readouterr().out
+    git(repo, "switch", "-q", branch)
+    duplicate = tmp_path / "duplicate"
+    git(repo, "worktree", "add", "-q", "--force", str(duplicate), branch)
+    assert _run(coordinator, *args, "--allow-missing-summary") == 1
+    assert "checked out in multiple worktrees" in capsys.readouterr().out
+    assert not handoff.exists() and git(duplicate, "rev-parse", "HEAD") == before
+    git(duplicate, "switch", "-q", "--detach")
+    monkeypatch.setattr(review_lock, "FILING_WAIT", 0)
+    with review_lock.review_run_lock(reviews_dir(repo, "M1.1")):
+        assert _run(coordinator, *args, "--allow-missing-summary") == 1
+    assert "holds work/reviews/M1.1" in capsys.readouterr().out
+    assert _run(coordinator, *args) == 1
+    assert "M1.1: pending" in capsys.readouterr().out
+    summary = repo / "work/implementation-summary-M1.1.md"
+    outside = tmp_path / "other-account"
+    outside.write_text("unrelated account")
+    summary.symlink_to(outside)
+    assert _run(coordinator, *args) == 1
+    assert "symlink" in capsys.readouterr().out and outside.read_text() == "unrelated account"
+    summary.unlink()
+    assert git(repo, "rev-parse", "HEAD") == before
+    assert _run(coordinator, *args, "--allow-missing-summary") == 0
+    assert "M1.1: stamped" in capsys.readouterr().out and _review_state(repo) == "approved"
+    stamp = git(repo, "rev-parse", "HEAD")
+    changed = git(top, "diff-tree", "--no-commit-id", "--name-only", "-r", stamp)
+    assert changed == (repo.relative_to(top) / "roadmap/registry.yaml").as_posix()
+    assert _run(coordinator, *args, "--allow-missing-summary") == 0
+    assert "M1.1: already stamped" in capsys.readouterr().out
+    assert git(repo, "rev-parse", "HEAD") == stamp and git(coordinator, "rev-parse", "HEAD") == integration_tip
 
 
 def test_interactive_quit_leaves_everything_unchanged(tmp_path: Path, monkeypatch) -> None:

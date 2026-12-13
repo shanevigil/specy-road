@@ -73,8 +73,18 @@ def _ready(repo: Path) -> None:
 
 
 def _decide(repo: Path, *extra: str, quote: str | None = "approved", decision: str = "approve") -> int:
+    import contextlib
+    import io
+
+    expect = ()
+    if quote is not None:
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            _cli(review_cli, "review", "status", "M1.1", "--decision", decision, "--json",
+                 "--repo-root", str(repo))
+        groups = json.loads(output.getvalue())["groups"]
+        expect = ("--expect", groups[0]["request_digest"] if groups else "0" * 64)
     return _cli(review_cli, "review", "operator-decision", "M1.1", "--decision", decision, "--session", "chat-7",
-                *(("--quote", quote) if quote is not None else ()), *extra, "--repo-root", str(repo))
+                *(("--quote", quote) if quote is not None else ()), *expect, *extra, "--repo-root", str(repo))
 
 
 def _status(repo: Path, capsys) -> tuple[int, dict, str]:
@@ -102,19 +112,20 @@ def _on_dev(repo: Path, rel: str, text: str) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(("policy", "block", "role"), [
-    ("{reviewers_required: 1}", True, None),            # block: a counted correctness block, role unset
-    ("{reviewers_required: 2}", False, "coordinator"),  # shortfall: none approved
+@pytest.mark.parametrize(("policy", "block", "role", "disposition"), [
+    ("{reviewers_required: 1}", True, None, "approve"),            # block: a counted correctness block, role unset
+    ("{reviewers_required: 1}", True, None, "accept-with-limits"),
+    ("{reviewers_required: 2}", False, "coordinator", "approve"),  # shortfall: none approved
 ])
 def test_the_operator_form_records_the_decision_and_the_gate_honours_it(tmp_path: Path, capsys, monkeypatch,
-                                                                        policy: str, block: bool, role) -> None:
+                                                                        policy: str, block: bool, role, disposition) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER.replace("{reviewers_required: 1}", policy))
     if block:
         _block(repo)
     if role:
         monkeypatch.setenv(ROLE_ENV, role)
     head = head_fn(repo)
-    assert _decide(repo, quote="accept as-is") == 0
+    assert _decide(repo, quote="accept as-is", decision=disposition) == 0
     (entry,) = _ledger(repo)
     assert (entry["kind"], entry["status"], entry["node"], entry["decided_by"]) == (
         "decision", "closed", "M1.1", "operator")
@@ -122,6 +133,7 @@ def test_the_operator_form_records_the_decision_and_the_gate_honours_it(tmp_path
     for part in (f"for commit {head},", "T <t@e.com>", '"accept as-is"', shortfall_text(need, 0)):
         assert part in entry["answer"]
     assert (block_item("opus", head, {"correctness": ["A1 regressed"]}) in entry["answer"]) is block
+    assert entry["approval"]["effect"]["disposition"] == disposition
     assert entry["approval"]["locator"] == "chat-7"
     assert entry["approval"]["effect"]["candidate"] == head
     assert not list(reviews_dir(repo, "M1.1").glob("OPERATOR-*.yaml"))
@@ -785,8 +797,9 @@ def test_not_interactive_never_approves_over_the_block(tmp_path: Path, monkeypat
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     assert _mark(lay.run, *(["--yes"] if yes else [])) == 1
     err = capsys.readouterr().err
-    assert "the review gate is not met" in err and "run `specy-road mark-implementation-reviewed` on " in err
-    assert "specy-road review operator-decision M1.1 --decision approve --quote" in err
+    assert "the review gate is not met" in err and "mark-implementation-reviewed in the feature/rm-thing checkout" in err
+    assert "specy-road review status M1.1" in err
+    assert '--expect "$DIGEST" --quote "$QUOTE" --session "$LOCATOR"' in err
     assert lay.snapshot() == before
 
 
@@ -856,7 +869,7 @@ def test_a_refused_push_records_nothing(tmp_path: Path, monkeypatch, capsys) -> 
     _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
     err = capsys.readouterr().err
-    assert "git push origin" in err and "review operator-decision M1.1" in err and lay.snapshot() == before
+    assert "git push origin" in err and "review status M1.1" in err and lay.snapshot() == before
 
 
 @pytest.mark.slow

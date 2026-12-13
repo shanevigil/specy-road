@@ -33,10 +33,10 @@ rows:
     allowed: "M22.35: upgrade --help says the mirror leaves gitignored files out"
   - old: ""
     new: specy-road review operator-decision
-    allowed: "M22.51: new `review operator-decision` subcommand (the coordinator publishes the operator decision and records the session on integration)"
+    allowed: "Publish compatible leaf decisions for one or more IDs; --session is required for quote/rule, --expect for quote"
   - old: specy-road review
     new: specy-road review
-    allowed: "Describe publication on integration for operator-decision and defer"
+    allowed: "Describe grouped status and publication on integration for operator-decision and defer"
   - old: specy-road decisions add
     new: specy-road decisions add
     allowed: "M22.51: `decisions add --kind` gains standing-rule; --why, --id and --expires help name it, and shared questions are published on integration"
@@ -45,7 +45,7 @@ rows:
     allowed: "M22.52: `ready --fix-of MODEL@SHA` names the one block a fix commit answers"
   - old: specy-road grind-session
     new: specy-road grind-session --status --watch
-    allowed: "M22.68: `grind-session --status [--watch [MINUTES]]` read-only status report (scope, buckets, estimate, decisions, sessions)"
+    allowed: "M22.68: `grind-session --status [--watch [MINUTES]]` read-only status report (scope, buckets, estimate, grouped operator handoffs, decisions, sessions)"
   - old: specy-road decisions add
     new: specy-road decisions add --criterion
     allowed: "M22.69: `decisions add --criterion A#` opens a human-action entry for a leaf's `human:` acceptance criterion"
@@ -109,6 +109,12 @@ rows:
   - old: specy-road
     new: specy-road
     allowed: "M16.4.2: top-level help drops refresh-schemas, refresh-profiles and refresh-stubs, names upgrade --only, and lists update as self-update"
+  - old: ""
+    new: specy-road review status
+    allowed: "Read-only offers for multiple IDs and the selected --decision, including registered claims"
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road mark-implementation-reviewed --recorded-batch
+    allowed: "Stamp the published leaf group by full integration commit ID"
   - old: specy-road handoff status
     new: specy-road review status
     allowed: "M16.4.3: `handoff status` is a hidden deprecated alias of `review status` (same output, one deprecation line on stderr); its help says so"

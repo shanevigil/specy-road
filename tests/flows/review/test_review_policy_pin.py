@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -687,7 +688,100 @@ def test_policy_selection_fetches_before_reporting_an_unchanged_pin(tmp_path, mo
     assert _run_review(monkeypatch, [*args, "0" * 64], tty=True, typed="accept") == 1
     output = capsys.readouterr().out
     assert before in output and "Keep a second reviewer available." in output
+    assert all(label in output for label in ("Context:", "What changed:", "Reason:", "Effect:", "Alternative:"))
+    command, = [line for line in output.splitlines() if line.startswith("specy-road review accept-policy ")]
     digest = re.search(r"Request digest: ([0-9a-f]{64})", output)[1]
+    assert shlex.split(command) == ["specy-road", *args, digest]
     assert git(remote, "rev-parse", "dev") == before
     assert _run_review(monkeypatch, [*args, digest], tty=True, typed="accept") == 0
     assert git(remote, "rev-parse", "dev^") == before
+
+
+def test_leaf_group_partial_stamps_and_replays_from_integration(tmp_path, monkeypatch, capsys):
+    from specy_road.bundled_scripts import mark_implementation_reviewed as mark
+
+    repo = _repo(tmp_path)
+    _add_claimed_leaf(repo, "M1.2", "other", _OTHER)
+    git(repo, "checkout", "-q", "dev")
+    one, two = tmp_path / "first leaf", tmp_path / "second leaf"
+    git(repo, "worktree", "add", "-q", str(one), "feature/rm-thing")
+    git(repo, "worktree", "add", "-q", str(two), "feature/rm-other")
+    before = git(repo, "rev-parse", "HEAD")
+    status = ["review", "status", "--json", "--repo-root", str(repo)]
+    assert exit_fn(review_cli.main, status) == 0
+    group, = json.loads(capsys.readouterr().out)["groups"]
+    assert exit_fn(review_cli.main, [*status, "M1.2", "M1.1"]) == 0
+    assert json.loads(capsys.readouterr().out)["groups"] == [group]
+    assert not (repo / "work/reviews").exists()
+    assert {i["material"]["node"] for i in group["request"]["items"]} == {"M1.1", "M1.2"}
+    command = [*group["argv"][1:], "--quote", "I accept these two shortfalls", "--session", "conversation"]
+    assert _run_review(monkeypatch, command, tty=False) == 0
+    publication = git(repo, "rev-parse", "HEAD")
+    assert git(repo, "rev-parse", "HEAD^") == before
+    assert {e["node"] for e in committed_decisions(repo, publication)["entries"]} == {"M1.1", "M1.2"}
+    capsys.readouterr()
+    dirty = two / "uncommitted.txt"
+    dirty.write_text("leave this alone")
+    args = ["--yes", "--recorded-batch", publication, "--allow-missing-summary", "--repo-root", str(repo)]
+    assert exit_fn(mark.main, args) == 1
+    text = capsys.readouterr().out
+    assert "M1.1: stamped" in text and "M1.2: pending" in text
+    assert dirty.read_text() == "leave this alone"
+    first_stamp = git(one, "rev-parse", "HEAD")
+    parked = tmp_path / "parked claim"
+    two.rename(parked)
+    git(tmp_path, "clone", "-q", "-b", "feature/rm-other", str(repo), str(two))
+    foreign_head = git(two, "rev-parse", "HEAD")
+    assert exit_fn(mark.main, args) == 1
+    assert "different repository" in capsys.readouterr().out
+    assert git(two, "rev-parse", "HEAD") == foreign_head and not (two / "work").exists()
+    two.rename(tmp_path / "separate clone")
+    parked.rename(two)
+    dirty.unlink()
+    assert exit_fn(mark.main, args) == 0
+    text = capsys.readouterr().out
+    assert "M1.1: already stamped" in text and "M1.2: stamped" in text
+    assert git(one, "rev-parse", "HEAD") == first_stamp
+    assert _run_review(monkeypatch, command, tty=False) == 0
+    assert publication in capsys.readouterr().out and git(repo, "rev-parse", "HEAD") == publication
+    review_dir = reviews_dir(one, "M1.1")
+    candidate = git(one, "rev-parse", "HEAD^")
+    for reviewer in ("opus", "sol"):
+        (review_dir / f"REVIEW-{reviewer}.md").write_text(review_text(candidate, model=reviewer))
+    assert exit_fn(mark.main, args) == 0
+    assert "M1.1: already stamped" in capsys.readouterr().out and git(one, "rev-parse", "HEAD") == first_stamp
+
+
+@pytest.mark.parametrize("change_after_input", [False, True])
+def test_direct_group_settles_only_the_displayed_candidates(tmp_path, monkeypatch, capsys,
+                                                            change_after_input):
+    from tests.support.review import commit_file
+
+    repo = _repo(tmp_path)
+    _add_claimed_leaf(repo, "M1.2", "other", _OTHER)
+    before = git(repo, "rev-parse", "dev")
+    status = ["review", "status", "M1.2", "M1.1", "--json", "--repo-root", str(repo)]
+    assert exit_fn(review_cli.main, status) == 0
+    group, = json.loads(capsys.readouterr().out)["groups"]
+    direct = group["argv"][1:]
+    with monkeypatch.context() as agent:
+        agent.setenv("CODEX_THREAD_ID", "worker-session")
+        assert _run_review(agent, direct, tty=True, typed="accept both") == 1
+    assert git(repo, "rev-parse", "dev") == before
+
+    def confirm(prompt):
+        if change_after_input:
+            commit_file(repo, "src/other.py", "new candidate", "revise second leaf")
+        return "accept both"
+
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", confirm)
+    result = exit_fn(review_cli.main, direct)
+    if change_after_input:
+        assert result == 1 and git(repo, "rev-parse", "dev") == before
+        assert not committed_decisions(repo, "dev")["entries"]
+    else:
+        assert result == 0 and git(repo, "rev-parse", "dev^") == before
+        entries = committed_decisions(repo, "dev")["entries"]
+        assert {entry["node"] for entry in entries} == {"M1.1", "M1.2"}
+        assert all(e["approval"]["request_digest"] == group["request_digest"] for e in entries)

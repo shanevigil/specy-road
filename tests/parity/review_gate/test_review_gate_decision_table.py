@@ -187,8 +187,12 @@ class Leaf:
         """The coordinator records the operator's ``approve`` for the commit at HEAD (role unset)."""
         with pytest.MonkeyPatch.context() as mp, pytest.raises(SystemExit) as e:
             mp.delenv(ROLE_ENV, raising=False)
+            status = run_cli(["review", "status", NODE_ID, "--json", "--repo-root", str(self.repo)],
+                             cwd=self.repo)
+            digest = json.loads(status.stdout)["groups"][0]["request_digest"]
             review_cli.main(["review", "operator-decision", NODE_ID, "--decision", "approve", "--quote", quote,
-                             "--session", "table", "--repo-root", str(self.repo)])
+                             "--expect", digest, "--session", "table",
+                             "--repo-root", str(self.repo)])
         assert e.value.code == 0
         ledger = yaml.safe_load(git(self.repo, "show", "dev:roadmap/decisions.yaml"))
         assert ledger["entries"][-1]["approval"]["action"] == "leaf-outcome"

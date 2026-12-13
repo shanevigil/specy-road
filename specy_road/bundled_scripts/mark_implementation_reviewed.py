@@ -14,18 +14,29 @@ set Complete in one roadmap commit (``policy.milestone_full_review``).
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
 import re
 import shlex
 import subprocess
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr
 from pathlib import Path
 
 from specy_road.cli import run as run_command
 from specy_road.cli_entry import run_reporting
 from specy_road.clock import utc_now_iso
 from specy_road.errors import SpecyError
-from specy_road.git_subprocess import git_run, run_bytes
+from specy_road.worktree_delete_set import common_dir
+from specy_road.git_changed_paths import ordinary_blob_paths
+from specy_road.git_subprocess import git_code, git_root, git_run, git_text, is_worktree_root, run_bytes
+from specy_road.merged_branch import merged_into
+from specy_road.nested_repos import checked_out_in
+from specy_road.operator_decision import committed_claim, committed_yaml, integration, offer_bound_here
+from specy_road.orchestration import (
+    DECISIONS_REL, committed_decisions, decision_publication_commit, project_root_from_worktree,
+)
+from specy_road.review_policy_pin import policy_source
 from specy_road.review_gate import (
     GateResult,
     commit_trailers,
@@ -37,10 +48,13 @@ from specy_road.review_gate import (
 from specy_road.orchestration_config import has_agent_reviewers
 from specy_road.review_caller import direct_person_refusal
 from specy_road.review_override import (
-    blocks_to_settle, over_block_preflight, record_over_block, settle_lines, tier_permission_problem,
+    blocks_to_settle, outcome_applies, outcome_group, over_block_preflight, record_over_block,
+    settle_lines, tier_permission_problem,
 )
 from specy_road.review_tally import tally_trailers
-from specy_road.review_target import is_milestone, milestone_close_problem, resolve_target_or_exit
+from specy_road.review_target import (
+    full_sha, is_mark_stamp, is_milestone, milestone_close_problem, resolve_target_or_exit,
+)
 from specy_road import safe_write
 from specy_road.review_files import HUMAN, project_of, review_path, reviews_dir
 from specy_road import review_lock
@@ -48,7 +62,7 @@ from specy_road.feature_rm_registry import resolve_feature_rm_registry_context
 from specy_road.finish_ancestor_rollup import complete_reviewed_milestone
 from specy_road.generated_files import GENERATED_COMMITTED, unstageable_generated_files
 from specy_road.registry_yaml import registry_path, write_registry
-from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
+from specy_road.runtime_paths import add_repo_root_arg, project_prefix, resolve_repo_root
 from specy_road.repo_ops import assert_working_tree_clean, current_branch
 
 
@@ -113,7 +127,7 @@ def _load_summary_text(
     spath: Path,
 ) -> str:
     if spath.is_file():
-        return spath.read_text(encoding="utf-8")
+        return spath.read_bytes().decode("utf-8")
     if args.allow_missing_summary:
         print(
             f"warning: missing {spath.relative_to(root)} — proceeding due to "
@@ -131,6 +145,19 @@ def _load_summary_text(
         file=sys.stderr,
     )
     raise SystemExit(1)
+
+
+def _display_summary(root: Path, path: Path, text: str) -> list[dict]:
+    """Label the bytes being shown and keep their audit digest separate from the decision."""
+    raw = text.encode("utf-8")
+    head = full_sha(root, "HEAD")
+    committed = run_bytes(["show", f"{head}:./{path.relative_to(root).as_posix()}"], root)
+    label = (f"executor’s committed account at {head}" if committed.ok and committed.out == raw
+             else "executor’s local account, uncommitted")
+    print(f"{label} ({path.resolve()}):")
+    print(text, end="")
+    print()
+    return [{"source_class": label, "byte_digest": hashlib.sha256(raw).hexdigest()}]
 
 
 def _accept_stamp(args: argparse.Namespace, walkthrough: str | None) -> bool:
@@ -187,9 +214,12 @@ def _refuse_linked_handoff(root: Path, node_id: str) -> None:
 
 def _show_decision(root: Path, node: dict, gate: GateResult, branch: str) -> None:
     """Render the candidate and the precise settlement before accepting any input."""
-    print(f"{node['id']} {node['title']} at {gate.commit}")
+    group = outcome_group(root, [(gate.settlement_approval, [], gate)], "approve")
+    print(*group["lines"][:-1], sep="\n")
+    item, = group["request"]["items"]
+    base = item.get("registration_commit") or item["material"]["project"]
     diff = run_bytes(["diff", "--no-ext-diff", "--no-textconv", "--no-color",
-                      f"{gate.integration_oid}...{gate.commit}", "--"], root)
+                      base, gate.commit, "--"], root)
     if not diff.ok:
         print(f"error: cannot display the committed change: {diff.message}", file=sys.stderr)
         raise SystemExit(1)
@@ -223,16 +253,15 @@ def _read_reason(root: Path, node: dict, gate: GateResult, walkthrough: str | No
 
 
 def _record_over_block(
-    root: Path, node: dict, gate: GateResult, ref: str, reason: str, branch: str
+    root: Path, node: dict, gate: GateResult, ref: str, reason: str, branch: str, provenance: list
 ) -> GateResult:
     """Publish the settlement on integration and return the independently evaluated gate."""
     rec = record_over_block(root, node, gate, ref, reason, branch,
-                            session=f"mark-implementation-reviewed {utc_now_iso()}")
+                            session=f"mark-implementation-reviewed {utc_now_iso()}", provenance=provenance)
     landed = rec.landed
     if landed.error or landed.entry is None:
-        print(f"error: {landed.error}\n  Nothing was recorded. The coordinator can record the decision from the "
-              f"integration-branch checkout: specy-road review operator-decision {node['id']} --decision approve "
-              "--quote '<the operator's words>' --session <id>", file=sys.stderr)
+        remedy = shlex.join(["specy-road", "review", "status", node["id"], "--repo-root", str(root.resolve())])
+        print(f"error: {landed.error}\n  Nothing was recorded. Inspect the current offer: {remedy}", file=sys.stderr)
         raise SystemExit(1)
     print(f"[ok] decision {landed.entry['id']} committed on {landed.where} as {landed.commit}; wrote {rec.marker}")
     gate = rec.gate
@@ -258,7 +287,8 @@ def _leaf_lock(root: Path, node_id: str):
 
 
 def _decide_leaf(
-    root: Path, node: dict, gate: GateResult, branch: str, expect: str | None, walkthrough: str | None
+    root: Path, node: dict, gate: GateResult, branch: str, expect: str | None, walkthrough: str | None,
+    provenance: list,
 ) -> tuple[GateResult | None, str | None]:
     """Return the re-evaluated gate or the outstanding reason a decision cannot settle it."""
     with _leaf_lock(root, node["id"]):
@@ -278,7 +308,7 @@ def _decide_leaf(
         raise SystemExit(0)
     with _leaf_lock(root, node["id"]):
         assert_working_tree_clean(root, except_work=True)
-        return _record_over_block(root, node, gate, ref, reason, branch), None
+        return _record_over_block(root, node, gate, ref, reason, branch, provenance), None
 
 
 def _refuse_unmet(args: argparse.Namespace, node: dict, gate: GateResult, block_branch: str | None,
@@ -295,10 +325,12 @@ def _refuse_unmet(args: argparse.Namespace, node: dict, gate: GateResult, block_
     if args.yes:
         print("  --yes only stamps a gate satisfied by agent reviews or a published decision.", file=sys.stderr)
     if block_branch:
-        print(f"  To decide this leaf: run `specy-road mark-implementation-reviewed` on {block_branch} in an "
-              "interactive terminal, without --yes; or the coordinator records the operator's decision: "
-              f"specy-road review operator-decision {node['id']} --decision approve --quote "
-              "'<the operator's words>' --session <id>", file=sys.stderr)
+        print(f"  Inspect the current decision and its command with specy-road review status {node['id']}. "
+              f"For a direct decision run mark-implementation-reviewed in the {block_branch} checkout. "
+              f"To record the displayed offer, set DIGEST, QUOTE and LOCATOR and run: "
+              f'specy-road review operator-decision {shlex.quote(node["id"])} --decision approve '
+              '--expect "$DIGEST" --quote "$QUOTE" --session "$LOCATOR"',
+              file=sys.stderr)
     if withheld:
         print(f"  Decision withheld: {withheld}", file=sys.stderr)
     if gate.config.get("policy", {}).get("signed_reviews"):
@@ -314,6 +346,7 @@ def _gate_or_decision(
     *,
     branch: str | None,
     walkthrough: str | None,
+    provenance: list | None = None,
     commit: str | None = None,
 ) -> GateResult:
     """Stamp an earned result or settle the displayed leaf outcome in a direct terminal."""
@@ -340,7 +373,7 @@ def _gate_or_decision(
         interactive = False
     withheld = None
     if interactive and branch:
-        decided, withheld = _decide_leaf(root, node, gate, branch, args.expect, walkthrough)
+        decided, withheld = _decide_leaf(root, node, gate, branch, args.expect, walkthrough, provenance or [])
         if decided is not None:
             return decided
     _refuse_unmet(args, node, gate, branch, withheld)
@@ -368,6 +401,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="Deprecated. Sign an agent review with review record --sign-key PATH.",
     )
+    p.add_argument("--recorded-batch", metavar="FULL_OID",
+                   help="With --yes, stamp each checked-out claim in this published leaf decision group.")
     p.add_argument("--expect", metavar="HASH", help="Require this exact leaf decision offer.")
     p.add_argument(
         "--allow-missing-summary",
@@ -440,13 +475,19 @@ def main(argv: list[str] | None = None) -> None:
 
 def _mark(argv: list[str] | None) -> None:
     args = build_parser().parse_args(argv if argv is not None else sys.argv[1:])
-    if args.sign_key is not None:
+    if args.sign_key is not None and args.recorded_batch is None:
         print("error: mark --sign-key is deprecated. File an eligible agent’s signed evidence with "
               "specy-road review record --sign-key PATH.", file=sys.stderr)
         raise SystemExit(1)
     if args.expect is not None and (args.yes or args.node_id):
         build_parser().error("--expect applies to a direct leaf decision only")
     root = resolve_repo_root(args)
+    if args.recorded_batch is not None:
+        if (not args.yes or args.node_id or args.expect is not None or args.sign_key is not None
+                or not re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", args.recorded_batch)):
+            build_parser().error("--recorded-batch requires --yes and a full commit OID, without a node or --expect")
+        _stamp_recorded_batch(root, args)
+        return
 
     if not review_required(root):
         print(
@@ -483,29 +524,162 @@ def _mark(argv: list[str] | None) -> None:
 
     print(f"Implementation review — [{node_id}]")
     print(f"Summary file: {spath.relative_to(root)}\n")
-    if summary_text and sys.stdin.isatty() and not args.yes:   # optional local account shown before the decision
-        print(summary_text)
-        print()
+    provenance = []
+    if summary_text and sys.stdin.isatty() and not args.yes:
+        provenance = _display_summary(root, spath, summary_text)
 
     walkthrough = extract_walkthrough(summary_text) if summary_text else None
     _gate_or_decision(
         root, args, node, branch=entry.get("branch"),
         walkthrough=walkthrough,
+        provenance=provenance,
     )
 
     with _leaf_lock(root, node_id):
         _stamp_leaf(root, node_id, branch)
 
 
-def _stamp_leaf(root: Path, node_id: str, branch: str) -> None:
+def _published_members(root: Path, oid: str) -> list[dict]:
+    """Read a complete group introduced by a reachable ledger-only integration commit."""
+    configured = committed_yaml(root, "HEAD", "roadmap/git-workflow.yaml").get("remote") or "origin"
+    if configured in (git_text(["remote"], root) or "").splitlines():
+        code, why = git_code(["fetch", "--", configured], root)
+        if code:
+            raise ValueError(f"git fetch {configured} failed: {why}")
+    ref, problem = policy_source(root)
+    if ref and ref.startswith("refs/remotes/"):
+        remote, branch = integration(ref)
+        code, why = git_code(["fetch", "--", remote, f"refs/heads/{branch}:{ref}"], root)
+        if code:
+            raise ValueError(f"git fetch {remote} {branch} failed: {why}")
+        ref, problem = policy_source(root)
+    if not ref or full_sha(root, oid) != oid or not merged_into(root, oid, ref):
+        raise ValueError(problem or f"{oid} is not a commit reachable from authoritative integration")
+    parents = (git_text(["show", "-s", "--format=%P", oid], root) or "").split()
+    ledger = project_prefix(root) + DECISIONS_REL.as_posix()
+    if len(parents) != 1 or ordinary_blob_paths(root, parents[0], oid) != [ledger]:
+        raise ValueError(f"{oid} is not a ledger-only publication")
+    before = committed_decisions(root, parents[0])["entries"]
+    after = committed_decisions(root, oid)["entries"]
+    members = after[len(before):]
+    if after[:len(before)] != before or not members:
+        raise ValueError(f"{oid} did not append an immutable decision group")
+    _verify_group(root, oid, ref, members)
+    if any(decision_publication_commit(root, ref, entry) != oid or entry["approval"]["observed_oid"] != parents[0]
+           for entry in members):
+        raise ValueError(f"{oid} is not the integration publication of the confirmed group")
+    return members
+
+
+def _verify_group(root: Path, oid: str, ref: str, members: list[dict]) -> None:
+    """Check every member before resolving or writing any worktree."""
+    approvals = [member.get("approval", {}) for member in members]
+    if (any(a.get("action") != "leaf-outcome" or not a.get("claim_branch") for a in approvals)
+            or len({a.get("request_digest") for a in approvals}) != 1
+            or len({a.get("claim_branch") for a in approvals}) != len(members)):
+        raise ValueError(f"{oid} did not introduce exactly one typed leaf-outcome group")
+    confirmation = {(a["quote"], a["recorder"], a["locator"], a["observed_oid"], a["effect"]["disposition"],
+                     entry["channel"]) for a, entry in zip(approvals, members, strict=True)}
+    if len(confirmation) != 1:
+        raise ValueError(f"{oid} contains inconsistent confirmations for the recorded group")
+    request = approvals[0].get("request", {})
+    if len(request.get("items", [])) != len(members):
+        raise ValueError(f"{oid} did not introduce the full recorded group")
+    for approval, item, entry in zip(approvals, request["items"], members, strict=True):
+        if (item["material"].get("node") != entry["node"] or item["item_key"] != approval["node_key"]
+                or not offer_bound_here(root, ref, oid, approval, item["material"])):
+            raise ValueError(f"{entry['id']} belongs to a different project or integration branch")
+        claimed, _, registration = committed_claim(root, oid, branch=approval["claim_branch"])
+        if (claimed["id"] != entry["node"] or claimed["node_key"] != approval["node_key"]
+                or approval.get("registration_commit") != registration):
+            raise ValueError(f"{entry['id']} is not bound to the published claim registration")
+
+
+def _stamp_member(root: Path, args: argparse.Namespace, entry: dict, oid: str) -> str:
+    """Resolve the exact checkout and recheck its inputs under the ordinary mark lock."""
+    branch = entry["approval"]["claim_branch"]
+    worktree = checked_out_in(root, branch, unique=True)
+    if worktree is None or not is_worktree_root(worktree, branch):
+        raise ValueError(f"no checked-out worktree for {branch}")
+    if common_dir(worktree) != common_dir(root):
+        raise ValueError(f"{worktree} belongs to a different repository")
+    project = project_root_from_worktree(worktree)
+    if git_root(project) != worktree.resolve() or project_prefix(project) != project_prefix(root):
+        raise ValueError(f"{branch} does not contain the recorded project checkout")
+    node_id = entry["node"]
+    with _leaf_lock(project, node_id):
+        _refuse_linked_handoff(project, node_id)
+        assert_working_tree_clean(project, except_work=True)
+        summary = safe_write.check(project, _summary_path(project, node_id))
+        _load_summary_text(project, args, summary)
+        return _stamp_leaf(project, node_id, branch, member=entry, publication=oid)
+
+
+def _stamp_recorded_batch(root: Path, args: argparse.Namespace) -> None:
+    """Complete independent stamp attempts and report the durable retry command on partial success."""
+    oid = args.recorded_batch.lower()
+    try:
+        members = _published_members(root, oid)
+    except ValueError as exc:
+        raise SpecyError(str(exc), 1) from None
+    pending = False
+    for entry in members:
+        diagnostics = io.StringIO()
+        try:
+            with redirect_stderr(diagnostics):
+                status = _stamp_member(root, args, entry, oid)
+        except (ValueError, SpecyError, OSError, subprocess.CalledProcessError, SystemExit) as exc:
+            detail = diagnostics.getvalue().strip()
+            reason = detail if isinstance(exc, SystemExit) else "\n".join(filter(None, (detail, str(exc))))
+            status = f"pending: {reason}"
+            pending = True
+        else:
+            sys.stderr.write(diagnostics.getvalue())
+        print(f"{entry['node']}: {status}")
+    if pending:
+        command = ["specy-road", "mark-implementation-reviewed", "--yes", "--recorded-batch", oid,
+                   "--repo-root", str(root.resolve())]
+        if args.allow_missing_summary:
+            command.append("--allow-missing-summary")
+        raise SpecyError(f"batch {oid} recorded; retry: {shlex.join(command)}", 1)
+
+
+def _verified_stamp(root: Path, node: dict, branch: str, candidate: str, entry: dict) -> str:
+    """Find the registry-only mark that produced the still-current approved row."""
+    commits = git_text(["log", "--first-parent", "--format=%H", f"{candidate}..HEAD",
+                        "--", registry_path(root).relative_to(root).as_posix()], root)
+    for revision in (commits or "").splitlines():
+        if is_mark_stamp(root, revision, node):
+            _, stamped, _ = committed_claim(root, revision, node, branch)
+            if stamped == entry:
+                return "already stamped"
+    raise ValueError("the approved registry row has no matching mark commit after the reviewed candidate")
+
+
+def _require_current_member(root: Path, node: dict, branch: str, member: dict, gate: GateResult, oid: str) -> None:
+    """Verify the frozen receipt even when new agent reviews independently satisfy the gate."""
+    approval = member["approval"]
+    claimed, _, registration = committed_claim(root, "HEAD", branch=branch)
+    entries = committed_decisions(root, gate.integration_oid)["entries"]
+    if (claimed["id"] != member["node"] or claimed["node_key"] != approval["node_key"]
+            or registration != approval.get("registration_commit") or member not in entries
+            or decision_publication_commit(root, gate.integration_oid, member) != oid
+            or not outcome_applies(root, member, entries, node, gate, gate.integration_oid)):
+        raise ValueError("the published decision does not match the current claim, registration or candidate")
+
+
+def _stamp_leaf(root: Path, node_id: str, branch: str, *, member: dict | None = None,
+                publication: str | None = None) -> str:
     """Check the current claim separately from publication, then commit only its registry stamp."""
     if current_branch(root) != branch:
         print("error: the checked-out branch changed; the registry was not stamped", file=sys.stderr)
         raise SystemExit(1)
-    codename, reg, _, _ = resolve_feature_rm_registry_context(root, branch)
+    codename, reg, entry, _ = resolve_feature_rm_registry_context(root, branch)
     trial_merge_or_exit(root)
     current = resolve_target_or_exit(root, node_id, "HEAD")
     gate = evaluate_gate(root, current.node, current.commit, branch=branch)
+    if member:
+        _require_current_member(root, current.node, branch, member, gate, publication)
     if not gate.passed:
         _print_gate(gate)
         print("error: the current gate still has outstanding requirements; the registry was not stamped.",
@@ -514,6 +688,8 @@ def _stamp_leaf(root: Path, node_id: str, branch: str) -> None:
 
     # work/ changes stay where they are: the registry commit names its one path.
     assert_working_tree_clean(root, except_work=True)
+    if member and entry.get("implementation_review") == "approved":
+        return _verified_stamp(root, current.node, branch, member["approval"]["effect"]["candidate"], entry)
     try:
         trailers = commit_trailers(gate) + tally_trailers(root, gate)
         _commit_registry_approved(root, codename, reg, trailers)
@@ -525,6 +701,8 @@ def _stamp_leaf(root: Path, node_id: str, branch: str) -> None:
               f"failed. To finish: restore {rel} (`git restore --staged --worktree {rel}`), then re-run "
               "`specy-road mark-implementation-reviewed --yes`.", file=sys.stderr)
         raise SystemExit(1) from None
+
+    return "stamped"
 
 
 if __name__ == "__main__":

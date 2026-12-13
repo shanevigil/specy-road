@@ -347,8 +347,11 @@ def _record_evidence(project: Path, tmp_path: Path, evidence: str, reviewed: str
     from tests.support.review import review_text
 
     if evidence == "decision":
+        status = _cli(project, "review", "status", "M1.2", "--json")
+        digest = json.loads(status.stdout)["groups"][0]["request_digest"]
         _run(project, "review", "operator-decision", "M1.2", "--decision", "approve",
-             "--quote", "accept this implementation", "--session", "operator-session")
+             "--expect", digest, "--quote", "accept this implementation",
+             "--session", "operator-session")
     else:
         for model in ("opus", "sol"):
             notes = tmp_path / f"notes-{model}.md"

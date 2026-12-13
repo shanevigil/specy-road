@@ -368,8 +368,16 @@ def test_settled_owner_dispute_no_longer_needs_a_decision(tmp_path, capsys):
     text = review_text(tip, model="opus", verdict="block", a1="fail",
                        required_changes=["owner-decision A1: input unavailable"])
     assert _gate(repo, text).blocks
+    before = git(repo, "rev-parse", "dev")
     assert run("review", "operator-decision", "M1.1", "--decision", "approve", "--session", "chat",
-               "--quote", "accept this commit", "--repo-root", str(repo)) == 0
+               "--quote", "accept this commit", "--repo-root", str(repo)) == 1
+    refusal = capsys.readouterr().err
+    assert "--expect" in refusal and "specy-road review status M1.1" in refusal
+    assert git(repo, "rev-parse", "dev") == before
+    assert run("review", "status", "M1.1", "--json", "--repo-root", str(repo)) == 1
+    digest = json.loads(capsys.readouterr().out)["groups"][0]["request_digest"]
+    assert run("review", "operator-decision", "M1.1", "--decision", "approve", "--session", "chat",
+               "--expect", digest, "--quote", "accept this commit", "--repo-root", str(repo)) == 0
     st = _status(repo, capsys)
     assert st["policy_met"] and st["criterion_disputes"] == []
 
@@ -388,3 +396,34 @@ def test_deferred_dispute_clears_after_spent_budget(tmp_path, capsys):
     assert before["state"] == "fix_round_budget_spent" and before["criterion_disputes"]
     forge_closed_deferral(repo, [item(head)])
     assert _status(repo, capsys)["criterion_disputes"] == []
+
+
+def test_one_block_has_the_same_digest_for_mark_status_and_pm(tmp_path, monkeypatch, capsys):
+    import shlex
+
+    pytest.importorskip("fastapi")
+    from specy_road.bundled_scripts import mark_implementation_reviewed
+    from tests.support.extracted.gui_app_pm_decisions import (
+        approve, block, client, layout, leaf_offer, ledger_at,
+    )
+    from tests.support.same.exit_a673d831c5ea import exit_fn
+
+    project = layout(tmp_path, monkeypatch, remote=False)
+    block(project)
+    assert run("review", "status", "M1.1", "--json", "--repo-root", str(project.run)) == 1
+    group, = json.loads(capsys.readouterr().out)["groups"]
+    digest = group["request_digest"]
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "q")
+    args = ["--allow-missing-summary", "--repo-root", str(project.leaf), "--expect", digest]
+    assert exit_fn(mark_implementation_reviewed.main, args) == 0
+    command, = (line for line in capsys.readouterr().out.splitlines()
+                if line.startswith("specy-road mark-implementation-reviewed "))
+    words = shlex.split(command)
+    assert words[words.index("--expect") + 1] == digest
+
+    pm = client()
+    response = approve(pm, leaf_offer(pm))
+    assert response.status_code == 200, response.text
+    entry = ledger_at(project, response.json()["integration_commit"])[response.json()["id"]]
+    assert entry["approval"]["request_digest"] == digest

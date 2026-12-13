@@ -1,20 +1,22 @@
 $ specy-road review operator-decision --help
 exit: 0
 --- stdout ---
-usage: specy-road review operator-decision [-h] --decision {approve,accept-with-limits}
-                                           [--quote QUOTE] --session SESSION [--rule ID]
-                                           [--rca MODEL=PATH] [--alignment MODEL=PATH]
-                                           [--limit TEXT] [--repo-root DIR]
-                                           node_id
+usage: specy-road review operator-decision [-h] [--expect HASH] --decision
+                                           {approve,accept-with-limits} [--quote QUOTE]
+                                           [--session SESSION] [--rule ID] [--rca MODEL=PATH]
+                                           [--alignment MODEL=PATH] [--limit TEXT]
+                                           [--repo-root DIR]
+                                           NODE_ID [NODE_ID ...]
 
 positional arguments:
-  node_id
+  NODE_ID
 
 options:
   -h, --help            show this help message and exit
+  --expect HASH         Bind the displayed group; required with --quote
   --decision {approve,accept-with-limits}
   --quote QUOTE         The operator's words, as they said them (operator form)
-  --session SESSION     The session the operator decided in, recorded with the published quote
+  --session SESSION     Session locator; required with --quote or --rule
   --rule ID             Coordinator form: an open standing-rule entry in roadmap/decisions.yaml;
                         only --decision accept-with-limits
   --rca MODEL=PATH      Coordinator form: a root-cause analysis; give two, of two roster families

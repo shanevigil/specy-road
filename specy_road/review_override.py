@@ -1,16 +1,16 @@
-"""An operator's decision about the review gate, recorded by the coordinator, and the review gate's reading of it.
+"""Publish and evaluate claim-scoped operator decisions.
 
-``specy-road review operator-decision <NODE_ID>`` records what the operator decided in plain words
-("approved", "accept as-is"), with no prompt and no root-cause analysis: one closed ``kind:
-decision`` entry in ``roadmap/decisions.yaml`` with ``decided_by: operator`` whose answer names the
+A person can confirm a displayed group in their terminal. A coordinator transcribing a
+decision supplies the operator's words, session and displayed request digest. Each selected
+leaf receives one closed ``kind: decision`` entry in ``roadmap/decisions.yaml`` with ``decided_by: operator`` whose answer names the
 commit under review, each counted block it settles (:func:`block_item`: reviewer, commit, findings,
 correctness findings included), any approval shortfall (:func:`shortfall_text`), the operator's
 words, session and the recorder's git identity. The coordinator form (``--rule``) accepts with limits under an open ``kind:
 standing-rule`` entry instead of the operator's words: it cites two root-cause analyses and two
 alignment reviews by model, path and sha256 (:func:`evidence_problem`), names every counted finding
 in exactly one ``--limit``, never applies to a trust-boundary leaf (:func:`sheet_tier` on the
-integration branch), and records ``decided_by: coordinator``. Only the coordinator records either:
-the command reads ``SPECY_ROAD_ORCHESTRATION_ROLE`` itself before anything else
+integration branch), and records ``decided_by: coordinator``. The transcription and rule forms
+check ``SPECY_ROAD_ORCHESTRATION_ROLE`` before reading the offer
 (:func:`role_refusal`; unset is the manual coordinator, and any set value but exactly
 ``coordinator`` is refused).
 
@@ -107,7 +107,7 @@ def _applicable_rule(entry: dict, node_id: str) -> bool:
             and entry.get("node") in (None, node_id))
 
 
-def _outcome_applies(root: Path, entry: dict, entries: list[dict], node: dict, gate: GateResult, oid: str) -> bool:
+def outcome_applies(root: Path, entry: dict, entries: list[dict], node: dict, gate: GateResult, oid: str) -> bool:
     approval = entry["approval"]
     at = approval["effect"]["candidate"]
     if entry["node"] != node["id"] or (at != gate.commit and (
@@ -138,7 +138,8 @@ def _outcome_applies(root: Path, entry: dict, entries: list[dict], node: dict, g
             and rule == material.get("rule"))
 
 
-def apply_operator_decisions(repo_root: Path, result: GateResult, node: dict[str, Any], ref: str | None) -> None:
+def apply_operator_decisions(repo_root: Path, result: GateResult, node: dict[str, Any], ref: str | None, *,
+                             replay_digest: str | None = None) -> None:
     """Apply only the enumerated effects of valid settlements at the integration object."""
     if not ref or not result.commit:
         return
@@ -148,10 +149,11 @@ def apply_operator_decisions(repo_root: Path, result: GateResult, node: dict[str
         return
     for entry in entries:
         approval = entry.get("approval", {})
-        if approval.get("action") != "leaf-outcome" or approval["node_key"] != node.get("node_key"):
+        if (approval.get("action") != "leaf-outcome" or approval["node_key"] != node.get("node_key")
+                or approval["request_digest"] == replay_digest):
             continue
         effect = approval["effect"]
-        if not _outcome_applies(repo_root, entry, entries, node, result, ref):
+        if not outcome_applies(repo_root, entry, entries, node, result, ref):
             continue
         line = accepted_line(entry)
         named = [b for b in result.blocks if _block_effect(repo_root, result, b.model, b.review) in effect["blocks"]]
@@ -386,7 +388,7 @@ def settlement_approval(root: Path, ns: argparse.Namespace, gate: GateResult, ex
                 "signed": gate.config["policy"].get("signed_reviews", False),
                 "verifier": gate.verifier_problems, "strong": [list(item) for item in gate.strong_unmet],
                 "policy_pin": gate.policy_pin, "would_pass": as_if_decided(gate).passed}
-    provenance = {}
+    provenance = {"provenance": ns.provenance} if getattr(ns, "provenance", None) else {}
     observed = harness_markers(os.environ)
     if observed:
         provenance["observed_harness"] = ", ".join(observed)
@@ -475,6 +477,7 @@ def over_block_preflight(
             append_decision(project, root, ns, pending, who, settle_lines(root, gate, blocks), [], "terminal")
 
         preview_ledger_entry(root, gate.integration_oid, preview)
+        gate.settlement_approval = pending
         gate.settlement_digest = pending["request_digest"]
         return gate, ref, None
     except ValueError as exc:
@@ -522,7 +525,7 @@ def publish_settlement(root: Path, ns: argparse.Namespace, gate: GateResult, nod
 
 
 def record_over_block(root: Path, node: dict[str, Any], gate: GateResult, ref: str, reason: str, branch: str, *,
-                      session: str, channel: str | None = None) -> OverBlockRecord:
+                      session: str, channel: str | None = None, provenance: list | None = None) -> OverBlockRecord:
     """Commit the operator decision settling ``gate``'s blocks on the integration branch from a
     temporary worktree of the tip the gate read (:func:`commit_ledger_entry`), then re-evaluate
     the gate against the published decision. Nothing is written here when the commit does not
@@ -530,7 +533,7 @@ def record_over_block(root: Path, node: dict[str, Any], gate: GateResult, ref: s
     from specy_road.review_gate import evaluate_gate
 
     sha = str(gate.commit)
-    ns = argparse.Namespace(node_id=node["id"], decision=APPROVE, quote=reason, rule=None, limit=[], session=session, source_ref=ref)
+    ns = argparse.Namespace(node_id=node["id"], decision=APPROVE, quote=reason, rule=None, limit=[], session=session, source_ref=ref, provenance=provenance)
     landed, _ = publish_settlement(root, ns, gate, node, branch, str(recorder(root)), channel=channel or "terminal")
     if landed.error or landed.entry is None:
         return OverBlockRecord(landed)
@@ -788,3 +791,116 @@ def policy_line(gate: Any) -> str:
             for a in gate.approvals)
         line = f"{head} ({listed}){sep}{rest}"
     return "; ".join([line, *(getattr(gate, "carry_refused", None) or [])])
+
+
+def leaf_member(root, nid, ref, oid, disposition, replay_digest=None):
+    """Build one offer from the registered branch and its committed integration contract."""
+    from specy_road.review_gate import evaluate_gate
+    from specy_road.review_target import default_ref, reviewed_commit
+    from specy_road.registry_yaml import read_registry, registry_path
+    from specy_road.roadmap_graph import load_roadmap
+
+    node, claim, _ = committed_claim(root, oid, {"id": nid})
+    local = read_registry(registry_path(root)).get("entries") or []
+    if any(c.get("node_id") == nid and c.get("branch") != claim.get("branch") for c in local):
+        raise ValueError(f"{nid}: local claim differs from integration")
+    if any(n.get("parent_id") == nid for n in load_roadmap(root)["nodes"]):
+        raise ValueError(f"{nid} has children: an operator decision requires a leaf")
+    target = default_ref(root, claim or {"node_id": nid}, integration(ref)[0] or "origin")
+    candidate = reviewed_commit(root, target, git_text(["merge-base", oid, target], root), node=node)
+    gate = evaluate_gate(root, node, candidate, branch=claim["branch"], integration_oid=oid,
+                         replay_digest=replay_digest)
+    ns = argparse.Namespace(node_id=nid, decision=disposition, source_ref=ref, rule=None,
+                            quote="pending confirmation", session="terminal", limit=[])
+    blocks = blocks_to_settle(root, gate, candidate)
+    approval = settlement_approval(root, ns, gate, node, claim["branch"], blocks, "", [])
+    return approval, settle_lines(root, gate, blocks), gate
+
+
+def outcome_group(root, members, disposition):
+    """Express the selected compatible leaves in canonical key order, including singletons."""
+    import shlex
+    from specy_road.operator_decision import canonical_digest
+
+    items = sorted((a["request"]["items"][0] for a, _, _ in members), key=lambda i: i["item_key"])
+    request = {"version": 1, "items": items, "skips": []}
+    digest = canonical_digest(request)
+    ids = [item["material"]["node"] for item in items]
+    argv = ["specy-road", "review", "operator-decision", *ids, "--decision", disposition,
+            "--repo-root", str(root.resolve()), "--expect", digest]
+    lines = []
+    for item in items:
+        material, effect = item["material"], item["effect"]
+        commit = effect["candidate"]
+        summary = committed_blob(*committed_project_tree(root, commit),
+                                 f"work/implementation-summary-{material['node']}.md")
+        base = item.get("registration_commit") or material["project"]
+        changes = summary or git_text(["diff", "--stat", base, commit, "--"], root)
+        reason = git_text(["show", "-s", "--format=%b", commit], root)
+        author = git_text(["show", "-s", "--format=%an: %s", commit], root)
+        lines += [f"Context: {material['node']} {material['title']} ({item['claim_branch']} @ {commit})",
+                  f"Passing reviews: {effect['have']}/{effect['need']}.",
+                  "Counted reviewers: " + (", ".join(f"{m} ({f})" for m, f in material["approvals"]) or "none"),
+                  "Eligible reviewers: " + (", ".join(f"{m} ({f})" for m, f in material["eligible"]) or "none"),
+                  f"What changed: {changes or 'No committed change recorded.'}",
+                  f"Sources: {base} to {commit}. {author}",
+                  f"Reason: {reason or 'Reason not recorded.'}"]
+        lines.extend(f"{block['reviewer']} @ {block['commit']}: {', '.join(block['findings'])}"
+                     for block in effect["blocks"])
+        lines += [f"Effect: record {disposition}. Gate after settlement: "
+                  f"{'met' if material['would_pass'] else 'pending'}.",
+                  "Alternative: keep reviewing. Cancel before publication to leave the ledger unchanged."]
+    return {"request": request, "request_digest": digest, "argv": argv, "lines": [*lines, shlex.join(argv)]}
+
+
+def outcome_receipt(root, oid, group):
+    """Locate the immutable publication of a fully reconstructed request."""
+    entries = committed_decisions(root, oid)["entries"]
+    entry = next((e for e in entries if e.get("approval", {}).get("request") == group["request"]), None)
+    if entry:
+        commit = decision_publication_commit(root, oid, entry)
+        if not commit:
+            raise ValueError("cannot establish the publication commit for this decision")
+        return Landed(where=entry["approval"]["source_ref"], entry=entry, commit=commit)
+    return None
+
+
+def publish_leaf_group(root, ns, ref, expected, channel, who):
+    """Reconstruct all selected members at the publication tip while the caller holds their locks."""
+
+    from specy_road.review_caller import direct_person_refusal
+
+    def write(project):
+        tip = full_sha(project, "HEAD")
+
+        why = direct_person_refusal(root) if channel == "terminal" else role_refusal()
+        if why or recorder(root) != who:
+            raise ValueError(why or "recorder identity changed during confirmation")
+        members = [leaf_member(root, nid, ref, tip, ns.decision, expected) for nid in ns.node_ids]
+        group = outcome_group(root, members, ns.decision)
+        if group["request_digest"] != expected:
+            raise ValueError("the decision material changed; inspect the current decision offer")
+        if prior := outcome_receipt(root, tip, group):
+            return prior.entry
+        path = decisions_path(project)
+        doc = read_decisions(path)
+        local = read_decisions(decisions_path(root, True))
+        batch = []
+        for approval, settles, _ in sorted(members, key=lambda member: member[0]["item_key"]):
+            item = approval.pop("request")["items"][0]
+            member_ns = argparse.Namespace(**{**vars(ns), "node_id": item["material"]["node"]})
+            sha = approval["effect"]["candidate"]
+            entry = _entry(project, member_ns, sha, _answer(member_ns, sha, who, settles, []), channel, root)
+            entry["id"] = next_decision_id({"entries": doc["entries"] + (local.get("entries") or [])})
+            approval.update(request_digest=expected, recorder=who, quote=ns.quote, locator=ns.session)
+            entry["approval"] = approval
+            doc["entries"].append(entry)
+            batch.append(entry)
+        batch[0]["approval"]["request"] = group["request"]
+        write_decisions(path, doc)
+        return batch[0]
+
+    result = commit_ledger_entry(root, ref, write, lambda e: f"Publish {e['id']} leaf decision group")
+    if result.entry:
+        result.commit = decision_publication_commit(root, result.commit, result.entry)
+    return result

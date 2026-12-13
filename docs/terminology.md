@@ -32,11 +32,11 @@ The current gate output calls the count `distinct-family approvals`. It counts e
 
 ### Record the person's words
 
-If a person says “I approve the change to M1.2 at this commit”, explain that their exact words enter the shared ledger. With the session locator in `LOCATOR`, the coordinator can run:
+If a person says “I approve the change to M1.2 at this commit”, explain that their exact words enter the shared ledger. With the digest displayed by `specy-road review status M1.2` in `DIGEST` and the session locator in `LOCATOR`, the coordinator can run:
 
 ```bash
 specy-road review operator-decision M1.2 --decision approve \
-  --quote 'I approve the change to M1.2 at this commit' --session "$LOCATOR"
+  --quote 'I approve the change to M1.2 at this commit' --session "$LOCATOR" --expect "$DIGEST"
 ```
 
 Report the decision as recorded only after the command succeeds, subject to its identity, evidence and commit checks. Operator settlement accepts `approve` or `accept-with-limits`. A decline leaves the review shortfall open. For an ordinary open decision, record a decline with `specy-road decisions close <ID> --answer '<exact words>'`. A criterion-bound `human:` answer still requires the terminal or PM UI.
