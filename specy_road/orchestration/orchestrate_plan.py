@@ -30,7 +30,7 @@ Rules, in the order they apply:
   score.
 * **Independence (§3.2).** The executor's model is not offered as its own
   reviewer, and with ``reviewers_distinct_families`` one reviewer per family.
-* **Guidance bypass (M21.44).** With ``policy.signed_reviews`` on, an entry
+* **Guidance bypass (M21.44).** An entry
   whose model a profile records as bypassing the guidance stays out of the
   executor and reviewer pools (a note says why) unless its roster entry sets
   ``allow_guidance_bypass_model: true``; the coordinator pool is unaffected.
@@ -82,7 +82,7 @@ from specy_road.orchestration.orchestrate_assign import (  # noqa: F401 — re-e
     unavailability_reason,
     unavailable_prompt_error,
 )
-from specy_road.orchestration_pinned import WORKTREE_REF, pinned_config, pinned_profile_for_entry, roster_source
+from specy_road.orchestration_pinned import WORKTREE_REF, pinned_config, roster_source
 from specy_road.review_tally import area_quality
 from specy_road.reviewer_auth import claude_reviewer_auth_notices
 from specy_road.orchestration.roster_local import local_roster_ids
@@ -131,14 +131,6 @@ def preference_notice(pref: dict[str, Any], cands: list[Candidate], today: date 
     return {**pref, "roster_notes": notes}
 
 
-def _candidate(root: Path, config: dict[str, Any], entry: dict[str, Any], local: bool, worktree: bool) -> Candidate:
-    """A roster entry with its pinned profile and, M21.44, its guidance-bypass refusal (kept out of the executor and
-    reviewer pools, never the coordinator's) or opted-in warning."""
-    prof = pinned_profile_for_entry(root, entry, worktree=worktree)
-    return Candidate(entry, prof, local, guidance_bypass_refusal(config, entry, prof, root),
-                     guidance_bypass_warning(config, entry, prof, root))
-
-
 def flagged_areas(root: Path, policy: dict[str, Any]) -> set[str]:
     """The flagged areas when ``policy.quality_routing`` is on; empty when it is off.
 
@@ -162,7 +154,8 @@ def build_orchestration_plan(root: Path, *, under: str | None = None, today: dat
     nodes, _reg, sp = gather_session_plan(root, under)
     by_id = {n["id"]: n for n in nodes}
     local = local_roster_ids(root)
-    cands = [_candidate(root, config, e, e.get("id") in local, roster_from_worktree) for e in config.get("roster") or []]
+    cands = [Candidate.from_entry(root, config, e, e.get("id") in local, roster_from_worktree)
+             for e in config.get("roster") or []]
     ref, drift = (WORKTREE_REF, None) if roster_from_worktree else roster_source(root)
     prefix = project_prefix(root)
     flagged = flagged_areas(root, config["policy"])
