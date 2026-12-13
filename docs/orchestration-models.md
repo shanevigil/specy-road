@@ -159,8 +159,8 @@ A `cursor` entry resolves in its own order: its `harness_model`; else the
 literal `--model` of its `channels.cli` (that command runs as written); else the
 roster `id` when the profile's `api_id` is concrete; else no model, when that
 `api_id` is empty or `unknown` (the harness runs its default) or there is no
-profile (the entry routes as `dynamic`, see `routing` below, and an unpinned
-approval does not count). The roster `id` outranks a concrete `api_id` because
+profile (the entry routes as `dynamic`, see `routing` below, and a passing review from an unpinned
+entry does not count). The roster `id` outranks a concrete `api_id` because
 it is the selector Cursor's CLI takes, including an effort suffix such as
 `gemini-4-argon-high` that the vendor's `api_id` drops. The roster `id` is used
 only by the default command: an entry with a `channels.cli` keeps the `api_id`
@@ -246,11 +246,11 @@ fields say so:
 | `routing` | `fixed` (the default): the harness runs the model it is told. `dynamic`: it may choose among models itself. Any entry whose resolved launch model is none (no `harness_model`, a profile `api_id` of `unknown`, or no profile on a harness that needs an id) is `dynamic` whatever this says, as is a `cursor` entry told `auto`. A `cursor` entry told no model through `channels.cli` (no `--model` in one simple command) follows the same rule. A `channels.cli`'s `--model` is read only when it is one simple command (redirections such as `2>&1` allowed) and its value is literal (model-id characters, bare or quoted); in a list or pipeline (`;`, `&&`, `\|`, a newline, a subshell or `$(…)`) the flag may belong to another program, and a value the shell expands (`"${MODEL:-auto}"`, `$MODEL`, a glob, `~`) or an empty one is not the text written, so the model counts as unknown. |
 | `pinned` | `true` once the maintainer has checked that the harness honours the requested model (for Grok Build: a model id that is not `auto`, with Auto turned off). Default `false`. |
 
-Under `policy.reviewers_distinct_families`, an approval from a `dynamic` entry that is not `pinned` does not
-count; a block from it still does, and with distinct families off its approval counts as any other.
-`review status` names each approval this keeps out (`does not count — '<model>' runs on
+Under `policy.reviewers_distinct_families`, a passing review from a `dynamic` entry that is not `pinned` does not
+count; a block from it still does, and with distinct families off its passing review counts as any other.
+`review status` names each passing review this keeps out (`does not count — '<model>' runs on
 a harness that routes models dynamically …`). A harness's internal critic, however it reports, is
-supporting evidence for a reviewer, never a gate approval: only a review record filed by a rostered
+supporting evidence for a reviewer, never a passing review at the gate: only a review record filed by a rostered
 reviewer counts.
 
 Each worker turn's `usage` event records `requested_model` (the `--model` the launch passed, a roster

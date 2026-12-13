@@ -1,5 +1,7 @@
 # specy-road contributor guide
 
+Use the [terminology glossary](terminology.md) when describing agent findings or asking a person for a decision.
+
 ## Agent quickstart
 
 **Use this doc when:** you change the `specy-road` toolkit itself — package, tests, workflows or the PM Gantt SPA — and need the contribution rules and local gate commands.

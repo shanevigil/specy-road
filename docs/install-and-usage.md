@@ -251,8 +251,8 @@ specy-road upgrade --prune        # write, delete stubs this version dropped, va
 `.specyrd/AGENTS.md` load order names that you lack, and the stubs and managed
 blocks, in that order, and prints one report of what they changed in four fixed
 sections: files added or changed, schema refreshes, profile refreshes, and
-notices. Then it runs `validate` and `digest --check`, and ends with what is left for you:
-review the diff and commit the new untracked files. When `validate` passes it
+notices. Then it runs `validate` and `digest --check`, and ends with what the person running the upgrade needs to do next:
+take a look at the diff and commit the new untracked files. When `validate` passes it
 first writes `roadmap-context.md` if it is missing or out of date and
 `roadmap.md` if it is tracked and out of date, one `wrote` line each (`would
 write` in a dry run), and refuses a path with any symlink on it (in the project or out of it);

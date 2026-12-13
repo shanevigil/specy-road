@@ -1,5 +1,5 @@
 ---
-description: "Use when an agent reviewer has read a review packet and must file a verdict: validates the notes and records approve or block as work/reviews/<NODE_ID>/REVIEW-<model>.md for the commit under review."
+description: "Use when an agent reviewer has read a review packet and must file a verdict: validates the notes and records the verdict value approve or block as work/reviews/<NODE_ID>/REVIEW-<model>.md for the commit under review."
 ---
 
 ```bash

@@ -408,7 +408,7 @@ def test_finish_across_reviewed_roadmap_merge(
     finish = _cli(project, "finish-this-task")
     if source_at:
         assert finish.returncode == 1, finish.stdout + finish.stderr
-        assert "review approval for M1.2 no longer holds" in finish.stderr
+        assert "review gate result for M1.2 no longer holds" in finish.stderr
         assert "fresh evidence" in finish.stderr
         return
     assert finish.returncode == 0, finish.stdout + finish.stderr

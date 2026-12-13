@@ -91,7 +91,7 @@ def trial_merge_or_exit(repo_root: Path) -> None:
     if tm is None or tm.problem() is None:
         return
     print(f"error: {tm.problem()}.", file=sys.stderr)
-    print(f"  Run `git merge {tm.base_ref}`, resolve, commit, and have the result reviewed.",
+    print(f"  Run `git merge {tm.base_ref}`, resolve, commit, and send the result to the agent reviewers.",
           file=sys.stderr)
     raise SystemExit(1)
 
@@ -457,7 +457,7 @@ def add_ready_parser(sub: argparse._SubParsersAction) -> None:
                         "notes, not verify")
     r.add_argument("--fix-of", metavar="MODEL@SHA",
                    help="The one block this commit fixes: the blocking reviewer and the commit it "
-                        "blocked, which must be HEAD's sole parent; another family's approval of "
+                        "blocked, which must be HEAD's sole parent; another family's passing review of "
                         "that commit may then count here, and the blocker checks the fix")
     r.add_argument("--note",
                    help="Notes for the coordinator: anything you could not finish, and why")

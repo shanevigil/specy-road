@@ -137,7 +137,7 @@ from specy_road.upgrade_report import FILES, NOTICES, PROFILES, SCHEMAS, Report
 from specy_road.version_skew import print_install_report
 
 CHECKLIST = (
-    "Review `git diff` and `git status` (new schema and skill files are untracked), then commit.",
+    "Inspect `git diff` and `git status` (new schema and skill files are untracked), then commit.",
     "Text you wrote outside the managed blocks (CLAUDE.md, docs) may still name the old version"
     " or .cursor/commands/; search for it.",
 )

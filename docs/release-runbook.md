@@ -127,7 +127,7 @@ public repository.
 | 2.14 | Smoke-install from PyPI/TestPyPI in a fresh venv; verify `__version__` | agent | catches bad wheels. |
 | 2.16 | Fast-forward private `dev` to the source commit with `git merge --ff-only` | agent | only when `dev` is an ancestor of that commit; otherwise stop and follow the recovery in A.4. |
 | 2.17 | On the public repository, delete the `chore/release-...` branch and any `cursor/...` session aliases | agent | the public repository keeps `main`. Do not delete private `dev` or a WIP line. |
-| 2.18 | **Confirm the release is live** (final: PyPI page; RC: TestPyPI page) | **user** | the agent reports the URLs and waits for the user's "looks good" before signing off. |
+| 2.18 | **Confirm the release is live** (final: PyPI page; RC: TestPyPI page) | **user** | the agent reports the URLs and waits for the user to confirm the release is live. |
 
 ## 3. Mandatory pre-release checks branch (before `chore/release-*`)
 

@@ -12,9 +12,9 @@ specy-road review status <NODE_ID> --ref <branch or commit>   # no claim names t
 
 States: `waiting` (no valid READY file), `in-review`, `executor_blocked` (READY declares `blocked_on` at the commit under review), `blocked` (a counted review blocks), `approved` (review policy met), `stale` (the branch moved past the READY commit), `escalated` (the review loop keeps blocking and no root-cause analysis covers it: run `specy-road prompt <NODE_ID> --role rca --model <id>`), `complete_no_claim` (Complete, claim released), `unclaimed` (no claim names a commit; pass `--ref`), `error`.
 
-With a `<NODE_ID>` the exit says which: `0` approved or `complete_no_claim`, `1` policy not met (including `escalated`), `2` cannot be determined (`unclaimed`, `error`). With one node it also prints each filed record with its commit, and the gate line; it writes nothing.
+With a `<NODE_ID>` the exit says which: `0` for `approved` or `complete_no_claim`, `1` policy not met (including `escalated`), `2` cannot be determined (`unclaimed`, `error`). With one node it also prints each filed record with its commit, and the gate line; it writes nothing.
 
-Each line under a node names a problem to fix: an invalid file, a review of an older commit, a reviewer outside the roster, or the approvals still missing.
+Each line under a node names a problem to fix: an invalid file, a review of an older commit, a reviewer outside the roster, or how many passing reviews are still missing.
 
 When a node is `approved`, the coordinator runs `/specyrd-mark-reviewed`, then `/specyrd-finish`. See `docs/orchestration.md`.
 

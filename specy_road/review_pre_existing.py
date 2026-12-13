@@ -1,6 +1,6 @@
 """Verified pre-existing claims: ``specy-road review check-pre-existing <NODE_ID>``.
 
-An approving reviewer may name a failing READY verifier in
+A reviewer filing a passing verdict may name a failing READY verifier in
 ``verify_pre_existing``: it already fails on the integration branch, so the leaf
 did not break it. On the reviewer's word alone that is an LLM judgement deciding
 a gate. This module makes the claim a reproduced fact: each claimed command runs
@@ -185,7 +185,7 @@ def cmd_check_pre_existing(ns: argparse.Namespace) -> int:
     cmds = list(dict.fromkeys(str(v["cmd"]) for v in (failing_verifier_entries(ready) if ready else [])
                               if str(v["cmd"]) in claimed))
     if not cmds:
-        print(f"{ns.node_id}: no failing READY verifier is claimed pre-existing by a counted approval.")
+        print(f"{ns.node_id}: no failing READY verifier is claimed pre-existing by a passing review that counts.")
         return 0
     tip = integration_tip(root)
     rows = run_twice(root, tip, cmds, t.commit) if tip else "cannot resolve the integration branch tip"

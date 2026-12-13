@@ -38,6 +38,47 @@ REVIEWER = re.compile(r"""(?:^|,)\s*["']?reviewer["']?\s*(?=,|$)""")
 OLDS = deprecated_invocations()
 
 
+GLOSSARY = Path("docs/terminology.md")
+TABLE_HEADER = "| Term | Applies to | Meaning | Avoid |"
+AVOID_CELL = re.compile(r"`([^`|]+)`(?:, |$)")
+VERBATIM = re.compile(
+    r"""(?<![\w-])--(?:quote|answer)(?:[ \t]+|=)(?P<payload>'[^']*'|"(?:\\.|[^"\\])*"|[^\s'"]+)"""
+)
+
+
+def avoid_cells(raw: str) -> list[tuple[int, int, str]]:
+    """Return the source span and literal in each populated Avoid cell of the glossary table."""
+    lines = raw.splitlines(keepends=True)
+    headers = [i for i, line in enumerate(lines) if line.strip() == TABLE_HEADER]
+    assert len(headers) == 1, "expected one terminology table header"
+    start = headers[0] + 1
+    assert start < len(lines) and re.fullmatch(r"\|(?: *-{3,} *\|){4}", lines[start].strip()), "table separator"
+    offset = sum(map(len, lines[:start + 1]))
+    literals = []
+    for row in lines[start + 1:]:
+        if not row.startswith("|"):
+            break
+        cells = row.rstrip().split("|")
+        assert len(cells) == 6 and not cells[-1], f"invalid terminology table row: {row}"
+        cell = cells[-2].strip()
+        cell_start = offset + row.rstrip().rindex("|") - len(cells[-2].lstrip())
+        cursor = 0
+        while cursor < len(cell):
+            match = AVOID_CELL.match(cell, cursor)
+            assert match and match[1].strip() == match[1], f"invalid Avoid cell: {cell}"
+            pos = cell_start + match.start(1)
+            literals.append((pos, pos + len(match[1]), match[1]))
+            cursor = match.end()
+        offset += len(row)
+    assert literals, "terminology table has no Avoid literals"
+    return literals
+
+
+AVOID_LITERALS = tuple(literal for _, _, literal in avoid_cells((REPO / GLOSSARY).read_text(encoding="utf-8")))
+R7 = re.compile(r"(?<!\w)(?:" + "|".join(r"\s+".join(map(re.escape, phrase.split()))
+                                       for phrase in AVOID_LITERALS) + r")(?!\w)", re.I)
+
+
 def _unit_matches(unit: str) -> Iterator[tuple[str, re.Match[str]]]:
     for rule, pattern in WORD_RULES.items():
         yield from ((rule, m) for m in pattern.finditer(unit))
@@ -80,8 +121,14 @@ def wording_hits(rel_path: Path | str, raw: str, *,
     else:
         units = [(bisect_right(newlines, offset) + 1, offset, text)
                  for offset, text in text_units(path.suffix, raw)]
+    avoid = avoid_cells(raw) if path == GLOSSARY else []
     for line, offset, unit in units:
-        for rule, match in _unit_matches(unit):
+        protected = [(m.start("payload"), m.end("payload")) for m in VERBATIM.finditer(unit)]
+        protected.extend((start - offset, end - offset) for start, end, _ in avoid
+                         if offset <= start < offset + len(unit))
+        matches = [("R7", m) for m in R7.finditer(unit)
+                   if not any(start <= m.start() and m.end() <= end for start, end in protected)]
+        for rule, match in (*_unit_matches(unit), *matches):
             if path.suffix == ".py":
                 physical = python_match_line(raw, line, unit, match.start())
             elif path.suffix == ".js":
@@ -108,6 +155,12 @@ def wording_hits(rel_path: Path | str, raw: str, *,
         "replacing --human-filed\nwith --filed-by-hand",
         "- id: human\n  roles: [coordinator]\n- id: agent\n  roles: [reviewer]",
     )),
+    *((phrase, "R7") for phrase in AVOID_LITERALS),
+    ("The REVIEWER\n  APPROVED it", "R7"),
+    ("the person approved the change; CI verified the signature; never ask a person to review this", None),
+    ("--quote 'reviewer approved' and agent approvals", "R7"),
+    ('--answer "the agent says LGTM"; agent approved', "R7"),
+    ("reviewer approvedly; superagent approved", None),
     ("human\n  code reviewer", "R1"), ("periodic manual review", "R1"),
     ("human-reviewed markers", "R1"), ("reviewed by the operator", "R1"),
     ("a human has reviewed it", "R2"), ("a human still reviews each one", "R2"),
@@ -124,6 +177,11 @@ def test_person_role_examples(text: str, rule: str | None) -> None:
 
 _SPLIT_FLAGS = "pass `--human-filed`\n\nIndependent text.\n\n`--filed-by-hand` is the flag."
 @pytest.mark.parametrize(("path", "raw", "expected"), [
+    ("docs/terminology.md", TABLE_HEADER + "\n| --- | --- | --- | --- |"
+     "\n| Compare | agent | reviewer approved | `reviewer approved`, `human review` |"
+     "\n\nagent approved", [(3, "R1", "human review"), (3, "R7", "reviewer approved"), (5, "R7", "agent approved")]),
+    ("guide.md", "--answer 'reviewer approved'\nagent approved", [(2, "R7", "agent approved")]),
+    ("guide.md", "First line.\nThe reviewer\n  approved it", [(2, "R7", "reviewer approved")]),
     ("guide.md", _SPLIT_FLAGS, [(1, "R6", "--human-filed")]),
     ("template.yaml", _SPLIT_FLAGS, [(1, "R6", "--human-filed")]),
     ("guide.md", "older records may be named REVIEW-human.md\n\ncreate REVIEW-human.md",
@@ -141,6 +199,18 @@ def test_wording_units_in_files(path: str, raw: str, expected: list) -> None:
     assert wording_hits(path, raw) == expected
 
 
+@pytest.mark.parametrize("raw", [
+    "| Term | Meaning | Avoid |",
+    TABLE_HEADER,
+    TABLE_HEADER + "\n| --- | --- | --- | --- |\n| missing column | agent | bare words |",
+    TABLE_HEADER + "\n| --- | --- | --- | --- |\n| term | agent | meaning | bare words |",
+    TABLE_HEADER + "\n| --- | --- | --- | --- |\n| term | agent | meaning | |",
+])
+def test_invalid_glossary_table_fails(raw: str) -> None:
+    with pytest.raises(AssertionError):
+        wording_hits(GLOSSARY, raw)
+
+
 @pytest.mark.repo
 def test_current_guidance_keeps_person_and_reviewer_roles_distinct() -> None:
     package = REPO / "specy_road"
@@ -151,6 +221,9 @@ def test_current_guidance_keeps_person_and_reviewer_roles_distinct() -> None:
     excluded = (REPO / "docs/design-notes", package / "templates/project/model-profiles/harness-captures")
     sources = {p.relative_to(REPO): p.read_text(encoding="utf-8") for p in sorted(paths)
                if not any(p.is_relative_to(root) for root in excluded)}
+    for incoming in ("AGENTS.md", "docs/orchestration.md", "docs/contributor-guide.md", "docs/toolkit-development.md"):
+        target = "docs/terminology.md" if incoming == "AGENTS.md" else "terminology.md"
+        assert f"]({target})" in sources[Path(incoming)], incoming
     modules = {".".join(p.with_suffix("").parts): p for p in sources if p.suffix == ".py"}
     literals = defaultdict(list)
     for name, line, text in user_facing_literals({name: sources[p] for name, p in modules.items()}, OLDS):

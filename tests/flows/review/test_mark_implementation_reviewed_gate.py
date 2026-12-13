@@ -159,7 +159,7 @@ def test_finish_reevaluates_a_legacy_stamp(tmp_path: Path, capsys) -> None:
 
 
 def test_finish_refuses_work_committed_after_approval(tmp_path: Path, monkeypatch, capsys) -> None:
-    """A fix restarts review: an approved registry row does not cover later commits."""
+    """A fix restarts review: a passing reviewd registry row does not cover later commits."""
     from specy_road.bundled_scripts import finish_task as ft
 
     repo = _repo(tmp_path, orchestration=ONE_AI)
@@ -223,7 +223,7 @@ def test_finish_refuses_a_failing_ready_verifier(tmp_path: Path, monkeypatch, ca
 
 
 def test_finish_refuses_while_ready_declares_blocked_on(tmp_path: Path, capsys) -> None:
-    """The public command: an approved row does not get past a READY that is blocked at the reviewed commit."""
+    """The public command: a passing reviewd row does not get past a READY that is blocked at the reviewed commit."""
     from specy_road.bundled_scripts import finish_task
 
     repo = _repo(tmp_path, orchestration=ONE_AI)

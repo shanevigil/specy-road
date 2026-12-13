@@ -120,13 +120,13 @@ NO_INVENTORY = (
 )
 _INVENTORY = re.compile(r"(?im)^(?:#+\s*added\b|\*\*added\b|added:)")
 RENDERED = "_Acceptance comes from the named commits. Other brief context comes from the working tree._"
-# The registry stays in the diff: only this node's claim row and approval stamp are bookkeeping.
+# The registry stays in the diff: only this node's claim row and review gate stamp are bookkeeping.
 BOOKKEEPING_MARK = (
-    "  _← toolkit bookkeeping; any edit beyond this node's claim and approval is under review_"
+    "  _← toolkit bookkeeping; any edit beyond this node's claim and review gate stamp is under review_"
 )
 BOOKKEEPING_NOTE = (
     f"_`{REGISTRY_REL.as_posix()}` is in this diff. Expected there: this node's claim row (pickup) and its "
-    "approval stamp (`mark-implementation-reviewed`). Any other edit in that file is under review._"
+    "review gate stamp (`mark-implementation-reviewed`). Any other edit in that file is under review._"
 )
 
 
@@ -475,7 +475,7 @@ def _run_verify(root: Path, cmds: list[str], t: ReviewTarget) -> list[str]:
 def _delta_section(root: Path, prior: ReviewFile) -> list[str]:
     sha, model = prior.data["commit"], prior.data["model"]
     session = (
-        f"You may read it in the session that approved `{sha}`, resumed: then set `fresh_session: false` "
+        f"You may read it in the session that filed a passing review of `{sha}`, resumed: then set `fresh_session: false` "
         f"(`{RESUMED_KEY}` is on). "
         if resumed_delta_on(root)
         else "Read it in a fresh session "
@@ -484,7 +484,7 @@ def _delta_section(root: Path, prior: ReviewFile) -> list[str]:
     return [
         "## Delta review",
         "",
-        f"`{model}`, you approved `{sha}`. This packet covers only the change since: "
+        f"`{model}`, you filed a passing review of `{sha}`. This packet covers only the change since: "
         f"at most three documentation or test files inside the touch zones, with no integrity findings. {session}"
         f'Add `delta_from: "{sha}"` to your record\'s front matter; the gate counts it only for `{model}`.',
         "",
@@ -515,7 +515,7 @@ def integrity_sections(root: Path, t: ReviewTarget) -> list[str]:
     under review. When one of them removes or weakens a test and the node's
     ``planned_test_changes`` does not list it, ``## Required check: unplanned test
     removal`` follows, for a leaf or a milestone and whatever ``policy.integrity_gate``
-    says, and ``review record`` refuses an approve without an ``acceptance`` entry
+    says, and ``review record`` refuses a passing review without an ``acceptance`` entry
     for each line.
     """
     findings = _findings(root, t)
@@ -546,10 +546,10 @@ def unplanned_removal_lines(t: ReviewTarget, removals: list[str]) -> list[str]:
         f"## {REQUIRED_HEADING}",
         "",
         f"These findings remove or weaken a test, and `{t.node_id}`'s `planned_test_changes` (on the integration "
-        f"branch or at the commit under review) does not list them. Whatever `policy.integrity_gate` says, an "
-        "approve must carry one `acceptance` entry per line, keyed by the line exactly, once you have checked "
+        f"branch or at the commit under review) does not list them. Whatever `policy.integrity_gate` says, a "
+        "passing review must carry one `acceptance` entry per line, keyed by the line exactly, once you have checked "
         'that an acceptance item and the diff justify the change: `"<line>": pass`. Otherwise block with a '
-        "`required_changes` entry. `review record` refuses an approve without them.",
+        "`required_changes` entry. `review record` refuses a passing review without them.",
         "",
         *(f"- `{line}`" for line in removals),
         "",

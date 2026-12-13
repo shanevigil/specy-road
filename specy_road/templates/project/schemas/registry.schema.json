@@ -42,11 +42,11 @@
         "implementation_review": {
           "type": "string",
           "enum": ["pending", "approved"],
-          "description": "When require_implementation_review_before_finish is set, tracks whether the implementation gate has been approved before finish-this-task."
+          "description": "When require_implementation_review_before_finish is set, tracks whether the implementation gate has been met before finish-this-task."
         },
         "implementation_review_at": {
           "type": "string",
-          "description": "ISO 8601 datetime when implementation review was approved."
+          "description": "ISO 8601 datetime when the implementation review gate was recorded as met."
         }
       }
     }

@@ -209,7 +209,7 @@ def summary_advice(project: Path, path: str, rule: str, *, local: bool) -> str:
             lines = _archive_repair(project, rule, "")
         location = f"after the deciding rule in {source}"
     else:
-        return f"Review the deciding rule {rule} for {prefix}{path}."
+        return f"Inspect the deciding rule {rule} for {prefix}{path}."
     instruction = "add the following line" if len(lines) == 1 else "add the following lines"
     return f"{instruction} {location}:\n" + "\n".join(lines)
 

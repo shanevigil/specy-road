@@ -69,8 +69,8 @@ CATALOGUE: tuple[BehaviourChange, ...] = (
         since="0.3.1rc1",
         command="mark-implementation-reviewed",
         flags=("--yes",),
-        now="`--yes` never creates a review: it approves only when independent review records already "
-        "satisfy the policy, and an agent never approves its own work",
+        now="`--yes` never creates a review: it records the gate result only when independent review records already "
+        "satisfy the policy, and an agent never marks its own work reviewed",
         contradicts=_all_of(r"--yes\b", _MANDATE_CUE),
         current=re.compile(
             r"(?:`--yes`\s+never|\bnever\b[^.!?]{0,100}--yes\b|--yes\b[^.!?]{0,100}\bnever\b|"

@@ -1,4 +1,4 @@
-"""``policy.strong_review``: a leaf whose touch zones meet a high-risk zone needs one approval from a named set."""
+"""``policy.strong_review``: a leaf whose touch zones meet a high-risk zone needs one passing review from a named set."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ STRONG = TWO_FAMILIES.replace(
 OUTSIDE = STRONG.replace("[src/a.py, lib/]", "[lib/, specy_road/schemas/]")
 WITH_HUMAN = STRONG.replace("require_one_of: [sonnet]", "require_one_of: [sonnet, human]")
 UNMET = "strong_review[0] (zones: src/a.py, lib/): the leaf's touch zones meet a strong-review zone; " \
-        "need a counting approval from one of sonnet at this commit, have none"
+        "need a counted passing review from one of sonnet at this commit, have none"
 
 
 
@@ -184,7 +184,7 @@ def test_plan_item_no_reviewer_can_satisfy_is_unstaffable(tmp_path: Path, capsys
         orchestrate_cli.main(["orchestrate", "plan", "--today", "2026-11-01", "--repo-root", str(repo)])
     assert e.value.code == 1
     out = capsys.readouterr().out
-    assert "    strong review strong_review[0] (zones: src): one approval from flash; can satisfy it: none" in out
+    assert "    strong review strong_review[0] (zones: src): one passing review from flash; can satisfy it: none" in out
     assert "! strong_review[0] (zones: src): none of flash can review this leaf" in out
 
 

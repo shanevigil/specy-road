@@ -9,7 +9,7 @@
 - Run `specy-road worker sync` at the start of every turn; `specy-road worker sync --ack` once you have acted on the events. To wait for a worker, `specy-road worker sync --wait` (see [orchestration-worker-sync.md](orchestration-worker-sync.md) for `--until` and compact output), never a sleep loop.
 - One writer per worker (`lease.holder`): `specy-road worker handoff <W>` before a human opens the native session, `specy-road worker reclaim <W>` after. While leased to a human, `message` and `resume` fail with `WORKER_LEASED_BY_HUMAN`.
 - `delegate` runs after pickup only: `specy-road worker delegate M2.3 --model claude-opus-5-5` needs the leaf's registry claim and branch. Work outside the roadmap runs as a chore instead ("Chores" below).
-- A `completion` event and a READY file approve nothing; the review path is unchanged. `interrupt` is unsupported on every adapter; `terminate` loses the turn.
+- A `completion` event and a READY file do not satisfy the review gate; the review path is unchanged. `interrupt` is unsupported on every adapter; `terminate` loses the turn.
 - A worker whose wrapper died but whose harness lives is flagged `wrapper_gone_harness_alive` and still owns its leaf: `terminate` it (kills the recorded process group) before delegating again. To take a leaf over when its worker was terminated or cannot be resumed (its model became unavailable, say), `specy-road worker delegate M2.3 --model <another> --rework`: the prompt carries the blocking reviewers' required changes and the previous worker's last message ("The loop").
 - Records live in `work/.workers/` (gitignored); the event log is authoritative, the transcript is evidence. With `track_worker_logs: "events"` (or `"full"`) in `roadmap/git-workflow.yaml`, each turn's end also copies the event log (and, under `full`, the raw log) to `work/worker-logs/<NODE_ID>/` in the worker's checkout, which `finish-this-task` commits with the leaf; the default `"off"` writes nothing outside `work/.workers/`.
 
@@ -51,7 +51,7 @@ harness's transcript is evidence, the log is what the coordinator may assume.
 Authoritative is not authenticated: the worker runs as the same OS user and
 can write `work/.workers/` itself, so `source` and `authority` labels are
 bookkeeping under a cooperative worker, not a boundary against a compromised
-one. The review gate is the boundary: READY and `completed` approve nothing.
+one. The review gate is the boundary: READY and `completed` do not satisfy the review gate.
 
 | Field | Meaning |
 |---|---|
@@ -259,7 +259,7 @@ directory the worker is told to work from). **Rework and takeover.** When the le
 The worker's job is the executor's as before: implement, commit, write
 `work/implementation-summary-<ID>.md` and `work/reviews/<ID>/READY-*.md`,
 stop. A `completion` event says it stopped and whether READY exists; it is
-**not** an approval. From there the review path is unchanged:
+not evidence that the review gate passed. From there the review path is unchanged:
 `review packet`, reviewer prompts, `review record`, `review status`,
 `mark-implementation-reviewed`, `finish-this-task`.
 

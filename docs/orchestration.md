@@ -1,12 +1,14 @@
 # Orchestration: roles, hand-offs, and the review gate
 
+Use the [terminology glossary](terminology.md) when describing agent findings or asking a person for a decision.
+
 ## Agent quickstart
 
 **Use this doc when:** you coordinate, execute or review a roadmap leaf and need the hand-off files, the review gate, or the rules for sharing one checkout.
 **Not for:** choosing models or launching a leaf on another harness — [`orchestration-models.md`](orchestration-models.md) and [`orchestration-workers.md`](orchestration-workers.md).
 
 **Must know without reading on:**
-- The executor never reviews its own leaf, and the coordinator's own session is never a reviewer; every review record attests this and the gate checks it. People decide whether to accept a leaf through an operator decision. A historical human record contributes zero approvals.
+- The executor never reviews its own leaf, and the coordinator's own session is never a reviewer; every review record attests this and the gate checks it. People decide whether to accept a leaf through an operator decision. A historical human record contributes zero passing reviews.
 - A review is a file under `work/reviews/<NODE_ID>/` bound to one commit; any later commit (other than one touching only `roadmap/registry.yaml`) makes it stale.
 - Order: `specy-road review packet <NODE_ID>` → `specy-road review record <NODE_ID> --model <roster id> --verdict approve|block --file notes.md` → `specy-road mark-implementation-reviewed` (`--yes` never creates a review). The packet header and `review status` report a trial merge (`git merge-tree`, nothing checked out) of the integration branch into the leaf's branch: a conflict on any path outside `work/`, `roadmap/`, `planning/`, `roadmap.md` and `roadmap-context.md` means the executor merges and resolves before reviewers run, and `mark-implementation-reviewed` and `finish-this-task` refuse, before any bookkeeping commit, until it is resolved. The integration ref is the remote-tracking one as last fetched, else the local branch.
 - The policy is `roadmap/orchestration.yaml` as read from the integration branch; a feature branch cannot lower its own bar.
@@ -25,7 +27,7 @@ specy-road separates three roles around a roadmap leaf. People can coordinate th
 
 - **Coordinator** — picks the leaf, creates the branch or worktree, assembles the review packet, closes the review gate, finishes the leaf, and changes roadmap status.
 - **Executor** — reads the brief, changes only the leaf's touch zones, runs the verifiers, commits, writes a hand-off file, and **stops**.
-- **Reviewer** — reads the review packet and nothing else, in a fresh session, and records approve or block.
+- **Reviewer** — reads the review packet and nothing else, in a fresh session, and records a pass (filed as `approve`) or a block.
 
 ## The flow
 
@@ -35,7 +37,7 @@ executor     implement, commit, commit summary → work/implementation-summary-<
 executor     write READY-<agent>.md            → work/reviews/<ID>/READY-<agent>.md
 coordinator  specy-road review packet <ID>     → work/reviews/<ID>/PACKET.md
 reviewer(s)  read PACKET.md, write notes       → specy-road review record <ID> …
-coordinator  specy-road review status <ID>     → approved?
+coordinator  specy-road review status <ID>     → gate met?
 coordinator  specy-road mark-implementation-reviewed
 coordinator  specy-road finish-this-task
 ```
@@ -67,10 +69,10 @@ substitutions: []
 | `roster[].id` | The id reviewers pass as `--model`. A review counts only when its model is rostered with the `reviewer` role. |
 | `roster[].family` | Vendor family (`anthropic`, `openai`, `human`, …). Independence is judged by family. |
 | `roster[].roles` | Any of `coordinator`, `executor`, `reviewer`. |
-| `policy.reviewers_required` | Approving reviews needed at the commit under review. Minimum 1. |
-| `policy.reviewers_distinct_families` | Count approvals by distinct family, so two sessions of one family count once. |
+| `policy.reviewers_required` | Passing reviews needed at the commit under review. Minimum 1. |
+| `policy.reviewers_distinct_families` | Count passing reviews by distinct family, so two sessions of one family count once. |
 | `policy.reviewer_fresh_session` | Records must attest `fresh_session: true`. |
-| `policy.reviewer_reruns_required` | An approval counts only when `commands_rerun` lists a command the reviewer re-ran. Default `false`. Under unsigned policy this is cooperative attestation. |
+| `policy.reviewer_reruns_required` | A passing review counts only when `commands_rerun` lists a command the reviewer re-ran. Default `false`. Under unsigned policy this is cooperative attestation. |
 | `policy.stall_after_seconds` | A `running` worker with no stdout for this long is flagged `stalled` by `worker sync` and `worker list`, with one `stalled` event per silence ([orchestration-workers.md](orchestration-workers.md#the-model)). Default `600`. |
 | `substitutions[]` | A recorded decision letting `use` review in place of a usual reviewer: `slot`, `use` (must be a roster id; its family comes from the roster), optional `scope` (non-empty list of node ids; omit for all), `decided` (does not count before this date), and an expiry — `expires_when` (prose), `expires` (date after which it stops counting), or both. |
 
@@ -214,7 +216,7 @@ and before each delegate or review launch. A project with its own `schemas/decis
 Plain files work across every harness, including IDE chats that cannot see each other. Each file is Markdown whose YAML front matter is the machine-readable part.
 The directory always resolves to the **main** worktree: an executor in a linked worktree writes its hand-off there by absolute path, and every command — including the gate run from that worktree — reads the same files. Executors write READY with `specy-road ready <NODE_ID> --model <id> --run '<cmd>'`, which runs each verifier and records its exit and output `tail` ([orchestration-review.md](orchestration-review.md)); new scaffolds also ship `work/handoff-ready.template.md` (for `blocked_on`) and `work/review-record.template.md`.
 
-Records are read from the working tree and are untracked by design (`work/reviews/` is gitignored), so they never travel with a push; the review policy, by contrast, comes from `roadmap/orchestration.yaml` on the integration branch. What persists is the outcome: the gate writes one `Reviewed-by:` trailer per approval into git history.
+Records are read from the working tree and are untracked by design (`work/reviews/` is gitignored), so they never travel with a push; the review policy, by contrast, comes from `roadmap/orchestration.yaml` on the integration branch. What persists is the outcome: the gate writes one `Reviewed-by:` trailer per counted passing review into git history.
 A repository that never pushes claims still sees its records: `review status <NODE_ID>` on a leaf with no claim lists the READY and REVIEW files with their verdicts, `--ref <branch>` checks them against that branch's commit, and `do-next-available-task --local` claims the leaf in this checkout only. Every read-only review command takes the same `--ref <branch or commit>` in place of a claim: `review packet`, `prompt` (so a second-family reviewer prompt for a Complete node needs no claim; the prompt passes the `--ref` on to the reviewer's `review record`), and `review status`, which for one `<NODE_ID>` also prints each filed record's verdict, model, family and commit, then the gate evaluation, and writes nothing.
 
 ### `READY-<agent>.md` — the executor's hand-off
@@ -249,7 +251,7 @@ A READY naming another node or branch is misfiled: listed as invalid, never read
 3. every changed path since the merge base, both sides of a rename or copy,
    with paths outside the touch zones flagged (roadmap bookkeeping is exempt);
    `roadmap/registry.yaml` is labelled toolkit bookkeeping;
-4. the diff, `roadmap/registry.yaml` included: only this node's claim row and approval stamp are expected there, anything else is under review;
+4. the diff, `roadmap/registry.yaml` included: only this node's claim row and review-gate stamp are expected there, anything else is under review;
 5. verifier output from the newest READY file, plus any `--verify-cmd` run now;
    each section states if it was computed from git, executor-asserted, or run now.
 
@@ -301,7 +303,7 @@ specy-road review record M1.2 --model claude-opus-5-5 --verdict block --file not
 `review record` rejects a record that:
 
 - does not match the schema, or whose flags disagree with the front matter;
-- approves with a failing acceptance item or with `required_changes`;
+- reports a pass with a failing acceptance item or with `required_changes`;
 - does not give a result for every acceptance id, or names one the brief lacks;
 - claims `authored_fix: true` or `is_coordinator: true`;
 - names a commit other than the one under review;
@@ -316,7 +318,7 @@ requires distinct families, it relabels every counted record `independence: same
 
 ## The review gate
 
-How records count, `Reviewed-by` trailers, signed reviews, `review status`, and review-loop escalation: [orchestration-review.md](orchestration-review.md). The gate never counts a record, approval or block, signed or not, from a model id that filed a valid `READY-<agent>.md` on the leaf (the executor or a fix author), and `review delegate` refuses that model before it writes anything. Another model of the same family still counts, judged against the other reviewers by `reviewers_distinct_families`. A READY is an unsigned file its writer creates, so this check is cooperative attestation, not enforcement, unless signing keys are out of the executor's reach.
+How records count, `Reviewed-by` trailers, signed reviews, `review status`, and review-loop escalation: [orchestration-review.md](orchestration-review.md). The gate never counts a record, pass or block, signed or not, from a model id that filed a valid `READY-<agent>.md` on the leaf (the executor or a fix author), and `review delegate` refuses that model before it writes anything. Another model of the same family still counts, judged against the other reviewers by `reviewers_distinct_families`. A READY is an unsigned file its writer creates, so this check is cooperative attestation, not enforcement, unless signing keys are out of the executor's reach.
 
 ## Unattended loops
 
@@ -338,7 +340,7 @@ leaves the gate unmet, so `--yes` refuses, the hook fails and the loop stops (ex
 
 The implement hook runs with `SPECY_ROAD_ORCHESTRATION_ROLE=executor` and the pre-finish hook with
 `reviewer`; `finish-this-task` runs in the loop's own process, with whatever role the loop was started
-with. `mark-implementation-reviewed --yes` stamps an earned approval under any role, but an operator
+with. `mark-implementation-reviewed --yes` stamps a gate already met by the evidence under any role, but an operator
 decision (`review operator-decision`) from the pre-finish hook refuses: only the coordinator records one.
 
 ### Person-only commands
@@ -560,6 +562,6 @@ scaffold `AGENTS.md` repeats these rules):
 - `work/reviews/` must be gitignored, as new scaffolds do (`specy-road
   upgrade` adds it to the managed `.gitignore` block): a review binds to
   the commit it read, so committing review files would move the branch past it
-  (approvals are kept as `Reviewed-by` trailers). No consumer schema changed:
+  (passing reviews are kept as `Reviewed-by` trailers). No consumer schema changed:
   `orchestration.schema.json` is new in `schemas/` for new scaffolds, and the
   hand-off and review schemas live in the installed package.

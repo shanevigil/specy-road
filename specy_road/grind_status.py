@@ -401,7 +401,9 @@ def _leaf_lines(title: str, items: list[dict], fmt: Callable[[dict], str]) -> li
 
 def _active_line(a: dict) -> str:
     w = a.get("worker")
-    parts = [f"review {a['review'] or a.get('review_error') or 'none (no claim)'}"]
+    state = a["review"] or a.get("review_error") or "none (no claim)"
+    label = {"approved": "gate met"}.get(state, state)
+    parts = [f"review {label}"]
     if w:
         parts.append(f"worker {w['id']} ({w['harness']}, {w['state']})")
     if a.get("note"):

@@ -160,7 +160,7 @@ def seed(work: Path, procs: list) -> Seeded:
     (folder / f"READY-{MODEL}.md").write_text(
         f"---\nnode_id: {READY}\nagent: {MODEL}\nbranch: {branches[READY]}\ncommit: '{tip}'\n"
         f"base: '{base}'\nchanged_paths: [READY-NOTES.md]\n---\n", encoding="utf-8")
-    # The READY author cannot approve its own work. Sol reviews the current tip.
+    # The READY author cannot supply an independent review of its own work. Sol reviews the current tip.
     (folder / "REVIEW-sol.md").write_text(_review(READY, "sol", tip), encoding="utf-8")
     (folder / f"REVIEW-{MODEL}.md").write_text(_review(READY, MODEL, old), encoding="utf-8")
     (repo / "work" / "grind-hold.txt").write_text(f"{HELD} # {HOLD_REASON}\n", encoding="utf-8")

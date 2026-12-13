@@ -191,10 +191,10 @@ def test_reviewer_prompt_and_handoff_status_name_the_sign_key(tmp_path: Path, ca
     if signed:
         assert f"{record} --sign-key <path to your private key>`." in text
         assert "`policy.signed_reviews` is on: `review record` refuses a record without `--sign-key`" in text
-        assert "can approve (file a signed record: `specy-road review record --sign-key <your private key>`)" in status
+        assert "can file a passing review (file a signed record: `specy-road review record --sign-key <your private key>`)" in status
     else:
         assert f"{record}`." in text and "--sign-key" not in text
-        assert "can approve (file with `specy-road review record`)" in status and "--sign-key" not in status
+        assert "can file a passing review (file with `specy-road review record`)" in status and "--sign-key" not in status
 
 
 @pytest.mark.slow
@@ -299,7 +299,7 @@ def test_a_signed_record_binds_its_notes(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path, orchestration=evidence_roster(pub))
     head = git(repo, "rev-parse", "HEAD")
     notes = tmp_path / "notes.md"
-    # M11.75: an approve's observation lines carry a same-line 'not a defect because' reason
+    # M11.75: a passing review's observation lines carry a same-line 'not a defect because' reason
     extra = "Looked at src/a.py; not a defect because it is unchanged.\n"
     filed = review_text(head, model="opus") + extra
     notes.write_text(filed)

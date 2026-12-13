@@ -85,7 +85,7 @@ def _roster_cli(repo: Path) -> str:
 
 
 def _parse_reason(answer: dict) -> str:
-    """The parse failure ``prompt --run`` repairs: an approve object plus prose."""
+    """The parse failure ``prompt --run`` repairs: a passing review object plus prose."""
     text = json.dumps(answer) + "\nThat is my review."
     line = json.dumps({"type": "result", "subtype": "success", "result": text, "session_id": "s"})
     got = final_answer(ADAPTERS["claude-code"], line + "\n", None)
@@ -165,7 +165,7 @@ def test_an_inlined_prompt_keeps_its_line_breaks_in_the_repair_launch(tmp_path: 
 
 def test_a_codex_repair_files_the_message_not_the_first_output_file(
         tmp_path: Path, monkeypatch) -> None:
-    """The first ``-o`` is an approve plus prose. The repair writes no ``-o``; its message is filed."""
+    """The first ``-o`` is a passing review plus prose. The repair writes no ``-o``; its message is filed."""
     repo = make_review_repo(tmp_path, orchestration=(
         "version: 1\nroster:\n  - {id: human, family: human, roles: [coordinator, reviewer]}\n"
         "  - {id: sol, family: openai, roles: [reviewer], harness: codex}\n"))

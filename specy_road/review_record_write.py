@@ -14,7 +14,7 @@ outcome:
   changed a file other than the notes and specy-road's run files. A ``REVIEW-<model>.md`` the run filed itself is
   put back as it was, so the gate never counts it. Nothing is filed;
 * ``rerun`` — :func:`~specy_road.review_answer.final_answer` found no answer, or ``review record`` refuses it (a
-  wrong commit, an approve with a failing item, no ``sign_key`` under ``policy.signed_reviews``): a rerun request,
+  wrong commit, a passing review with a failing item, no ``sign_key`` under ``policy.signed_reviews``): a rerun request,
   never a verdict;
 * ``toolkit_fault`` — the harness refused the request as invalid (Codex prints ``invalid_request_error``): the run
   is a toolkit fault naming that refusal, with no rerun request and no retry. A usage limit or a turn that did not
@@ -147,7 +147,7 @@ def strict_schema(ids: list[str], removals: list[str] | tuple[str, ...] = ()) ->
 def acceptance_keys(root: Path, node_id: str, ref: str | None) -> tuple[list[str], list[str]]:
     """The acceptance keys ``review record`` checks for ``node_id`` at ``ref``, from the same resolved target: its
     acceptance ids, and its unplanned test removals (:func:`~specy_road.integrity_removals.target_unplanned_removals`, which the
-    packet lists and ``review record`` requires on an approve). A target that does not resolve has none; ``review
+    packet lists and ``review record`` requires on a passing review). A target that does not resolve has none; ``review
     record`` then refuses the filing itself."""
     try:
         t = resolve_target(root, node_id, ref)

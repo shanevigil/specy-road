@@ -3,8 +3,8 @@
  * reviewer blocks, through `POST /api/pm-decisions`.
  *
  * Pure helpers only, so vitest drives the whole confirm flow without a DOM: what the report offers, the form's
- * errors, the **Review decision** preview and the request it fixes, the send (the fetch injected) and the result
- * text. Nothing is sent before the review: `reviewDecision` returns the request, and **Record decision** sends
+ * errors, the decision preview and the request it fixes, the send (the fetch injected) and the result
+ * text. Nothing is sent before recording: `reviewDecision` returns the request, and **Record decision** sends
  * exactly that one. The code goes only into the `X-PM-Decision-Code` header, never into the body or a URL.
  */
 import type { GrindLedgerEntry, GrindStatusReport } from "./grindStatus";
@@ -89,7 +89,7 @@ export function targetLabel(t: DecisionTarget): string {
     : `Approve ${t.leaf.id} ${t.leaf.title} over the block`;
 }
 
-/** Why the form cannot be reviewed yet, or null. */
+/** Why the form cannot be previewed yet, or null. */
 export function formError(form: DecisionForm): string | null {
   if (!form.target) return "Choose what to decide.";
   if (form.target.kind === "answer" && !form.choice) return "Choose one of the options, or Other.";
@@ -110,7 +110,7 @@ export type ReviewedDecision =
   | { ok: false; error: string };
 
 /**
- * The **Review decision** step: every part the PM chose or settles, and the one request **Record decision**
+ * The **Preview decision** step: every part the PM chose or settles, and the one request **Record decision**
  * sends. For an answer: the entry, the option (or Other) and the words; for an approval: the leaf, the commit,
  * every line it settles and the words. The request carries the commit and settles exactly as shown.
  */
@@ -128,7 +128,7 @@ export function reviewDecision(form: DecisionForm): ReviewedDecision {
         `Answer ${t.entry.id} (${t.entry.kind}, node ${t.entry.node}): ${t.entry.summary ?? ""}`,
         label === null ? "Option: Other (the words alone)" : `Option: ${label}`,
         `Words: ${words}`,
-        `Recorded answer: ${label === null ? words : `${label}: ${words}`}`,
+        `Answer to record: ${label === null ? words : `${label}: ${words}`}`,
       ],
       request: { body: { kind: "answer", id: t.entry.id, option: label, words }, headers },
     };
@@ -162,7 +162,7 @@ export type DecisionResult =
   | { kind: "refused"; status: number; detail: string }
   | { kind: "error"; message: string };
 
-/** **Record decision**: one POST of the reviewed request; never throws. */
+/** **Record decision**: one POST of the previewed request; never throws. */
 export async function sendDecision(fetchImpl: typeof fetch, request: DecisionRequest): Promise<DecisionResult> {
   try {
     const r = await fetchImpl(PM_DECISIONS_URL, {

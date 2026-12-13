@@ -412,7 +412,7 @@ def _close_milestone(root: Path, args: argparse.Namespace, node_id: str) -> None
     _refresh_generated(root)
     refused = set(unstageable_generated_files(root))
     paths = changed + [n for n in GENERATED_COMMITTED if n not in refused and (root / n).exists()]
-    message = f"roadmap: {node_id} full review approved; status -> Complete"
+    message = f"roadmap: {node_id} full review gate met; status -> Complete"
     trailers = commit_trailers(gate)
     if trailers:
         message += "\n\n" + "\n".join(trailers)

@@ -120,7 +120,7 @@ def test_rollup_is_held_until_the_milestone_full_review_passes(tmp_path: Path, c
     assert complete_rolled_up_ancestors(root, "M2.2") == []
     assert _statuses(root)["M2"] == "Not Started"
     out = capsys.readouterr().out
-    assert "[hold] M2 rolled up to Complete but its full review is not approved at refs/heads/dev" in out
+    assert "[hold] M2 rolled up to Complete but its full review gate is unmet at refs/heads/dev" in out
     assert "specy-road review packet M2" in out and "specy-road mark-implementation-reviewed M2" in out
     assert reviews_dir(root, "M2").is_dir()   # so review status lists the milestone
     _review(root)
@@ -142,7 +142,7 @@ def test_effective_rollup_is_held_until_approval_and_complete_when_policy_is_off
     assert _statuses(root)["M2"] == "Not Started"
     assert _effective_rollup(root, "M2") == "In Progress"
     reason = held_milestones(root, load_roadmap(root)["nodes"])["M2"]
-    assert reason == ("its full review is not approved at refs/heads/dev "
+    assert reason == ("its full review gate is unmet at refs/heads/dev "
                       "(0/1 approvals, 0 block(s): not met)")
     capsys.readouterr()
     validate_at(root)
@@ -198,7 +198,7 @@ def test_approval_through_mark_implementation_reviewed_releases_the_rollup(tmp_p
     assert _statuses(root)["M2"] == "Complete"
     assert git(root, "status", "--porcelain") == ""
     body = git(root, "log", "-1", "--format=%B")
-    assert "M2 full review approved; status -> Complete" in body
+    assert "M2 full review gate met; status -> Complete" in body
     assert f"Reviewed-by: opus (anthropic) approve {tip}" in body
     assert "roadmap.md" in git(root, "show", "--name-only", "--format=", "HEAD")
     assert _cli(["handoff", "status", "M2", "--repo-root", str(root)]) == 0
@@ -228,7 +228,7 @@ def test_an_approval_before_the_last_leaf_lands_never_releases_the_hold(tmp_path
     assert "[hold] M2 rolled up to Complete but its leaves M2.2 have not landed on refs/heads/dev" in capsys.readouterr().out
     merge_leaf(root, "M2.2")   # landed: the old approval is for an earlier commit
     assert complete_rolled_up_ancestors(root, "M2.2") == []
-    assert "its full review is not approved at refs/heads/dev" in capsys.readouterr().out
+    assert "its full review gate is unmet at refs/heads/dev" in capsys.readouterr().out
     _review(root)   # a fresh review of the landed tip
     assert complete_rolled_up_ancestors(root, "M2.2") == ["roadmap/phases/M2.json"]
     assert _statuses(root)["M2"] == "Complete"

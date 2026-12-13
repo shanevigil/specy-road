@@ -19,6 +19,8 @@ from tests.support.review import NODE, commit_file, make_review_repo, review_tex
 from tests.support.extracted.review_policy_pin import SUBJECT
 
 from specy_road.bundled_scripts import decisions_cli, mark_implementation_reviewed, review_cli
+from specy_road.bundled_scripts.grind_session_args import parse_grind_session_args
+from specy_road.orchestration.grind.grind_session import run_session
 from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate
@@ -129,6 +131,8 @@ def test_the_operator_form_records_the_decision_and_the_gate_honours_it(tmp_path
     assert receipt["publication"] == git(repo, "rev-parse", "dev")
     assert receipt["offer"]["effect"] == entry["approval"]["effect"]
     assert f"0/{need} approvals" in st["policy"] and text.count(f"accepted by operator decision {entry['id']}") >= 2
+    assert run_session(parse_grind_session_args(["--status", "--until", "M1.1", "--repo-root", str(repo)])) == 0
+    assert "review gate met" in capsys.readouterr().out
 
 
 def test_publication_reports_the_receipt_even_when_an_earlier_question_quotes_its_digest(

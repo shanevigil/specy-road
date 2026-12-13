@@ -15,11 +15,11 @@ With ``policy.max_fix_rounds`` set, a leaf that spent that many blocking rounds 
 deferral (:mod:`review_defer_cli`, human-only). ``review accept-policy`` accepts a review policy
 change made since the claim (:mod:`review_policy_pin`, human-only); ``--all-open`` confirms the
 readable changes in one integration commit and names each unavailable claim branch. Skips with nothing to accept exit 1. ``review
-operator-decision`` records an operator's review decision, or the coordinator's acceptance with
+operator-decision`` records an operator's decision about the review gate, or the coordinator's acceptance with
 limits under a standing operator rule (:mod:`specy_road.review_override`, coordinator only).
 ``review record`` validates one reviewer's notes, fills in the family from the roster, labels
 same-family independence, and files the record as ``REVIEW-<model>.md`` beside the READY file,
-keeping a copy under ``history/``. It refuses an approve whose findings or notes name a defect with
+keeping a copy under ``history/``. It refuses a passing review whose findings or notes name a defect with
 neither a ``required_changes`` entry nor a ``not a defect because`` line
 (:mod:`specy_road.review_record_rules`). It reports the leaf's review rounds (distinct reviewed
 commits), the time from its first review to the latest, and each ``review delegate`` run with its
@@ -86,12 +86,12 @@ from specy_road.orchestration import list_sessions
 from specy_road.orchestration import list_records
 
 
-# --- Who on the roster can still supply a counting approval ---
+# --- Who on the roster can still supply a passing review that counts ---
 #
 # The lines ``review status`` prints under the policy line.
 #
 # When the gate is not met, a coordinator needs more than ``1/2 ... not met``: which roster entries
-# may still approve at this commit, and why each of the others cannot. Each
+# may still file a passing review at this commit, and why each of the others cannot. Each
 # roster entry is judged with the gate's own checks (:mod:`specy_road.review_gate`), plus who wrote
 # the change, taken from the leaf's READY files as ``review_rca.rca_parties`` does:
 #
@@ -105,27 +105,27 @@ from specy_road.orchestration import list_records
 # * wrote a fix commit on this leaf — it filed a READY after reviewing the leaf;
 # * rejected record — its record at this commit is invalid or does not count, with the gate's
 #   reason;
-# * same family as an approval already counted, under ``reviewers_distinct_families`` (not when its
-#   approval would satisfy an unmet ``policy.strong_review`` item, which counts whatever the
+# * same family as a passing review already counted, under ``reviewers_distinct_families`` (not when its
+#   passing review would satisfy an unmet ``policy.strong_review`` item, which counts whatever the
 #   family);
 # * ``signed_reviews`` is on and its roster entry has no ``public_key``;
 # * ``signed_reviews`` is on and its model's profile records guidance bypass, with no opt-in;
 # * unavailable — ``available: false`` or a ``paused_until`` / ``unavailable_until`` still in force
-#   (skipped when that model's approval already counts at this commit).
+#   (skipped when that model's passing review already counts at this commit).
 #
-# Every exclusion is checked first, so a model whose approval the gate counts is listed as counting
-# only when none applies (a READY author never is); one that blocks may still approve on re-review.
-# While a ``policy.strong_review`` item is unmet, each row that can approve says whether its
-# approval would satisfy it.
+# Every exclusion is checked first, so a model whose passing review the gate counts is listed as counting
+# only when none applies (a READY author never is); one that blocks may still file a passing review on re-review.
+# While a ``policy.strong_review`` item is unmet, each eligible reviewer says whether its
+# passing review would satisfy it.
 
 
 def _eligible_text(gate: Any, model: str) -> str:
     if any(b.model == model for b in gate.blocks):
-        return "can approve on re-review (its record blocks this commit)"
+        return "can file a passing verdict on re-review (its record blocks this commit)"
     signed = (gate.config.get("policy") or {}).get("signed_reviews")
     key = " --sign-key <your private key>" if signed else ""
-    return (f"can approve (file a signed record: `specy-road review record{key}`)" if key
-            else "can approve (file with `specy-road review record`)")
+    return (f"can file a passing review (file a signed record: `specy-road review record{key}`)" if key
+            else "can file a passing review (file with `specy-road review record`)")
 
 
 def reviewer_eligibility(repo_root: Path, node: dict[str, Any], gate: Any,
@@ -138,10 +138,10 @@ def reviewer_eligibility(repo_root: Path, node: dict[str, Any], gate: Any,
     rows = []
     for entry, why in reviewer_reasons(repo_root, node, gate, branch):
         model, family = entry["id"], entry.get("family")
-        ok = ("its approval counts" if model in counting
+        ok = ("its passing review counts" if model in counting
               else _eligible_text(gate, model))
         if why is None and model in counting and not is_available(entry):
-            ok = "its approval counts; unavailable for new reviews"
+            ok = "its passing review counts; unavailable for new reviews"
         elif why is None and model not in counting:
             ok += _strong_text(gate, model)
         rows.append({"model": model, "family": family, "eligible": why is None,
@@ -150,7 +150,7 @@ def reviewer_eligibility(repo_root: Path, node: dict[str, Any], gate: Any,
 
 
 def _strong_text(gate: Any, model: str) -> str:
-    """Which unmet ``strong_review`` items an approval from ``model`` would satisfy, and which
+    """Which unmet ``strong_review`` items a passing review from ``model`` would satisfy, and which
     not."""
     if not gate.strong_unmet:
         return ""
@@ -165,7 +165,7 @@ def _strong_text(gate: Any, model: str) -> str:
 def eligibility_lines(st: dict[str, Any]) -> list[str]:
     """``handoff status`` text: the rows of :func:`reviewer_eligibility`, under the policy line."""
     rows = st.get("reviewer_eligibility") or []
-    head = ["  who can still supply a counting approval at this commit:"] if rows else []
+    head = ["  who can still supply a passing review at this commit:"] if rows else []
     return head + [f"    {r['model']} ({r['family']}): "
                    f"{'' if r['eligible'] else 'excluded — '}{r['reason']}"
                    for r in rows]
@@ -294,7 +294,7 @@ def _render(st: dict[str, Any]) -> list[str]:
     if st.get("human_criteria_undecided"):   # an unclaimed node's status has none
         lines.append(f"  human criteria undecided: {', '.join(st['human_criteria_undecided'])} (a person closes each "
                      "one's entry in roadmap/decisions.yaml before finish-this-task)")
-    # who can still approve, when not met
+    # which reviewers can still count while the gate is unmet
     lines += [f"  policy: {st['policy']}"] + eligibility_lines(st)
     if tm := st.get("trial_merge"):
         kind = "" if tm["blocking"] else " (bookkeeping only, which does not block)"

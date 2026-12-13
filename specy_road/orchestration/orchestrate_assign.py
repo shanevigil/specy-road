@@ -471,7 +471,7 @@ def _pick_reviewers(cands: list[Candidate], a: Assignment, config: dict[str, Any
 
 def _pick_strong(pool: list[Candidate], a: Assignment, substitutes: set[Any]) -> None:
     """Record who can satisfy each of ``a.strong_review`` and pick the best-ranked one first: the gate needs one
-    approval per item whatever the families, so an item already met by an earlier pick adds no one."""
+    passing review per item whatever the families, so an item already met by an earlier pick adds no one."""
     for s in a.strong_review:
         s["can_satisfy"] = [c.id for c in pool if c.id in s["require_one_of"]]
         if not s["can_satisfy"]:

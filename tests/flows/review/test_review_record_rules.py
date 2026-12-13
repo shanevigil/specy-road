@@ -1,4 +1,4 @@
-"""M11.75: the reviewer prompt asks for independent probes; `review record` refuses an approve that excuses a defect."""
+"""M11.75: the reviewer prompt asks for independent probes; `review record` refuses a passing review that excuses a defect."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def test_reviewer_prompt_carries_the_four_probe_rules(tmp_path: Path) -> None:
     assert ("3. Fail an acceptance item whose observed behaviour differs from its text, even when the difference "
             "looks minor") in text
     assert ("If the sandbox prevents a test from running, name the command and its error as not run in the notes; "
-            "on an approve, include the existing 'not a defect because <reason>' explanation. Do not put the "
+            "on a passing review, include the existing 'not a defect because <reason>' explanation. Do not put the "
             "command in `commands_rerun`; the absence of that run alone is no block.") in text
     assert ("4. List every defect your notes or findings describe under `required_changes` (and block), or "
             "explain on that same line why it is not one, starting `not a defect because`.") in text
@@ -124,12 +124,12 @@ def test_record_refuses_an_approve_whose_finding_says_valid_input_raises(tmp_pat
 
 def test_record_refuses_an_approve_with_any_finding_that_does_not_say_why_it_is_not_a_defect(
         tmp_path: Path, capsys) -> None:
-    """A word list cannot catch every way of describing a defect, so on an approve every finding needs the line."""
+    """A word list cannot catch every way of describing a defect, so on a passing review every finding needs the line."""
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     assert _record(repo, findings={"boundary": ["The cache key ignores the branch name."]}) == 1
     err = capsys.readouterr().err
     assert "findings.boundary[0] is a finding" in err
-    assert "on an approve every findings entry and every observation line of the notes needs that line" in err
+    assert "in a passing review every findings entry and every observation line of the notes needs that line" in err
     assert not review_path(repo, "M1.1", "opus").exists()
     assert not (reviews_dir(repo, "M1.1") / "history").exists()
 
@@ -417,7 +417,7 @@ def test_a_not_run_test_does_not_meet_the_rerun_policy(tmp_path: Path, rerun: li
     assert out.state == state, out.reason
     assert review_path(repo, "M1.1", "opus").is_file() == (state == "recorded")
     if state == "rerun":
-        assert "approved without re-running a command" in out.reason
+        assert "passed without re-running a command" in out.reason
 
 
 

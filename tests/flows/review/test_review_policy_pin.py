@@ -656,7 +656,9 @@ def test_policy_batch_rechecks_the_displayed_scope_and_count(tmp_path, monkeypat
     monkeypatch.setattr("builtins.input", answer)
     args = ["review", "accept-policy", "--all-open", "--repo-root", str(repo)]
     result = exit_fn(review_cli.main, args)
-    digests = re.findall(r"Request digest: ([0-9a-f]{64})", capsys.readouterr().out)
+    out = capsys.readouterr().out
+    assert re.search(r"Resulting count: \d+/\d+ passing reviews\.", out)
+    digests = re.findall(r"Request digest: ([0-9a-f]{64})", out)
     entries = committed_decisions(repo, "dev")["entries"]
     if advance == "unrelated":
         assert result == 0 and len(entries) == 3

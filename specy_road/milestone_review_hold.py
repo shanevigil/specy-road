@@ -24,8 +24,8 @@ def milestone_review_hold(repo_root: Path, nodes: list[dict], node_id: str) -> s
 
     Only a milestone under the review gate is held, and only while the policy
     is on. The gate is evaluated at the milestone's review target (the
-    integration tip), and only once every leaf is Complete there: an approval
-    recorded before the last leaf landed never releases the hold. A target
+    integration tip), and only once every leaf is Complete there: a passing review
+    filed before the last leaf landed never releases the hold. A target
     that cannot be resolved holds too, since the review cannot have happened.
     A milestone whose authored status is already Complete has been closed;
     later integration commits (including the closure commit) do not reopen it.
@@ -50,7 +50,7 @@ def milestone_review_hold(repo_root: Path, nodes: list[dict], node_id: str) -> s
     gate = evaluate_gate(repo_root, node, target.commit)
     if gate.passed:
         return None
-    return f"its full review is not approved at {target.ref} ({gate.summary()})"
+    return f"its full review gate is unmet at {target.ref} ({gate.summary()})"
 
 
 def demote_pending_milestone_rollups(repo_root: Path, nodes: list[dict]) -> None:
@@ -116,7 +116,7 @@ def milestone_review_hold_notice(node_id: str, why: str, repo_root: Path) -> str
     return "\n".join([
         f"milestone review: notice — {node_id} is held at In Progress: every leaf is Complete but {why} "
         "(policy.milestone_full_review). Ways out:",
-        f"  1. Review it: {_review_commands(node_id)}",
+        f"  1. Request an agent review: {_review_commands(node_id)}",
         f"  2. Record it Complete: specy-road edit-node {node_id} --set status=Complete",
         "  3. Turn the hold off: set policy.milestone_full_review: false in roadmap/orchestration.yaml",
     ])

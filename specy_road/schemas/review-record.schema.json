@@ -18,7 +18,7 @@
     "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
     "verdict": { "enum": ["approve", "block"] },
     "commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "The commit reviewed (quote it). The gate counts a record only while this is the commit under review: the branch tip, skipping commits that touch only roadmap/registry.yaml." },
-    "delta_from": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "Set (quoted) when the review read a delta packet: the earlier commit this reviewer approved, whose change since is all it reviewed. Under policy.delta_review the gate counts such an approval only when the same model's counting approval of this commit is on file and the delta still qualifies; omit it for a full review." },
+    "delta_from": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "Set (quoted) when the review read a delta packet: the earlier commit on which this reviewer filed a passing verdict. The reviewer examined only the changes since then. Under policy.delta_review the gate counts this passing delta review only when the same model has a counted passing review of the earlier commit on file and the delta still qualifies; omit it for a full review." },
     "acceptance": {
       "type": "object",
       "description": "Result per acceptance id from the brief (A1..An), plus one entry per line the packet lists under 'Required check: unplanned test removal', keyed by that integrity line exactly (e.g. \"removed-test: tests/test_x.py::test_old\": pass; only pass, since an unjustified removal is a block with a required_changes entry).",
@@ -40,7 +40,7 @@
     "commands_rerun": { "$ref": "#/$defs/notes", "description": "Commands the reviewer ran independently." },
     "verify_pre_existing": {
       "$ref": "#/$defs/notes",
-      "description": "Verifier commands from the READY file that the reviewer claims already fail on the integration branch. Only approving records count, and a claim clears a failing READY verifier only after `specy-road review check-pre-existing` ran the command twice on the integration tip, both runs exited non-zero, and that tip is still current (work/reviews/<NODE_ID>/PRE-EXISTING.md)."
+      "description": "Verifier commands from the READY file that the reviewer claims already fail on the integration branch. Only passing records count, and a claim clears a failing READY verifier only after `specy-road review check-pre-existing` ran the command twice on the integration tip, both runs exited non-zero, and that tip is still current (work/reviews/<NODE_ID>/PRE-EXISTING.md)."
     },
     "required_changes": { "$ref": "#/$defs/notes" },
     "fresh_session": { "type": "boolean", "description": "The review ran in a session that saw only the review packet." },

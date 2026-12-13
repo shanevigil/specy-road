@@ -130,7 +130,7 @@ has no host to open that PR on.
    note in `PACKET.md` (nothing on the terminal).
 9. **Reviewer restraint.** Make the leaf's change include one boundary check
    with a reachable trigger and a test (for example, reject an empty title
-   from the CLI) and one guard with no reachable trigger. Review it in a
+   from the CLI) and one guard with no reachable trigger. Have an agent review it in a
    fresh session of each other family.
 
 Pass: steps 4–7 and the prompt and packet checks in 8 behave exactly as
@@ -323,8 +323,7 @@ In the Notes app, with a real agent on two harnesses (one run each):
 1. `grind-session --plan --json` on the Notes app names the ready wave.
 2. One `grind-session --implement-mode hook --implement-cmd '<harness
    cli>' --pre-finish-cmd '<record a review on another harness>'` cycle:
-   the gate holds without a review, passes with one. `--yes` never approves
-   on its own.
+   the gate holds without a review, passes with one. `--yes` requires evidence that meets the gate.
 
 ## 8. Close-out
 

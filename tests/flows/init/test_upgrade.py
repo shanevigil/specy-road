@@ -146,8 +146,8 @@ def _state(path: Path) -> object:
 
 @pytest.mark.slow
 @pytest.mark.parametrize(("setup", "dry_run", "rendered", "said", "unsaid", "exit_code"), [
-    pytest.param(None, False, {DIGEST, INDEX}, [WROTE_DIGEST, WROTE_INDEX], [NEXT_DIGEST], 0,
-                 id="missing-digest-and-roadmap-md"),
+    pytest.param(None, False, {DIGEST, INDEX}, [WROTE_DIGEST, WROTE_INDEX, "Inspect `git diff` and `git status`"],
+                 [NEXT_DIGEST], 0, id="missing-digest-and-roadmap-md"),
     pytest.param(_finished_leaf, False, {DIGEST, INDEX}, [WROTE_DIGEST], [NEXT_DIGEST], 0,
                  id="drifted-after-finished-leaf"),
     pytest.param(_tracked_index, False, {DIGEST, INDEX}, [WROTE_DIGEST, WROTE_INDEX], [NEXT_DIGEST], 0,

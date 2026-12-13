@@ -4,7 +4,7 @@ Every input is defined once here, from tracked data only, so every checkout and 
 the same ``HEAD``:
 
 * **Tally.** ``mark-implementation-reviewed`` writes one ``Review-tally:`` trailer beside the ``Reviewed-by`` lines
-  (:func:`tally_trailers`). Its rounds, blocks, findings and approvals come from the review history merged with the
+  (:func:`tally_trailers`). Its rounds, blocks, findings and passing reviews come from the review history merged with the
   very records the passing gate counted (so an agent record with no history copy is a round), plus
   test-integrity findings and RCA escalations.
 * **Population.** A completed leaf is a **finish merge**: a ``Merge branch 'feature/rm-<codename>' into
@@ -64,7 +64,7 @@ def _counted_rounds(repo_root: Path, gate: Any, history: list[Any]) -> dict[str,
 
 
 def leaf_tally(repo_root: Path, gate: Any) -> dict[str, Any]:
-    """The leaf's review counts at its passing gate: rounds, blocking rounds, approvals the gate counted, findings
+    """The leaf's review counts at its passing gate: rounds, blocking rounds, passing reviews the gate counted, findings
     per category, integrity findings and RCA escalations."""
     from specy_road.integrity import compare_integrity
     from specy_road.review_policy_pin import policy_source
