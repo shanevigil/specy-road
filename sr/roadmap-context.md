@@ -432,6 +432,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.50` on `feature/rm-one-operator-handoff` since 2026-12-12
+- `M16.8.66` on `feature/rm-worker-lease-pid-namespace` since 2026-12-12
 
 ## Quality by area
 
