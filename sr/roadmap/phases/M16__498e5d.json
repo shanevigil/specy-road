@@ -13,8 +13,7 @@
       "dependencies": [
         "5e1a9fe5-a09f-43c8-8334-77ec1c2fc963",
         "dfb6934d-994c-421d-8fbf-717f74ffed74",
-        "4693b999-ddce-4de9-b4e6-cde648199326",
-        "af594bb2-9876-4809-8032-e83763eea4c9"
+        "4693b999-ddce-4de9-b4e6-cde648199326"
       ],
       "execution_milestone": "Agentic-led",
       "id": "M16.8.57",
@@ -289,8 +288,7 @@
       ],
       "codename": "verdict-pass-block",
       "dependencies": [
-        "0ef50bec-189e-47a8-8d62-e17b00054a65",
-        "498e5d02-cc2a-47d9-bbef-91f230c9f6e0"
+        "0ef50bec-189e-47a8-8d62-e17b00054a65"
       ],
       "execution_milestone": "Agentic-led",
       "id": "M16.8.59",
@@ -394,9 +392,7 @@
         "A8: For each failed strict finish or retry, stderr identifies the failed proof, path, check or push, the feature candidate and destination ref, and what the operator can do next from the restored state. For a conflict needing reconciliation, name the feature branch and exact integration ref to merge there, how to resolve the affected paths, how to obtain evidence current for the resulting candidate, and the finish command to retry. For stale evidence include a usable explicit-ref review command. For a red check name the check and retain the requested landing options in the retry command. Exercise the printed recovery sequence on the same leaf through a successful finish."
       ],
       "codename": "retry-reviewed-finish",
-      "dependencies": [
-        "a7e1bf4a-f2b2-4b2b-9052-d2a2a6222038"
-      ],
+      "dependencies": [],
       "execution_milestone": "Agentic-led",
       "id": "M16.8.63",
       "node_key": "d1c6dfb9-0d37-416d-8d2d-9faea194873e",
@@ -431,9 +427,7 @@
         "A6: An existing rc6 roster gets the rule through a bundled alias or a differently named entry’s `harness_model`, even when the project profile omits the observation. A worktree-only opt-in in `orchestrate plan --roster-from-worktree` cannot authorize it, and local `roster_add` rejects the key. If the guidance-source read fails under unsigned policy, a known bundled match is refused even with an apparent opt-in. The refusal names the model and read error and directs the adopter to restore the pinned read. For an unflagged control, that guidance-source failure alone adds no unsigned exclusion. Signed read failures retain their fail-closed behavior. Preserve signed unreadable-argument handling, resume checks, and the existing signed and unsigned evidence-counting rules."
       ],
       "codename": "guidance-bypass-routing",
-      "dependencies": [
-        "a7e1bf4a-f2b2-4b2b-9052-d2a2a6222038"
-      ],
+      "dependencies": [],
       "execution_milestone": "Agentic-led",
       "id": "M16.8.64",
       "node_key": "be18ba5d-8817-46c4-b290-97c4e45c1c09",

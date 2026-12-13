@@ -15,7 +15,6 @@
         "992a07fe-018e-4ff0-adc5-1675c130adb6",
         "a7e1bf4a-f2b2-4b2b-9052-d2a2a6222038",
         "ac3ad49e-21e0-4e99-afd3-f91340af713a",
-        "be18ba5d-8817-46c4-b290-97c4e45c1c09",
         "e129232c-a131-477e-bb91-12699f010034"
       ],
       "execution_milestone": "Agentic-led",
@@ -261,8 +260,7 @@
       ],
       "codename": "review-command-execution-evidence",
       "dependencies": [
-        "181434e9-497e-4969-9329-3659d4fc0908",
-        "ae8d0248-04b3-4d6d-8601-13c813954470"
+        "a7e1bf4a-f2b2-4b2b-9052-d2a2a6222038"
       ],
       "execution_milestone": "Agentic-led",
       "id": "M16.8.69",
@@ -314,7 +312,6 @@
       ],
       "codename": "worker-presence-identity",
       "dependencies": [
-        "be18ba5d-8817-46c4-b290-97c4e45c1c09",
         "ab8c8fb1-7d73-4f65-affb-6b234761a708",
         "09733a4c-3006-4bca-9f86-7d5cd9c3159c"
       ],
