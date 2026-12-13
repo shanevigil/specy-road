@@ -397,7 +397,8 @@
         "docs/grind-session.md",
         "suggested_prompts/bootstrap-governance.md",
         "suggested_prompts/bootstrap-agents-md.md",
-        "tests/repo/test_enforced_rules_pointers.py"
+        "tests/repo/test_enforced_rules_pointers.py",
+        "specy_road/orchestration/records/decision_publication.py"
       ],
       "type": "task"
     },
