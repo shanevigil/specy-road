@@ -48,12 +48,21 @@ export type GrindLedgerEntry = {
   needed_by: string | null;
   pros_cons: string;
   ledger: string;
+  request_digest?: string | null;
 };
 
 /** A decision made in the PM GUI that no coordinator has processed yet (M17.15). */
 export type GrindGuiPending = { id: string; node: string; kind: string; answer: string; next: string[] };
 
 export type GrindStatusReport = {
+  groups?: {
+    request: unknown;
+    request_digest: string;
+    member_digests?: Record<string, string>;
+    argv: string[];
+    lines: string[];
+  }[];
+  offer_errors?: string[];
   generated_at: string;
   source: { branch: string | null; head: string | null; fetched: boolean };
   goal: string;
@@ -365,6 +374,8 @@ export function grindStatusSections(r: GrindStatusReport): GrindSection[] {
     { title: "Estimate", lines: estimateLines(r.estimate) },
     { title: "Decisions waiting on a person", lines: decisionLines(r.decisions) },
     ...guiPendingSections(r.decisions.gui_pending),
+    ...(r.groups ?? []).map((group, i) => ({ title: `Decision handoff ${i + 1}`, lines: group.lines })),
+    ...(r.offer_errors?.length ? [{ title: "Pending offers", lines: r.offer_errors }] : []),
     leafSection("Open brainstorm sessions", r.sessions.brainstorm, (b) => `${b.slug} (${b.mode}, ${b.ideas} ideas)`),
     leafSection(
       "Live sessions",

@@ -29,6 +29,7 @@ from typing import Any
 
 #: Defining module (relative to this package) -> the names served from it.
 _SOURCES: dict[str, tuple[str, ...]] = {
+    ".grind_status": ("build_report", "StatusError"),
     "claims": ("read_claims",),
     "grind.grind_session": ("run_session",),
     "grind.grind_session_events": ("EXIT_IN_FLIGHT",),
@@ -120,9 +121,10 @@ __all__ = [
     "DEFAULT_TTL_HOURS", "EXIT_IN_FLIGHT", "GUIDANCE_BYPASS_KEY", "HARNESSES", "HELD_STATES",
     "InFlightClaim", "LESSONS_REL", "LOCAL", "LeaseError", "OrchestrationPlan",
     "OrchestrationState", "PREFERENCE", "PROFILES_REL", "Profile", "READ_BACK_HARNESSES", "ROLES",
-    "SHARED", "STANDING_RULE", "Session", "Unsupported", "WorkerError", "active_preferences",
+    "SHARED", "STANDING_RULE", "Session", "StatusError", "Unsupported", "WorkerError",
+    "active_preferences",
     "add_entry", "add_lesson", "add_preference", "add_sync_parser", "add_terminate", "begin_op",
-    "build_orchestration_plan", "chore_node", "chore_prompt", "chore_target", "chores_dir",
+    "build_orchestration_plan", "build_report", "chore_node", "chore_prompt", "chore_target", "chores_dir",
     "claimed_worktree", "close_entry", "close_shared_criterion", "cmd_sync", "committed_decisions", "complete_op", "conflicts",
     "coordinator_decision_lines", "coordinator_preamble", "current_user", "decide",
     "decision_by_id", "decision_publication_commit", "decisions_path", "default_agent_id",
@@ -159,4 +161,4 @@ def __getattr__(name: str) -> Any:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     if source in ("workers", "harness", "guard"):
         return importlib.import_module(f"{__name__}.{source}.{name}")
-    return getattr(importlib.import_module(f"{__name__}.{source}"), name)
+    return getattr(importlib.import_module(f".{source}", __name__), name)
