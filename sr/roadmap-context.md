@@ -433,6 +433,7 @@ Do not pick these up.
 
 - `M16.8.50` on `feature/rm-one-operator-handoff` since 2026-12-12
 - `M16.8.58` on `feature/rm-terms-list` since 2026-12-11
+- `M16.8.67` on `feature/rm-coordinator-presence-identity` since 2026-12-12
 
 ## Quality by area
 
