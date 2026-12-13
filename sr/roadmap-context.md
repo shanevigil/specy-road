@@ -139,7 +139,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.64` Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass `guidance-bypass-routing` — task — **Not Started**
     - `M16.8.65` At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout `sibling-heads-come-from-the-reviewed-checkout` — task — **Not Started**
     - `M16.8.66` Keep the worker lease when the observer cannot establish process death `worker-lease-pid-namespace` — task — **Not Started**
-    - `M16.8.67` Show the coordinator's presence ID and carry it across shells and hooks `coordinator-presence-identity` — task — **Not Started**
+    - `M16.8.67` Show the coordinator's presence ID and carry it across shells and hooks `coordinator-presence-identity` — task — **Complete**
     - `M16.8.68` Show the executor's first-turn input and include an explicit coordinator note `executor-first-turn-note` — task — **Not Started**
     - `M16.8.69` Count executed reviewer commands separately from inspections and refused attempts `review-command-execution-evidence` — task — **Not Started**
     - `M16.8.70` Give each delegated worker its own presence ID and retire the correct session `worker-presence-identity` — task — **Not Started**
@@ -433,7 +433,6 @@ Do not pick these up.
 
 - `M16.8.50` on `feature/rm-one-operator-handoff` since 2026-12-12
 - `M16.8.58` on `feature/rm-terms-list` since 2026-12-11
-- `M16.8.67` on `feature/rm-coordinator-presence-identity` since 2026-12-12
 
 ## Quality by area
 
@@ -443,22 +442,23 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.specyrd` **flagged** | 2 | 0 | 2.50 | 100% | 15 | 0 |
 | `AGENTS.md` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 27 | 0 | 2.93 | 67% | 13 | 2 |
+| `CHANGELOG.md` **flagged** | 26 | 0 | 2.88 | 65% | 11 | 2 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `constraints` **flagged** | 2 | 0 | 5.00 | 100% | 4 | 0 |
+| `constraints` **flagged** | 1 | 0 | 6.00 | 100% | 2 | 0 |
 | `docs` **flagged** | 34 | 0 | 2.65 | 65% | 41 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
 | `pyproject.toml` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 2 | 0 | 3.00 | 100% | 17 | 0 |
-| `scripts` **flagged** | 3 | 0 | 4.00 | 100% | 8 | 0 |
-| `specy_road` **flagged** | 40 | 0 | 2.45 | 57% | 35 | 2 |
+| `scripts` **flagged** | 2 | 0 | 4.00 | 100% | 6 | 0 |
+| `specy_road` **flagged** | 41 | 0 | 2.41 | 56% | 35 | 2 |
 | `suggested_prompts` **flagged** | 8 | 0 | 2.25 | 75% | 23 | 0 |
-| `tests` **flagged** | 42 | 0 | 2.52 | 57% | 41 | 2 |
+| `tests` **flagged** | 43 | 0 | 2.49 | 56% | 41 | 2 |
 | `tools` **flagged** | 3 | 0 | 4.00 | 100% | 0 | 0 |
 | `.github` | 2 | 0 | 3.50 | 50% | 6 | 0 |
 | `constitution` | 2 | 0 | 2.00 | 50% | 15 | 0 |
+| `work` | 1 | 0 | 1.00 | 0% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

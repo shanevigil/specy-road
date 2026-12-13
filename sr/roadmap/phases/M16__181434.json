@@ -204,7 +204,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.67_coordinator-presence-identity_09733a4c-3006-4bca-9f86-7d5cd9c3159c.md",
       "sibling_order": 60,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Show the coordinator's presence ID and carry it across shells and hooks",
       "touch_zones": [
         "specy_road/orchestration/guard/session_presence.py",
