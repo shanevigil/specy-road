@@ -86,6 +86,14 @@ branch is readable. An unavailable branch is listed with its retry command.
 A batch containing only unavailable branches exits 1. If every readable pin
 matches or is absent and there are no skips, the command exits 0.
 
+A coordinator may relay the displayed policy or leaf offer and explain that the reply
+will enter the shared ledger. After the operator specifically directs that outcome,
+use the displayed command with its full `--expect` digest, `--quote` containing
+their literal words and `--session` identifying the reply. An overnight work
+instruction grants no decision authority. From a clone that has fetched integration,
+`review status ID --json` lists the transcriptions in `quoted_decisions`, including
+each publication commit, canonical request, effects and recorder attribution.
+
 The pin and its acceptance rely on the honour system. Someone with write access
 can forge a registration commit, and someone who can publish to integration
 can record a schema-valid acceptance there without the operator’s consent.
@@ -413,7 +421,7 @@ The gate reads the committed decision and checks its RCA, findings and follow-up
 
 ## Operator decision
 
-The operator can settle a claimed leaf's review outcome in their own words. The coordinator records it with `specy-road review operator-decision <NODE_ID> --decision approve|accept-with-limits --quote '<operator words>' --session <id> --expect <digest>`. Tell the operator that the quote and session locator will enter the shared ledger. The command requires a resolvable candidate, a nonempty quote and locator, and a git identity. Its coordinator transcription form accepts the coordinator role or an unset role for a manual coordinator. The published entry records the full candidate commit, disposition, counted blocks with their original reviewer and commit, any shortfall in passing reviews, the operator's quote and the recorder.
+The operator can settle a claimed leaf's review outcome in their own words. The coordinator records it with `specy-road review operator-decision <NODE_ID> --decision approve|accept-with-limits --quote '<operator words>' --session <id> --expect <digest>`. Tell the operator that the quote and session locator will enter the shared ledger. The command requires a resolvable candidate, a nonempty quote and locator, and a git identity. Its transcription form accepts a non-worker with the coordinator role or an unset role for manual coordination. The published entry records the full candidate commit, disposition, counted blocks with their original reviewer and commit, any shortfall in passing reviews, the operator's quote and the recorder.
 
 Run `specy-road review status <NODE_ID> [<NODE_ID> ...]` to inspect the committed changes, sources, effects and alternatives for each compatible group. Relay each group with its displayed command. A person can use that command in their terminal, without a session locator. For a quoted decision, use the digest for the selected disposition (request `review status --decision accept-with-limits` for that disposition). One confirmation publishes the group in a single integration commit. To stamp its existing leaf worktrees, run `specy-road mark-implementation-reviewed --yes --recorded-batch FULL_OID` with that commit ID. The report names each stamped, previously stamped or pending leaf. Fix any pending leaf and retry the same commit.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import json
 import shlex
 from dataclasses import dataclass, replace
@@ -14,7 +15,7 @@ from specy_road.operator_decision import (
     criterion_material, integration, newest_registration_commit,
 )
 from specy_road.orchestration.records.decision_publication import (
-    commit_ledger_entry, integration_destination, recorder,
+    commit_ledger_entry, integration_destination, recorder, role_refusal,
 )
 from specy_road.orchestration.records.decisions import (
     committed_decisions, decision_publication_commit, decisions_path, next_decision_id,
@@ -22,6 +23,7 @@ from specy_road.orchestration.records.decisions import (
 )
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate, reviewer_reasons
+from specy_road.review_override import blocks_to_settle, settle_lines
 from specy_road.review_lock import FILING_WAIT, review_run_lock
 from specy_road.review_policy_pin import (
     _asked_because, _pin_state, policy_changes, policy_digest, policy_source, read_acceptance,
@@ -76,7 +78,9 @@ def _policy_item(root, ref, oid, node, branch, target, registration, scope):
                 "consequences": [scope, "Effect on review strength not determined.",
                                  f"Resulting count: {gate.approval_count}/{gate.required} approvals.",
                                  f"Counted reviewers: {counted}.",
-                                 f"Resulting review gate: {'met' if remaining.passed else 'pending'}."]}
+                                 f"Resulting review gate: {'met' if remaining.passed else 'pending'}.",
+                                 f"Reviewed candidate: {candidate}.",
+                                 *settle_lines(root, gate, blocks_to_settle(root, gate, candidate))]}
     effect = {"policy_source": pinned, "old_digest": old, "new_digest": new}
     approval = build_approval(action="policy-acceptance", node_key=node["node_key"], claim_branch=branch,
                               registration_commit=registration, source_ref=ref, observed_oid=oid,
@@ -85,7 +89,7 @@ def _policy_item(root, ref, oid, node, branch, target, registration, scope):
     return PolicyRow(approval, lines, gate.policy_pin is None)
 
 
-def _scan(root, ref, oid, ids, override):
+def _scan(root, ref, oid, ids, override, *, quoted=False):
     claims = committed_yaml(root, oid, "roadmap/registry.yaml").get("entries") or []
     selected = sorted(set(ids) if ids else {c["node_id"] for c in claims})
     rows, skips, groups = [], [], {}
@@ -110,13 +114,17 @@ def _scan(root, ref, oid, ids, override):
         tip = full_sha(root, target)
         if not tip or not claim.get("branch"):
             raise ValueError(f"no readable claimed branch for {nid}")
+        if quoted and override:
+            registered = default_ref(root, claim, integration(ref)[0] or "origin")
+            if tip != full_sha(root, registered):
+                raise ValueError(f"{nid}: --ref differs from the current claimed branch")
         item = _policy_item(root, ref, oid, node, claim["branch"], tip, registration, scope)
         if item:
             rows.append(item)
-    return _offer(rows, skips, committed_decisions(root, oid)["entries"])
+    return _offer(rows, skips, committed_decisions(root, oid)["entries"], quoted)
 
 
-def _offer(rows, skips, entries):
+def _offer(rows, skips, entries, quoted):
     """Build a pending request, or recover the original receipt of a completed request."""
     ordered = sorted(rows, key=lambda row: row.approval["item_key"])
     # A replay can include leaves that already had authority from a different batch.
@@ -129,8 +137,8 @@ def _offer(rows, skips, entries):
             members = [row for row in ordered if row.approval["item_key"] in member_keys]
             completed = [row for row in ordered if row not in members]
             replay = _request(members, completed, skips)
-            if replay == previous:
-                return PolicyOffer([], replay, canonical_digest(replay), {}, entry)
+            if _policy_replay_matches(entry, previous, replay, quoted):
+                return PolicyOffer([], previous, entry["approval"]["request_digest"], {}, entry)
     pending = [row for row in ordered if not row.applied]
     request = _request(pending, [row for row in ordered if row.applied], skips)
     digest = canonical_digest(request)
@@ -143,6 +151,16 @@ def _offer(rows, skips, entries):
     if approvals:
         approvals[0]["request"] = request
     return PolicyOffer(approvals, request, digest, groups)
+
+
+def _policy_replay_matches(entry, previous, replay, quoted):
+    """Older terminal receipts bound the first five consequences, before candidate and findings."""
+    if (not quoted and entry["channel"] == "terminal"
+            and all(len(item["material"]["consequences"]) == 5 for item in previous["items"])):
+        replay = copy.deepcopy(replay)
+        for item in replay["items"]:
+            del item["material"]["consequences"][5:]
+    return replay == previous
 
 
 def _request(pending, completed, skips):
@@ -176,7 +194,7 @@ def _policy_card(root, offer, ids, override):
     lines = []
     for item in offer.request["items"]:
         material, effect = item["material"], item["effect"]
-        strength, count, reviewers, gate = material["consequences"][1:]
+        strength, count, reviewers, gate, *outstanding = material["consequences"][1:]
         lines.extend([f"{material['node']} {material['title']}",
                       f"Context: {item['claim_branch']} @ {item['registration_commit']}. {reviewers}",
                       f"Sources: pinned policy {effect['policy_source']}; "
@@ -190,7 +208,7 @@ def _policy_card(root, offer, ids, override):
                          f"{body or 'Reason not recorded.'}")
         lines.extend(["Eligible reviewers: " + (", ".join(material["eligibility"]) or "none"),
                       f"Effect: use the displayed policy for this claim. {strength}",
-                      count.replace(" approvals.", " passing reviews."), gate,
+                      count.replace(" approvals.", " passing reviews."), gate, *outstanding,
                       "Alternative: leave the pin in place. Press Enter to cancel."])
     lines.append(f"Request digest: {offer.digest}")
     command = ["specy-road", "review", "accept-policy", *(sorted(set(ids)) or ["--all-open"])]
@@ -221,21 +239,26 @@ def policy_status(root: Path, ids: list[str]) -> list[dict]:
     return [_policy_card(root, offer, pending, None)]
 
 
-def _append_batch(project, root, approvals):
+def _append_batch(project, root, approvals, quote, session):
+    from specy_road.review_caller import observed_session
+
+    channel = "terminal" if quote is None else "coordinator-transcription"
     path = decisions_path(project)
     doc = read_decisions(path)
     reserved = read_decisions(decisions_path(root, local=True))["entries"]
     batch = []
     for approval, item in zip(approvals, approvals[0]["request"]["items"], strict=True):
         nid = item["material"]["node"]
+        if quote is not None:
+            approval.update(quote=quote, locator=session, **observed_session())
         at = approval["recorded_utc"]
         entry = {"id": next_decision_id({"entries": doc["entries"] + reserved}), "node": nid,
                  "kind": "decision", "summary": f"Accept changed review policy for {nid}",
                  "why_now": "Review policy changed after claim.", "options": [
                      {"label": "accept", "effect": "Use the displayed policy for this claim."}],
-                 "recommendation": "accept", "recommendation_reason": "Confirmed in the terminal.",
+                 "recommendation": "accept", "recommendation_reason": f"Confirmed via {channel}.",
                  "default_if_unanswered": "Keep the claim pinned.", "asked": at[:10], "closed": at,
-                 "status": "closed", "answer": "accept", "channel": "terminal",
+                 "status": "closed", "answer": approval["quote"], "channel": channel,
                  "decided_by": "operator", "approval": approval}
         doc["entries"].append(entry)
         batch.append(entry)
@@ -251,11 +274,14 @@ def _receipt(root, oid, entry, ref):
     print(f"Recorded {', '.join(names)} | {ref} @ {commit} | request {digest}")
 
 
-def accept_policy(root: Path, ids: list[str], override: str | None, expect: str | None) -> int:
+def accept_policy(root: Path, ids: list[str], override: str | None, expect: str | None,
+                  quote: str | None = None, session: str | None = None) -> int:
     """Confirm the displayed batch, then rederive it under lock on each publication attempt."""
-    ref = integration_destination(root, coordinator=False)
+    if quote is not None and not (quote.strip() and (session or "").strip() and expect):
+        raise ValueError("quoted policy acceptance requires nonempty --quote, --session and the displayed --expect")
+    ref = integration_destination(root, coordinator=quote is not None)
     oid = full_sha(root, ref)
-    offer = _scan(root, ref, oid, ids, override)
+    offer = _scan(root, ref, oid, ids, override, quoted=quote is not None)
     digest = offer.digest
     if offer.receipt and (expect is None or expect == digest):
         _receipt(root, oid, offer.receipt, ref)
@@ -268,6 +294,8 @@ def accept_policy(root: Path, ids: list[str], override: str | None, expect: str 
             return 1
         print("no open claim has a review policy that differs from its pin; nothing to accept")
         return 0
+    if quote is not None:
+        return _publish_offer(root, ref, offer, ids, override, quote, session)
     try:
         answer = input("Type accept to confirm the displayed policy changes: ")
     except EOFError:
@@ -278,17 +306,21 @@ def accept_policy(root: Path, ids: list[str], override: str | None, expect: str 
     return _publish_offer(root, ref, offer, ids, override)
 
 
-def _publish_offer(root, ref, offer, ids, override):
+def _publish_offer(root, ref, offer, ids, override, quote=None, session=None):
     """Hold all member locks while the integration publisher revalidates and commits."""
     def write(project):
+        if quote is not None and (why := role_refusal()):
+            raise ValueError(why)
+        if recorder(root) != offer.approvals[0]["recorder"]:
+            raise ValueError("recorder identity changed during confirmation")
         tip = full_sha(project, "HEAD")
-        fresh = _scan(root, ref, tip, ids, override)
+        fresh = _scan(root, ref, tip, ids, override, quoted=quote is not None)
         if fresh.digest != offer.digest:
             _display(root, fresh, ids, override)
             raise ValueError("the policy offer changed; inspect the replacement offer")
         if fresh.receipt:
             return fresh.receipt
-        return _append_batch(project, root, fresh.approvals)
+        return _append_batch(project, root, fresh.approvals, quote, session)
 
     with contextlib.ExitStack() as stack:
         for item in offer.request["items"]:
@@ -336,3 +368,20 @@ def criterion_status(root, selected, ref, oid):
         card = criterion_card(root, entry, material, None, approval["request_digest"], ref)
         groups.append({**card, "request": approval["request"]})
     return groups
+
+
+def quoted_receipts(root: Path, node_id: str) -> list[dict]:
+    """Read transcribed decisions and their complete offers from the integration ledger."""
+    ref, _ = policy_source(root)
+    oid = full_sha(root, ref) if ref else None
+    if not oid:
+        return []
+    entries = committed_decisions(root, oid)["entries"]
+    approvals = [entry["approval"] for entry in entries if "approval" in entry]
+    requests = {a["request_digest"]: a["request"] for a in approvals if "request" in a}
+    return [{"id": entry["id"], "channel": entry["channel"], **entry["approval"],
+             "request": requests[entry["approval"]["request_digest"]],
+             "publication": decision_publication_commit(root, oid, entry),
+             "attestation": "recorder-attested; independent message unavailable"}
+            for entry in entries if entry.get("channel") == "coordinator-transcription"
+            and entry["node"] == node_id]

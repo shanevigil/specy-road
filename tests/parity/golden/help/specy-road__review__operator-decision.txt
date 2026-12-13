@@ -15,7 +15,7 @@ options:
   -h, --help            show this help message and exit
   --expect HASH         Bind the displayed group; required with --quote
   --decision {approve,accept-with-limits}
-  --quote QUOTE         The operator's words, as they said them (operator form)
+  --quote QUOTE         Exact words following the offer, published as recorder-attested
   --session SESSION     Session locator; required with --quote or --rule
   --rule ID             Coordinator form: an open standing-rule entry in roadmap/decisions.yaml;
                         only --decision accept-with-limits

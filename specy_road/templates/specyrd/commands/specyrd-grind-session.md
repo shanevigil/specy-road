@@ -58,8 +58,9 @@ Step mode is the in-pane path: this session is the coordinator, and each
    creates a review. `work/reviews/` resolves to the main worktree even from a
    linked worktree.
    **With the default roster (human only) you cannot close the gate.** Stop and
-   ask the human to run `specy-road mark-implementation-reviewed` in a
-   terminal, then continue with step 5. Do not retry in a loop.
+   relay the displayed offer. A person can decide in their terminal or give specific
+   direction in reply. A coordinator transcribing that reply supplies its exact words,
+   session locator and full offer digest. Continue after the gate is stamped. Do not retry in a loop.
 5. **Finish.** `specy-road grind-session --step finish --json [--pre-finish-cmd '…'] [--until X]`
    on the leaf's `feature/rm-*` branch. Exit `4` (pre-finish failed) or `1`
    (finish failed, often the gate) means fix and re-run finish; a

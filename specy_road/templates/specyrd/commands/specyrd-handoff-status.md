@@ -16,7 +16,7 @@ With a `<NODE_ID>` the exit says which: `0` for `approved` or `complete_no_claim
 
 Each line under a node names a problem to fix: an invalid file, a review of an older commit, a reviewer outside the roster, or how many passing reviews are still missing.
 
-Relay the cards and command for each compatible group verbatim. A person can run that command in their terminal. For an explicit chat decision, record their exact words using the displayed digest and session locator.
+Relay the cards and command for each compatible group verbatim. A person can run that command in their terminal. Explain that the reply will be published. Record specific direction given after the offer using the full displayed digest, exact words and an honest locator.
 
 When a node is `approved`, the coordinator runs `/specyrd-mark-reviewed`, then `/specyrd-finish`. See `docs/orchestration.md`.
 

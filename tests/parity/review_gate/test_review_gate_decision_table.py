@@ -198,6 +198,17 @@ class Leaf:
         assert ledger["entries"][-1]["approval"]["action"] == "leaf-outcome"
         assert not list(self.reviews().glob("OPERATOR-*.yaml"))
 
+    def replay_moved_decision(self) -> None:
+        """Retry the originally published command after only its candidate has changed."""
+        published = git(self.repo, "rev-parse", "dev")
+        status = run_cli(["review", "status", NODE_ID, "--json"], cwd=self.repo)
+        receipt, = json.loads(status.stdout)["quoted_decisions"]
+        assert receipt["publication"] == published
+        retry = run_cli(["review", "operator-decision", NODE_ID, "--decision", "approve",
+                         "--quote", receipt["quote"], "--session", receipt["locator"],
+                         "--expect", receipt["request_digest"]], cwd=self.repo)
+        assert retry.returncode == 1 and git(self.repo, "rev-parse", "dev") == published
+
     def mark(self) -> None:
         """Stamp the published operator decision through the executor command."""
         result = run_cli(["mark-implementation-reviewed", "--yes", "--allow-missing-summary",

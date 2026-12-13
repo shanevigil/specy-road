@@ -35,7 +35,6 @@ import argparse
 import dataclasses
 import hashlib
 import json
-import os
 import sys
 from datetime import date
 from pathlib import Path
@@ -368,7 +367,7 @@ def settle_lines(root: Path, gate: GateResult, blocks: list[tuple[str, ReviewFil
 def settlement_approval(root: Path, ns: argparse.Namespace, gate: GateResult, expected_node: dict,
                         branch: str | None, blocks: list, who: str, cited: list | None) -> dict:
     """Reconstruct the offer from its integration object and the evidence in the reviewing clone."""
-    from specy_road.review_caller import harness_markers
+    from specy_road.review_caller import observed_session
     from specy_road.review_gate import reviewer_reasons
     from specy_road.operator_decision import settlement_claim
 
@@ -389,11 +388,7 @@ def settlement_approval(root: Path, ns: argparse.Namespace, gate: GateResult, ex
                 "verifier": gate.verifier_problems, "strong": [list(item) for item in gate.strong_unmet],
                 "policy_pin": gate.policy_pin, "would_pass": as_if_decided(gate).passed}
     provenance = {"provenance": ns.provenance} if getattr(ns, "provenance", None) else {}
-    observed = harness_markers(os.environ)
-    if observed:
-        provenance["observed_harness"] = ", ".join(observed)
-    if "codex" in observed:
-        provenance["observed_thread"] = os.environ["CODEX_THREAD_ID"]
+    provenance.update(observed_session())
     quote = ns.quote
     if ns.rule:
         rule = decision_by_id(committed_decisions(root, oid)["entries"], ns.rule) or {}

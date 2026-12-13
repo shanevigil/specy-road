@@ -19,9 +19,10 @@ from specy_road.review_target import full_sha
 
 
 def role_refusal() -> str | None:
-    """Why the launch role may not record a decision. One rule: unset is the manual coordinator, and
-    the only set value accepted is exactly ``coordinator``; any other, including empty, padded or
-    differently cased, is refused."""
+    """Only a non-worker coordinator may record a decision. An unset role selects manual
+    coordination. Every set role must be exactly ``coordinator``."""
+    if "SPECY_ROAD_WORKER_ID" in os.environ:
+        return "a worker cannot record an operator decision"
     raw = os.environ.get(ROLE_ENV)
     if raw is not None and raw != "coordinator":
         return (f"{ROLE_ENV} is {raw!r}: only the coordinator records an operator decision (unset is the manual "

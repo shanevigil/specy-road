@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from tests.review_delegate_helpers import delegate_repo, set_steps, verdict_step
-from tests.support.review import NODE, make_review_repo, review_text, git
+from tests.support.review import NODE, commit_file, make_review_repo, review_text, git
 from tests.support.extracted.review_gate import TWO_FAMILIES
 
 from specy_road.bundled_scripts import finish_task, mark_implementation_reviewed, review_cli
@@ -614,14 +614,29 @@ def test_review_delegate_on_a_pinned_claim_is_unaffected(tmp_path: Path) -> None
     assert gate_fn(repo).policy_pin is None
 
 
-def test_selected_legacy_receipts_publish_together_and_replay(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("quoted", [False, True])
+def test_selected_legacy_receipts_publish_together_and_replay(tmp_path, monkeypatch, capsys, quoted):
     repo, pins = _leaves_at_three_policies(tmp_path)
     before = git(repo, "rev-parse", "dev")
     for nid in ("M1.1", "M1.2"):
         seed_legacy_receipt(repo, nid, pins[nid], policy_digest(repo, before)[0])
     assert pin_problem(repo, NODE, "feature/rm-thing")
     args = ["review", "accept-policy", "M1.2", "M1.1", "--repo-root", str(repo)]
-    assert _run_review(monkeypatch, args, tty=True, typed="accept") == 0
+    words = "  Accept both displayed policy changes.  "
+    if quoted:
+        assert _run_review(monkeypatch, [*args, "--expect", "0" * 64], tty=True) == 1
+        digest = re.search(r"Request digest: ([0-9a-f]{64})", capsys.readouterr().out)[1]
+        monkeypatch.setenv("CODEX_THREAD_ID", "thread-7")
+        quote_args = ["--quote", words, "--session", "turn 3"]
+        assert _run_review(monkeypatch, [*args, *quote_args], tty=False) == 1
+        assert _run_review(monkeypatch, [*args, *quote_args, "--expect", digest[:12]], tty=False) == 1
+        args.extend([*quote_args, "--expect", digest])
+        monkeypatch.setenv("SPECY_ROAD_WORKER_ID", "w-01")
+        monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "coordinator")
+        assert _run_review(monkeypatch, args, tty=False) == 1
+        assert git(repo, "rev-parse", "dev") == before
+        monkeypatch.delenv("SPECY_ROAD_WORKER_ID")
+    assert _run_review(monkeypatch, args, tty=not quoted, typed="accept") == 0
     published = git(repo, "rev-parse", "dev")
     assert git(repo, "rev-parse", "dev^") == before
     entries = committed_decisions(repo, published)["entries"]
@@ -637,6 +652,33 @@ def test_selected_legacy_receipts_publish_together_and_replay(tmp_path, monkeypa
     git(repo, "clone", "-q", "-b", "dev", str(repo), str(clone))
     git(clone, "remote", "set-head", "origin", "dev")
     assert pin_problem(clone, NODE, "origin/feature/rm-thing") is None
+    if not quoted:
+        # Recreate the earlier terminal receipt, before policy cards bound candidate and findings.
+        request = entries[0]["approval"]["request"]
+        for item, entry in zip(request["items"], entries, strict=True):
+            del item["material"]["consequences"][5:]
+            entry["approval"]["item_digest"] = canonical_digest(item)
+        legacy_digest = canonical_digest(request)
+        for entry in entries:
+            entry["approval"]["request_digest"] = legacy_digest
+        _on_dev(repo, "roadmap/decisions.yaml", yaml.safe_dump({"version": 1, "entries": entries}))
+        original = git(repo, "rev-parse", "dev")
+        assert _run_review(monkeypatch, [*args, "--expect", legacy_digest], tty=True) == 0
+        assert original in capsys.readouterr().out and git(repo, "rev-parse", "dev") == original
+    if quoted:
+        monkeypatch.delenv("CODEX_THREAD_ID")
+        monkeypatch.delenv("SPECY_ROAD_ORCHESTRATION_ROLE")
+        capsys.readouterr()
+        exit_fn(review_cli.main, ["review", "status", "M1.2", "--json", "--repo-root", str(clone)])
+        receipt, = json.loads(capsys.readouterr().out)["quoted_decisions"]
+        assert receipt["publication"] == published and canonical_digest(receipt["request"]) == digest
+        assert receipt["observed_oid"] == before and receipt["recorded_utc"]
+        assert receipt["recorder"] == "T <t@e.com>"
+        assert receipt["effect"]["new_digest"] == policy_digest(repo, before)[0]
+        assert receipt["quote"] == words and receipt["locator"] == "turn 3"
+        assert (receipt["observed_harness"], receipt["observed_thread"]) == ("codex", "thread-7")
+        assert receipt["channel"] == "coordinator-transcription"
+        assert receipt["attestation"] == "recorder-attested; independent message unavailable"
 
 
 @pytest.mark.parametrize("advance", ["unrelated", "new claim", "skipped branch", "count"])
@@ -693,6 +735,14 @@ def test_policy_selection_fetches_before_reporting_an_unchanged_pin(tmp_path, mo
     digest = re.search(r"Request digest: ([0-9a-f]{64})", output)[1]
     assert shlex.split(command) == ["specy-road", *args, digest]
     assert git(remote, "rev-parse", "dev") == before
+    candidate = git(repo, "rev-parse", "feature/rm-thing")
+    commit_file(repo, "src/next.py", "changed = True", "Advance candidate")
+    quoted = [*args, digest, "--quote", "Accept this change", "--session", "chat 3"]
+    assert _run_review(monkeypatch, [*quoted, "--ref", candidate], tty=False) == 1
+    assert _run_review(monkeypatch, quoted, tty=False) == 1
+    assert git(remote, "rev-parse", "dev") == before
+    git(repo, "checkout", "-q", "--detach", candidate)
+    git(repo, "branch", "-f", "feature/rm-thing", candidate)
     assert _run_review(monkeypatch, [*args, digest], tty=True, typed="accept") == 0
     assert git(remote, "rev-parse", "dev^") == before
 
@@ -755,8 +805,6 @@ def test_leaf_group_partial_stamps_and_replays_from_integration(tmp_path, monkey
 @pytest.mark.parametrize("change_after_input", [False, True])
 def test_direct_group_settles_only_the_displayed_candidates(tmp_path, monkeypatch, capsys,
                                                             change_after_input):
-    from tests.support.review import commit_file
-
     repo = _repo(tmp_path)
     _add_claimed_leaf(repo, "M1.2", "other", _OTHER)
     before = git(repo, "rev-parse", "dev")

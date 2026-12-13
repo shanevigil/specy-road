@@ -345,7 +345,7 @@ decision (`review operator-decision`) from the pre-finish hook refuses: only the
 
 ### Person-only commands
 
-`review defer`, `review accept-policy`, `decisions close` on a `human:` criterion, and the operator
+`review defer`, direct terminal confirmation with `review accept-policy`, `decisions close` on a `human:` criterion, and the operator
 decision of `mark-implementation-reviewed` without `--yes` are a
 person's own. Each needs an interactive terminal, and each refuses, writing nothing, even at one, when
 `SPECY_ROAD_ORCHESTRATION_ROLE` is set (to any value), `SPECY_ROAD_WORKER_ID` is set (a readable
