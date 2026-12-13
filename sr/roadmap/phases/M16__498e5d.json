@@ -38,7 +38,8 @@
         "docs/orchestration-review.md",
         "specy_road/templates/project/roadmap/orchestration.yaml",
         "suggested_prompts/bootstrap-governance.md",
-        "suggested_prompts/bootstrap-roadmap.md"
+        "suggested_prompts/bootstrap-roadmap.md",
+        "specy_road/operator_prompt.py"
       ],
       "type": "task"
     },
@@ -360,7 +361,8 @@
         "tests/repo/test_running_toolkit_version.py",
         "tests/sandbox/pm_gui_orchestration/sandbox_setup.py",
         "tests/fixtures/orchestration_snapshot_v*.json",
-        "tests/sandbox/pm_gui_orchestration/browser_check.py"
+        "tests/sandbox/pm_gui_orchestration/browser_check.py",
+        "specy_road/review_override.py"
       ],
       "type": "task"
     },
@@ -414,7 +416,8 @@
         "tests/flows/finish/test_finish_merge_failure_undo.py",
         "tests/flows/release/test_prerelease_s2.py",
         "tests/flows/release/test_prerelease_s5.py",
-        "docs/dev-workflow.md"
+        "docs/dev-workflow.md",
+        "specy_road/finish_land_roadmap_graph.py"
       ],
       "type": "task"
     },

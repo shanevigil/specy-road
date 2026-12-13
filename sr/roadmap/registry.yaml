@@ -47,6 +47,7 @@ entries:
       - tests/flows/release/test_prerelease_s2.py
       - tests/flows/release/test_prerelease_s5.py
       - docs/dev-workflow.md
+      - specy_road/finish_land_roadmap_graph.py
     started: '2026-12-13'
     owner: savigil
     implementation_review: pending
@@ -118,6 +119,7 @@ entries:
       - specy_road/templates/project/roadmap/orchestration.yaml
       - suggested_prompts/bootstrap-governance.md
       - suggested_prompts/bootstrap-roadmap.md
+      - specy_road/operator_prompt.py
     started: '2026-12-13'
     owner: savigil
     implementation_review: pending
@@ -187,6 +189,7 @@ entries:
       - tests/sandbox/pm_gui_orchestration/sandbox_setup.py
       - tests/fixtures/orchestration_snapshot_v*.json
       - tests/sandbox/pm_gui_orchestration/browser_check.py
+      - specy_road/review_override.py
     started: '2026-12-13'
     owner: savigil
     implementation_review: pending
