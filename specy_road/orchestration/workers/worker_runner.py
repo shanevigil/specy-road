@@ -230,6 +230,7 @@ def spawn(repo_root: Path, rec: WorkerRecord, launch: Launch, *, resumed: bool =
 
         def mark(r: WorkerRecord) -> None:
             r.state, r.pid, r.pgid, r.wrapper_token = "running", p.pid, p.pid, token
+            r.presence_id = r.worker_id
             r.process_scope = current_process_scope()
             r.harness_pid = r.harness_start = None
             if launch.session_id and not r.provider_session_id:
@@ -259,6 +260,7 @@ def run(repo_root: Path, worker_id: str, launch: Launch, *, resumed: bool = Fals
     # the adapter's own env (Codex: the profile's CODEX_HOME) over the parent's, the role last
     env = harness_env(os.environ, "executor", harness_pythonpath=harness_pythonpath,
                       harness=rec.harness, overlay=launch.env)
+    env["SPECY_ROAD_WORKER_ID"] = rec.worker_id
     try:
         box = worker_sandbox.prepare(repo_root, rec, env)   # every harness argv runs under it
     except worker_sandbox.SandboxError as e:

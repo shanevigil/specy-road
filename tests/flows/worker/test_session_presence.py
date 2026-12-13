@@ -20,6 +20,7 @@ from specy_road.orchestration.workers import worker_state as ws
 from specy_road.bundled_scripts import review_cli, session_cli
 from specy_road.bundled_scripts.do_next_prompt import print_pickup_header
 from tests.support.same.cli_9a8b40e70510 import cli
+from tests.support.cli import run_worker_cli
 from tests.support import REPO
 
 
@@ -368,6 +369,44 @@ def test_terminate_ends_only_the_workers_own_session(tmp_path: Path, monkeypatch
     assert sp.session_path(repo, "peer").read_bytes() == peer_bytes
     assert sorted(s.agent for s in sp.list_sessions(repo)) == sorted(["peer", own.replace("-s", "-x")])
 
+
+@pytest.mark.parametrize("turn", ["legacy-wrong-tree", "legacy-no-pgid", "running",
+                                  "exited", "unknown", "wrong-tree"])
+def test_named_termination_preserves_unrelated_presence(tmp_path: Path, monkeypatch, turn) -> None:
+    repo = make_review_repo(tmp_path)
+    git(repo, "checkout", "-q", "dev")
+    wt = tmp_path / "wt"
+    git(repo, "worktree", "add", "-q", str(wt), "feature/rm-thing")
+    rec = ws.create_record(repo, "M1.1", "claude-code", "opus", wt)
+    legacy = turn.startswith("legacy")
+    here = repo if turn.endswith("wrong-tree") else wt
+    with subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True) as wrapper:
+        assert wrapper.wait(timeout=60) == 0
+    own = f"{sp.current_user()}-s{wrapper.pid}" if legacy else rec.worker_id
+    sp.start_session(here, own, paths=["src"], worktree=here)
+    for agent, tree in [("w-0002", wt), ("coord-east", repo), ("coord-west", wt)]:
+        sp.start_session(tree, agent, paths=["docs"], worktree=tree)
+    records = {s.agent: s.path.read_bytes() for s in sp.list_sessions(repo)}
+    assert own in records
+    pgid = None if turn in {"legacy-no-pgid", "exited"} else wrapper.pid
+    fields = {"pgid": pgid}
+    if not legacy:
+        fields["presence_id"] = rec.worker_id
+    if turn == "unknown":
+        fields.update(pid=wrapper.pid, state="running", wrapper_token="turn-a",
+                      process_scope={**ws.current_process_scope(), "namespace": "foreign"})
+    ws.mutate(repo, rec, lambda r: r.__dict__.update(fields))
+    cmd = ("worker", "terminate", rec.worker_id, "--repo-root", str(repo))
+    if turn == "unknown":
+        monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+        monkeypatch.setattr("builtins.input", lambda: "")
+        assert run_worker_cli(*cmd) == 1
+        assert {s.agent: s.path.read_bytes() for s in sp.list_sessions(repo)} == records
+        monkeypatch.setattr("builtins.input", lambda: f"close {rec.worker_id} turn turn-a")
+    assert run_worker_cli(*cmd) == 0
+    if here == wt and turn != "legacy-no-pgid":
+        del records[own]
+    assert {s.agent: s.path.read_bytes() for s in sp.list_sessions(repo)} == records
 
 
 # --- B5 -----------------------------------------------------------------------

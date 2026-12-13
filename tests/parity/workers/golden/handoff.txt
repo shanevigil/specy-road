@@ -51,6 +51,7 @@ exit: 0
   "node_id": "M1.1",
   "pgid": null,
   "pid": null,
+  "presence_id": "w-0001",
   "process_scope": "<MASKED>",
   "provider_session_id": "<UUID>",
   "queued_message": null,

@@ -51,7 +51,7 @@ from specy_road.orchestration.workers.worker_lease import (
     acquire_lease, foreign_leases, handoff, interventions_path, lease_adopted, max_workers, reclaim,
     record_hook_prompt, release_lease, slot_error,
 )
-from specy_road.orchestration.workers.worker_orphans import holding_slots
+from specy_road.orchestration.workers.worker_orphans import end_worker_session, holding_slots
 from specy_road.orchestration.workers.worker_process import (
     kill_group, process_alive, require_branch, wrapper_alive, wrapper_gone,
 )
@@ -79,7 +79,6 @@ from specy_road.orchestration.role_prompt_rework import (
 )
 from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import REPO_ROOT_ENV, project_prefix
-from specy_road.orchestration.guard.session_presence import current_user, end_session, list_sessions
 from specy_road.worktree_env import EnvSetupError, linked_status_paths, setup_worktree_env
 
 def _target(repo_root: Path, node_id: str):
@@ -684,15 +683,13 @@ def _end_turn(repo_root: Path, rec: WorkerRecord) -> None:
     """End the stalled turn as ``terminate`` does, minus closing the record: signal the process
     group (when anything of it lives) and, only once it is confirmed gone (``kill_group`` raises
     otherwise), drop what that turn left behind: the ``wrapper_gone_harness_alive`` flag and the
-    worker's own presence session (``<user>-s<pgid>``). The worktree, its commits and its
+    worker's own presence session. The worktree, its commits and its
     uncommitted files are untouched."""
-    # read before the new turn replaces the pgid
-    agent = f"{current_user()}-s{rec.pgid}" if rec.pgid else None
+    turn = dataclasses.replace(rec)  # preserve a historical turn's PGID through shutdown
     if process_alive(rec, repo_root):
         kill_group(rec, repo_root)
     clear_flag(repo_root, rec, FLAG_ORPHAN)
-    if agent:
-        _end_worker_session(repo_root, agent, Path(rec.worktree))
+    end_worker_session(repo_root, turn)
 
 
 def recover_stalled(repo_root: Path) -> list[dict]:
@@ -908,10 +905,7 @@ def _terminate_locked(repo_root: Path, rec: WorkerRecord) -> WorkerRecord:
         return rec
     if rec.lease.get("holder") == "human":
         raise WorkerError(f"{rec.worker_id} is handed off to a human; `worker reclaim` first")
-    # The wrapper leads its own POSIX session and drops SPECY_ROAD_AGENT_ID, so a `session start`
-    # the harness ran
-    # is named `<user>-s<pgid>`; read before anything clears the pgid.
-    agent = f"{current_user()}-s{rec.pgid}" if rec.pgid else None
+    turn = dataclasses.replace(rec)  # shutdown can clear the historical PGID
     summary = "terminated by the coordinator"
     if rec.lease.get("holder") == "native":
         summary = "record closed; the adopted native session was not signalled (observe-only lease)"
@@ -925,24 +919,11 @@ def _terminate_locked(repo_root: Path, rec: WorkerRecord) -> WorkerRecord:
         rec, summary = load_record(repo_root, rec.worker_id), f"{summary}; dropped queued follow-up"
     if FLAG_UNDELIVERED in rec.flags:
         clear_flag(repo_root, rec, FLAG_UNDELIVERED)
-    if agent:
-        _end_worker_session(repo_root, agent, Path(rec.worktree))
+    end_worker_session(repo_root, turn)
     set_state(repo_root, rec, "terminated", pid=None)
     append_event(repo_root, rec, "terminated", source="orchestrator", authority="orchestrator",
                  summary=summary)
     return rec
-
-
-def _end_worker_session(repo_root: Path, agent: str, worktree: Path) -> None:
-    """End the worker's own live presence record in its worktree; a peer's, or another worktree's,
-    stays."""
-    for s in list_sessions(repo_root):
-        if (
-            s.agent == agent
-            and isinstance(s.worktree, str)
-            and Path(s.worktree).resolve() == worktree.resolve()
-        ):
-            end_session(repo_root, agent)
 
 
 def adopt(repo_root: Path, node_id: str, harness: str, session_id: str, *,

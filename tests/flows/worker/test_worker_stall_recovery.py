@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import REPO
 from tests.support.review import make_review_repo, git
 from tests.support.cli import run_worker_cli
 from tests.support.harness import make_worker_repo, wait_for_worker, worker_roster
@@ -22,7 +23,7 @@ from specy_road.orchestration.workers import worker_ops as slots
 from specy_road.orchestration.workers import worker_runner as wr
 from specy_road.orchestration.workers import worker_state as ws
 from specy_road.bundled_scripts import doctor
-from specy_road.orchestration.guard.session_presence import current_user, list_sessions, start_session
+from specy_road.orchestration.guard.session_presence import default_agent_id, list_sessions, start_session
 from specy_road.orchestration.workers.worker_process import wrapper_alive
 import subprocess
 from specy_road.orchestration.workers import worker_reconcile as wrc
@@ -88,7 +89,8 @@ def _silent_worker(tmp_path: Path) -> tuple[Path, ws.WorkerRecord]:
 
 
 @pytest.mark.slow
-def test_recover_ends_a_stalled_worker_keeps_its_work_and_resumes(tmp_path: Path, capsys) -> None:
+def test_recover_ends_a_stalled_worker_keeps_its_work_and_resumes(tmp_path: Path, capsys, monkeypatch) -> None:
+    monkeypatch.setenv("PYTHONPATH", str(REPO))
     repo, rec = _silent_worker(tmp_path)
     try:
         # Output within the window: not stalled, so recover leaves the working worker running.
@@ -103,9 +105,26 @@ def test_recover_ends_a_stalled_worker_keeps_its_work_and_resumes(tmp_path: Path
         head = git(repo, "rev-parse", "HEAD")
         (repo / "wip.txt").write_text("uncommitted\n")
         # The stalled turn's own presence session (as `session start` in the harness names it) and a peer's.
-        own, peer = f"{current_user()}-s{busy.pgid}", f"{current_user()}-s1"
+        monkeypatch.setattr(os, "getsid", lambda pid: 1)
+        own, peer = rec.worker_id, "w-0002"
         for agent in (own, peer):
-            start_session(repo, agent, paths=["src/"], worktree=repo)
+            with monkeypatch.context() as shell:
+                shell.setenv("SPECY_ROAD_WORKER_ID", agent)
+                assert default_agent_id() == agent
+                session = start_session(repo, default_agent_id(), paths=["src/"], worktree=repo)
+        peer_bytes = session.path.read_bytes()
+        # The resumed harness checks the old record has gone before registering its next turn.
+        script = tmp_path / "fake.py"
+        script.write_text(
+            "import os\nfrom pathlib import Path\n"
+            "from specy_road.orchestration.guard import session_presence as sp\n"
+            "os.getsid = lambda pid: 1\n"
+            "root = Path.cwd()\n"
+            "agent = sp.default_agent_id()\n"
+            "assert not sp.session_path(root, agent).exists()\n"
+            "sp.start_session(root, agent, paths=['resumed'], worktree=root)\n"
+            + script.read_text()
+        )
         ws.mutate(repo, rec, lambda r: setattr(r, "last_output_at", OLD))
         assert run_worker_cli("worker", "sync", "--json", "--repo-root", str(repo)) == 0
         [stalled] = json.loads(capsys.readouterr().out)["stalled"]
@@ -113,7 +132,6 @@ def test_recover_ends_a_stalled_worker_keeps_its_work_and_resumes(tmp_path: Path
         assert run_worker_cli("worker", "recover", rec.worker_id, "--json", "--repo-root", str(repo)) == 0
         assert "stalled" not in json.loads(capsys.readouterr().out)["flags"]   # the resumed turn starts unflagged
         assert not wrapper_alive(busy, repo)   # the stalled turn was ended, and its presence session with it
-        assert {s.agent for s in list_sessions(repo)} == {peer}
         # A second recover queued behind the first, before the new wrapper writes its launch time, finds no stall:
         # it neither ends the fresh turn nor spends a retry.
         ws.mutate(repo, rec, lambda r: setattr(r, "last_output_at", OLD))
@@ -121,6 +139,9 @@ def test_recover_ends_a_stalled_worker_keeps_its_work_and_resumes(tmp_path: Path
         assert "not stalled" in capsys.readouterr().err
         after = wait_for_worker(repo, rec.worker_id, timeout=30)
         assert after.state == "idle" and after.recoveries == 1 and ws.FLAG_STALLED not in after.flags
+        sessions = {s.agent: s for s in list_sessions(repo)}
+        assert set(sessions) == {own, peer} and sessions[own].paths == ["resumed"]
+        assert sessions[peer].path.read_bytes() == peer_bytes
         assert [e.type for e in ws.events_since(repo, rec.worker_id)].count("resumed") == 1
         assert git(repo, "rev-parse", "HEAD") == head and (repo / "wip.txt").read_text() == "uncommitted\n"
     finally:
@@ -412,6 +433,11 @@ def test_a_pid_our_user_cannot_signal_is_not_our_wrapper(
     scope = {"machine": "machine", "boot": "boot", "namespace": "local"}
     rec = _running(repo, pid=4242, pgid=4242, process_scope=scope, last_output_at=OLD,
                    provider_session_id="sid-live", branch="feature/rm-thing")
+    ws.mutate(repo, rec, lambda r: setattr(r, "presence_id", rec.worker_id))
+    records = {}
+    for agent in (rec.worker_id, "w-0002"):
+        session = start_session(repo, agent, paths=["src"], worktree=repo)
+        records[agent] = session.path.read_bytes()
     lease.acquire_lease(repo, rec, new=True)
     published = remote_leases(remote)
     assert published
@@ -452,6 +478,8 @@ def test_a_pid_our_user_cannot_signal_is_not_our_wrapper(
     for operation in (ops.resume, ops.handoff, ops.terminate, ops.recover):
         with pytest.raises(ws.WorkerError):
             operation(repo, rec.worker_id)
+    assert run_worker_cli("worker", "recover", rec.worker_id, "--repo-root", str(repo)) == 1
+    assert {s.agent: s.path.read_bytes() for s in list_sessions(repo)} == records
     retained = ws.load_record(repo, rec.worker_id)
     assert retained.state == "running" and retained.queued_message == "follow up"
     assert remote_leases(remote) == published

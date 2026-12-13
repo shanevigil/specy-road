@@ -11,8 +11,8 @@ options:
                         flag)
   --note NOTE           One line on what you are doing
   --ttl-hours TTL_HOURS
-  --agent AGENT         Session id (default: $SPECY_ROAD_AGENT_ID, else <user>-s<POSIX session
-                        id>)
+  --agent AGENT         Session id (default: $SPECY_ROAD_WORKER_ID, then $SPECY_ROAD_AGENT_ID,
+                        else <user>-s<SID or PID>)
   --repo-root DIR       Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
                         .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git
                         root, else the current directory).
