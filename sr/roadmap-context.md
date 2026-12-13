@@ -121,7 +121,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.45` Operator leaf decisions and solo closure `operator-decides-leaf-outcome` — task — **Complete**
     - `M16.8.46` Committed deferral and criterion answers `committed-deferrals-and-criteria` — task — **Complete**
     - `M16.8.47` Confirm a policy batch `confirm-displayed-policy-change` — task — **Complete**
-    - `M16.8.48` Quoted execution and audit `record-quoted-acceptance` — task — **Not Started**
+    - `M16.8.48` Quoted execution and audit `record-quoted-acceptance` — task — **Complete**
     - `M16.8.49` Publish feature after strict landing `finish-publish-after-land` — task — **Complete**
     - `M16.8.50` One handoff and batch settlement `one-operator-handoff` — task — **Complete**
     - `M16.8.51` Compare the reviewed and integration contract `acceptance-at-reviewed-commit` — task — **Complete**
@@ -426,12 +426,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 - 2026-11-08 `M18.12` (1 node) — `specy-road show-archive M18.12-fc76ea81-20261108`
 - 2026-11-08 `M19.5` (1 node) — `specy-road show-archive M19.5-939470c3-20261108`
 - 2026-11-08 `M19.9` (1 node) — `specy-road show-archive M19.9-bd6783a8-20261108`
-
-## Claimed and in flight
-
-Do not pick these up.
-
-- `M16.8.48` on `feature/rm-record-quoted-acceptance` since 2026-12-13
 
 ## Quality by area
 
