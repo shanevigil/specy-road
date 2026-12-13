@@ -125,7 +125,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.49` Publish feature after strict landing `finish-publish-after-land` — task — **Complete**
     - `M16.8.50` One handoff and batch settlement `one-operator-handoff` — task — **Complete**
     - `M16.8.51` Compare the reviewed and integration contract `acceptance-at-reviewed-commit` — task — **Complete**
-    - `M16.8.52` PM approval handoff `pm-approval-handoff` — task — **Not Started**
+    - `M16.8.52` PM approval handoff `pm-approval-handoff` — task — **Complete**
     - `M16.8.53` Re-roster incidental human fixtures `agent-review-fixtures` — task — **Complete**
     - `M16.8.54` Identify hand-filed agent evidence and reserve review for agents `hand-filed-agent-evidence` — task — **Complete**
     - `M16.8.57` Keep claims and settlements valid across scheduling edits `pin-review-rules-only` — task — **Not Started**
@@ -427,12 +427,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 - 2026-11-08 `M19.5` (1 node) — `specy-road show-archive M19.5-939470c3-20261108`
 - 2026-11-08 `M19.9` (1 node) — `specy-road show-archive M19.9-bd6783a8-20261108`
 
-## Claimed and in flight
-
-Do not pick these up.
-
-- `M16.8.52` on `feature/rm-pm-approval-handoff` since 2026-12-13
-
 ## Quality by area
 
 Review cost of the last 50 completed leaves, per touch-zone area, from the `Review-tally` trailers on their gate commits. Block rate is the share of tallied leaves with at least one blocking round; areas above 50% are **flagged** and listed first. Plan tighter acceptance there.
@@ -440,23 +434,23 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 3 | 0 | 3.00 | 67% | 6 | 0 |
-| `.specyrd` **flagged** | 5 | 0 | 1.80 | 60% | 15 | 0 |
+| `.specyrd` **flagged** | 4 | 0 | 2.00 | 75% | 15 | 0 |
 | `AGENTS.md` **flagged** | 2 | 0 | 4.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 24 | 0 | 2.96 | 62% | 10 | 2 |
+| `CHANGELOG.md` **flagged** | 25 | 0 | 2.92 | 64% | 10 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 3 | 0 | 2.00 | 67% | 15 | 0 |
 | `constraints` **flagged** | 1 | 0 | 6.00 | 100% | 2 | 0 |
-| `docs` **flagged** | 35 | 0 | 2.57 | 60% | 40 | 1 |
+| `docs` **flagged** | 35 | 0 | 2.60 | 63% | 40 | 1 |
 | `gui` **flagged** | 2 | 0 | 4.00 | 100% | 1 | 0 |
 | `pyproject.toml` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 3 | 0 | 2.67 | 100% | 17 | 0 |
-| `scripts` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `specy_road` **flagged** | 44 | 0 | 2.34 | 55% | 34 | 2 |
-| `suggested_prompts` **flagged** | 11 | 0 | 2.00 | 64% | 23 | 0 |
-| `tests` **flagged** | 44 | 0 | 2.48 | 57% | 41 | 2 |
+| `scripts` **flagged** | 2 | 0 | 4.00 | 100% | 6 | 0 |
+| `specy_road` **flagged** | 43 | 0 | 2.37 | 56% | 34 | 2 |
+| `suggested_prompts` **flagged** | 10 | 0 | 2.10 | 70% | 23 | 0 |
+| `tests` **flagged** | 44 | 0 | 2.50 | 59% | 41 | 2 |
 | `tools` **flagged** | 3 | 0 | 4.00 | 100% | 0 | 0 |
 | `work` **flagged** | 3 | 0 | 1.67 | 67% | 0 | 0 |
 

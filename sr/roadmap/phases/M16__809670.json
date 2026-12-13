@@ -148,7 +148,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.52_pm-approval-handoff_af594bb2-9876-4809-8032-e83763eea4c9.md",
       "sibling_order": 46,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "PM approval handoff",
       "touch_zones": [
         "specy_road/gui_app.py",
