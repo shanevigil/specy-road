@@ -272,7 +272,8 @@
         "specy_road/bundled_scripts/upgrade.py",
         "tests/sandbox/pm_gui_orchestration/sandbox_setup.py",
         "specy_road/bundled_scripts/refresh_schemas.py",
-        "specy_road/finish_pr_merge.py"
+        "specy_road/finish_pr_merge.py",
+        "tests/flows/finish/test_finish_work_cleanup.py"
       ],
       "type": "task"
     },
