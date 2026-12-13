@@ -24,6 +24,7 @@
 #   defer: {finding, category, acceptance_id, input_class}
 #                                     publish the typed deferral and its follow-up on integration
 #                                     for the RCA-2 record of opus's block at HEAD
+#   replay_moved_decision: {}          retry the original receipt after a candidate move; integration stays put
 #   operator: {quote?}                `specy-road review operator-decision --decision approve` (bound to the digest from review status, role unset): the
 #                                     typed decision published on integration, for the commit at HEAD
 # A roster entry's `public_key: "@key:<name>"` is the public half of a key the test generates.
@@ -273,6 +274,12 @@ rows:
     roster: null
     steps: [{operator: {quote: accept}}]
     expect: {passed: true, approvals: 0, problems: 0}
+  - id: quoted-replay-refuses-a-moved-candidate
+    branch: shortfall_settled
+    roster: team
+    policy: {reviewers_required: 2}
+    steps: [{operator: {}}, {commit: {path: src/moved.py}}, {replay_moved_decision: {}}]
+    expect: {passed: false, approvals: 0, problems: 1, required: 2}
   - id: operator-decision-carries-across-the-registry-stamp
     branch: shortfall_settled
     roster: team

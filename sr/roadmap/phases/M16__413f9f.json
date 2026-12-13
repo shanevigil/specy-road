@@ -362,7 +362,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.48_record-quoted-acceptance_dfb6934d-994c-421d-8fbf-717f74ffed74.md",
       "sibling_order": 42,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Quoted execution and audit",
       "touch_zones": [
         "specy_road/operator_decision.py",

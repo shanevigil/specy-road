@@ -17,7 +17,7 @@ and why>'``, stored as ``filed_by_hand``; the gate counts such a record only whe
 ``file_review`` and are not checked here. Cooperative, like READY: ``policy.signed_reviews`` is the strong check.
 
 :func:`direct_person_refusal` is the stricter check of a command only a person at a terminal may run (``review
-defer``, ``review accept-policy``, a ``human:`` criterion's ``decisions close``, and ``mark-implementation-reviewed``'s
+defer``, direct confirmation with ``review accept-policy``, a ``human:`` criterion's ``decisions close``, and ``mark-implementation-reviewed``'s
 interactive human approval and operator decision). It refuses any set ``SPECY_ROAD_ORCHESTRATION_ROLE``, any
 ``SPECY_ROAD_WORKER_ID`` (readable or not) and any harness marker, two or more included, whether or not stdin is a
 terminal; each command keeps its own terminal check. A process that clears every marker still passes as a person.
@@ -67,6 +67,15 @@ def caller(repo_root: Path, env: Mapping[str, str] | None = None) -> tuple[str, 
 def harness_markers(env: Mapping[str, str]) -> list[str]:
     """Each harness of :data:`HARNESS_MARKERS` whose marker ``env`` carries."""
     return [h for h, var, want in HARNESS_MARKERS if (env.get(var) == want if want else env.get(var))]
+
+
+def observed_session() -> dict[str, str]:
+    """Report only harness and thread identifiers observed in this process."""
+    observed = harness_markers(os.environ)
+    result = {"observed_harness": ", ".join(observed)} if observed else {}
+    if "codex" in observed:
+        result["observed_thread"] = os.environ["CODEX_THREAD_ID"]
+    return result
 
 
 def direct_person_refusal(repo_root: Path, env: Mapping[str, str] | None = None) -> str | None:

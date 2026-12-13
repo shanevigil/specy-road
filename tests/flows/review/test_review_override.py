@@ -283,6 +283,7 @@ def _role(value: str) -> Callable:
 
 NONE = lambda _repo, _mp: None  # noqa: E731
 REFUSED = {   # setup, operator-decision arguments
+    "worker": (lambda _repo, mp: mp.setenv("SPECY_ROAD_WORKER_ID", "w-01"), {}),
     "role_executor": (_role("executor"), {}),
     "role_reviewer": (_role("reviewer"), {}),
     "role_rca": (_role("rca"), {}),

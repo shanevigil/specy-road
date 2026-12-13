@@ -13,7 +13,7 @@ root-cause analysis for it is ``escalated`` (exit 1), with the trigger named (``
 With ``policy.max_fix_rounds`` set, a leaf that spent that many blocking rounds is
 ``fix_round_budget_spent`` (exit 1) with its next command; ``review defer`` applies an RCA's
 deferral (:mod:`review_defer_cli`, human-only). ``review accept-policy`` accepts a review policy
-change made since the claim (:mod:`review_policy_pin`, human-only); ``--all-open`` confirms the
+change made since the claim (:mod:`review_policy_pin`); ``--all-open`` confirms the
 readable changes in one integration commit and names each unavailable claim branch. Skips with nothing to accept exit 1. ``review
 operator-decision`` records an operator's decision about the review gate, or the coordinator's acceptance with
 limits under a standing operator rule (:mod:`specy_road.review_override`).
@@ -434,6 +434,11 @@ def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
         if records:
             payload.update(groups=groups, offer_errors=errors)
         if records and single:
+            from specy_road.operator_prompt import quoted_receipts
+            try:
+                payload["quoted_decisions"] = quoted_receipts(root, single)
+            except ValueError as exc:
+                errors.append(str(exc))
             payload["records"] = review_list_payload(root, single, ns.ref)
         print(json.dumps(payload, indent=2))
     else:
@@ -607,23 +612,20 @@ def _usage_error(ns: argparse.Namespace) -> str | None:
 
 
 def cmd_accept_policy(ns: argparse.Namespace) -> int:
-    """``review accept-policy``: a human, in a terminal, accepts the policy change since the claim.
+    """Publish a directly confirmed or transcribed policy decision for the displayed claims.
 
     One node id is that leaf. ``--all-open`` confirms readable claims whose pins differ and names
     each claim whose registered branch has neither ref (not confirmed, no file). Skips and nothing
     to accept exit 1; matching or absent pins and no skip print that there is nothing to accept.
     """
     root = resolve_repo_root(ns)
-    agent = review_caller.direct_person_refusal(root)   # a terminal is not enough: whose it is
-    reason = ("a human accepts a review policy change in a terminal" if not sys.stdin.isatty()
-              else f"a human accepts a review policy change: {agent}" if agent else _usage_error(ns))
+    reason = _policy_confirmation_problem(root, ns) or _usage_error(ns)
     if reason:
-        print(f"error: {reason}; nothing was written", file=sys.stderr)
-        return 1
+        return _fail(f"{reason}; nothing was written")
     try:
         from specy_road.operator_prompt import accept_policy
 
-        return accept_policy(root, ns.node_id, ns.ref, ns.expect)
+        return accept_policy(root, ns.node_id, ns.ref, ns.expect, ns.quote, ns.session)
     except (ReviewTargetError, PolicyUnreadable) as e:
         print(f"error: {e}; nothing was written", file=sys.stderr)
         return 1
@@ -631,11 +633,24 @@ def cmd_accept_policy(ns: argparse.Namespace) -> int:
         return _fail(f"{e}; nothing was written")
 
 
+def _policy_confirmation_problem(root, ns):
+    """Validate the channel before fetching or taking a lock."""
+    if ns.quote is not None:
+        return role_refusal()
+    if ns.session is not None:
+        return "--session requires --quote"
+    agent = review_caller.direct_person_refusal(root)
+    if not sys.stdin.isatty():
+        return "a human accepts a review policy change in a terminal"
+    return f"a human accepts a review policy change: {agent}" if agent else None
+
+
 def add_accept_policy_parser(rsub: Any) -> None:
-    sp = rsub.add_parser("accept-policy", help="Human-only: accept a review policy change made on the integration "
-                                               "branch since the leaf was claimed")
+    sp = rsub.add_parser("accept-policy", help="Accept the displayed policy directly or record a quoted decision")
     sp.add_argument("node_id", nargs="*", help="Selected leaves; omit with --all-open")
     sp.add_argument("--expect", help="Require this full displayed request digest")
+    sp.add_argument("--quote", help="Record the operator’s exact words after the offer")
+    sp.add_argument("--session", help="Locator for the quoted reply")
     sp.add_argument("--all-open", action="store_true",
                     help="Every open claim whose pinned policy differs: print each distinct change once, "
                          "confirm once and publish the selected entries in one commit")
@@ -778,7 +793,7 @@ def add_operator_decision_parser(rsub: Any) -> None:
     sp.add_argument("node_ids", nargs="+", metavar="NODE_ID")
     sp.add_argument("--expect", metavar="HASH", help="Bind the displayed group; required with --quote")
     sp.add_argument("--decision", required=True, choices=[APPROVE, ACCEPT_WITH_LIMITS])
-    sp.add_argument("--quote", help="The operator's words, as they said them (operator form)")
+    sp.add_argument("--quote", help="Exact words following the offer, published as recorder-attested")
     sp.add_argument("--session", help="Session locator; required with --quote or --rule")
     sp.add_argument("--rule", metavar="ID", help="Coordinator form: an open standing-rule entry in "
                                                  "roadmap/decisions.yaml; only --decision accept-with-limits")
