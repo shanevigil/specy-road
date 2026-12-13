@@ -313,12 +313,36 @@ def test_a_dead_wrapper_with_a_live_harness_keeps_the_leaf_and_terminate_kills_t
 
 
 
-def test_once_the_whole_group_is_gone_the_record_is_failed(tmp_path: Path) -> None:
+@pytest.mark.parametrize("unavailable", ["missing-tool", "malformed-output"])
+def test_once_the_whole_group_is_gone_the_record_is_failed(tmp_path: Path, monkeypatch, unavailable) -> None:
     repo, _ = make_worker_repo(tmp_path)
-    rec = ws.create_record(repo, "M1.1", "claude-code", "opus", repo)
-    ws.mutate(repo, rec, lambda r: (setattr(r, "state", "running"), setattr(r, "pid", 999999),
-                                    setattr(r, "pgid", 999999), setattr(r, "harness_pid", 999998)))
-    assert ops.wrapper_gone(repo, ws.load_record(repo, rec.worker_id)) is True
+    scope = {"machine": "machine", "boot": "boot", "namespace": "local"}
+    rec = _running(repo, pid=999999, pgid=999999, harness_pid=999998, process_scope=scope)
+    monkeypatch.setattr(wp, "current_process_scope", lambda: scope)
+
+    def absent(pid, sig):
+        assert sig == 0
+        raise ProcessLookupError(pid)
+
+    monkeypatch.setattr(os, "kill", absent)
+    real_run = subprocess.run
+    listing_available = False
+
+    def process_listing(argv, *args, **kwargs):
+        if argv[0] != "ps":
+            return real_run(argv, *args, **kwargs)
+        if not listing_available:
+            if unavailable == "missing-tool":
+                raise FileNotFoundError("ps")
+            return subprocess.CompletedProcess(argv, 0, "unreadable row", "")
+        return subprocess.CompletedProcess(argv, 0, "1 1 S", "")
+
+    monkeypatch.setattr(subprocess, "run", process_listing)
+    assert wp.worker_liveness(rec, repo)[0] == "unknown" and wp.wrapper_alive(rec, repo)
+    assert not ops.wrapper_gone(repo, rec)
+    assert ws.load_record(repo, rec.worker_id).state == "running"
+    listing_available = True
+    assert ops.wrapper_gone(repo, rec)
     assert ws.load_record(repo, rec.worker_id).state == "failed"
 
 
@@ -342,18 +366,95 @@ def test_pid_verification_needs_repo_root_worker_id_and_token_as_whole_args(monk
 
 
 
-def test_a_pid_our_user_cannot_signal_is_not_our_wrapper(monkeypatch) -> None:
-    def denied(pid, sig):
-        raise PermissionError(pid)
-    monkeypatch.setattr(wp.os, "kill", denied)
-    monkeypatch.setattr(wp, "cmdline", lambda pid: "some other user's process")
-    assert not wp.pid_alive(4242, "w-0001")
-    assert not wp.pid_verified(4242, "w-0001")
-    monkeypatch.setattr(wp, "cmdline", lambda pid: None)                       # ps cannot say either
-    assert not wp.pid_alive(4242, "w-0001")
-    monkeypatch.setattr(wp, "cmdline", lambda pid: "python -m specy_road.worker_runner /r w-0001 tok /p")
-    assert wp.pid_alive(4242, "w-0001", repo_root=Path("/r"), token="tok")      # only the command line can confirm it
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_scope_omits_unavailable_identity(platform, monkeypatch):
+    machine = "0123456789abcdef" * 2
+    boot = "ab" * 16
+    values = {"machine": machine, "boot": boot}
 
+    def read_identity(path):
+        return values["machine" if path.name == "machine-id" else "boot"]
+
+    def platform_identity(argv, **kwargs):
+        if argv[0] == "ioreg":
+            return f'"IOPlatformUUID" = "{values["machine"]}"'
+        return values["boot"]
+
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(Path, "read_text", read_identity)
+    monkeypatch.setattr(subprocess, "check_output", platform_identity)
+    monkeypatch.setattr(os, "readlink", lambda path: "pid:[1]")
+    scope = ws.current_process_scope()
+    assert set(scope) == {"machine", "boot", "namespace"}
+    values["boot"] = "abababab-abab-abab-abab-abababababab"
+    assert ws.current_process_scope() == scope
+    values.update(machine="bad", boot="0" * 32)
+    assert ws.current_process_scope() == {"namespace": scope["namespace"]}
+
+    def unavailable(*args, **kwargs):
+        raise PermissionError("identity unavailable")
+
+    monkeypatch.setattr(Path, "read_text", unavailable)
+    monkeypatch.setattr(subprocess, "check_output", unavailable)
+    monkeypatch.setattr(os, "readlink", unavailable)
+    assert ws.current_process_scope() == {}
+
+
+@pytest.mark.parametrize("ps_exit", [1, 2], ids=["pid-omitted", "listing-failed"])
+def test_a_pid_our_user_cannot_signal_is_not_our_wrapper(
+    tmp_path: Path, monkeypatch, capsys, ps_exit: int,
+) -> None:
+    from tests.worker_lease_helpers import remote_and_clone, remote_leases
+    from specy_road.orchestration.workers import worker_lease as lease
+
+    repo, _ = make_worker_repo(tmp_path, max_workers=1)
+    remote, _ = remote_and_clone(tmp_path, repo)
+    scope = {"machine": "machine", "boot": "boot", "namespace": "local"}
+    rec = _running(repo, pid=4242, pgid=4242, process_scope=scope, last_output_at=OLD,
+                   provider_session_id="sid-live", branch="feature/rm-thing")
+    lease.acquire_lease(repo, rec, new=True)
+    published = remote_leases(remote)
+    assert published
+    monkeypatch.setattr(wp, "current_process_scope", lambda: scope)
+
+    def denied(pid, sig):
+        assert sig == 0, f"unexpected signal {sig} to {pid}"
+        raise PermissionError(pid)
+
+    def forbid_group_signal(group, sig):
+        pytest.fail(f"unexpected group signal {sig} to {group}")
+
+    real_run = subprocess.run
+    command = "some other user's process"
+
+    def simulated_ps(argv, *args, **kwargs):
+        if argv[0] != "ps":
+            return real_run(argv, *args, **kwargs)
+        if "command=" in argv and command:
+            return subprocess.CompletedProcess(argv, 0, command, "")
+        return subprocess.CompletedProcess(argv, ps_exit, "", "")
+
+    monkeypatch.setattr(os, "kill", denied)
+    monkeypatch.setattr(os, "killpg", forbid_group_signal, raising=False)
+    monkeypatch.setattr(subprocess, "run", simulated_ps)
+    assert not wp.pid_alive(4242, rec.worker_id)
+    assert not wp.pid_verified(4242, rec.worker_id)
+    command = f"python -m specy_road.worker_runner {repo} {rec.worker_id} tok /p"
+    assert wp.pid_alive(4242, rec.worker_id, repo_root=repo, token="tok")
+    command = ""
+    assert wp.pid_alive(4242, rec.worker_id)
+    assert run_worker_cli("worker", "sync", "--json", "--repo-root", str(repo)) == 0
+    observation, = json.loads(capsys.readouterr().out)["observations"]
+    assert observation["worker_id"] == rec.worker_id and observation["liveness"] == "unknown"
+    existing, created = ops.delegate(repo, "M1.1", "opus")
+    assert not created and existing.worker_id == rec.worker_id
+    assert ops.message(repo, rec.worker_id, "follow up").queued_message == "follow up"
+    for operation in (ops.resume, ops.handoff, ops.terminate, ops.recover):
+        with pytest.raises(ws.WorkerError):
+            operation(repo, rec.worker_id)
+    retained = ws.load_record(repo, rec.worker_id)
+    assert retained.state == "running" and retained.queued_message == "follow up"
+    assert remote_leases(remote) == published
 
 
 # One test per finding: records survive a concurrent writer (the wrapper no longer writes a stale

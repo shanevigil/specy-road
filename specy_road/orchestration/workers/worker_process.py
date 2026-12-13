@@ -35,6 +35,7 @@ from specy_road.orchestration.workers.worker_state import (
     WorkerRecord,
     add_flag,
     append_event,
+    current_process_scope,
     mutate,
     set_state,
     workers_lock,
@@ -61,8 +62,8 @@ def _ps(fields: str, pid: int) -> str | None:
                            check=False, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return None
-    if r.returncode not in (0, 1):
-        return None
+    if r.returncode:
+        return "" if r.returncode == 1 and not r.stdout.strip() else None
     return r.stdout.strip()
 
 
@@ -87,8 +88,8 @@ def _exists(pid: int | None) -> bool | None:
     except PermissionError:
         return None
     stat = _ps("stat=", pid)
-    if stat == "" or (stat and stat.startswith("Z")):
-        return False   # ps found nothing, or a zombie awaiting its parent's wait()
+    if stat and stat.startswith("Z"):
+        return False   # a zombie awaiting its parent's wait()
     return True
 
 
@@ -104,70 +105,129 @@ def _is_wrapper(cmd: str, worker_id: str | None, repo_root: str | None = None, t
     return repo_root is None or f" {repo_root} " in f" {cmd} "
 
 
+def _wrapper_observation(pid: int | None, worker_id: str | None, repo_root: Path | None,
+                         token: str | None) -> tuple[str, str]:
+    if _exists(pid) is False:
+        return "gone", "wrapper PID is absent or a zombie"
+    cmd = cmdline(int(pid))
+    if not cmd:
+        return "unknown", "wrapper command line is unavailable"
+    root = str(Path(repo_root).resolve()) if repo_root else None
+    if _is_wrapper(cmd, worker_id, root, token):
+        return "alive", "wrapper command line matches"
+    return "gone", "PID belongs to a different command"
+
+
 def pid_alive(pid: int | None, worker_id: str | None = None, *, repo_root: Path | None = None,
               token: str | None = None) -> bool:
-    """Whether ``pid`` is a live wrapper (for ``worker_id``, ``repo_root`` and ``token`` when given).
-
-    A pid our user cannot signal is another user's process, so a reused pid:
-    it counts only when ``ps`` shows our wrapper's command line. When ``ps``
-    cannot say, liveness alone answers; :func:`pid_verified` is the stricter form.
-    """
-    exists = _exists(pid)
-    if exists is False:
-        return False
-    cmd = cmdline(int(pid))  # type: ignore[arg-type]
-    root = str(Path(repo_root).resolve()) if repo_root else None
-    if cmd is None:
-        return exists is True   # ps cannot say: liveness alone, and only as our own user
-    return _is_wrapper(cmd, worker_id, root, token)
+    """Keep ownership of a PID in this scope until its wrapper is known gone."""
+    return _wrapper_observation(pid, worker_id, repo_root, token)[0] != "gone"
 
 
-def pid_verified(pid: int | None, worker_id: str, *, repo_root: Path | None = None, token: str | None = None) -> bool:
-    """``pid`` is live **and** its command line names this worker's wrapper; unknown is ``False``."""
-    if _exists(pid) is False:
-        return False
-    cmd = cmdline(int(pid))  # type: ignore[arg-type]
-    root = str(Path(repo_root).resolve()) if repo_root else None
-    return bool(cmd) and _is_wrapper(cmd, worker_id, root, token)
+def pid_verified(pid: int | None, worker_id: str, *, repo_root: Path | None = None,
+                 token: str | None = None) -> bool:
+    """Whether this scope's PID is positively identified by its wrapper command line."""
+    return _wrapper_observation(pid, worker_id, repo_root, token)[0] == "alive"
+
+
+def _scope_observation(rec: WorkerRecord) -> tuple[str, str] | None:
+    """Classify visibility before looking up any numeric process identifier."""
+    saved = rec.process_scope
+    if saved is None:
+        return "unknown", "record has no launcher scope stamp"
+    here = current_process_scope()
+    if not saved.get("machine") or saved["machine"] != here.get("machine"):
+        return "unknown", "launcher's machine identity is different or unavailable"
+    if not saved.get("boot") or not here.get("boot"):
+        return "unknown", "boot identity is unavailable"
+    if saved["boot"] != here["boot"]:
+        return "gone", "launcher was on a previous boot of this machine"
+    if not saved.get("namespace") or saved["namespace"] != here.get("namespace"):
+        return "unknown", "launcher's process namespace is different or unavailable"
+    return None
+
+
+def _wrapper_in_scope(rec: WorkerRecord, repo_root: Path | None) -> tuple[str, str]:
+    return _wrapper_observation(rec.pid, rec.worker_id, repo_root, rec.wrapper_token)
 
 
 def wrapper_alive(rec: WorkerRecord, repo_root: Path | None = None) -> bool:
-    """The record's wrapper is running: pid, worker id and token (when the record has one) all match."""
-    return pid_alive(rec.pid, rec.worker_id, repo_root=repo_root, token=rec.wrapper_token)
+    """The wrapper is alive or cannot be ruled out in the observer's process scope."""
+    if not rec.pid and rec.state not in ("running", "starting"):
+        return False
+    observation = _scope_observation(rec)
+    if observation:
+        return observation[0] != "gone"
+    if _wrapper_in_scope(rec, repo_root)[0] != "gone":
+        return True
+    return (rec.descendants_unchecked is True or _harness_observation(rec)[0] == "unknown")
 
 
 def wrapper_verified(rec: WorkerRecord, repo_root: Path | None = None) -> bool:
-    return pid_verified(rec.pid, rec.worker_id, repo_root=repo_root, token=rec.wrapper_token)
+    """A verified wrapper must be visible in the launcher's own process scope."""
+    return (_scope_observation(rec) or _wrapper_in_scope(rec, repo_root))[0] == "alive"
 
 
-def group_members(pgid: int | None) -> list[int]:
-    """Pids in this process group, excluding zombies."""
+def group_members(pgid: int | None) -> list[int] | None:
+    """Live members of this group, or None when the process table is unavailable."""
     if not pgid:
         return []
     try:
         r = subprocess.run(["ps", "-A", "-o", "pid=,pgid=,stat="], capture_output=True, text=True, check=False,
                            timeout=5)
     except (OSError, subprocess.SubprocessError):
-        return []
+        return None
+    if r.returncode or not r.stdout.strip():
+        return None
     out = []
     for line in r.stdout.splitlines():   # a zombie awaits its parent's wait(): not a member left alive
         parts = line.split()
-        if len(parts) == 3 and parts[1] == str(pgid) and parts[0].isdigit() and not parts[2].startswith("Z"):
+        if len(parts) != 3 or not parts[0].isdigit() or not parts[1].isdigit():
+            return None
+        if parts[1] == str(pgid) and not parts[2].startswith("Z"):
             out.append(int(parts[0]))
     return out
 
 
-def harness_alive(rec: WorkerRecord) -> bool:
-    """The harness (or anything else in the worker's process group) outlived the wrapper.
-
-    The harness pid counts only with its recorded start time; other group
-    members count by membership (the group id is the wrapper's pid, which a
-    new session leader could reuse only after the whole group is gone).
-    """
+def _harness_observation(rec: WorkerRecord) -> tuple[str, str]:
+    uncertain = False
     if rec.harness_pid and _exists(rec.harness_pid) is not False:
-        if rec.harness_start is None or start_token(rec.harness_pid) == rec.harness_start:
-            return True
-    return any(p != rec.pid for p in group_members(rec.pgid))
+        observed = start_token(rec.harness_pid)
+        if rec.harness_start and observed == rec.harness_start:
+            return "alive", "harness start time matches"
+        uncertain = not (observed and rec.harness_start)
+    members = group_members(rec.pgid)
+    if members is None:
+        return "unknown", "process group listing is unavailable"
+    if any(pid != rec.pid for pid in members):
+        return "alive", "worker process group has surviving members"
+    if uncertain:
+        return "unknown", "harness identity is unavailable"
+    return "gone", "harness and process group are gone"
+
+
+def harness_alive(rec: WorkerRecord) -> bool:
+    """The recorded harness or group survives, or cannot be ruled out."""
+    if not (rec.pgid or rec.harness_pid):
+        return False
+    return (_scope_observation(rec) or _harness_observation(rec))[0] != "gone"
+
+
+def worker_liveness(rec: WorkerRecord, repo_root: Path | None = None) -> tuple[str, str]:
+    """Return observable liveness and its reason, independently of event watermarks."""
+    if (rec.state not in ("running", "starting") and not
+            (rec.pid or rec.harness_pid or rec.pgid or rec.descendants_unchecked)):
+        return "gone", "no worker processes recorded"
+    scope = _scope_observation(rec)
+    if scope:
+        return scope
+    wrapper = _wrapper_in_scope(rec, repo_root)
+    if wrapper[0] != "gone":
+        return wrapper
+    harness = _harness_observation(rec)
+    if harness[0] == "gone" and rec.descendants_unchecked:
+        return "unknown", "escaped descendants still need to be checked"
+    return harness
 
 
 def _harness_verified(rec: WorkerRecord) -> bool:
@@ -183,9 +243,19 @@ def wrapper_gone(repo_root: Path, rec: WorkerRecord) -> bool:
     stays owned, the record is flagged ``wrapper_gone_harness_alive`` (one
     ``error`` event says so), and ``terminate`` is the way out.
     """
-    if rec.state not in ("running", "starting") or wrapper_alive(rec, repo_root):
+    scope = _scope_observation(rec)
+    reboot = scope and scope[0] == "gone"
+    if reboot:
+        if not rec.active or rec.lease.get("holder") != "broker":
+            return False
+    elif rec.state not in ("running", "starting") or scope:
         return False
-    if harness_alive(rec):
+    elif _wrapper_in_scope(rec, repo_root)[0] != "gone":
+        return False
+    status, reason = scope or _harness_observation(rec)
+    if status == "unknown" or (rec.descendants_unchecked and not reboot):
+        return False
+    if status == "alive":
         if FLAG_ORPHAN not in rec.flags:
             append_event(repo_root, rec, "error", source="system",
                          summary=f"wrapper pid {rec.pid or '-'} is gone but harness pid {rec.harness_pid or '-'} "
@@ -194,7 +264,8 @@ def wrapper_gone(repo_root: Path, rec: WorkerRecord) -> bool:
             add_flag(repo_root, rec, FLAG_ORPHAN)
         return False
     append_event(repo_root, rec, "error", source="system",
-                 summary=f"wrapper pid {rec.pid or '-'} is gone without recording an exit; marked failed")
+                 summary=f"wrapper pid {rec.pid or '-'} is gone without recording an exit; marked failed"
+                         + (f" ({reason})" if reboot else ""))
     from specy_road.orchestration.workers.worker_lease import release_lease   # noqa: PLC0415 — worker_lease imports this module
     with workers_lock(repo_root):   # failed and its lease gone in one step, as in the wrapper
         set_state(repo_root, rec, "failed", pid=None)
@@ -204,7 +275,7 @@ def wrapper_gone(repo_root: Path, rec: WorkerRecord) -> bool:
 
 def process_alive(rec: WorkerRecord, repo_root: Path | None = None) -> bool:
     """The wrapper or the group is alive, or a terminate could not list the group's escaped descendants yet."""
-    return bool(rec.descendants_unchecked) or wrapper_alive(rec, repo_root) or harness_alive(rec)
+    return worker_liveness(rec, repo_root)[0] != "gone"
 
 
 def kill_group(rec: WorkerRecord, repo_root: Path | None = None, *, grace: float = 5.0) -> None:
@@ -222,13 +293,18 @@ def kill_group(rec: WorkerRecord, repo_root: Path | None = None, *, grace: float
     and no survivor, so a failed or interrupted pass is repeated by the next
     call, even with the group gone (M22.20).
     """
-    if rec.descendants_unchecked and rec.pgid and not group_members(rec.pgid) and not wrapper_alive(rec, repo_root):
-        _end_with_descendants(rec, repo_root, rec.pgid, grace)   # the group went with the last terminate
-        return
-    if wrapper_alive(rec, repo_root) and not wrapper_verified(rec, repo_root):
+    scope = _scope_observation(rec)
+    if scope:
+        raise WorkerError(f"{rec.worker_id}: {scope[1]}; refusing to signal its processes")
+    wrapper, _ = _wrapper_in_scope(rec, repo_root)
+    if wrapper == "unknown":
         raise WorkerError(f"pid {rec.pid} cannot be verified as {rec.worker_id}'s wrapper (ps unavailable or "
                           "another command line); refusing to signal it")
-    verified = rec.pid if wrapper_verified(rec, repo_root) else rec.harness_pid if _harness_verified(rec) else None
+    if (wrapper == "gone" and rec.descendants_unchecked and rec.pgid
+            and group_members(rec.pgid) == [] and _harness_observation(rec)[0] == "gone"):
+        _end_with_descendants(rec, repo_root, rec.pgid, grace)   # the group went with the last terminate
+        return
+    verified = rec.pid if wrapper == "alive" else rec.harness_pid if _harness_verified(rec) else None
     pgid = os.getpgid(int(verified)) if verified else None
     if pgid is None or pgid != (rec.pgid or pgid):
         raise WorkerError(f"{rec.worker_id}: neither its wrapper (by token) nor its harness pid {rec.harness_pid or '-'} "
@@ -280,18 +356,19 @@ def end_group(pgid: int, grace: float = 5.0, *, confirmed: bool = False,
         return False
     check = outside or list
     for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 2.0)):
-        group = confirmed or bool(group_members(pgid))
+        members = group_members(pgid) if not confirmed else [pgid]
+        group = bool(members)
         confirmed = False
         rest = check()
-        if not group and rest == []:
+        if members == [] and rest == []:
             return True
         _signal(pgid if group else None, rest or [], sig)
         deadline = time.monotonic() + wait
         while time.monotonic() < deadline:
-            if not group_members(pgid) and check() == []:
+            if group_members(pgid) == [] and check() == []:
                 return True
             time.sleep(0.1)
-    return not group_members(pgid)
+    return group_members(pgid) == []
 
 
 def _signal(pgid: int | None, pids: list[int], sig: int) -> None:

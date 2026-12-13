@@ -30,6 +30,7 @@ claimed again, so it is judged afresh on every read.
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Callable, Iterable
 from functools import cached_property
 from pathlib import Path
@@ -42,7 +43,12 @@ from specy_road.git_subprocess import git_text
 from specy_road.git_workflow_config import resolve_integration_defaults
 from specy_road.registry_remote_overlay_merge import read_registry_at_ref
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
-from specy_road.orchestration.workers.worker_state import WorkerRecord, list_records, workers_lock
+from specy_road.orchestration.workers.worker_outbox import begin_op, complete_op, lookup_op
+from specy_road.orchestration.workers.worker_state import (
+    FLAG_UNDELIVERED, WorkerError, WorkerRecord, append_event, list_records, load_record, mutate,
+    workers_lock,
+)
+from specy_road.review_caller import direct_person_refusal
 
 #: Not running, still owning the leaf: what a leaf that is over releases. ``completed`` is here so a finished
 #: leaf's worker still shows as orphaned and ``finish`` can end it; it does not take a slot (see ``SLOT_STATES``).
@@ -196,6 +202,73 @@ def list_view(repo_root: Path, recs: list[WorkerRecord], row: Callable[[WorkerRe
     return {"workers": rows}, lines + ([_HINT] if gone else [])
 
 
+def _confirm_close(root: Path, displayed: WorkerRecord, observation: tuple[str, str]) -> WorkerRecord:
+    """Ask outside the lock, then apply only to the exact unresolved turn the person inspected."""
+    from specy_road.orchestration.workers.worker_process import worker_liveness
+    from specy_road.orchestration.workers.worker_lease import release_lease
+
+    turn = displayed.wrapper_token or f"epoch-{displayed.instruction_epoch}-event-{displayed.last_event_seq}"
+    confirmation = f"close {displayed.worker_id} turn {turn}"
+    print(f"{displayed.worker_id} turn {turn}: liveness unknown ({observation[1]}). "
+          "Independently establish that the writer and all descendants stopped. "
+          f"To close only the record and release its lease, type '{confirmation}'.", file=sys.stderr)
+    try:
+        answer = input().strip()
+    except (EOFError, KeyboardInterrupt):
+        answer = ""
+    if answer != confirmation:
+        raise WorkerError("Record-only close cancelled.")
+
+    def close(r: WorkerRecord) -> None:
+        r.queued_message = None
+        r.flags = [flag for flag in r.flags if flag != FLAG_UNDELIVERED]
+        r.state = "terminated"
+        r.pid = r.pgid = r.harness_pid = r.harness_start = r.descendants_unchecked = None
+
+    with workers_lock(root):
+        current = load_record(root, displayed.worker_id)
+        if current != displayed or worker_liveness(current, root) != observation:
+            raise WorkerError("Worker record or liveness changed during confirmation. Run terminate again.")
+        mutate(root, current, close)
+        append_event(root, current, "terminated", source="orchestrator", authority="orchestrator",
+                     summary=f"Person confirmed the writer and descendants stopped for turn {turn}; "
+                             f"record closed without signalling ({observation[1]}).")
+    release_lease(root, current.worker_id)
+    return current
+
+
+def _terminate_one(ns: argparse.Namespace, one: Callable, emit: Callable) -> int:
+    """Offer a record-only close to a direct person observing unknown liveness."""
+    from specy_road.orchestration.workers.worker_cli_render import _row
+    from specy_road.orchestration.workers.worker_process import worker_liveness
+
+    root = resolve_repo_root(ns)
+    if not sys.stdin.isatty() or direct_person_refusal(root):
+        return one(ns)
+    if ns.op_id and lookup_op(root, ns.op_id, "terminate", ns.worker_id):
+        return one(ns)  # the original result answers even if the record has since changed
+    try:
+        rec = load_record(root, ns.worker_id)
+    except WorkerError:
+        return one(ns)  # keep the ordinary outbox result for an invalid or unreadable target
+    if not rec.active or rec.lease.get("holder") != "broker":
+        return one(ns)
+    observation = worker_liveness(rec, root)
+    if observation[0] != "unknown":
+        return one(ns)
+    if ns.op_id and begin_op(root, ns.op_id, "terminate", ns.worker_id):
+        return one(ns)  # a concurrent caller finished first
+    try:
+        result = _row(_confirm_close(root, rec, observation))
+    except Exception as exc:
+        if ns.op_id:
+            complete_op(root, ns.op_id, {"error": str(exc)}, ok=False)
+        raise
+    if ns.op_id:
+        complete_op(root, ns.op_id, result)
+    return emit(ns, result, [f"{rec.worker_id}: terminated (person-confirmed record-only close)"])
+
+
 def add_terminate(ws: Any, one: Callable[[argparse.Namespace], int],
                   emit: Callable[[argparse.Namespace, dict[str, Any], list[str]], int]) -> None:
     """``worker terminate W`` (``one``) or ``worker terminate --orphaned``, which ends them all and prints each."""
@@ -210,7 +283,7 @@ def add_terminate(ws: Any, one: Callable[[argparse.Namespace], int],
         if bool(ns.worker_id) == ns.orphaned or (ns.orphaned and ns.op_id):
             sp.error("give one worker id, or --orphaned (without --op-id)")
         if not ns.orphaned:
-            return one(ns)
+            return _terminate_one(ns, one, emit)
         ended = terminate_orphaned(resolve_repo_root(ns))
         return emit(ns, {"terminated": [{"worker_id": r.worker_id, "node_id": r.node_id, "why": why} for r, why in ended]},
                     [f"{r.worker_id}: terminated ({why})" for r, why in ended] or ["No orphaned workers."])
