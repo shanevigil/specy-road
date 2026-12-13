@@ -377,6 +377,14 @@ Work behind these is deliberately held back until they clear.
 
 Someone deliberately dropped these. Check why before re-adding one.
 
+- 2026-12-13 `M16.8.63` stopped depending on `M16.8.59 File agent verdicts as pass or block and preserve historical evidence`
+- 2026-12-13 `M16.8.64` stopped depending on `M16.8.59 File agent verdicts as pass or block and preserve historical evidence`
+- 2026-12-13 `M16.8.70` stopped depending on `M16.8.64 Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass`
+- 2026-12-13 `M16.8.59` stopped depending on `M16.8.57 Keep claims and settlements valid across scheduling edits`
+- 2026-12-13 `M16.8.69` stopped depending on `M16.8.70 Give each delegated worker its own presence ID and retire the correct session`
+- 2026-12-13 `M16.8.69` stopped depending on `M16.8.65 At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout`
+- 2026-12-13 `M16.8.57` stopped depending on `M16.8.52 PM approval handoff`
+- 2026-12-13 `M16.8.65` stopped depending on `M16.8.64 Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass`
 - 2026-12-07 `M16.8.9` stopped depending on `e93b05f8-6a2c-4d17-b4e9-8f0d2a61c7b3` (no longer live)
 - 2026-11-20 `M16.7.8` stopped depending on `M16.7.7 Tests: five named properties replace the single-input tests they cover`
 - 2026-11-19 `M22.73` stopped depending on `M22.72 Gate: current harness facts delivered as a dated research report`
@@ -394,15 +402,7 @@ Someone deliberately dropped these. Check why before re-adding one.
 - 2026-11-09 `M17.7` stopped depending on `M16.3.7 Fold the PM UI server and roadmap CRUD splits, after the orchestration snapshot is fixed`
 - 2026-11-09 `M16.7.3` stopped depending on `M16.7.2 Tests: apply the dedupe worklist for review gate`
 - 2026-11-09 `M16.7.4` stopped depending on `M16.7.3 Tests: apply the dedupe worklist for worker`
-- 2026-11-09 `M22.64` stopped depending on `M16.2.3 Git queries and registry I/O go through one helper each`
-- 2026-11-09 `M22.58` stopped depending on `1d6c8e4b-7a95-4e20-9c3f-d58b2e0a9f16` (no longer live)
-- 2026-11-09 `M22.55` stopped depending on `M22.54 Public-hygiene gate: personal data, machine setup and process content refused in tracked files and commit messages`
-- 2026-11-09 `M18.1` stopped depending on `7b52d543-e78c-4e74-bcd1-24d5a8b3034b` (no longer live)
-- 2026-11-09 `M16.5.7` stopped depending on `M23.7 upgrade migrates rosters to core fields plus run:`
-- 2026-11-09 `M16.6.1` stopped depending on `7b52d543-e78c-4e74-bcd1-24d5a8b3034b` (no longer live)
-- 2026-11-09 `M16.6.3` stopped depending on `7b52d543-e78c-4e74-bcd1-24d5a8b3034b` (no longer live)
-- 2026-11-09 `M16.5.12` stopped depending on `M16.1.6 Review-policy evidence: how often each optional review policy changed a gate outcome`
-- _…and 86 earlier — `specy-road history --json`_
+- _…and 94 earlier — `specy-road history --json`_
 
 ## Archived (not in the live roadmap)
 
