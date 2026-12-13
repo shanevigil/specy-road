@@ -50,3 +50,27 @@ entries:
     started: '2026-12-13'
     owner: savigil
     implementation_review: pending
+  - codename: guidance-bypass-routing
+    node_id: M16.8.64
+    branch: feature/rm-guidance-bypass-routing
+    touch_zones:
+      - specy_road/orchestration/orchestrate_assign.py
+      - specy_road/orchestration/orchestrate_plan.py
+      - specy_road/orchestration/workers/worker_ops.py
+      - specy_road/review_delegate.py
+      - specy_road/bundled_scripts/role_prompt.py
+      - specy_road/orchestration/roster_profile_check.py
+      - tests/flows/review/test_guidance_bypass_roles.py
+      - tests/flows/worker/test_model_profile_aliases.py
+      - docs/orchestration.md
+      - docs/orchestration-harness-launch.md
+      - docs/orchestration-workers.md
+      - docs/orchestration-models.md
+      - docs/orchestration-review.md
+      - specy_road/templates/project/schemas/orchestration.schema.json
+      - specy_road/templates/project/model-profiles/README.md
+      - sr/schemas/orchestration.schema.json
+      - sr/model-profiles/README.md
+    started: '2026-12-13'
+    owner: savigil
+    implementation_review: pending
