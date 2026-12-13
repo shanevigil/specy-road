@@ -450,7 +450,7 @@ def test_refusal_quotes_a_two_clause_line_and_the_rule(tmp_path: Path, capsys) -
     line = "The cache is cold and the lock leaks, not a defect because both are expected."
     assert _record_folded(repo, f"## Acceptance\n\n- **A1:** pass\n\n{line}\n") == 1
     err = capsys.readouterr().err
-    assert "verdict: approve refused: each line below has no required_changes entry and no 'not a defect because'" \
+    assert "verdict: pass refused: each line below has no required_changes entry and no 'not a defect because'" \
            " line" in err
     assert (f'notes line 5 says "leaks", two observations joined by "and": "The cache is cold" and '
             f'"the lock leaks": {line}') in err
@@ -532,5 +532,5 @@ def test_a_real_refusal_names_its_trigger_and_quotes_the_line(findings: dict, no
     if want is None:   # a line whose joined parts name no defect
         assert why is None
         return
-    assert why is not None and why.startswith("verdict: approve refused: each line below has no required_changes")
+    assert why is not None and why.startswith("verdict: pass refused: each line below has no required_changes")
     assert f"\n  {want}" in why

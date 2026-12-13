@@ -163,7 +163,7 @@ def _header(root: Path, t: ReviewTarget, integration_ref: str | None) -> list[st
         *trial_merge_lines(root, t.ref, integration_ref),
         "",
         "Record your verdict with `specy-road review record "
-        f"{t.node_id} --model <id> --verdict approve|block --file <notes.md>`. "
+        f"{t.node_id} --model <id> --verdict pass|block --file <notes.md>`. "
         "Your record's `commit` must equal the commit above.",
         "",
     ]

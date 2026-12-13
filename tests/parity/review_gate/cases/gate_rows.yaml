@@ -132,7 +132,7 @@ rows:
     roster: null
     steps: []
     expect: {passed: false, approvals: 0, problems: 1, required: 1, distinct_families: false}
-    says: {"need 1 approvals at this commit, have 0": tests/flows/review/test_review_gate.py::test_no_reviews_fails_default_policy}
+    says: {"need 1 reviews at this commit, have 0": tests/flows/review/test_review_gate.py::test_no_reviews_fails_default_policy}
   - id: defaults-human-vote-excluded
     branch: too_few_approvals
     roster: null
@@ -145,7 +145,7 @@ rows:
     orchestration: "version: 1\npolicy: {reviewers_required: 0}\n"
     steps: [{review: {model: human}}]
     expect: {passed: false, approvals: 0, problems: 3}
-    says: ["orchestration config:", "need 1 approvals at this commit, have 0"]
+    says: ["orchestration config:", "need 1 reviews at this commit, have 0"]
 
   # --- no commit under review ---
   - id: no-commit
@@ -161,7 +161,7 @@ rows:
     branch: block
     roster: team
     policy: {reviewers_required: 2, reviewers_distinct_families: true}
-    steps: [{review: {model: opus}}, {review: {model: sol}}, {review: {model: sonnet, verdict: block, a1: fail}}]
+    steps: [{review: {model: opus, verdict: pass}}, {review: {model: sol}}, {review: {model: sonnet, verdict: block, a1: fail}}]
     expect: {passed: false, approvals: 2, problems: 1}
     says: {"sonnet blocks this commit": tests/flows/review/test_review_gate.py::test_block_at_head_fails_even_with_enough_approvals}
 
@@ -292,7 +292,7 @@ rows:
     policy: {reviewers_required: 1, signed_reviews: true}
     steps: [{operator: {}}]
     expect: {passed: false, approvals: 0, problems: 1}
-    says: {"need 1 approvals at this commit, have 0": tests/flows/review/test_review_override.py::test_other_gate_failures_still_fail}
+    says: {"need 1 reviews at this commit, have 0": tests/flows/review/test_review_override.py::test_other_gate_failures_still_fail}
 
   # --- exclusions: executor, coordinator, fresh session ---
   - id: executor-excluded
@@ -435,20 +435,20 @@ rows:
     branch: too_few_approvals
     roster: team
     policy: {reviewers_required: 2, reviewers_distinct_families: true}
-    steps: [{review: {model: opus}}, {review: {model: sonnet}}]
+    steps: [{review: {model: opus, verdict: pass}}, {review: {model: sonnet}}]
     expect: {passed: false, approvals: 1, problems: 1, required: 2, distinct_families: true}
-    says: {"need 2 distinct-family approvals": tests/flows/review/test_mark_implementation_reviewed_gate.py::test_human_cannot_stand_in_for_a_missing_second_family}
+    says: {"need 2 distinct-family reviews": tests/flows/review/test_mark_implementation_reviewed_gate.py::test_human_cannot_stand_in_for_a_missing_second_family}
   - id: families-two
     branch: too_few_approvals
     roster: team
     policy: {reviewers_required: 2, reviewers_distinct_families: true}
-    steps: [{review: {model: opus}}, {review: {model: sol}}]
+    steps: [{review: {model: opus, verdict: pass}}, {review: {model: sol}}]
     expect: {passed: true, approvals: 2, problems: 0}
   - id: count-two-of-one-family
     branch: too_few_approvals
     roster: team
     policy: {reviewers_required: 2}
-    steps: [{review: {model: opus}}, {review: {model: sonnet}}]
+    steps: [{review: {model: opus, verdict: pass}}, {review: {model: sonnet}}]
     expect: {passed: true, approvals: 2, problems: 0, required: 2, distinct_families: false}
   - id: reviewers-disagree
     branch: block
@@ -474,7 +474,7 @@ rows:
     policy: {reviewers_required: 2, reviewers_distinct_families: true}
     steps: &delta
       - commit: {path: src/tests/test_a.py, text: "def test_a():\n    assert 1\n", label: approved}
-      - review: {model: opus, history: true}
+      - review: {model: opus, history: true, verdict: pass}
       - commit: {path: src/tests/test_a.py, text: "def test_a():\n    assert 1\n\n\ndef test_b():\n    assert 2\n"}
       - review: {model: opus, history: true, fields: {delta_from: approved}}
       - review: {model: sol}
@@ -497,7 +497,7 @@ rows:
     policy: {reviewers_required: 2, reviewers_distinct_families: true, reviewer_resumed_delta: true}
     steps: &resumed
       - commit: {path: src/tests/test_a.py, text: "def test_a():\n    assert 1\n", label: approved}
-      - review: {model: opus, history: true}
+      - review: {model: opus, history: true, verdict: pass}
       - commit: {path: src/tests/test_a.py, text: "def test_a():\n    assert 1\n\n\ndef test_b():\n    assert 2\n"}
       - review: {model: opus, history: true, fields: {delta_from: approved, fresh_session: false}}
       - review: {model: sol}

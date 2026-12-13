@@ -243,10 +243,10 @@ def reviewer_preamble(node_id: str, model: str, ref: str | None = None, *, resum
         *_EXCESS_CHECKLIST,
         "Write your verdict with the front matter in `work/review-record.template.md`, set `commit` to the "
         "packet's **Commit under review**, and file it:",
-        f"`specy-road review record {node_id} --model {model} --verdict approve|block --file <notes.md>"
+        f"`specy-road review record {node_id} --model {model} --verdict pass|block --file <notes.md>"
         f"{f' --ref {ref}' if ref else ''}{SIGN_KEY_ARG if signed else ''}`.",
         *([SIGNED_LINE] if signed else []),
-        "`approve` may not carry a failing item or required changes. Do not edit code, and do not run "
+        "`pass` may not carry a failing item or required changes. Do not edit code, and do not run "
         "`mark-implementation-reviewed` or `finish-this-task`.",
         "",
         "You edit no tracked file, so start no `specy-road session` (AGENTS.md's rule is for editors). If you "

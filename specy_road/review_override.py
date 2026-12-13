@@ -733,8 +733,8 @@ def _shown(result: Any, review: ReviewFile) -> str:
 def _refuse_carry(result: Any, review: ReviewFile, why: str) -> bool:
     d = review.data
     result.carry_refused = [*(getattr(result, "carry_refused", None) or []),
-                            f"{d['model']}'s {d['verdict']} at {_shown(result, review)} is stale: "
-                            f"{why}"]
+                            f"{d['model']}'s {review.verdict} at {_shown(result, review)} "
+                            f"is stale: {why}"]
     result.stale.append(review)
     return False
 

@@ -53,10 +53,11 @@ def _tree(repo: Path) -> list[tuple[str, bytes]]:
     return sorted((str(p), p.read_bytes() if p.is_file() else b"") for p in root.rglob("*")) if root.exists() else []
 
 
-def _record(repo: Path, model: str, *extra: str) -> int:
+def _record(repo: Path, model: str, *extra: str, verdict: str = "pass", note_verdict: str = "pass") -> int:
     notes = repo.parent / f"notes-{model}.md"
-    notes.write_text(review_text(git(repo, "rev-parse", "HEAD"), model=model, commands_rerun=["pytest -q"]))
-    return run_review_cli("review", "record", "M1.1", "--model", model, "--verdict", "approve", "--file",
+    head = git(repo, "rev-parse", "HEAD")
+    notes.write_text(review_text(head, model=model, verdict=note_verdict, commands_rerun=["pytest -q"]))
+    return run_review_cli("review", "record", "M1.1", "--model", model, "--verdict", verdict, "--file",
                           str(notes), "--repo-root", str(repo), *extra)
 
 
@@ -191,12 +192,19 @@ def test_a_hand_filed_record_counts_only_under_the_policy(tmp_path: Path, monkey
 
 
 @pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="needs OpenSSH ssh-keygen")
-def test_a_signed_hand_filed_record_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+@pytest.mark.parametrize("flag", ["pass", "approve"])
+@pytest.mark.parametrize("notes", ["pass", "approve"])
+def test_a_signed_hand_filed_record_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys,
+                                          flag: str, notes: str) -> None:
     key = tmp_path / "opus_key"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", OPUS, "-f", str(key)], check=True)
     repo = make_review_repo(tmp_path, orchestration=_roster(opus_pub=Path(f"{key}.pub").read_text().strip()))
     _env(monkeypatch, {})
-    assert _record(repo, OPUS, "--filed-by-hand", "alice, by hand", "--sign-key", str(key)) == 0
+    assert _record(repo, OPUS, "--filed-by-hand", "alice, by hand", "--sign-key", str(key),
+                   verdict=flag, note_verdict=notes) == 0
+    notices = capsys.readouterr().err.count("verdict 'approve' is deprecated")
+    assert notices == int("approve" in (flag, notes))
+    assert _filed(repo, OPUS)["verdict"] == "pass"
     assert _filed(repo, OPUS)["filed_by_hand"] == "alice, by hand"
     assert handoff_status_node(repo, capsys)["policy_met"]
 

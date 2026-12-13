@@ -12,10 +12,11 @@ from tests.support.same.git_84c8ad8f55f9 import git
 from tests.support.extracted.delta_review import FINDING, fix_round
 from tests.support.cli import run_main
 from tests.support.line_breaks import BREAKS
-from tests.support.review import NODE, commit_file
+from tests.support.review import NODE, commit_file, review_text
 
-from specy_road.bundled_scripts import review_packet, role_prompt
+from specy_road.bundled_scripts import review_cli, review_packet, role_prompt
 from specy_road.review_delegate import delegate
+from specy_road.review_files import load_review, review_path
 from specy_road.review_record_write import schema_lines
 
 INSTRUCTION = (
@@ -26,8 +27,10 @@ INSTRUCTION = (
 )
 
 
-@pytest.mark.parametrize("channel", ["delegate", "cli", "paste"])
-def test_every_reviewer_channel_lists_every_required_change_once(tmp_path: Path, channel: str) -> None:
+@pytest.mark.parametrize("channel", ["delegate", "cli", "paste", "subagent"])
+def test_every_reviewer_channel_lists_every_required_change_once(
+    tmp_path: Path, channel: str, capsys,
+) -> None:
     repo, spec = delegate_repo(tmp_path)
     if channel == "delegate":
         set_steps(repo, spec, verdict_step(repo))
@@ -38,6 +41,20 @@ def test_every_reviewer_channel_lists_every_required_change_once(tmp_path: Path,
     text = (repo / "work" / "prompt-M1.1-reviewer-opus.md").read_text(encoding="utf-8")
     assert text.count(INSTRUCTION) == 1
     assert INSTRUCTION in "\n".join(schema_lines())
+    if channel in ("paste", "subagent"):
+        assert "deprecated" not in capsys.readouterr().err
+        command = next(line for line in text.splitlines()
+                       if line.startswith("`specy-road review record"))
+        args = command.strip("`.").split()[1:]
+        args[args.index("pass|block")] = "pass"
+        notes = tmp_path / "notes.md"
+        notes.write_text(review_text(git(repo, "rev-parse", "HEAD"), model="opus", verdict="pass"))
+        args[args.index("<notes.md>")] = str(notes)
+        assert run_main(review_cli, *args, "--launch-mode", "full", "--repo-root", str(repo)) == 0
+        record = load_review(review_path(repo, "M1.1", "opus"))
+        assert record.ok
+        assert (record.data["model"], record.data["family"]) == ("opus", "anthropic")
+        assert record.data["verdict"] == "pass"
 
 
 @pytest.mark.parametrize("model", ["sol", "opus"])

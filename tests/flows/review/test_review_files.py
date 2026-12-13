@@ -238,7 +238,7 @@ def test_review_record_stores_launch_mode_and_status_prints_it(tmp_path: Path, c
     assert rf.load_review(rf.review_path(repo, "M1.1", "opus")).data["launch_mode"] == "bare"
     capsys.readouterr()
     run("handoff", "status", "M1.1")
-    assert "REVIEW-opus.md: approve by opus (anthropic), launch mode bare" in capsys.readouterr().out
+    assert "REVIEW-opus.md: pass by opus (anthropic), launch mode bare" in capsys.readouterr().out
     run("handoff", "status", "M1.1", "--json")
     assert json.loads(capsys.readouterr().out)["nodes"][0]["reviews"][0]["launch_mode"] == "bare"
     with pytest.raises(SystemExit):   # argparse: only the three modes

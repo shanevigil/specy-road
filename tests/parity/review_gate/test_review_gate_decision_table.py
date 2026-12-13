@@ -124,7 +124,7 @@ class Leaf:
         data = {"node_id": NODE_ID, "model": model, "date": "2026-10-26", "verdict": verdict, "commit": self.sha(at),
                 "acceptance": {"A1": a1, "A2": "pass"},
                 "findings": {"correctness": [], "regression": [], "boundary": [], "test_integrity": []},
-                "commands_rerun": [], "required_changes": [] if verdict == "approve" else ["fix"],
+                "commands_rerun": [], "required_changes": ["fix"] if verdict == "block" else [],
                 "fresh_session": True, "authored_fix": False, "is_coordinator": False, **(fields or {})}
         if "delta_from" in data:
             data["delta_from"] = self.sha(data["delta_from"])

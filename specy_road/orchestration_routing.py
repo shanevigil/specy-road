@@ -48,7 +48,8 @@ def routing_problem(repo_root: Path, config: dict[str, Any], data: dict[str, Any
     from specy_road.orchestration_config import roster_entry  # noqa: PLC0415 — break cycle with config re-export
 
     entry = roster_entry(config, data["model"]) or {}
-    if (data.get("verdict") != "approve" or not config["policy"].get("reviewers_distinct_families")
+    if (data.get("verdict") not in ("pass", "approve")
+            or not config["policy"].get("reviewers_distinct_families")
             or entry.get("pinned") or entry_routing(repo_root, entry) == "fixed"):
         return None
     if entry_launch_model(repo_root, entry) is None:

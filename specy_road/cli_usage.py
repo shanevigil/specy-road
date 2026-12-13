@@ -193,7 +193,7 @@ USAGE_TEXT = (
     "    and whether review policy is met at the commit under review; for one node also each\n"
     "    filed record's verdict, commit and family, then the gate line (optional: --json --ref BRANCH);\n"
     "    for one node exits 0 met or complete_no_claim, 1 not met, 2 undeterminable\n"
-    "  review record <NODE_ID> --model ID --verdict approve|block --file NOTES.md\n"
+    "  review record <NODE_ID> --model ID --verdict pass|block --file NOTES.md\n"
     "    — validate a roster reviewer's notes and file them as REVIEW-<model>.md\n"
     "    (optional: --ref BRANCH; only eligible agents contribute reviews)\n"
 

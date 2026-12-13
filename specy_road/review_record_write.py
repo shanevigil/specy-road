@@ -60,7 +60,7 @@ from specy_road.review_answer import (FILLED_BY_SPECY_ROAD, UNREADABLE_ANSWER, R
                                       final_answer, output_schema, stream_lines)
 from specy_road.review_files import render_front_matter, review_path
 from specy_road.review_model_check import Check, check_note, check_run, rostered
-from specy_road.review_record_rules import NOTES_RULES_LINES, selected_contract
+from specy_road.review_record_rules import NOTES_RULES_LINES, filing_verdict, selected_contract
 from specy_road.integrity_removals import target_unplanned_removals
 from specy_road.review_lock import ReviewRunBusy, review_run_lock  # re-exported: the per-leaf lock (file limit)
 from specy_road.review_target import ReviewTarget, ReviewTargetError, resolve_target
@@ -336,6 +336,7 @@ def file_review(root: Path, node_id: str, model: str, reviews: Path, *, answer: 
         unreadable = answer.reason.startswith(UNREADABLE_ANSWER.partition("{")[0])
         return Outcome("rerun", answer.reason, parse="" if unreadable else answer.reason)
     record = {k: v for k, v in answer.items() if k != "notes"}
+    record["verdict"] = filing_verdict(record["verdict"])
     if model_check and model_check[0]:
         record["harness_model"] = model_check[0]
     if model_check and model_check[1] == "mismatch":

@@ -214,7 +214,7 @@ def test_unreadable_ready_is_unknown_and_keeps_a_sibling_review(tmp_path: Path) 
     leaf = _leaf(repo)
     assert leaf["ready"] == "unknown" and leaf["gate"] == _gate("waiting", approvals=1)
     assert leaf["reviews"] == [{
-        "model": "opus", "verdict": "approve", "commit": commit, "fresh_for_head": True,
+        "model": "opus", "verdict": "pass", "commit": commit, "fresh_for_head": True,
     }]
     assert leaf["gate"]["state"] == _handoff_state(repo)
 

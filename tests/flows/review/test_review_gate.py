@@ -35,7 +35,7 @@ def test_no_reviews_fails_default_policy(tmp_path: Path) -> None:
     g = _gate(make_review_repo(tmp_path))
     assert not g.passed
     assert g.required == 1 and not g.distinct_families
-    assert "need 1 approvals at this commit, have 0" in g.problems()
+    assert "need 1 reviews at this commit, have 0" in g.problems()
 
 
 def test_old_human_record_contributes_zero_under_default_policy(tmp_path: Path) -> None:

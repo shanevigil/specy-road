@@ -3,9 +3,9 @@ exit: 0
 --- stdout ---
 Milestone full review — [M2] at refs/heads/dev
 
-Review policy: 2/2 distinct-family approvals, 0 block(s): met (commit <SHA>)
-  REVIEW-opus.md: approve by opus (anthropic)
-  REVIEW-sol.md: approve by sol (openai)
+Review policy: 2/2 distinct-family reviews, 0 block(s): met (commit <SHA>)
+  REVIEW-opus.md: pass by opus (anthropic)
+  REVIEW-sol.md: pass by sol (openai)
 
 [ok] M2 status -> Complete (all leaf descendants complete)
 notice: roster entry 'opus' in roadmap/orchestration.yaml matches no model profile by api_id, file name or alias of its id or harness_model, so its model notes never reach its prompts; no profiles under model-profiles/; add one or give the entry `profile:`
@@ -29,14 +29,14 @@ exit: 1
 --- stdout ---
 Milestone full review — [M2] at refs/heads/dev
 
-Review policy: 0/2 distinct-family approvals, 0 block(s): not met (commit <SHA>)
+Review policy: 0/2 distinct-family reviews, 0 block(s): not met (commit <SHA>)
   - REVIEW-opus.md: reviewed <SHA>, not the current commit — re-review
   - REVIEW-sol.md: reviewed <SHA>, not the current commit — re-review
-  - need 2 distinct-family approvals at this commit, have 0
+  - need 2 distinct-family reviews at this commit, have 0
 
 --- stderr ---
 error: the review gate is not met, so the implementation cannot be marked reviewed.
   Inspect: specy-road review status M2
   Reviewers read: specy-road review packet M2
-  Record each review: specy-road review record M2 --model <id> --verdict approve|block --file <notes.md>
+  Record each review: specy-road review record M2 --model <id> --verdict pass|block --file <notes.md>
   --yes only stamps a gate satisfied by agent reviews or a published decision.

@@ -22,13 +22,13 @@ For informal input, ask “Would you take a look at the diff?” For a recorded 
 
 “Review”, “approve”, “sign-off”, “check”, “OK”, “LGTM”, “accept”, “verify”, “gate” and “looks good” can all be ambiguous. Quote the person's words and wait for their answer. For example, ask “By ‘looks good,’ do you want me to record your approval of this change?”
 
-An explicit `--verdict pass`, `--verdict block`, legacy `--verdict approve` or corresponding `verdict:` field identifies an agent verdict. The installed CLI accepts `approve` for pass and stores `approve` or `block`. In an identified reviewer session, with the eligible roster ID in `MODEL` and the review notes for M1.2 in `notes.md`, file a passing verdict with:
+An explicit `--verdict pass`, `--verdict block`, legacy `--verdict approve` or corresponding `verdict:` field identifies an agent verdict. New records store `pass` or `block`. In an identified reviewer session, with the eligible roster ID in `MODEL` and the review notes for M1.2 in `notes.md`, file a passing verdict with:
 
 ```bash
-specy-road review record M1.2 --model "$MODEL" --verdict approve --file notes.md
+specy-road review record M1.2 --model "$MODEL" --verdict pass --file notes.md
 ```
 
-The current gate output calls the count `distinct-family approvals`. It counts eligible passing reviews from distinct families. A person may also settle a named shortfall for a specific commit.
+The gate counts eligible passing reviews. Its output says `distinct-family reviews` when distinct families are required and `reviews` otherwise. A person may also settle a named shortfall for a specific commit.
 
 ### Record the person's words
 

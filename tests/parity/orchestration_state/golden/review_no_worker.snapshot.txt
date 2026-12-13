@@ -23,7 +23,7 @@ exit: 0
       "reviews": [
         {
           "model": "sol",
-          "verdict": "approve",
+          "verdict": "pass",
           "commit": "<SHA>",
           "fresh_for_head": true
         }

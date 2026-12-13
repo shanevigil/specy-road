@@ -119,11 +119,11 @@ def launches(calls: list[list[str]], flag: str) -> list[list[str]]:
     return [c for c in calls if flag in c]
 
 
-def verdict_step(repo: Path, verdict: str = "approve", model: str = "opus") -> dict:
+def verdict_step(repo: Path, verdict: str = "pass", model: str = "opus") -> dict:
     """A step whose final JSON specy-road files as a valid REVIEW-opus.md for the commit under review; its harness
     reports ``model``, the rostered model (M15.3)."""
     return {"model": model, "answer": review_output(git(repo, "rev-parse", "HEAD"), model=model, verdict=verdict,
-                                    a1="pass" if verdict == "approve" else "fail")}
+                                    a1="fail" if verdict == "block" else "pass")}
 
 
 def fake_reviewer_run(monkeypatch, answer: list[str] | None = None) -> list[dict]:
@@ -228,7 +228,7 @@ def make_delegate_repo(tmp_path: Path) -> tuple[Path, Path]:
     return delegate_repo(tmp_path)
 
 
-def files_record_step(repo: Path, verdict: str = "approve") -> dict:
+def files_record_step(repo: Path, verdict: str = "pass") -> dict:
     """A step whose final JSON specy-road files as a valid REVIEW-opus.md for the commit under review (since M8.3
     the reviewer never writes the record itself: that is a review failure)."""
     return verdict_step(repo, verdict)

@@ -142,7 +142,7 @@ def test_the_operator_form_records_the_decision_and_the_gate_honours_it(tmp_path
     (receipt,) = st["operator_decisions"]
     assert receipt["publication"] == git(repo, "rev-parse", "dev")
     assert receipt["offer"]["effect"] == entry["approval"]["effect"]
-    assert f"0/{need} approvals" in st["policy"] and text.count(f"accepted by operator decision {entry['id']}") >= 2
+    assert f"0/{need} reviews" in st["policy"] and text.count(f"accepted by operator decision {entry['id']}") >= 2
     assert run_session(parse_grind_session_args(["--status", "--until", "M1.1", "--repo-root", str(repo)])) == 0
     assert "review gate met" in capsys.readouterr().out
 
@@ -483,7 +483,7 @@ OTHER_FAILURES = {   # roster, before the block, after the decision, the problem
                       None, None, "strong_review[0]", True),
     "signed_reviews_shortfall": (ROSTER.replace("{reviewers_required: 1}",
                                                 "{reviewers_required: 1, signed_reviews: true}"),
-                                 None, None, "need 1 approvals at this commit, have 0", False),
+                                 None, None, "need 1 reviews at this commit, have 0", False),
 }
 
 
@@ -763,7 +763,7 @@ def test_a_signed_review_shortfall_withholds_the_approval(tmp_path: Path, monkey
     before = lay.snapshot()
     seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
-    assert seen == [] and "need 1 approvals at this commit, have 0" in capsys.readouterr().err
+    assert seen == [] and "need 1 reviews at this commit, have 0" in capsys.readouterr().err
     assert lay.snapshot() == before
 
 

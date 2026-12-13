@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,7 @@ from specy_road.brief_acceptance import acceptance_ids
 from specy_road.integrity_removals import REQUIRED_HEADING, missing_removal_entries, target_unplanned_removals
 from specy_road.operator_decision import ReviewContract, compare_contract
 from specy_road.review_policy_pin import policy_source
-from specy_road.review_files import load_review
+from specy_road.review_files import canonical_verdict, load_review
 from specy_road.review_target import ReviewTarget, full_sha, milestone_open_problem, same_commit
 
 NOT_A_DEFECT = "not a defect because"
@@ -283,12 +284,12 @@ NOT_A_DEFECT_RULE = (f"each line below has no required_changes entry and no '{NO
 def approve_defect_problem(data: dict[str, Any], body: str) -> str | None:
     """Why a passing review may not be filed as written, or ``None``: the rule in one sentence, then each offending line
     with its number (or findings entry) and text."""
-    if data.get("verdict") != "approve":
+    if canonical_verdict(data.get("verdict")) != "pass":
         return None
     named = offending_lines(data, body)
     if not named:
         return None
-    return (f"verdict: approve refused: {NOT_A_DEFECT_RULE}\n"
+    return (f"verdict: pass refused: {NOT_A_DEFECT_RULE}\n"
             + "\n".join(f"  {where}: {text.strip()}" for where, text in named))
 
 
@@ -334,6 +335,13 @@ def selected_contract(root: Path, target: ReviewTarget) -> ReviewContract:
     return compare_contract(root, target.node, target.commit, full_sha(root, source))
 
 
+def filing_verdict(flag: str, record: str | None = None) -> str:
+    """Report legacy input once per filing and return the canonical flag value."""
+    if "approve" in (flag, record):
+        print("warning: verdict 'approve' is deprecated; use 'pass'", file=sys.stderr)
+    return canonical_verdict(flag)
+
+
 def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[dict | None, str | None]:
     if why := milestone_open_problem(t):
         return None, why
@@ -342,11 +350,16 @@ def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[d
         return None, why
     t = replace(t, node={**t.node, "acceptance": (contract.reviewed or {}).get("acceptance", [])})
     rec = load_review(Path(ns.file), acceptance_ids(t.node), filing_notes=True)
+    verdict = filing_verdict(ns.verdict, rec.data.get("verdict"))
     if not rec.ok:
         return None, f"{ns.file}: " + "; ".join(rec.errors)
-    for key, want in (("node_id", ns.node_id), ("model", ns.model), ("verdict", ns.verdict)):
-        if rec.data.get(key) != want:
-            return None, f"{ns.file}: {key} is {rec.data.get(key)!r}, the command says {want!r}"
+    expected = {"node_id": ns.node_id, "model": ns.model, "verdict": verdict}
+    normalized = {**rec.data, "verdict": canonical_verdict(rec.data["verdict"])}
+    for key, want in expected.items():
+        if normalized[key] != want:
+            return None, (f"{ns.file}: {key} is {rec.data[key]!r}, "
+                          f"the command says {getattr(ns, key)!r}")
+    rec.data["verdict"] = verdict
     if not same_commit(root, rec.data["commit"], t.commit):
         return None, (f"the record reviews {rec.data['commit']}, but the commit under review is "
                       f"{t.commit} ({t.ref}). Re-review the current commit.")
@@ -363,12 +376,12 @@ def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[d
 def unplanned_removal_problem(root: Path, t: ReviewTarget, data: dict[str, Any]) -> str | None:
     """Why a passing review has no acceptance entry for an unplanned test removal, or ``None``; ``policy.integrity_gate``
     plays no part."""
-    if data.get("verdict") != "approve":
+    if canonical_verdict(data.get("verdict")) != "pass":
         return None
     missing = missing_removal_entries(data.get("acceptance") or {}, target_unplanned_removals(root, t))
     if not missing:
         return None
     keys = ", ".join(f'"{line}": pass' for line in missing)
-    return (f"verdict: approve without the packet's '{REQUIRED_HEADING}' entries: {'; '.join(missing)} "
+    return (f"verdict: pass without the packet's '{REQUIRED_HEADING}' entries: {'; '.join(missing)} "
             f"(not in {t.node_id}'s planned_test_changes). Add {keys} to acceptance if the acceptance and the "
             "diff justify each, or block with a required_changes entry")
