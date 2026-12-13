@@ -43,7 +43,7 @@ def entry_routing(repo_root: Path, entry: dict[str, Any]) -> str:
 
 
 def routing_problem(repo_root: Path, config: dict[str, Any], data: dict[str, Any]) -> str | None:
-    """Why an approval does not count under ``reviewers_distinct_families``: its entry's harness routes models
+    """Why a passing review does not count under ``reviewers_distinct_families``: its entry's harness routes models
     dynamically (:func:`entry_routing`) and the entry is not ``pinned``, so the family behind it is not known."""
     from specy_road.orchestration_config import roster_entry  # noqa: PLC0415 — break cycle with config re-export
 

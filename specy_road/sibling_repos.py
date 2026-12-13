@@ -3,8 +3,8 @@
 A sibling is the top of its own git repository (its own ``.git``, file or directory), at most two
 directories below the project root, that the root repository ignores or does not track, and that
 ``nested_repos`` does not configure. Changes there never show in the root repository's diffs, so the
-review gate never carries an approval across commits while one exists, and records the sibling HEADs
-an approval saw (``sibling_heads``).
+review gate never carries a passing review across commits while one exists, and records the sibling HEADs
+a passing review covered (``sibling_heads``).
 """
 
 from __future__ import annotations
@@ -115,7 +115,7 @@ def warn_unconfigured_sibling_repos(root: Path) -> list[str]:
         paths.append(sibling.path)
     if paths:
         print(f"roadmap: warning — git repositories under the project root are not configured in nested_repos "
-              f"({', '.join(paths)}): the review gate cannot see changes in them, so an approval never carries "
+              f"({', '.join(paths)}): the review gate cannot see changes in them, so a passing review never carries "
               "to a later commit; configure them as described in docs/git-workflow.md, "
               "\"Nested repositories (`nested_repos`)\"", file=sys.stderr)
     return paths

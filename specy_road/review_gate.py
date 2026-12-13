@@ -13,14 +13,14 @@ reports. A review record counts only when all of these hold:
   counts;
 * its model is rostered with the ``reviewer`` role, or is the substitute in an active substitution
   covering this node — its family always comes from the roster, never from the file, and under
-  ``reviewers_distinct_families`` an approval counts only from an entry whose routing is fixed or
+  ``reviewers_distinct_families`` a passing review counts only from an entry whose routing is fixed or
   pinned (:func:`routing_problem`);
 * that model's roster ``may_process`` includes the node's sensitivity, as
   ``orchestrate plan`` and ``prompt`` require;
 * under ``signed_reviews``, no model its entry launches has a profile recording guidance bypass,
   unless the entry sets ``allow_guidance_bypass_model: true`` (:func:`guidance_problem`);
 * it attests a fresh session when policy requires one (``reviewer_resumed_delta`` waives
-  that for an approval naming ``delta_from``: :func:`fresh_session_problem`).
+  that for a passing review naming ``delta_from``: :func:`fresh_session_problem`).
 
 Policy is read from ``roadmap/orchestration.yaml`` **as committed on the integration branch** (its
 remote-tracking ref when present), and the gate is on when either that branch or the working tree
@@ -28,19 +28,19 @@ turns it on: a feature branch cannot lower its own bar. Which branch that is com
 committed ``git-workflow.yaml`` on the remote's default branch (at HEAD only in a repo with no
 remote), and a branch that cannot be found fails closed (:func:`policy_source`).
 
-The gate passes when no counted record blocks and the counted approvals reach ``reviewers_required``
+The gate passes when no counted record blocks and the counted passing reviews reach ``reviewers_required``
 — counted by distinct family when ``reviewers_distinct_families`` is set. With
 ``policy.integrity_gate`` on, each test-integrity finding the node did not declare in
 ``planned_test_changes`` on the integration branch is a problem too
 (:mod:`specy_road.integrity_gate`). Each ``policy.strong_review`` item the leaf's touch zones meet
-needs one counted approval from its ``require_one_of`` (:func:`unmet_strong`). An approval naming
+needs one counted passing review from its ``require_one_of`` (:func:`unmet_strong`). A passing review naming
 ``delta_from`` (a delta review) must also meet :func:`delta_problem`. A block a human-applied
 deferral names (reviewer and commit) does not count
 (:func:`specy_road.review_defer_rules.apply_deferrals`). An operator decision recorded by the
-coordinator settles only the blocks and the approval shortfall it names, at the commit it names
+coordinator settles only the blocks and the review shortfall it names, at the commit it names
 (:func:`specy_road.review_override.apply_operator_decisions`). A policy change since the claim:
-:mod:`review_policy_pin`. A current READY's ``fix_of`` lets another family's approval of the blocked
-commit count at the one fix commit (:func:`fix_carry_problem`); the blocker must still approve the
+:mod:`review_policy_pin`. A current READY's ``fix_of`` lets another family's passing review of the blocked
+commit count at the one fix commit (:func:`fix_carry_problem`); the blocker must still pass the
 fix commit.
 """
 
@@ -136,7 +136,7 @@ class GateResult:
     config_error: str | None = None
     contract_problem: str | None = None
     bookkeeping_carry: bool = False; config: dict[str, Any] = field(default_factory=dict)
-    # why an older approval did not carry (policy_line)
+    # why an older passing review did not carry (policy_line)
     carry_refused: list[str] = field(default_factory=list)
     # records a fix_of carry let count (judged at their commit)
     fix_carried: list[Path] = field(default_factory=list)
@@ -220,10 +220,10 @@ def _signature_problem(config: dict[str, Any], model: str, review: ReviewFile) -
 
 
 def rerun_problem(policy: dict[str, Any], data: dict[str, Any]) -> str | None:
-    """Why an approval without a re-run does not count under ``reviewer_reruns_required``."""
+    """Why a passing review without a re-run does not count under ``reviewer_reruns_required``."""
     if (policy.get("reviewer_reruns_required") and data.get("verdict") == "approve"
             and not data.get("commands_rerun")):
-        return "approved without re-running a command (policy.reviewer_reruns_required)"
+        return "passed without re-running a command (policy.reviewer_reruns_required)"
     return None
 
 
@@ -295,19 +295,19 @@ def delta_problem(repo_root: Path, node: dict[str, Any], approved: str, commit: 
 
 def _delta_why(repo_root: Path, node: dict[str, Any], priors: list[ReviewFile], review: ReviewFile,
                commit: str | None, policy: dict[str, Any]) -> str | None:
-    """Why ``review``'s ``delta_from`` approval of ``commit`` does not count given the model's
+    """Why ``review``'s ``delta_from`` passing review of ``commit`` does not count given the model's
     counting ``priors``."""
     model, base = review.data["model"], review.data["delta_from"]
     if not any(same_commit(repo_root, k.data["commit"], base) for k in priors):
-        return f"a delta review from {base}, which {model} did not approve; a full review is needed"
+        return f"a delta review from {base}, for which {model} did not file a passing review; a full review is needed"
     why = delta_problem(repo_root, node, base, commit, policy)
     return f"a delta review from {base}, but {why}; a full review is needed" if why else None
 
 
 def prior_approvals(repo_root: Path, config: dict[str, Any], node: dict[str, Any], model: str,
                     commit: str | None, today: date | None = None) -> list[ReviewFile]:
-    """``model``'s counting approvals of other commits, in filing order. Its latest record on a
-    commit is its verdict there; an approval naming ``delta_from`` counts only while that basis
+    """``model``'s counted passing reviews of other commits, in filing order. Its latest record on a
+    commit is its verdict there; a passing review naming ``delta_from`` counts only while that basis
     counts and the delta qualifies."""
     # full sha -> the model's latest record on it, in filing order
     latest: dict[str, ReviewFile] = {}
@@ -336,12 +336,12 @@ def prior_approvals(repo_root: Path, config: dict[str, Any], node: dict[str, Any
 
 def delta_basis(repo_root: Path, node: dict[str, Any], model: str,
                 commit: str | None) -> tuple[ReviewFile | None, str]:
-    """``(model's latest counting approval of an earlier commit, "")`` when the change since may be
+    """``(model's latest counted passing review of an earlier commit, "")`` when the change since may be
     reviewed from a delta packet, else ``(None, why)``; an unreadable policy fails closed."""
     ref, err = policy_source(repo_root)
     config, err = (None, err) if err else project_config(repo_root, ref)
     prior = [] if err else prior_approvals(repo_root, config, node, model, commit)
-    why = err or ("no earlier approval" if not prior else
+    why = err or ("no earlier passing review" if not prior else
                   delta_problem(repo_root, node, prior[-1].data["commit"], commit,
                                 config["policy"]))
     return (None, why) if why else (prior[-1], "")
@@ -411,7 +411,7 @@ def _fix_range_problem(repo_root: Path, node: dict[str, Any], fix: FixOf) -> str
     for p in paths:
         rel = rebase_to_project(p, prefix)
         if protected_review_path(p, rel):
-            return f"{p} changed since the approval and requires fresh evidence"
+            return f"{p} changed since the passing review and requires fresh evidence"
         if rel != summary and not (rel or "").startswith(handoffs) and \
                 not in_zones(zones, p, prefix):
             return f"{p} is outside the touch zones at {fix.blocked[:12]}"
@@ -420,7 +420,7 @@ def _fix_range_problem(repo_root: Path, node: dict[str, Any], fix: FixOf) -> str
 
 def fix_carry_problem(repo_root: Path, node: dict[str, Any], fix: FixOf, ref: str | None,
                       policy: dict[str, Any]) -> str | None:
-    """Why the fix commit does not carry another family's approvals of the blocked commit, else
+    """Why the fix commit does not carry another family's passing reviews of the blocked commit, else
     ``None``.
 
     It carries only when the blocker's latest record there is that commit's only block, the blocked
@@ -452,7 +452,7 @@ def fix_carry_problem(repo_root: Path, node: dict[str, Any], fix: FixOf, ref: st
 
 def _carried_by_fix(result: GateResult, repo_root: Path, review: ReviewFile, fix: FixOf | None,
                     why: str | None) -> bool:
-    """True when ``review``, stale at ``result.commit``, is another family's approval of the block
+    """True when ``review``, stale at ``result.commit``, is another family's passing review of the block
     ``fix`` answers and the fix carries it: it leaves ``result.stale``. A refusal is listed in
     ``result.carry_refused``."""
     d = review.data
@@ -464,7 +464,7 @@ def _carried_by_fix(result: GateResult, repo_root: Path, review: ReviewFile, fix
         why = "sibling repositories are present, so changes there cannot be seen"
     if why:
         result.carry_refused.append(
-            f"{d['model']}'s approve at {fix.blocked[:12]} is stale: fix_of {fix.spec}: {why}")
+            f"{d['model']}'s passing review at {fix.blocked[:12]} is stale: fix_of {fix.spec}: {why}")
         return False
     result.stale.remove(review)
     result.fix_carried.append(review.path)
@@ -474,7 +474,7 @@ def _carried_by_fix(result: GateResult, repo_root: Path, review: ReviewFile, fix
 def _judged_at(result: GateResult, repo_root: Path, node: dict[str, Any], review: ReviewFile,
                fix: FixOf | None, fix_why: str | None) -> str | None:
     """The commit ``review`` is judged at, or ``None`` when it is stale: the commit under review,
-    or, for an approval a fix carries, the blocked commit, so it counts at the fix exactly when it
+    or, for a passing review a fix carries, the blocked commit, so it counts at the fix exactly when it
     counted where it was filed."""
     # count_at_later_commit lists its refusals there (siblings, a bad sha)
     refused = len(result.carry_refused)
@@ -487,12 +487,12 @@ def _judged_at(result: GateResult, repo_root: Path, node: dict[str, Any], review
 
 
 def _blocker_must_approve(result: GateResult, fix: FixOf | None) -> list[str]:
-    """The carried approval alone never opens the gate: once a fix carry counts, the blocker must
-    approve the fix."""
+    """The carried passing review alone never opens the gate: once a fix carry counts, the blocker must
+    pass the fix."""
     if not any(a.review.path in result.fix_carried for a in result.approvals) or \
             any(a.model == fix.blocker for a in result.approvals):
         return []
-    return [f"fix_of {fix.spec}: {fix.blocker} must approve {fix.fix[:12]}; a carried approval "
+    return [f"fix_of {fix.spec}: {fix.blocker} must pass {fix.fix[:12]}; a carried passing review "
             "alone does not open the gate"]
 
 
@@ -608,24 +608,24 @@ def _roster_reason(repo_root: Path, config: dict[str, Any], node: dict[str, Any]
 
 
 def _same_family(gate: Any, model: str, family: str | None) -> str | None:
-    """A counted approval of the family from another model; for a counted model, only an earlier
+    """A counted passing review of the family from another model; for a counted model, only an earlier
     one, since the gate counts the family once."""
     if not gate.distinct_families:
         return None
     mine = next((i for i, a in enumerate(gate.approvals) if a.model == model), len(gate.approvals))
     other = next((a for a in gate.approvals[:mine] if a.family == family), None)
-    return (f"same family ({family}) as {other.model}'s approval, which already counts"
+    return (f"same family ({family}) as {other.model}'s passing review, which already counts"
             if other else None)
 
 
 def reviewer_reasons(repo_root: Path, node: dict, gate: GateResult, branch: str | None):
-    """Yield each roster entry and why it cannot supply a counting approval."""
+    """Yield each roster entry and why it cannot supply a passing review that counts."""
     config, rejected = gate.config, _rejected(repo_root, gate)
     authors = writers(repo_root, node["id"], branch, Identity(repo_root, config, integration_oid=gate.integration_oid))
     counting = {a.model for a in gate.approvals}
     for entry in config["roster"]:
         model, family = entry["id"], entry.get("family")
-        # Every exclusion first: an author or a second same-family approval never reads as counting.
+        # Every exclusion first: an author or a second same-family passing review never reads as counting.
         why = (_roster_reason(repo_root, config, node, model, counting=counting)
                or authors.get(model, ("", None))[1] or rejected.get(model)
                or (None if any(model in item["require_one_of"] for _, item in gate.strong_unmet)
@@ -634,7 +634,7 @@ def reviewer_reasons(repo_root: Path, node: dict, gate: GateResult, branch: str 
 
 
 def commit_trailers(gate: GateResult) -> list[str]:
-    """``Reviewed-by`` lines for the gate commit: the durable record of who approved."""
+    """``Reviewed-by`` lines for the gate commit: the durable record of the passing reviewers."""
     return [
         f"Reviewed-by: {a.model} ({a.family}) approve {gate.commit}"
         + (f" [substitute for {a.substitution['slot']}]" if a.substitution else "")
@@ -643,10 +643,10 @@ def commit_trailers(gate: GateResult) -> list[str]:
 
 
 def gate_holds_at_head_or_exit(repo_root: Path, node: dict[str, Any]) -> None:
-    """Refuse to finish when work landed after the approval (``finish-this-task``).
+    """Refuse to finish when work landed after the gate was met (``finish-this-task``).
 
     ``implementation_review: approved`` is written once; without this check a
-    commit made after approval would ship unreviewed. A fix restarts review.
+    commit made after the gate was met would ship unreviewed. A fix restarts review.
     """
     target = resolve_target_or_exit(repo_root, node["id"], "HEAD")
     gate = evaluate_gate(repo_root, node, target.commit, branch=(target.entry or {}).get("branch"))
@@ -655,7 +655,7 @@ def gate_holds_at_head_or_exit(repo_root: Path, node: dict[str, Any]) -> None:
               f"({gate.integration_oid})")
     if gate.passed:
         return
-    print(f"error: the review approval for {node['id']} no longer holds at this commit "
+    print(f"error: the review gate result for {node['id']} no longer holds at this commit "
           f"({gate.summary()}).", file=sys.stderr)
     for problem in gate.problems():
         print(f"  - {problem}", file=sys.stderr)
@@ -726,7 +726,7 @@ def writers(repo_root: Path, node_id: str, branch: str | None,
     """Model -> (its READY file's name, why it wrote part of the change) for every model that filed
     a valid READY on the leaf; the gate (:func:`evaluate_gate`) never counts their records and
     ``review delegate`` refuses them. A READY written after the model's first valid review on the
-    leaf is a fix; any other READY is the executor's (an executor that also files an approval stays
+    leaf is a fix; any other READY is the executor's (an executor that also files a passing review stays
     the executor). Filing times are file mtimes: ``history/`` copies are written once. A self-review
     (``authored_fix``) is invalid. Names are roster ids by ``identity`` (:class:`Identity` over the
     pinned roster when omitted): a READY author is keyed under every entry it may be."""
@@ -776,9 +776,9 @@ def reviews_to_judge(repo_root: Path, node: dict[str, Any], branch: str | None,
     return out
 
 
-# --- policy.strong_review: one approval from a named set on high-risk zones ---
+# --- policy.strong_review: one passing review from a named set on high-risk zones ---
 #
-# A leaf that touches a high-risk zone needs one approval from a named set of reviewers. Each item
+# A leaf that touches a high-risk zone needs one passing review from a named set of reviewers. Each item
 # names ``zones`` (touch-zone paths or directory prefixes) and ``require_one_of`` (roster ids). An
 # item applies to a leaf when one of the leaf's touch zones meets one of its zones: the same path,
 # one a directory prefix of the other, or a glob zone matching the other
@@ -788,7 +788,7 @@ def reviews_to_judge(repo_root: Path, node: dict[str, Any], branch: str | None,
 #
 # The gate reads the leaf's zones from its claim, from the node in this checkout and from the node
 # as committed at the commit under review, and refuses while an applicable item has no counting
-# approval (one the gate already counts: eligible, at the commit under review) from a model it
+# passing review (one the gate already counts: eligible, at the commit under review) from a model it
 # lists; ``orchestrate plan`` shows each ready leaf's items and who can satisfy them. A substitute
 # satisfies an item only when its own id is listed.
 
@@ -832,7 +832,7 @@ def item_label(index: int, item: dict[str, Any]) -> str:
 def unmet_strong(repo_root: Path, node: dict[str, Any], policy: dict[str, Any],
                  approvals: list[Any],
                  commit: str | None = None) -> list[tuple[int, dict[str, Any]]]:
-    """The items that apply to ``node`` and that no counted approval in ``approvals`` satisfies.
+    """The items that apply to ``node`` and that no counted passing review in ``approvals`` satisfies.
 
     The leaf's zones are the claim's and the node's in this checkout plus the node's **as committed
     at ``commit``** (:attr:`ReviewTarget.review_zones`): a zone the feature commit adds counts
@@ -851,7 +851,7 @@ def unmet_strong(repo_root: Path, node: dict[str, Any], policy: dict[str, Any],
 def strong_problem(index: int, item: dict[str, Any]) -> str:
     """The gate's refusal line for an unmet item."""
     return (f"{item_label(index, item)}: the leaf's touch zones meet a strong-review zone; need a "
-            f"counting approval from one of {', '.join(item['require_one_of'])} at this commit, "
+            f"counted passing review from one of {', '.join(item['require_one_of'])} at this commit, "
             "have none")
 
 
@@ -860,12 +860,12 @@ def human_closes_strong(gate: Any) -> bool:
     return not gate.strong_unmet
 
 
-# --- policy.reviewer_resumed_delta: a delta approval may waive reviewer_fresh_session ---
+# --- policy.reviewer_resumed_delta: a passing delta review may waive reviewer_fresh_session ---
 #
-# A reviewer that approved a commit and is resumed for the next small fix round attests
+# A reviewer that passed a commit and is resumed for the next small fix round attests
 # ``fresh_session: false``. With the key on (default off) such a record still counts when it names
 # ``delta_from``: the gate then holds it to the delta rules of :func:`delta_problem` like any delta
-# approval. Any other approval without ``fresh_session: true`` is still refused.
+# passing review. Any other passing review without ``fresh_session: true`` is still refused.
 
 FRESH_SESSION = "policy requires a fresh reviewer session (fresh_session: true)"
 RESUMED_KEY = "policy.reviewer_resumed_delta"
@@ -876,7 +876,7 @@ def fresh_session_problem(policy: dict[str, Any], data: dict[str, Any],
     """Why a record does not count given ``other``, the reason from the gate's remaining checks.
 
     Exactly :data:`FRESH_SESSION` when ``reviewer_fresh_session`` is the only reason; ``other``
-    alone when the session passes or ``reviewer_resumed_delta`` waives it for an approval naming
+    alone when the session passes or ``reviewer_resumed_delta`` waives it for a passing review naming
     ``delta_from``.
     """
     waived = policy.get("reviewer_resumed_delta") and data.get("delta_from")
@@ -888,29 +888,29 @@ def fresh_session_problem(policy: dict[str, Any], data: dict[str, Any],
 def fresh_only_note(repo_root: Path, config: dict[str, Any], node: dict[str, Any],
                     review: ReviewFile, commit: str | None, today: date | None = None) -> str:
     """The ``handoff status`` reason for a record refused only for ``fresh_session``: says so, and
-    whether a resumed delta approval from the same model would count at ``commit`` (and under which
+    whether a resumed passing delta review from the same model would count at ``commit`` (and under which
     policy)."""
     model, policy, base = review.data["model"], config["policy"], review.data.get("delta_from")
     priors = prior_approvals(repo_root, config, node, model, commit, today)
     head = f"{FRESH_SESSION}, the only reason it does not count"
-    # the delta rules gate approvals only; a waived block always counts
+    # the delta rules gate passing reviews only; a waived block always counts
     if review.data["verdict"] != "approve":
         return (f"{head}; with {RESUMED_KEY}: true this resumed block would count" if base else
                 f"{head}; a resumed block counts only when it names delta_from"
                 + ("" if policy.get("reviewer_resumed_delta") else f" and {RESUMED_KEY} is on"))
     if base:   # naming delta_from with fresh_session false is refused only while the key is off
         why = _delta_why(repo_root, node, priors, review, commit, policy)
-        return (f"{head}; with {RESUMED_KEY}: true this resumed delta approval would count"
+        return (f"{head}; with {RESUMED_KEY}: true this resumed passing delta review would count"
                 if why is None else
                 f"{head}; with {RESUMED_KEY}: true it would still not count: {why}")
-    why = "no earlier approval" if not priors else delta_problem(
+    why = "no earlier passing review" if not priors else delta_problem(
         repo_root, node, priors[-1].data["commit"], commit, policy)
     if why:
-        return (f"{head}; a resumed delta approval would not count either ({why}): a fresh full "
+        return (f"{head}; a resumed passing delta review would not count either ({why}): a fresh full "
                 "review is needed")
     sha = priors[-1].data["commit"]
     when = "" if policy.get("reviewer_resumed_delta") else f" with {RESUMED_KEY}: true"
-    return f"{head}; a resumed delta approval naming delta_from: {sha} would count{when}"
+    return f"{head}; a resumed passing delta review naming delta_from: {sha} would count{when}"
 
 
 def resumed_delta_on(root: Path) -> bool:

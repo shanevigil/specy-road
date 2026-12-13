@@ -56,7 +56,7 @@ Under the default codex launch (`sandbox_mode=workspace-write`) an executor cann
 - Prefer GPT-6.1 Sol for new work [S3]
 - Put immutable file and scope restrictions explicitly in the task rather than implying them [S5]
 - Require evidence for completion: commands run, exit status, tests executed, and any unverified items [S5]
-- In reviewer prompts, state that a passing test suite is necessary but not sufficient for approval, and instruct the reviewer to check whether tests were weakened [S5]
+- In reviewer prompts, state that a passing test suite is necessary but not sufficient for a passing verdict, and instruct the reviewer to check whether tests were weakened [S5]
 - Prefer harness-enforced sandbox and approval rules to natural-language-only restrictions [S6]
 - Use higher effort only for tasks where deeper planning matters; medium is the documented default [S8]
 - Require a prior-art search before any new helper and a named reuse in the summary, and fix the output format; this family writes the most code per task but its merged work holds up [S10, S12]

@@ -1,4 +1,4 @@
-"""An operator's review decision, recorded by the coordinator, and the review gate's reading of it.
+"""An operator's decision about the review gate, recorded by the coordinator, and the review gate's reading of it.
 
 ``specy-road review operator-decision <NODE_ID>`` records what the operator decided in plain words
 ("approved", "accept as-is"), with no prompt and no root-cause analysis: one closed ``kind:
@@ -18,7 +18,7 @@ The gate reads typed settlements from the ledger and schema at the same integrat
 object. Operator words are preserved for audit. The structured effect identifies each
 settled finding and shortfall independently of prose in the entry.
 
-The bookkeeping carry (section below) decides whether a later commit leaves an approval in force.
+The bookkeeping carry (section below) decides whether a later commit keeps a passing review current.
 Operator decisions allow ordinary edits to the leaf's sheet, summary and review files.
 Agent records also allow roadmap bookkeeping when the committed sheet has a recognized tier.
 Both require each intervening step to preserve the keyed leaf and its tier. A genuine stamp
@@ -355,7 +355,7 @@ def _entry(root: Path, ns: argparse.Namespace, sha: str, answer: str, channel: s
 
 def settle_lines(root: Path, gate: GateResult, blocks: list[tuple[str, ReviewFile]]) -> list[str]:
     """What a decision settling ``blocks`` names, in its answer's order: one :func:`block_item` per
-    block, then the :func:`shortfall_text` when ``gate`` is short of approvals."""
+    block, then the :func:`shortfall_text` when ``gate`` needs more passing reviews."""
     settles = [block_item(m, review_commit(gate, root, r) or str(r.data["commit"]), r.data.get("findings"))
                for m, r in blocks]
     if gate.approval_count < gate.required:
@@ -537,9 +537,9 @@ def record_over_block(root: Path, node: dict[str, Any], gate: GateResult, ref: s
     return OverBlockRecord(landed, DECISIONS_REL, evaluate_gate(root, node, sha, branch=branch))
 
 
-# --- The bookkeeping carry: whether a later commit leaves an approval in force ---
+# --- The bookkeeping carry: whether a later commit keeps a passing review current ---
 
-CARRY_NOTE = ("; approvals still count (only roadmap, planning or review bookkeeping changed since "
+CARRY_NOTE = ("; passing reviews still count (only roadmap, planning or review bookkeeping changed since "
               "the reviewed commit)")
 
 # Review policy a reviewer must see. Under roadmap/, but not bookkeeping.
@@ -776,8 +776,8 @@ def count_at_later_commit(result: Any, repo_root: Path, node: dict[str, Any],
 
 
 def policy_line(gate: Any) -> str:
-    """``gate.summary()`` with each counted approval as ``<model>@<commit>``, carried ones marked,
-    and why an approval did not carry; the ``policy:`` line of ``handoff status`` and ``review
+    """``gate.summary()`` with each counted passing review as ``<model>@<commit>``, carried ones marked,
+    and why a passing review did not carry; the ``policy:`` line of ``handoff status`` and ``review
     record``."""
     line = gate.summary()
     if gate.approvals:

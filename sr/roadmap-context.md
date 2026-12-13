@@ -131,7 +131,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.57` Keep claims and settlements valid across scheduling edits `pin-review-rules-only` — task — **Not Started**
     - `M16.8.55` Upgrade preserves committed implementation summaries `preserve-committed-summaries` — task — **Complete**
     - `M16.8.56` Review and validation recognize same-repository worktrees, and the agent load order renders correctly `nested-repo-warning-and-load-order` — task — **Complete**
-    - `M16.8.58` Reserve review for agents and approval for people throughout the toolkit `terms-list` — task — **Not Started**
+    - `M16.8.58` Reserve review for agents and approval for people throughout the toolkit `terms-list` — task — **Complete**
     - `M16.8.59` File agent verdicts as pass or block and preserve historical evidence `verdict-pass-block` — task — **Not Started**
     - `M16.8.62` Gate: naming experiment complete and command mapping recorded `naming-mapping-gate` — gate — **Complete**
     - `M16.8.61` Apply the maintainer's chosen command and argument names `command-names` — task — **Not Started**
@@ -432,7 +432,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.50` on `feature/rm-one-operator-handoff` since 2026-12-12
-- `M16.8.58` on `feature/rm-terms-list` since 2026-12-11
 
 ## Quality by area
 
@@ -440,25 +439,26 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `.specyrd` **flagged** | 2 | 0 | 2.50 | 100% | 15 | 0 |
-| `AGENTS.md` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
+| `.github` **flagged** | 3 | 0 | 3.00 | 67% | 6 | 0 |
+| `.specyrd` **flagged** | 3 | 0 | 2.33 | 100% | 15 | 0 |
+| `AGENTS.md` **flagged** | 2 | 0 | 4.00 | 100% | 6 | 0 |
 | `CHANGELOG.md` **flagged** | 26 | 0 | 2.88 | 65% | 11 | 2 |
+| `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
+| `constitution` **flagged** | 3 | 0 | 2.00 | 67% | 15 | 0 |
 | `constraints` **flagged** | 1 | 0 | 6.00 | 100% | 2 | 0 |
-| `docs` **flagged** | 34 | 0 | 2.65 | 65% | 41 | 1 |
-| `gui` **flagged** | 3 | 0 | 3.00 | 67% | 2 | 0 |
+| `docs` **flagged** | 35 | 0 | 2.63 | 66% | 41 | 1 |
+| `gui` **flagged** | 3 | 0 | 3.33 | 100% | 2 | 0 |
 | `pyproject.toml` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
-| `schemas` **flagged** | 2 | 0 | 3.00 | 100% | 17 | 0 |
+| `schemas` **flagged** | 3 | 0 | 2.67 | 100% | 17 | 0 |
 | `scripts` **flagged** | 2 | 0 | 4.00 | 100% | 6 | 0 |
-| `specy_road` **flagged** | 41 | 0 | 2.41 | 56% | 35 | 2 |
-| `suggested_prompts` **flagged** | 8 | 0 | 2.25 | 75% | 23 | 0 |
-| `tests` **flagged** | 43 | 0 | 2.49 | 56% | 41 | 2 |
+| `specy_road` **flagged** | 42 | 0 | 2.40 | 57% | 35 | 2 |
+| `suggested_prompts` **flagged** | 9 | 0 | 2.22 | 78% | 23 | 0 |
+| `tests` **flagged** | 43 | 0 | 2.51 | 58% | 41 | 2 |
 | `tools` **flagged** | 3 | 0 | 4.00 | 100% | 0 | 0 |
-| `.github` | 2 | 0 | 3.50 | 50% | 6 | 0 |
-| `constitution` | 2 | 0 | 2.00 | 50% | 15 | 0 |
-| `work` | 1 | 0 | 1.00 | 0% | 0 | 0 |
+| `work` | 2 | 0 | 1.50 | 50% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

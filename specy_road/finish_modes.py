@@ -79,7 +79,7 @@ def print_finish_tail(
         )
     if mr_manual:
         print(
-            "  Merge requests require manual approval — wait for review, "
+            "  Merge requests require manual approval — wait for the maintainer’s decision, "
             "then merge.",
         )
     print("-" * 60)
@@ -108,7 +108,7 @@ def print_pr_gated_state(
         "the work with it.\n"
         f"  Cleaning up stops here: do not merge {branch} into "
         f"{integration_branch} yourself or delete it;\n"
-        "  the PR is the team's review step, and `doctor --prune --kind branches` "
+        "  the team decides whether to merge the PR, and `doctor --prune --kind branches` "
         "removes the branch once the PR has merged it."
     )
 

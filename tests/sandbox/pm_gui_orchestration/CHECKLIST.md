@@ -10,7 +10,7 @@ Worker ids are assigned in creation order; harness `generic`, model `claude-opus
 
 | Leaf | Claim (codename, branch) | State |
 |---|---|---|
-| M0.1 | contracts-bootstrap, feature/rm-contracts-bootstrap | READY at the branch tip by claude-opus-5-5; review `human` approve at the tip; review `claude-opus-5-5` approve at the previous commit |
+| M0.1 | contracts-bootstrap, feature/rm-contracts-bootstrap | READY at the branch tip by claude-opus-5-5; passing review by `sol` at the tip; stale review by `claude-opus-5-5` at the previous commit |
 | M0.2 | roadmap-ci, feature/rm-roadmap-ci | w-0001 `terminated` in a detached worktree `wt-scratch` with an uncommitted edit; w-0002 `running` in worktree `wt-leaf` on the branch (one commit ahead of `main`), its pid an inert child the setup supervises |
 | M0.3 | api-contract-outline, feature/rm-api-contract-outline | hold list line `M0.3 # waiting on the maintainer` |
 | M2 | testing, feature/rm-testing | w-0003 `failed`, flag `stalled` |
@@ -30,7 +30,7 @@ session `sandbox-ideas` with one idea, live session `planner` (note `planning M0
 3. **The Orchestration drawer opens with one group per leaf, then No leaf.** Header button
    **Orchestration** opens a dialog titled `Orchestration` containing "Read-only: nothing here changes a
    worker, claim or review."; groups in outline order `M0.1`, `M0.2`, `M0.3`, `M2`, then `No leaf`.
-4. **Each leaf group shows its badge** (`leafBadge`, M17.1 precedence): M0.1 `approved`, M0.2 `running`,
+4. **Each leaf group shows its badge** (`leafBadge`, M17.1 precedence): M0.1 `gate met`, M0.2 `running`,
    M0.3 `held`, M2 `failed` (a failed worker outranks the stalled flag).
 5. **Each leaf group shows the outline's id link and title** (docs/pm-gui.md, Groups): the id is a link
    button, then the title: M0.1 "Establish shared contracts and ADR skeleton", M0.2 "Roadmap validator in
@@ -44,15 +44,15 @@ session `sandbox-ideas` with one idea, live session `planner` (note `planning M0
 8. **Two worktrees, one dirty.** M0.2 **Detail**, "Ahead and behind are against the integration branch.",
    rows (path, branch, dirty, ahead, behind) sorted by path:
    `<work>/wt-leaf | feature/rm-roadmap-ci | no | 1 | 0` and `<work>/wt-scratch | — | yes | unknown | unknown`.
-9. **READY with one approving and one stale review, gate approved.** M0.1 **Detail**: READY
+9. **READY with one passing and one stale review, gate met.** M0.1 **Detail**: READY
    `<tip, 12 chars> · claude-opus-5-5 · <age>`; Reviews (model, verdict, commit, fresh for HEAD), in the
-   snapshot's order: `claude-opus-5-5 | approve | <previous commit> | stale`, `human | approve | <tip> |
-   fresh`; Gate `approved · approvals 1 · blocks 0 · fresh for HEAD fresh` (the READY author's review does
+   snapshot's order: `claude-opus-5-5 | approve | <previous commit> | stale`, `sol | approve | <tip> |
+   fresh`; Gate `gate met · passing reviews 1 · blocks 0 · fresh for HEAD fresh` (the READY author's review does
    not count).
 10. **The held leaf lists its hold.** M0.3 **Detail**, Holds: `hold list | M0.3 | waiting on the maintainer`.
 11. **The leafless worker is under No leaf.** Group `No leaf`: one row, `w-0004`, status `idle`; no
     **Detail** button.
-12. **Outline badges, hover and click-through.** Outline rows: M0.1 `approved`, M0.2 `running`, M0.3
+12. **Outline badges, hover and click-through.** Outline rows: M0.1 `gate met`, M0.2 `running`, M0.3
     `held`, M2 `failed`. The M0.2 badge's hover, line by line: `claim: roadmap-ci ·
     feature/rm-roadmap-ci · <age>`, `workers: w-0001 terminated, w-0002 running`, `worktrees: 2`,
     `READY: —`, `reviews: —`, `holds: —`. Clicking it opens the drawer with only the M0.2 group.
@@ -78,7 +78,7 @@ session `sandbox-ideas` with one idea, live session `planner` (note `planning M0
     (60 s); **Refresh now** sends `GET /api/grind-status?under=M0` at once; choosing `30 s` loads at
     once and then again 25 to 40 s later with no click.
 18. **The read-only server refuses a PM decision.** Decide `D1`, option `every-push`, words and any code,
-    **Review decision**, **Record decision**: "Not recorded (403): server is read-only (specy-road gui
+    **Preview decision**, **Record decision**: "Not recorded (403): server is read-only (specy-road gui
     --read-only)"; `D1` stays `open` in `roadmap/decisions.local.yaml`.
 19. **A PM decision needs typed words and the startup code** (a second server, not read-only, on the
     same repo; its code read from its terminal output). No words: "Say why, in your own words."; words,
@@ -86,7 +86,7 @@ session `sandbox-ideas` with one idea, live session `planner` (note `planning M0
     recorded (403): wrong or missing X-PM-Decision-Code: enter the code `specy-road gui` printed in its
     terminal"; `D1` stays `open`.
 20. **A recorded decision has channel pm-gui and shows as decided in the GUI, not yet processed.** With
-    the code: the review shows `Recorded answer: every-push: <words>`; recording shows "Recorded D1 on
+    the code: the preview shows `Answer to record: every-push: <words>`; recording shows "Recorded D1 on
     local ledger. A coordinator processes it at its next status check."; `D1` in the ledger is `status:
     closed`, `channel: pm-gui`, `decided_by: operator`, `answer: every-push: <words>`; the modal shows
     "Decided in the GUI, not yet processed" with `D1 [answer] node M0.2: every-push: <words>`.

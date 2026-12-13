@@ -108,12 +108,14 @@ _BEFORE_LINES, _BEFORE_BYTES = 52, 7679
 #: 17 / 2,063 since the review restored the discard and abort-after-finish rules (2026-11-04).
 #: 17 / 2,205 since M21.30 added the CR1 review-policy rule (maintainer-approved, 2026-11-05).
 #: 17 / 2,347 since M21.32 added the CR3 session-record rule (maintainer-approved, 2026-11-06).
-_STUB_LINES, _STUB_BYTES = 17, 2347
+#: The terminology clause and full-rules pointer bring the approved rc67 render to 17 / 2,611.
+_STUB_LINES, _STUB_BYTES = 17, 2611
 #: ``.specyrd/AGENTS.md`` when it was created (2026-11-04): the old section plus the non-Claude part of the
 #: old ``CLAUDE.md`` block. Claude Code imports it whole; Codex never reads it.
 #: 68 / 9,289 since M21.30 added the CR1 review-policy rule (maintainer-approved, 2026-11-05).
 #: 68 / 9,496 since M21.32 added the CR3 session-record rule (maintainer-approved, 2026-11-06).
-_RULES_LINES, _RULES_BYTES = 68, 9496
+#: With the terminology clause, the maintainer retained the line ceiling and retired the byte budget.
+_RULES_LINES = 68
 
 
 def test_the_meter_reports_a_shorter_section_than_before(tmp_path: Path, monkeypatch) -> None:
@@ -129,6 +131,6 @@ def test_the_meter_reports_a_shorter_section_than_before(tmp_path: Path, monkeyp
 
 
 def test_the_rules_file_stays_within_its_budget() -> None:
-    lines, size = len(AGENTS.splitlines()), len(AGENTS.encode("utf-8"))
-    assert lines <= _RULES_LINES and size <= _RULES_BYTES
+    lines = len(AGENTS.splitlines())
+    assert lines <= _RULES_LINES
     assert lines < CLAUDE_MD_TARGET_LINES

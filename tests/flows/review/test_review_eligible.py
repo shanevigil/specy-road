@@ -1,4 +1,4 @@
-"""`handoff status` lists who on the roster can still supply a counting approval, and why the others cannot."""
+"""`handoff status` lists who on the roster can still supply a passing review that counts, and why the others cannot."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def test_human_is_excluded_from_supplying_the_missing_approval(tmp_path: Path, c
     rows = _rows(repo, capsys)
     assert list(rows) == ["human", "opus", "sonnet", "sol", "composer", "astra"]
     assert not rows["human"]["eligible"] and rows["human"]["reason"] == "operator decisions contribute no review vote"
-    assert rows["opus"]["eligible"] and rows["opus"]["reason"] == "its approval counts"
+    assert rows["opus"]["eligible"] and rows["opus"]["reason"] == "its passing review counts"
     assert rows["sol"]["eligible"]
     assert not rows["composer"]["eligible"] and "not a reviewer role" in rows["composer"]["reason"]
 
@@ -46,7 +46,7 @@ def test_same_family_reviewer_is_excluded(tmp_path: Path, capsys) -> None:
     review(repo, "opus")
     sonnet = _rows(repo, capsys)["sonnet"]
     assert not sonnet["eligible"]
-    assert sonnet["reason"] == "same family (anthropic) as opus's approval, which already counts"
+    assert sonnet["reason"] == "same family (anthropic) as opus's passing review, which already counts"
 
 
 def test_executor_and_fix_author_are_excluded(tmp_path: Path, capsys) -> None:
@@ -78,9 +78,9 @@ def test_second_same_family_approval_is_excluded_not_counting(tmp_path: Path, ca
     review(repo, "opus")
     review(repo, "sonnet")   # both counted by the gate, one family toward the policy
     rows = _rows(repo, capsys)
-    assert rows["opus"]["eligible"] and rows["opus"]["reason"] == "its approval counts"
+    assert rows["opus"]["eligible"] and rows["opus"]["reason"] == "its passing review counts"
     assert not rows["sonnet"]["eligible"]
-    assert rows["sonnet"]["reason"] == "same family (anthropic) as opus's approval, which already counts"
+    assert rows["sonnet"]["reason"] == "same family (anthropic) as opus's passing review, which already counts"
 
 
 def test_rejected_record_is_excluded_with_the_gates_reason(tmp_path: Path, capsys) -> None:
@@ -98,9 +98,9 @@ def test_text_lists_reviewers_below_the_policy_line_until_the_gate_is_met(tmp_pa
     assert run("handoff", "status", "M1.1", "--repo-root", str(repo)) == 1
     lines = capsys.readouterr().out.splitlines()
     at = next(i for i, line in enumerate(lines) if line.startswith("  policy: 1/2"))
-    assert lines[at + 1] == "  who can still supply a counting approval at this commit:"
+    assert lines[at + 1] == "  who can still supply a passing review at this commit:"
     assert lines[at + 2].startswith("    human (human): excluded — operator decisions contribute no review vote")
-    assert "    sonnet (anthropic): excluded — same family (anthropic) as opus's approval, which already counts" in lines
+    assert "    sonnet (anthropic): excluded — same family (anthropic) as opus's passing review, which already counts" in lines
     review(repo, "sol")
     assert _rows(repo, capsys) == {}
 

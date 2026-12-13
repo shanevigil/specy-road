@@ -91,7 +91,7 @@ AGENTS_FILES = (AGENTS_MD, RULES_MD, TEAM_MD)
 MINIMAL = "minimal"
 _MINIMAL_LINE = (
     "Written by specy-road {v} (minimum {v}); `specy-road upgrade` rewrites only this section. "
-    "**Read `.specyrd/AGENTS.md` before any roadmap, registry or git work:** "
+    "**Read `.specyrd/AGENTS.md` before responding to a person or doing roadmap, registry or git work:** "
     "it holds specy-road's rules. "
     "Then read `.specyrd/AGENTS.team.md` and `.specyrd/AGENTS.local.md` when present; "
     "they add to the rules, never relax them."

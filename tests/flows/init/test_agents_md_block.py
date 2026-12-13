@@ -36,6 +36,7 @@ from specy_road.agents_md_block import (
     warn_missing_load_order_paths,
 )
 from specy_road.bundled_scripts.refresh_stubs import refresh_stubs
+from specy_road.doc_links import DOCS_URL, docs_ref
 from specy_road.init_project import run_init_project
 from specy_road.managed_block import CREATED, HTML_COMMENT, REFUSED, UNCHANGED, UPDATED
 from specy_road.specyrd_init import run_init
@@ -61,9 +62,18 @@ def test_fresh_init_project_writes_agents_md_with_the_block(tmp_path: Path) -> N
     assert "specy-road managed block" in text
     assert f"Written by specy-road {__version__}" in text
     assert f"(minimum {__version__})" in text
-    assert "**Read `.specyrd/AGENTS.md` before any roadmap, registry or git work:**" in text
+    assert "**Read `.specyrd/AGENTS.md` before responding to a person or doing roadmap, registry or git work:**" in text
     assert "**Precedence.**" not in text   # the full rules live in the file specy-road owns
     rules = (tmp_path / RULES_MD).read_text(encoding="utf-8")
+    glossary = DOCS_URL.format(ref=docs_ref(__version__), name="terminology.md")
+    assert ('Agents review; only people approve or decline. Ask people to "take a look" or to '
+            '"approve or decline", never to "review this". If a term is ambiguous, ask first. '
+            f'See {glossary}.') in next(line for line in text.splitlines() if line.startswith("- **Review:**"))
+    assert ('Agents review. Only people approve or decline. Ask a person to "take a look" for informal input '
+            'or "approve or decline" for a recorded decision. Never ask a person to "review this". '
+            'Quote ambiguous terms, ask what the person means and wait. An explicit verdict value is clear. '
+            "Record a person's chat decision by command, quoting them verbatim. "
+            f"See {glossary}.") in next(line for line in rules.splitlines() if line.startswith("- **Review roles:**"))
     assert rules == render_rules()
     assert "**Precedence.**" in rules and "stop and ask a human" in rules
     assert "3. `constraints/README.md`\n\nBy task:\n\n4. `roadmap/manifest.json`" in rules

@@ -203,7 +203,7 @@ def reviewer_packet(root: Path, node_id: str, model: str, t: ReviewTarget,
         return text, ""
     text = build_packet(root, node_id, ref=ref, verify_cmds=[], max_diff_lines=0, max_diff_bytes=0, prior=prior)
     own.write_text(text, encoding="utf-8", newline="")
-    print(f"note: {model} reviews the change since its approval of {prior.data['commit']} from {own}",
+    print(f"note: {model} reviews the change since its passing review of {prior.data['commit']} from {own}",
           file=sys.stderr)
     return text, ""
 
@@ -222,7 +222,7 @@ def fix_check_section(root: Path, model: str, t: ReviewTarget) -> list[str]:
 def reviewer_lines(root: Path, node_id: str, model: str, t: ReviewTarget, ref: str | None,
                    loop, read_back: bool = True, config: dict | None = None) -> tuple[list[str], str | None, str]:
     """``(preamble lines, packet text, error)`` for a reviewer; the packet is ``None`` on error. The preamble
-    lets a resumed session approve when the packet is ``model``'s delta and ``policy.reviewer_resumed_delta``
+    lets a resumed session file a passing review when the packet is ``model``'s delta and ``policy.reviewer_resumed_delta``
     is on (M11.36); ``read_back`` (specy-road reads its final message and files the record, as
     ``review delegate`` and ``--channel cli`` do) says not to file it by hand (M8.3). ``config``'s
     ``policy.signed_reviews`` adds ``--sign-key`` to the record command."""

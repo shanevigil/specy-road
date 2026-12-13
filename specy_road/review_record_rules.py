@@ -1,12 +1,12 @@
-"""What a reviewer is told to probe, and the check ``review record`` makes on an approve (M11.75).
+"""What a reviewer is told to probe, and the check ``review record`` makes on a passing review (M11.75).
 
-An evaluation of reviewer effectiveness found approving reviewers re-running only the executor's own
+An evaluation of reviewer effectiveness found reviewers filing passing verdicts re-running only the executor's own
 tests, reading loose acceptance text in the leaf's favour, and naming real defects in their notes as
-"advisory" or "non-blocking", or describing a crash, lost data or refused valid input, while approving.
+"advisory" or "non-blocking", or describing a crash, lost data or refused valid input, in a passing review.
 :data:`PROBE_RULES_LINES` goes into every reviewer prompt; :func:`check_record` is the record check for
-``specy-road review record``, which also refuses an approve with a findings entry, or notes that name a
+``specy-road review record``, which also refuses a passing review with a findings entry, or notes that name a
 defect or describe a concrete failure, with neither a ``required_changes`` entry nor a :data:`NOT_A_DEFECT` line,
-and an approve with no ``acceptance`` entry for an unplanned test removal (:mod:`specy_road.integrity_removals`).
+and a passing review with no ``acceptance`` entry for an unplanned test removal (:mod:`specy_road.integrity_removals`).
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ PROBE_RULES_LINES = [
     "",
     "1. Run the tests that import each changed module, not only the executor's selection or the READY's "
     "verifiers (search the tests directory for the module's import name). If the sandbox prevents a test from "
-    "running, name the command and its error as not run in the notes; on an approve, include the existing "
+    "running, name the command and its error as not run in the notes; on a passing review, include the existing "
     f"'{NOT_A_DEFECT} <reason>' explanation. Do not put the command in `commands_rerun`; the absence of that run "
     "alone is no block.",
     "2. For each changed public function, try at least one input that the diff's tests do not use, and report "
@@ -47,11 +47,11 @@ PROBE_RULES_LINES = [
 NOTES_RULES_LINES = [
     "### How `review record` checks your notes",
     "",
-    "specy-road files your review from your final message in one shot; `review record` refuses an approve that "
+    "specy-road files your review from your final message in one shot; `review record` refuses a passing review that "
     "breaks these rules, and a refused answer is a rerun. Before you send it, check every line:",
     "",
     "- Write one observation per line.",
-    "- On an approve, every `findings` entry, and every notes line of two words or more other than a heading, a bare "
+    "- On a passing review, every `findings` entry, and every notes line of two words or more other than a heading, a bare "
     "acceptance result (`A1: pass` with no words after it), a `>` quote, fenced code or a table separator, either "
     "matches a `required_changes` entry (and then the verdict is block) or carries, on that same line, "
     f"'{NOT_A_DEFECT} <reason>'. Write that phrase as plain text outside backticks, and let the reason name no "
@@ -119,7 +119,7 @@ def explained(text: str) -> bool:
     return bool(_EXPLAINED.search(_CODE_SPAN.sub("", text)))
 
 
-# Lines of approve notes that carry no observation: a bare acceptance result ("- **A1:** pass", "| A1 | pass |")
+# Lines of passing review notes that carry no observation: a bare acceptance result ("- **A1:** pass", "| A1 | pass |")
 # and a table separator row or horizontal rule. Any other line of two words or more is an observation and needs a
 # NOT_A_DEFECT reason.
 _ACCEPTANCE_RESULT = re.compile(r"^[-*+|\s]*[*_]*A[1-9]\d*[*_\s]*[:|\u2014\u2013-]?[*_\s]*(?:pass|n/a)"
@@ -234,7 +234,7 @@ def clause_problem(text: str) -> str | None:
 
 
 def note_problem(line: str) -> str | None:
-    """Why one line of approve notes needs a :data:`NOT_A_DEFECT` reason, or ``None``: ``says "<word>"`` when
+    """Why one line of passing review notes needs a :data:`NOT_A_DEFECT` reason, or ``None``: ``says "<word>"`` when
     a clause names a defect, else ``is an observation`` when a clause has two words or more outside code spans
     and is not a bare acceptance result or a table separator row or horizontal rule (:func:`clause_problem`).
     Headings and ``>`` quotes are skipped."""
@@ -273,15 +273,15 @@ def unexplained_defects(data: dict[str, Any], body: str) -> list[str]:
     return [where for where, _text in offending_lines(data, body)]
 
 
-# The rule an approve's refusal states, in one sentence.
-NOT_A_DEFECT_RULE = (f"each line below has no required_changes entry and no '{NOT_A_DEFECT}' line, and on an "
-                     "approve every findings entry and every observation line of the notes needs that line: say on "
+# The rule a passing review's refusal states, in one sentence.
+NOT_A_DEFECT_RULE = (f"each line below has no required_changes entry and no '{NOT_A_DEFECT}' line, and in "
+                     "a passing review every findings entry and every observation line of the notes needs that line: say on "
                      f"it why it is not a defect ('{NOT_A_DEFECT} <reason>', one explanation per observation), or "
                      "list the defect under required_changes and block.")
 
 
 def approve_defect_problem(data: dict[str, Any], body: str) -> str | None:
-    """Why an approve may not be filed as written, or ``None``: the rule in one sentence, then each offending line
+    """Why a passing review may not be filed as written, or ``None``: the rule in one sentence, then each offending line
     with its number (or findings entry) and text."""
     if data.get("verdict") != "approve":
         return None
@@ -361,7 +361,7 @@ def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[d
 
 
 def unplanned_removal_problem(root: Path, t: ReviewTarget, data: dict[str, Any]) -> str | None:
-    """Why an approve has no acceptance entry for an unplanned test removal, or ``None``; ``policy.integrity_gate``
+    """Why a passing review has no acceptance entry for an unplanned test removal, or ``None``; ``policy.integrity_gate``
     plays no part."""
     if data.get("verdict") != "approve":
         return None

@@ -179,7 +179,9 @@ def _display(root, offer, ids, override):
                   f"at {change['commit']}: {subject}")
             print(body or "Reason not recorded.")
         print("Eligible reviewers:", ", ".join(material["eligibility"]) or "none")
-        print(*material["consequences"][1:], sep="\n")
+        # The persisted count is part of the request digest. Translate only its display label.
+        strength, count, reviewers, gate = material["consequences"][1:]
+        print(strength, count.replace(" approvals.", " passing reviews."), reviewers, gate, sep="\n")
     print(f"Request digest: {offer.digest}")
     if offer.approvals:
         command = ["specy-road", "review", "accept-policy", *(sorted(set(ids)) or ["--all-open"])]
@@ -253,7 +255,7 @@ def _publish_offer(root, ref, offer, ids, override):
         fresh = _scan(root, ref, tip, ids, override)
         if fresh.digest != offer.digest:
             _display(root, fresh, ids, override)
-            raise ValueError("the policy offer changed; review the replacement offer")
+            raise ValueError("the policy offer changed; inspect the replacement offer")
         if fresh.receipt:
             return fresh.receipt
         return _append_batch(project, root, fresh.approvals)

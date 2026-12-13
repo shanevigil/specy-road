@@ -7,7 +7,7 @@ cd "$(git rev-parse --show-toplevel)"
 specy-road grind-session --plan --json
 ```
 
-`grind-session` wraps the **approved** primitives (`do-next-available-task` →
+`grind-session` wraps the workflow commands (`do-next-available-task` →
 implement → optional pre-finish hook → `finish-this-task`) across many leaves. It
 **never edits `roadmap/registry.yaml` directly** — do not hand-edit the registry;
 let these commands manage it.
@@ -53,7 +53,7 @@ Step mode is the in-pane path: this session is the coordinator, and each
    `review record` refuses `--model human` and unrostered models; the family
    comes from the roster. Then run
    `specy-road mark-implementation-reviewed --yes` here. This shell is not a
-   TTY, so `--yes` is the only form. It commits an approval only when the
+   TTY, so `--yes` is the only form. It records the gate as met only when the
    recorded reviews already satisfy policy, exits 1 otherwise, and never
    creates a review. `work/reviews/` resolves to the main worktree even from a
    linked worktree.

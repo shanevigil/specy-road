@@ -13,7 +13,7 @@ output (``review delegate`` and ``prompt --channel cli`` pass the log after the 
   text message, text before the last top-level object is ignored. Only whitespace may follow.
   When other text follows, every top-level object that passes :func:`output_schema` and names
   a commit is collected. If any is a block, the last block is filed and its notes say text followed.
-  An approve is the answer only when it ends the message. Empty text, no object, or text after one
+  A passing review is the answer only when it ends the message. Empty text, no object, or text after one
   (a fence's closing line included) is a rerun request. So is an unfinished object, unless a block
   before it is kept, and so is excessive nesting.
   An object nested in another value is never the answer;
@@ -281,7 +281,7 @@ def _kept_block(objects: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The last top-level object that passes :func:`_verdict` (so it names a commit) and is a block.
 
     One schema validator for this call. The scan starts at the last object and keeps the
-    first block that passes. Notes gain :data:`TRAILING_TEXT_NOTE`. An approve, or a failed
+    first block that passes. Notes gain :data:`TRAILING_TEXT_NOTE`. A passing review, or a failed
     check, is skipped. A value that cannot be encoded is skipped. None when nothing is kept;
     the caller then returns today's rerun for that trailing text."""
     validator = Draft202012Validator(output_schema())

@@ -132,7 +132,7 @@ export function LeafOrchestrationDetail({
       <p className="worker-section-title">Gate</p>
       {gate ? (
         <p className="outline-meta">
-          {gate.state} · approvals {gate.approvals} · blocks {gate.blocks} · fresh for HEAD{" "}
+          {gate.state} · passing reviews {gate.approvals} · blocks {gate.blocks} · fresh for HEAD{" "}
           {gate.fresh}
         </p>
       ) : (

@@ -414,7 +414,7 @@ def milestone_status(t: ReviewTarget, state: str) -> tuple[str, list[str]]:
     if state == "approved":
         return state, [f"milestone full review met: specy-road mark-implementation-reviewed {t.node_id} sets it Complete"]
     return state, [f"milestone full review pending (policy.milestone_full_review): specy-road review packet {t.node_id}; "
-                   f"approval releases the rollup with specy-road mark-implementation-reviewed {t.node_id}"]
+                   f"meeting the review policy releases the rollup with specy-road mark-implementation-reviewed {t.node_id}"]
 
 
 def milestone_packet_lines(t: ReviewTarget) -> list[str]:
@@ -423,7 +423,7 @@ def milestone_packet_lines(t: ReviewTarget) -> list[str]:
         return []
     ids = ", ".join(f"`{i}`" for i in t.leaf_ids) or "none"
     return [f"- **Milestone full review:** the combined change of its leaves ({ids}) from the first leaf's branch "
-            f"point to the integration tip (`policy.milestone_full_review`); approval closes it with "
+            f"point to the integration tip (`policy.milestone_full_review`); once the review policy is met, close it with "
             f"`specy-road mark-implementation-reviewed {t.node_id}`"]
 
 

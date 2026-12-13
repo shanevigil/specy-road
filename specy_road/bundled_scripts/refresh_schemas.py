@@ -177,7 +177,7 @@ def run(args: argparse.Namespace) -> None:
         print("\n(dry-run; no files written)")
         return
     print(
-        "\nReview the diff and run specy-road validate. Schemas are the only "
+        "\nInspect the diff and run specy-road validate. Schemas are the only "
         "files this command touches.\n"
         "Next: specy-road upgrade --only profiles, then specy-road upgrade --only stubs "
         "(specy-road upgrade runs the whole sequence)."

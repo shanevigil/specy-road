@@ -684,7 +684,7 @@ def close_shared_criterion(project: Path, target: dict, answer: str, *, channel:
         raise ValueError(f"{target['id']} is no longer open on integration")
     material = criterion_material(project, entry, oid)
     if material != expected_material:
-        raise ValueError(f"{target['id']} or its criterion changed; review the new question")
+        raise ValueError(f"{target['id']} or its criterion changed; read the new question")
     # Keep the original open question as shown, independent of the mutable ledger entry.
     material["question"] = dict(entry)
     if channel == "terminal" and prefilled:

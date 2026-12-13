@@ -23,13 +23,13 @@ from tests.support.extracted.milestone_full_review import POLICY_OFF
 from tests.support.extracted.review_cli import ONE_AI
 
 WAYS_OUT = [
-    "  1. Review it: specy-road review packet M2; each reviewer: specy-road review record M2 --model <id> "
+    "  1. Request an agent review: specy-road review packet M2; each reviewer: specy-road review record M2 --model <id> "
     "--verdict approve|block --file <notes.md>; then specy-road mark-implementation-reviewed M2",
     "  2. Record it Complete: specy-road edit-node M2 --set status=Complete",
     "  3. Turn the hold off: set policy.milestone_full_review: false in roadmap/orchestration.yaml",
 ]
 HEAD = ("milestone review: notice — M2 is held at In Progress: every leaf is Complete but "
-        "its full review is not approved at refs/heads/dev (")
+        "its full review gate is unmet at refs/heads/dev (")
 
 
 def _notice_lines(out: str) -> list[str]:
@@ -68,7 +68,7 @@ def test_why_blocked_prints_the_same_notice(tmp_path: Path, capsys) -> None:
     assert head.startswith(HEAD) and ways == WAYS_OUT
     _why(root, "--json")
     assert json.loads(capsys.readouterr().out)["review_hold"].startswith(
-        "its full review is not approved at refs/heads/dev")
+        "its full review gate is unmet at refs/heads/dev")
 
 
 def test_list_nodes_marks_the_held_rollup_and_json_carries_the_reason(tmp_path: Path, capsys) -> None:
@@ -78,7 +78,7 @@ def test_list_nodes_marks_the_held_rollup_and_json_carries_the_reason(tmp_path: 
     assert "In Progress (review hold)" in rows["M2"]
     assert "review hold" not in rows["M2.1"]
     data = {r["id"]: r for r in json.loads(_list(root, capsys, as_json=True))}
-    assert data["M2"]["review_hold"].startswith("its full review is not approved at refs/heads/dev")
+    assert data["M2"]["review_hold"].startswith("its full review gate is unmet at refs/heads/dev")
     assert "review_hold" not in data["M2.1"]
 
 

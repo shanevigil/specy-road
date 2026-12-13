@@ -298,7 +298,7 @@ def finish_instruction_lines(
                 "`specy-road finish-this-task`."
             ),
             (
-                "**Do not** review or approve your own work, and do not run "
+                "**Do not** review your own work, and do not run "
                 "`mark-implementation-reviewed` or `finish-this-task` yourself — "
                 "the review gate needs a recorded review of your final commit."
             ),

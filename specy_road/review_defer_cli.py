@@ -204,7 +204,7 @@ def _confirm(root: Path, ns: argparse.Namespace) -> int:
         proposal = _proposal(root, ns, project, ref, who)
         current = proposal.entry if isinstance(proposal, DecisionProposal) else proposal
         if current.get("approval", {}).get("request_digest") != digest:
-            raise ValueError("deferral evidence or follow-ups changed; review the new offer")
+            raise ValueError("deferral evidence or follow-ups changed; inspect the new offer")
         return proposal
 
     landed = commit_ledger_entry(root, ref, write, lambda e: f"roadmap: publish deferral {e['id']}")

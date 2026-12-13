@@ -91,7 +91,7 @@ describe("the confirm flow", () => {
     expect(reviewDecision(form)).toEqual({ ok: false, error });
   });
 
-  it("an answer's review names the entry, the option and the words; Other records the words alone", () => {
+  it("an answer's preview names the entry, the option and the words; Other records the words alone", () => {
     const base = { ...EMPTY_FORM, target: answerTarget, words: " ship it ", code: " c0de " };
     const label = reviewDecision({ ...base, choice: { label: "yaml" } });
     expect(label).toEqual({
@@ -100,7 +100,7 @@ describe("the confirm flow", () => {
         "Answer D1 (decision, node M1.4): Pick the parser",
         "Option: yaml",
         "Words: ship it",
-        "Recorded answer: yaml: ship it",
+        "Answer to record: yaml: ship it",
       ],
       request: {
         body: { kind: "answer", id: "D1", option: "yaml", words: "ship it" },
@@ -109,11 +109,11 @@ describe("the confirm flow", () => {
     });
     const other = reviewDecision({ ...base, choice: { other: true } });
     expect(other.ok && other.lines.slice(1)).toEqual(["Option: Other (the words alone)", "Words: ship it",
-      "Recorded answer: ship it"]);
+      "Answer to record: ship it"]);
     expect(other.ok && other.request.body.option).toBeNull();
   });
 
-  it("an approval's review names the leaf, the commit, every settles line and the words; the request carries them", () => {
+  it("an approval's preview names the leaf, the commit, every settles line and the words; the request carries them", () => {
     const r = reviewDecision({ ...EMPTY_FORM, target: approveTarget, words: "false alarm", code: "c0de" });
     expect(r.ok && r.lines).toEqual([
       "Approve M1.3 Leaf M1.3 over the block",
@@ -127,7 +127,7 @@ describe("the confirm flow", () => {
     expect(JSON.stringify(r.ok && r.request.body)).not.toContain("c0de");   // the code only in the header
   });
 
-  it("Record decision posts the reviewed request once, the code only in its header", async () => {
+  it("Record decision posts the previewed request once, the code only in its header", async () => {
     const r = reviewDecision({ ...EMPTY_FORM, target: approveTarget, words: "false alarm", code: "c0de" });
     const request = (r.ok ? r.request : null) as DecisionRequest;
     const recorded = { id: "D2", integration_commit: "f".repeat(40), destination: "origin/dev", gate_met: true };

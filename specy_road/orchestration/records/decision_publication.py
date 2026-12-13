@@ -127,7 +127,7 @@ def preview_ledger_entry(root: Path, oid: str, write: Callable[[Path, Path], str
             return write(tree, recorded_project_root(tree) or tree)
         except ValueError as exc:
             raise ValueError(f"{exc}; if the copied schema is outdated, run `specy-road upgrade --only schemas`, "
-                             "then review and publish the refreshed schema on integration") from exc
+                             "then inspect the refreshed schema and publish it on integration") from exc
 
     with decision_lock(root, locked=locked):
         if problem := in_temp_worktree(root, oid, preview):
@@ -143,7 +143,7 @@ def _prepare_ledger(root: Path, tip: str, out: Landed, write: Callable, message:
         entry = proposal.entry if isinstance(proposal, DecisionProposal) else proposal
         digest = entry.get("approval", {}).get("request_digest")
         if offered_digest and digest != offered_digest:
-            return "the decision material changed during publication; review the new offer"
+            return "the decision material changed during publication; inspect the new offer"
         prior = next((e for e in existing if digest and e.get("approval", {}).get("request_digest") == digest), None)
         if prior:
             out.entry, out.commit = prior, tip

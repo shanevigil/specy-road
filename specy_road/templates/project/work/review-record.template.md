@@ -2,7 +2,7 @@
 # A reviewer copies this, fills it in from work/reviews/<NODE_ID>/PACKET.md only,
 # and files it with:
 #   specy-road review record <NODE_ID> --model <roster id> --verdict approve|block --file <this file>
-# One `acceptance` entry per A# in the packet's brief. Approve may not list a
+# One `acceptance` entry per A# in the packet's brief. A passing review may not list a
 # failing item or required_changes; use block. Quote SHAs.
 # With policy.signed_reviews, add --sign-key <path to your private key>; the
 # roster entry for your --model must carry the matching public_key.

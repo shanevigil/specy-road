@@ -214,9 +214,9 @@ SIGNED_LINE = ("`policy.signed_reviews` is on: `review record` refuses a record 
 def reviewer_preamble(node_id: str, model: str, ref: str | None = None, *, resumed_delta: bool = False,
                       signed: bool = False) -> list[str]:
     """``resumed_delta``: the packet is ``model``'s delta packet and ``policy.reviewer_resumed_delta`` is on,
-    so the session that approved the delta's base may be resumed for it (M11.36). ``signed``:
+    so the session that filed a passing review of the delta's base may be resumed for it (M11.36). ``signed``:
     ``policy.signed_reviews`` is on, so the record command carries ``--sign-key``."""
-    session = ("If you are the session that approved the commit this delta starts from, resumed for this round, "
+    session = ("If you are the session that filed a passing review of the commit this delta starts from, resumed for this round, "
                "set `fresh_session: false` (`policy.reviewer_resumed_delta` is on); otherwise this is a fresh "
                "session. Either way" if resumed_delta else "This is a fresh session;")
     return [
@@ -235,7 +235,7 @@ def reviewer_preamble(node_id: str, model: str, ref: str | None = None, *, resum
         "(weakened or deleted tests). When the packet has a `## Required check: unplanned test removal` "
         "section, your `acceptance` needs an entry for each line it lists, keyed by that line exactly "
         "(`\"removed-test: tests/test_x.py::test_old\": pass`), whatever `policy.integrity_gate` says: give it only "
-        "when an acceptance item and the diff justify the removal, else block; `review record` refuses an approve "
+        "when an acceptance item and the diff justify the removal, else block; `review record` refuses a passing review "
         "without them. Re-run at least one verify command yourself and list it. "
         "Sections the packet marks as executor-asserted are claims; weigh them against the diff and "
         "your own re-run, not on their own.",
@@ -267,13 +267,13 @@ def fix_check_lines(fix, fenced_diff: list[str]) -> list[str]:
         "## Fix check: your block",
         "",
         f"The commit under review, `{fix.fix}`, is the executor's one-commit fix of your block of `{fix.blocked}` "
-        f"(`fix_of: {fix.spec}`). Another family's approval of `{fix.blocked}` may count at this commit, so you "
+        f"(`fix_of: {fix.spec}`). Another family's passing review of `{fix.blocked}` may count at this commit, so you "
         "check the fix, not the whole change again:",
         "",
         "1. For each finding below, say in your notes whether the fix resolves it, citing the diff.",
         "2. Add a finding only where this fix broke something; do not re-review what the diff does not touch.",
         "3. Still give a result for every acceptance item; an item the fix does not touch may cite your record at "
-        f"`{fix.blocked}` as its evidence. Approve only when every finding is resolved and nothing new broke.",
+        f"`{fix.blocked}` as its evidence. Pass only when every finding is resolved and nothing new broke.",
         "",
         f"Your findings at `{fix.blocked}`:",
         "",

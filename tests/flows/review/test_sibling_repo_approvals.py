@@ -248,7 +248,7 @@ def test_policy_line_lists_each_approval_and_marks_a_carried_one(tmp_path: Path,
     g = gate(repo)
     assert g.passed and g.bookkeeping_carry
     line = (f"2/1 approvals (gpt@{new[:12]}, opus@{old[:12]} carried from an older commit), 0 block(s): met; "
-            "approvals still count")
+            "passing reviews still count")
     assert policy_line(g).startswith(line)
     assert handoff_status_node(repo, capsys)["policy"].startswith(line)
     assert run_review_cli("handoff", "status", "M1.1", "--repo-root", str(repo)) == 0

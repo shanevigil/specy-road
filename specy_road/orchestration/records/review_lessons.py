@@ -120,7 +120,7 @@ def reviewer_lesson_lines(root: Path) -> list[str]:
     try:
         entries = read_lessons(lessons_path(root))
     except OSError as e:
-        return head + [f"`{rel}` could not be read ({e}); ask the coordinator for its lessons before approving.", ""]
+        return head + [f"`{rel}` could not be read ({e}); ask the coordinator for its lessons before filing a verdict.", ""]
     if not entries:
         return []
     return head + [

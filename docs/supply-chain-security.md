@@ -2,7 +2,7 @@
 
 ## Agent quickstart
 
-**Use this doc when:** changing a Python or npm dependency, running or reporting an audit, or reviewing a Dependabot PR in this toolkit repo.
+**Use this doc when:** changing a Python or npm dependency, running or reporting an audit, or inspecting a Dependabot PR in this toolkit repo.
 **Not for:** the exact local audit commands — [`contributor-guide.md`](contributor-guide.md#supply-chain--dependency-audits).
 
 **Must know without reading on:**

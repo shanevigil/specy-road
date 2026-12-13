@@ -457,7 +457,7 @@ def failing_verifier_entries(ready: ReviewFile) -> list[dict[str, Any]]:
 
 
 def pre_existing_cmds_from_approvals(approvals: list[Any]) -> set[str]:
-    """Verifier command names marked pre-existing on counted approving reviews."""
+    """Verifier command names marked pre-existing on counted passing reviews."""
     covered: set[str] = set()
     for counted in approvals:
         for cmd in counted.review.data.get("verify_pre_existing") or []:
@@ -466,7 +466,7 @@ def pre_existing_cmds_from_approvals(approvals: list[Any]) -> set[str]:
 
 
 def verifier_gate_problems(ready: ReviewFile | None, approvals: list[Any]) -> list[str]:
-    """Failing READY verifiers not cleared by an approving review's *verified* pre-existing claim.
+    """Failing READY verifiers not cleared by a passing review's *verified* pre-existing claim.
 
     A claim counts once ``review check-pre-existing`` reproduced it on the current
     integration tip (:mod:`specy_road.review_pre_existing`).

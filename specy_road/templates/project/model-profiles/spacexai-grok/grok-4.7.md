@@ -80,7 +80,7 @@ role_fit:
 - Watch out — reports differ: what the $4/$12 rate covers. Claude run: the whole request bills at $4/$12 once the prompt exceeds 200K tokens [S7]. ChatGPT run: $4/$12 is the Fast-mode rate (2x standard) for prompts under 200K tokens, only in Cursor and Grok Build, and long-context prompts are separately "materially more expensive" [S2, S10]. Both runs put $4/$12 in fast_input/fast_output.
 - Output limit: xAI says "no text output limit" with a 128,000-token default max_output_tokens [S2, S6]; AWS lists 524,288 minus input. Both runs leave output_tokens unknown.
 - Capacity in the last 90 days: status.x.ai shows a Grok model outage on 2026-10-23/24 (about 40 minutes), degraded performance on api.x.ai on 2026-10-24, and a "Grok is experiencing issues" item on 2026-09-03; none names grok-4.7, and the feed was read only in part [S8].
-- Independent reviewer evidence is not enough to say whether better self-verification means better approve/block calibration.
+- Independent reviewer evidence is not enough to say whether better self-verification means better pass/block calibration.
 ## Sources
 - S1: SpaceXSI API: Grok Models, API Keys and Pricing, SpaceXAI, accessed 2026-10-26, https://x.ai/api, primary (claude run)
 - S2: Grok 4.7 Developer Guide, SpaceXAI, updated 2026-10-10, https://docs.x.ai/developers/grok-4-7, primary (both runs)

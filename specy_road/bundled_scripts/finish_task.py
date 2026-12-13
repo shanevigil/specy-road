@@ -367,7 +367,7 @@ def human_acceptance_or_exit(root: Path, node: dict, integration_ref: str | None
 
 
 def impl_review_or_exit(root: Path, entry: dict, node: dict) -> None:
-    """Refuse finish when implementation review is required and not approved."""
+    """Refuse finish when the required implementation gate is unmet."""
     node_id = node["id"]
     # Before the switch: turning it off after the claim is a policy change too.
     pin_holds_or_exit(root, node)
@@ -777,7 +777,7 @@ def migrate_open_questions(root: Path) -> None:
 
     if why := _migration_cleanup(root, base, tip, branch, verify):
         raise ValueError(f"questions published; leaf cleanup pending: {why}")
-    print("Leaf ledger restored in a corrective commit. Review the new tip before landing.")
+    print("Leaf ledger restored in a corrective commit. Inspect the new tip before landing.")
 
 
 def _finish(argv: list[str] | None) -> None:

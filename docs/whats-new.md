@@ -18,8 +18,7 @@ fixes and internal work, see the [CHANGELOG](../CHANGELOG.md).
 crew of frontier coding models to work on your roadmap, such as Claude, Codex
 and Grok Build (formerly Cursor), each running through its own CLI harness in its own worktree. You
 choose which models implement and which review. specy-road launches them,
-keeps track of them while you work, and holds each leaf until the reviews you
-asked for approve it.
+keeps track of them while you work, and holds each leaf until its review gate is met.
 
 The release candidates exist to find and fix problems while specy-road is used
 on real projects. rc3 through rc6 fixed what that testing turned up: a fresh
@@ -45,7 +44,7 @@ acceptance criterion is met.
 ### Highlights
 
 - **A review gate before finish.** You choose which models must review a leaf.
-  The leaf finishes only when they approve the exact commit under review, and
+  The leaf finishes when the review gate is met at the exact commit being landed, and
   a milestone gets one full review of its combined change. [Read
   more](orchestration-review.md)
 - **Test evidence for reviewers.** `integrity`, `impact` and `review
@@ -85,7 +84,7 @@ assembles the brief, diff (capped, with generated files listed by size), test
 integrity and tests at risk; reviewers in fresh sessions record verdicts; the
 gate counts them against `roadmap/orchestration.yaml` as committed on the
 integration branch. `review status` says who can still supply a missing
-approval, small fix rounds get a delta packet, and a leaf that cannot meet a
+passing review, small fix rounds get a delta packet, and a leaf that cannot meet a
 criterion without weakening a test records `blocked_on` instead. A person at a
 terminal can approve over a reviewer's block with
 `mark-implementation-reviewed`; the decision is recorded on the integration
@@ -197,13 +196,13 @@ due.
   on): a milestone's rollup stays In Progress until a review of its combined
   change passes and `mark-implementation-reviewed <MILESTONE_ID>` closes it.
   Set the key to `false` on the integration branch to keep the old rollup.
-- **Approve notes have a form.** `review record` refuses an approve that
+- **Passing review notes have a form.** `review record` refuses a passing review that
   describes a defect without `not a defect because <reason>` on the same
   line. Reviewer prompts say how; records already filed are not re-checked.
 - **`finish-this-task` re-checks the gate at the current commit**; a 0.2.x
-  approval with no review record needs a fresh `mark-implementation-reviewed`.
+  registry stamp with no review record needs a fresh `mark-implementation-reviewed`.
   Only a bookkeeping-only commit (planning sheet, implementation summary,
-  review files) keeps earlier approvals.
+  review files) keeps earlier passing reviews.
 - **The policy comes from the integration branch**, named by the remote's
   default branch. If your clone has no `origin/HEAD`, run
   `git remote set-head origin --auto`, or the gate stays shut.
@@ -260,7 +259,7 @@ due.
     or `.cursor/`), `roadmap/orchestration.yaml`, `roadmap/git-workflow.yaml`
     or a shell startup file, unless a touch zone names that exact path; a
     directory or glob zone does not count. Fix: add the exact path to the
-    leaf's touch zones with `edit-node` and have it reviewed, or make the change
+    leaf's touch zones with `edit-node` and have an independent agent review it, or make the change
     on the integration branch
     ([steering files](orchestration-steering-files.md)).
   - **Symlinks are refused, not followed.** A command that writes a path with

@@ -136,7 +136,7 @@ def remove_work_file(root_r: Path, rel: str) -> bool | None:
 
 
 def _keep_untracked_summary(root_r: Path, node_id: str) -> None:
-    """Copy a never-committed summary beside the reviews that read it.
+    """Copy a never-committed summary beside the independent review records.
 
     The summary is the evidence the reviewers judged; when the executor did not
     commit it, deleting it would leave it in no commit and no file.
@@ -152,7 +152,7 @@ def _keep_untracked_summary(root_r: Path, node_id: str) -> None:
     reviews = reviews_root(root_r)   # the main checkout's work/reviews, walked from its project root
     dst = safe_write.copy(reviews.parents[1], src, reviews / node_id / src.name)
     print(f"[note] {rel} is in no commit; kept a copy at {dst} "
-          "beside the reviews that judged it")
+          "beside the independent review records")
 
 
 def _main_git_root(repo_root: Path) -> Path | None:

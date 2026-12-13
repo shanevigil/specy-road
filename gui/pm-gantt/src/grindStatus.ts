@@ -8,6 +8,8 @@
  * the server sends is shown as sent.
  */
 
+import { gateStateLabel } from "./orchestrationSnapshot";
+
 export type GrindScope = { until: string; under: string };
 
 export type GrindWorker = { id: string; harness: string; state: string; lease: string | null; flags: string[] };
@@ -298,7 +300,7 @@ function leafSection<T>(title: string, items: T[], fmt: (item: T) => string): Gr
 }
 
 function activeLine(a: GrindActive): string {
-  const parts = [`review ${a.review ?? a.review_error ?? "none (no claim)"}`];
+  const parts = [`review ${gateStateLabel(a.review ?? a.review_error ?? "none (no claim)")}`];
   if (a.worker) parts.push(`worker ${a.worker.id} (${a.worker.harness}, ${a.worker.state})`);
   if (a.note) parts.push(a.note);
   return `${a.id} ${a.title}: ${parts.join("; ")}`;

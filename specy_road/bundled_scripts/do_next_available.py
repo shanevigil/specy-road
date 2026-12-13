@@ -208,7 +208,7 @@ def _leaf_diagnostics(nodes: list[dict], reg: dict) -> dict[str, list[str] | int
         nid = n["id"]
         status = (n.get("status") or "Not Started").lower()
         if not is_pickable(n):
-            # Gate nodes are human-review markers, never pickable leaves.
+            # Gate nodes mark decisions for people, never pickable leaves.
             non_agentic_leaf_ids.append(nid)
             continue
         if nid in claimed:

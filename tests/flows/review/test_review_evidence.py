@@ -96,7 +96,7 @@ def test_passing_verifiers_add_no_problem(tmp_path: Path, capsys) -> None:
 # --- S3: policy.reviewer_reruns_required -----------------------------------------
 
 RERUNS_ON = ONE_AI + "policy:\n  reviewer_reruns_required: true\n"
-NO_RERUN = "does not count — approved without re-running a command (policy.reviewer_reruns_required)"
+NO_RERUN = "does not count — passed without re-running a command (policy.reviewer_reruns_required)"
 
 
 def _review(repo: Path, model: str = "opus", rerun: list[str] | None = None, verdict: str = "approve") -> str:
@@ -142,7 +142,7 @@ def test_review_record_refuses_an_approval_without_a_rerun(tmp_path: Path, capsy
     notes.write_text(_review(repo))
     assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "approve",
                 "--file", str(notes), "--repo-root", str(repo)) == 1
-    assert "approved without re-running a command" in capsys.readouterr().err
+    assert "passed without re-running a command" in capsys.readouterr().err
     notes.write_text(_review(repo, rerun=["pytest"]))
     assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "approve",
                 "--file", str(notes), "--repo-root", str(repo)) == 0

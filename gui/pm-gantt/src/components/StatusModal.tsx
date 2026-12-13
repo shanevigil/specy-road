@@ -62,7 +62,7 @@ const sameTarget = (a: DecisionTarget, b: DecisionTarget | null) =>
 
 /**
  * PM decisions (M17.15): choose an entry to answer or a leaf to approve over its block, type why and the code,
- * **Review decision**, then **Record decision** sends the reviewed request. The code lives in `decisionCodeStore`
+ * **Preview decision**, then **Record decision** sends the previewed request. The code lives in `decisionCodeStore`
  * (page memory), so closing and reopening Status keeps it until a reload: never in web storage, a URL or a body.
  */
 function DecisionPanel({ report, onRecorded }: { report: GrindStatusReport; onRecorded: () => void }) {
@@ -74,7 +74,7 @@ function DecisionPanel({ report, onRecorded }: { report: GrindStatusReport; onRe
   const targets = decisionTargets(report);
   if (!targets.length && !result) return null;
 
-  /** Any edit drops the review: Record decision sends only what was last reviewed. */
+  /** Any edit drops the preview. Record decision sends only the request last shown. */
   const edit = (patch: Partial<Omit<DecisionForm, "code">>) => {
     setForm((f) => ({ ...f, ...patch }));
     setReviewed(null);
@@ -154,7 +154,7 @@ function DecisionPanel({ report, onRecorded }: { report: GrindStatusReport; onRe
       </label>
       <div className="workspace-notes-actions" style={CONTROLS}>
         <button type="button" onClick={() => setReviewed(reviewDecision({ ...form, code }))}>
-          Review decision
+          Preview decision
         </button>
         {reviewed?.ok ? (
           <button type="button" disabled={sending} onClick={() => void record()}>

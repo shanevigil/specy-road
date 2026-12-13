@@ -2,7 +2,7 @@ returned:
 [
   "## Project review lessons",
   "",
-  "`constraints/review-lessons.md` could not be read (<tmp>/repo/constraints/review-lessons.md is not UTF-8: 'utf-8' codec can't decode byte 0xff in position 2: invalid start byte); ask the coordinator for its lessons before approving.",
+  "`constraints/review-lessons.md` could not be read (<tmp>/repo/constraints/review-lessons.md is not UTF-8: 'utf-8' codec can't decode byte 0xff in position 2: invalid start byte); ask the coordinator for its lessons before filing a verdict.",
   ""
 ]
 stdout:

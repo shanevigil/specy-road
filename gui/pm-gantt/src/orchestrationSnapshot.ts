@@ -214,6 +214,11 @@ export type OutlineNodeRef = Pick<RoadmapNode, "id" | "title">;
 
 const MISSING = "—";
 
+/** Either enough passing agent reviews or an operator settlement can meet the gate. */
+export function gateStateLabel(state: string): string {
+  return state === "approved" ? "gate met" : state;
+}
+
 /** READY's displayed commit. Freshness is never derived from this or from a review's commit. */
 const SHORT_COMMIT_LEN = 12;
 
@@ -311,9 +316,10 @@ export function leafBadge(leaf: SnapshotLeaf): LeafBadge | null {
     return { kind: "stalled", text: "stalled" };
   }
   if (ws.some((w) => w.status === "running")) return { kind: "running", text: "running" };
-  const approved = isGate(leaf.gate) && leaf.gate.state === "approved";
-  if (isReady(leaf.ready) && !approved) return { kind: "ready", text: "READY awaiting review" };
-  if (approved) return { kind: "approved", text: "approved" };
+  if (isGate(leaf.gate) && leaf.gate.state === "approved") {
+    return { kind: "approved", text: gateStateLabel(leaf.gate.state) };
+  }
+  if (isReady(leaf.ready)) return { kind: "ready", text: "READY awaiting review" };
   if (isClaim(leaf.claim)) return { kind: "claimed", text: "claimed" };
   if (leaf.status === "abandoned") return { kind: "abandoned", text: "abandoned" };
   if (ws.some((w) => w.status === "unknown")) return { kind: "unknown", text: "unknown" };
@@ -437,7 +443,7 @@ function leafGroup(
       ? { state: "unknown", approvals: "unknown", blocks: "unknown", fresh: "unknown" }
       : isGate(gate)
         ? {
-            state: text(gate.state),
+            state: gateStateLabel(text(gate.state)),
             approvals: text(gate.approvals),
             blocks: text(gate.blocks),
             fresh: yesNo(gate.fresh_for_head, "fresh", "stale"),
