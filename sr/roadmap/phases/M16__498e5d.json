@@ -359,7 +359,8 @@
         "tests/support/extracted/digest_quality.py",
         "tests/repo/test_running_toolkit_version.py",
         "tests/sandbox/pm_gui_orchestration/sandbox_setup.py",
-        "tests/fixtures/orchestration_snapshot_v*.json"
+        "tests/fixtures/orchestration_snapshot_v*.json",
+        "tests/sandbox/pm_gui_orchestration/browser_check.py"
       ],
       "type": "task"
     },

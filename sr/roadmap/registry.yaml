@@ -185,6 +185,7 @@ entries:
       - tests/repo/test_running_toolkit_version.py
       - tests/sandbox/pm_gui_orchestration/sandbox_setup.py
       - tests/fixtures/orchestration_snapshot_v*.json
+      - tests/sandbox/pm_gui_orchestration/browser_check.py
     started: '2026-12-13'
     owner: savigil
     implementation_review: pending
