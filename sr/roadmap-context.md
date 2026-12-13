@@ -428,11 +428,6 @@ Do not pick these up.
 
 - `M16.8.50` on `feature/rm-one-operator-handoff` since 2026-12-12
 - `M16.8.58` on `feature/rm-terms-list` since 2026-12-11
-- `M18.13` on `feature/rm-zones-missing-what-acceptance-needs-flagged` since 2026-11-04
-- `M18.14` on `feature/rm-stash-changes-attributed-to-the-owning-branch` since 2026-11-05
-- `M19.10` on `feature/rm-file-limits-baseline-and-upgrade-report` since 2026-11-05
-- `M19.6` on `feature/rm-the-orchestrator-cleans-up-landed-leaves-and-stale-worktrees-automatically-saving-hand-off-files-first` since 2026-11-05
-- `M19.7` on `feature/rm-notices-for-how-the-agent-files-fit-together-missing-claude-md-import-two-load-orders-floor-read-twice` since 2026-11-05
 
 ## Quality by area
 
