@@ -95,6 +95,7 @@ entries:
       - tests/parity/golden/help/specy-road__session__start.txt
       - tests/parity/golden/help/specy-road__session__touch.txt
       - sr/work/implementation-summary-M16.8.70.md
+      - tests/parity/workers/golden/
     started: '2026-12-13'
     owner: savigil
     implementation_review: pending

@@ -340,7 +340,8 @@
         "tests/parity/golden/help/specy-road__session__guard.txt",
         "tests/parity/golden/help/specy-road__session__start.txt",
         "tests/parity/golden/help/specy-road__session__touch.txt",
-        "sr/work/implementation-summary-M16.8.70.md"
+        "sr/work/implementation-summary-M16.8.70.md",
+        "tests/parity/workers/golden/"
       ],
       "type": "task"
     }
