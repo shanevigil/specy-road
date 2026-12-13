@@ -263,7 +263,7 @@ counts when its delta qualified there, as it did before the fix.
 A missing or unreadable sheet, a sheet without `## Tier`, any other tier
 (`trust boundary` included), an integration branch that cannot be found, or any
 other failed condition leaves the passing review stale as before, and the `policy:`
-line of `review status` says why (`<model>'s approve at <sha> is stale: fix_of
+line of `review status` says why (`<model>'s passing review at <sha> is stale: fix_of
 <blocker>@<sha>: <why>`). A carried passing review is listed as `carried from an older
 commit`. The blocker's old block no longer counts, but the carried passing review alone
 never opens the gate: once a passing review is carried, and until the blocking reviewer files a pass at the fix commit, the gate reports
