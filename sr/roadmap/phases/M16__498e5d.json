@@ -457,7 +457,8 @@
         "specy_road/templates/project/schemas/orchestration.schema.json",
         "specy_road/templates/project/model-profiles/README.md",
         "sr/schemas/orchestration.schema.json",
-        "sr/model-profiles/README.md"
+        "sr/model-profiles/README.md",
+        "specy_road/orchestration/workers/worker_models.py"
       ],
       "type": "task"
     }
