@@ -24,7 +24,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.50_one-operator-handoff_8096700d-cdfb-4f0f-80e1-51482dab33b1.md",
       "sibling_order": 44,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "One handoff and batch settlement",
       "touch_zones": [
         "specy_road/operator_prompt.py",
