@@ -166,7 +166,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.66_worker-lease-pid-namespace_ab8c8fb1-7d73-4f65-affb-6b234761a708.md",
       "sibling_order": 59,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Keep the worker lease when the observer cannot establish process death",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_state.py",
