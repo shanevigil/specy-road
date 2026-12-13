@@ -4,7 +4,7 @@ description: "Use when checking whether a leaf's READY hand-off and review recor
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-specy-road review status             # every node under work/reviews/
+specy-road review status             # registered claims and nodes under work/reviews/
 specy-road review status <NODE_ID>   # one node
 specy-road review status --json      # for a coordinator that polls
 specy-road review status <NODE_ID> --ref <branch or commit>   # no claim names the commit
@@ -15,6 +15,8 @@ States: `waiting` (no valid READY file), `in-review`, `executor_blocked` (READY 
 With a `<NODE_ID>` the exit says which: `0` for `approved` or `complete_no_claim`, `1` policy not met (including `escalated`), `2` cannot be determined (`unclaimed`, `error`). With one node it also prints each filed record with its commit, and the gate line; it writes nothing.
 
 Each line under a node names a problem to fix: an invalid file, a review of an older commit, a reviewer outside the roster, or how many passing reviews are still missing.
+
+Relay the cards and command for each compatible group verbatim. A person can run that command in their terminal. For an explicit chat decision, record their exact words using the displayed digest and session locator.
 
 When a node is `approved`, the coordinator runs `/specyrd-mark-reviewed`, then `/specyrd-finish`. See `docs/orchestration.md`.
 

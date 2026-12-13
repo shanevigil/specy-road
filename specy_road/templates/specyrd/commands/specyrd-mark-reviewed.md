@@ -12,6 +12,7 @@ Run from the **feature branch** (`feature/rm-<codename>`). Applies when **`roadm
 - Agent reviewers file records under `work/reviews/<NODE_ID>/` that satisfy `roadmap/orchestration.yaml` at the commit under review (`/specyrd-handoff-status` shows where you stand).
 - For a plain leaf under the unsigned solo default, type `accept` to publish your decision. Your decision contributes zero review votes. The command checks the gate again before stamping the registry.
 - `--yes` never creates a review; it stamps only a passing gate. An agent must not review or mark its own work.
+- From any checkout of this project, `specy-road mark-implementation-reviewed --yes --recorded-batch FULL_OID` stamps the registered leaf worktrees covered by the published decision. Fix any reported pending leaf and retry the same command.
 - Policy and the gate switch are read from the integration branch, so editing them on this branch changes nothing.
 - Emergency without summary file: `--allow-missing-summary` (warning).
 

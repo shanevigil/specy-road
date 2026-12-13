@@ -24,7 +24,7 @@
 #   defer: {finding, category, acceptance_id, input_class}
 #                                     publish the typed deferral and its follow-up on integration
 #                                     for the RCA-2 record of opus's block at HEAD
-#   operator: {quote?}                `specy-road review operator-decision --decision approve` (role unset): the
+#   operator: {quote?}                `specy-road review operator-decision --decision approve` (bound to the digest from review status, role unset): the
 #                                     typed decision published on integration, for the commit at HEAD
 # A roster entry's `public_key: "@key:<name>"` is the public half of a key the test generates.
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -562,8 +563,10 @@ def test_an_operator_decision_at_the_registration_survives_the_stamp(tmp_path: P
     repo = _registered_leaf(tmp_path, ROSTER, siblings=False)
     git(repo, "checkout", "-q", "dev")
     before = git(repo, "rev-parse", "dev")
+    status = run_cli(["review", "status", "M1.1", "--json", "--repo-root", str(repo)], cwd=repo)
+    digest = json.loads(status.stdout)["groups"][0]["request_digest"]
     assert _cli_code(repo, "review", "operator-decision", "M1.1", "--decision", "approve",
-                     "--session", "chat-7", "--quote", "approved") == 0
+                     "--session", "chat-7", "--quote", "approved", "--expect", digest) == 0
     # the decision is published on dev by the command itself
     assert git(repo, "rev-parse", "dev^") == before and "approved" in git(repo, "show", "dev:roadmap/decisions.yaml")
     git(repo, "checkout", "-q", "feature/rm-thing")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tests.support import REPO
+from tests.support.cli import run_cli
 import json
 from pathlib import Path
 
@@ -96,8 +97,11 @@ def test_gate_off_or_absent_ignores_findings(
 ) -> None:
     repo = _leaf_removes_a_test(tmp_path, orchestration)
     if reviewer is None:
+        status = run_cli(["review", "status", "M1.1", "--json", "--repo-root", str(repo)], cwd=repo)
+        digest = json.loads(status.stdout)["groups"][0]["request_digest"]
         assert _exit(review_cli.main, "review", "operator-decision", "M1.1", "--decision", "approve",
-                     "--quote", "accept", "--session", "integrity-test", "--repo-root", str(repo)) == 0
+                     "--expect", digest, "--quote", "accept", "--session", "integrity-test",
+                     "--repo-root", str(repo)) == 0
     else:
         _approve(repo, model=reviewer)
     assert _gate(repo).passed

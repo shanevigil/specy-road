@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -290,7 +291,16 @@ def test_interactive_answer_uses_the_digest_of_the_unanswered_question(tmp_path:
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     args = ["decisions", "close", "H1", "--repo-root", str(repo), "--expect"]
     assert _cli(*args, "0" * 64) == 1
-    digest = re.search(r"Request: ([a-f0-9]{64})", capsys.readouterr().out).group(1)
+    shown = capsys.readouterr().out
+    digest = re.search(r"Request: ([a-f0-9]{64})", shown).group(1)
+    assert all(label in shown for label in ("Context:", "What changed:", "Reason:", "Effect:", "Alternative:"))
+    command, = [line for line in shown.splitlines() if line.startswith("specy-road ")]
+    assert shlex.split(command) == ["specy-road", *args, digest]
+    with pytest.raises(SystemExit):
+        review_cli.main(["review", "status", "M1.1", "--json", "--repo-root", str(repo)])
+    offered, = [g for g in json.loads(capsys.readouterr().out)["groups"]
+                if g["request"]["items"][0]["action"] == "criterion-answer"]
+    assert offered["argv"] == shlex.split(command)
     monkeypatch.setattr("builtins.input", lambda prompt: "accept use the second wording")
     assert _cli(*args, digest) == 0
     entry = yaml.safe_load(git(repo, "show", f"dev:{LEDGER}"))["entries"][0]

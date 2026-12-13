@@ -150,6 +150,7 @@ class GateResult:
     integration_oid: str | None = None
     integration_ref: str | None = None
     settlement_digest: str | None = None
+    settlement_approval: dict | None = None
     shortfall_settled: bool = False   # an honoured operator decision names the approval shortfall
 
     @property
@@ -514,7 +515,7 @@ def _count(result: GateResult, counted: CountedReview) -> None:
 
 def evaluate_gate(repo_root: Path, node: dict[str, Any], commit: str | None, *,
                   today: date | None = None, branch: str | None = None,
-                  integration_oid: str | None = None) -> GateResult:
+                  integration_oid: str | None = None, replay_digest: str | None = None) -> GateResult:
     source, ref_err = policy_source(repo_root)
     ref = integration_oid or full_sha(repo_root, source)
     config, err = project_config(repo_root, ref)
@@ -558,7 +559,7 @@ def evaluate_gate(repo_root: Path, node: dict[str, Any], commit: str | None, *,
     apply_deferrals(repo_root, result)   # a human-applied deferral resolves only the block it names
     # likewise: only the blocks and shortfall it names
     if not result.contract_problem:
-        apply_operator_decisions(repo_root, result, node, ref)
+        apply_operator_decisions(repo_root, result, node, ref, replay_digest=replay_digest)
     result.verifier_problems = (authorship + verifier_gate_problems(ready, result.approvals)
                                 + _blocker_must_approve(result, fix))
     if ready is not None and same_commit(repo_root, ready.data["commit"], result.commit):

@@ -277,8 +277,8 @@ def _confirm_criterion(root: Path, target: dict, proposed: str | None, expect: s
     """Validate and display the exact question before collecting or confirming the answer."""
     who = _require_person(root, target["id"])
     material = criterion_material(root, target, oid) if ref else None
+    digest = None
     if material:
-        digest = None
 
         def preview(_tree: Path, project: Path) -> None:
             nonlocal digest
@@ -290,26 +290,29 @@ def _confirm_criterion(root: Path, target: dict, proposed: str | None, expect: s
 
         preview_ledger_entry(root, oid, preview)
         print(f"Integration: {ref}  Request: {digest}")
-        if expect is not None and expect != digest:
-            raise ValueError("the criterion request digest differs; inspect the current offer")
     elif expect is not None:
         raise ValueError("--expect needs a shared criterion on integration")
     if material is None:
         material = {"criterion_text": _criterion_text(root, target["node"], target["criterion"])}
-    print(f"{format_open_entry(target)}\n{target['criterion']}: {material['criterion_text']}")
+    from specy_road.operator_prompt import criterion_card
+
+    card = criterion_card(root, target, material, proposed, digest, ref)
+    print(*card["lines"], sep="\n")
+    if expect is not None and expect != digest:
+        raise ValueError("the criterion request digest differs; inspect the current offer")
     return material, who, _criterion_reply(proposed, target["id"])
 
 
 def _criterion_reply(proposed: str | None, decision_id: str) -> str:
     """Collect a new answer once or confirm the words supplied on the command line."""
     if proposed is None:
-        reply = input("Type accept followed by your answer: ").strip()
+        reply = input("Type accept followed by your answer, or press Enter to cancel: ").strip()
         accepted, _, answer = reply.partition(" ")
         if accepted == "accept" and answer.strip():
             return answer.strip()
     elif proposed:
         print(f"answer: {proposed}")
-        if input("Record your words in the ledger? [y/N] ").strip().lower() == "y":
+        if input("Record your words in the ledger? [y/N, Enter cancels] ").strip().lower() == "y":
             return proposed
     raise ValueError(f"nothing recorded; {decision_id} stays open")
 
@@ -340,13 +343,16 @@ def _close_target(root: Path, ns: argparse.Namespace, target: dict, *, local: bo
         return close_entry(project, ns.decision_id, answer, local=local,
                            decided_by=OPERATOR if who else None, channel=TERMINAL if who else None)
 
+    result = f"closed {ns.decision_id!r}"
     if ref is None:
         close(root)
     else:
         landed = commit_ledger_entry(root, ref, close, lambda e: f"roadmap: close decision {e['id']}")
         if landed.error:
             raise ValueError(landed.error)
-    print(f"closed {ns.decision_id!r}")
+        result = (f"Recorded {ns.decision_id} | {landed.where} @ {landed.commit} | "
+                  f"{target['node']} {target['criterion']} answered" if material else result)
+    print(result)
     return 0
 
 
