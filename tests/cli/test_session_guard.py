@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.helpers import script_subprocess_env
 from tests.support.guard_cases import (
     BROAD_PATHSPECS,
     DYNAMIC_SHELL_FORMS,
@@ -21,7 +22,7 @@ from tests.support.guard_cases import (
     EXPLICIT_PATHSPECS,
 )
 from tests.support.review import make_review_repo
-from tests.support.extracted.hook_adapters import DENY, PAYLOADS, run
+from tests.support.extracted.hook_adapters import DENY, PAYLOADS
 
 from specy_road.orchestration.guard import session_presence as sp
 from specy_road.orchestration.guard import tool_call_guard as g
@@ -42,14 +43,24 @@ def test_env_config_check_leaves_ordinary_commands_alone(command: str) -> None:
 
 
 @pytest.mark.parametrize("fmt", ["claude-code", "codex", "cursor"])
-def test_every_harness_form_denies_env_alias_with_a_live_peer(tmp_path: Path, fmt: str) -> None:
+@pytest.mark.parametrize(("caller", "peer"), [("alice", "bob"), ("bob", "alice")])
+def test_every_harness_form_denies_env_alias_with_a_live_peer(
+    tmp_path: Path, fmt: str, caller: str, peer: str
+) -> None:
     repo = make_review_repo(tmp_path)
     sp.start_session(repo, "alice", paths=["src"])
-    r = run(repo, fmt, PAYLOADS[fmt](ENV_ALIAS))
+    sp.start_session(repo, "bob", paths=["src"])
+    env = {**script_subprocess_env(), "SPECY_ROAD_AGENT_ID": caller}
+    # Run each hook under its coordinator's environment in the same POSIX session.
+    r = run_cli(
+        ["session", "guard", "--format", fmt], cwd=repo, env=env,
+        input=json.dumps(PAYLOADS[fmt](ENV_ALIAS)),
+    )
     code, channel = DENY[fmt]
     assert r.returncode == code, (fmt, r.stdout, r.stderr)
     text = r.stdout if channel == "stdout" else r.stderr
     assert "refused in a shared checkout" in text and "GIT_CONFIG" in text
+    assert f"(live sessions: {peer})" in text
     if channel == "stdout":
         assert json.loads(r.stdout)["permission"] == "deny"
 
@@ -77,8 +88,6 @@ def test_non_object_payload_raises(text: str) -> None:
 @pytest.mark.parametrize("fmt", ["claude-code", "codex", "cursor"])
 @pytest.mark.parametrize("text", ["[]", '"x"', "3"])
 def test_non_object_payload_denies_at_the_adapter(tmp_path: Path, fmt: str, text: str) -> None:
-    from tests.helpers import script_subprocess_env
-
     repo = make_review_repo(tmp_path)
     r = run_cli(
         ["session", "guard", "--format", fmt, "--repo-root", str(repo)],

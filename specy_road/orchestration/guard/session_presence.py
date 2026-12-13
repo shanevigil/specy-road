@@ -91,24 +91,27 @@ def session_path(repo_root: Path, agent: str) -> Path:
     return sessions_dir(repo_root) / f"{agent}.yaml"
 
 
-def default_agent_id() -> str:
-    """``SPECY_ROAD_AGENT_ID``, else ``<user>-s<session id>``.
+def default_agent_id(*, describe: bool = False) -> str:
+    """Return the caller ID, optionally labeled with its source for display.
 
-    The POSIX session id is shared by every command one terminal or one
-    harness process runs (each ``Bash`` call, each hook), and differs between
-    terminals and between harnesses, so ``start``, ``touch``, ``end`` and the
-    guard from one agent name the same record without any setup. Workers are
-    started in a new session and carry their own id. Set the variable when
-    two agents share one terminal session.
+    Independent sandboxes can share a POSIX SID. A coordinator's explicit
+    launch environment gives its tool shells and hooks one stable identity.
     """
+    agent, source = _resolve_agent_id()
+    return f"Caller: {agent} (source: {source})" if describe else agent
+
+
+def _resolve_agent_id() -> tuple[str, str]:
+    """Return the caller ID and the source used to derive it."""
     env = env_agent_id()
     if env:
-        return env
+        return env, "SPECY_ROAD_AGENT_ID"
     try:
         sid = os.getsid(0)
-    except (AttributeError, OSError):   # Windows: no sessions; the process is the best there is
-        sid = os.getpid()
-    return f"{current_user()}-s{sid}"
+    except (AttributeError, OSError):   # Windows has no POSIX sessions
+        return f"{current_user()}-s{os.getpid()}", "PID"
+    source = "POSIX SID; independent sandboxes can share SID 1" if sid == 1 else "POSIX SID"
+    return f"{current_user()}-s{sid}", source
 
 
 def env_agent_id() -> str | None:

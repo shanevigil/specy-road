@@ -117,6 +117,60 @@ def test_cli_start_warns_on_overlap_and_list_shows_sessions(tmp_path: Path, caps
     assert [r["agent"] for r in rows] == ["alice", "bob"] and rows[1]["note"] == "fix"
 
 
+@pytest.mark.parametrize(("override", "sid", "agent", "source"), [
+    ("coord-a", 1, "coord-a", "SPECY_ROAD_AGENT_ID"),
+    ("../invalid", 1, "erin-s1", "POSIX SID"),
+    ("", 42, "erin-s42", "POSIX SID"),
+    ("", None, None, "PID"),
+])
+def test_empty_list_identifies_caller(tmp_path, monkeypatch, capsys, override, sid, agent, source):
+    repo = make_review_repo(tmp_path)
+    monkeypatch.setenv("USER", "erin")
+    monkeypatch.setenv("SPECY_ROAD_AGENT_ID", override)
+    if sid is None:
+        monkeypatch.delattr(os, "getsid", raising=False)
+        agent = f"erin-s{os.getpid()}"
+    else:
+        monkeypatch.setattr(os, "getsid", lambda pid: sid, raising=False)
+    assert cli("session", "list", "--repo-root", str(repo)) == 0
+    output = capsys.readouterr().out
+    diagnostic = f"Caller: {agent} (source: {source}"
+    assert diagnostic in output and "No live sessions" in output
+    assert ("independent sandboxes" in output) == (source == "POSIX SID" and sid == 1)
+    assert cli("session", "list", "--json", "--repo-root", str(repo)) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == [] and diagnostic in captured.err
+
+
+def test_coordinators_with_equal_sid_own_separate_sessions(tmp_path, monkeypatch, capsys):
+    repo = make_review_repo(tmp_path)
+    monkeypatch.setenv("USER", "erin")
+    monkeypatch.setattr(os, "getsid", lambda pid: 1, raising=False)
+    agents = ("coord-a", "coord-b")
+    for agent in agents:
+        monkeypatch.setenv("SPECY_ROAD_AGENT_ID", agent)
+        assert cli("session", "start", "--path", "src", "--repo-root", str(repo)) == 0
+    for agent, peer in zip(agents, reversed(agents)):
+        monkeypatch.setenv("SPECY_ROAD_AGENT_ID", agent)
+        assert cli("session", "touch", "--note", agent, "--repo-root", str(repo)) == 0
+        capsys.readouterr()
+        assert cli("session", "list", "--json", "--repo-root", str(repo)) == 0
+        captured = capsys.readouterr()
+        rows = {row["agent"]: row for row in json.loads(captured.out)}
+        assert set(rows) == set(agents) and rows[agent]["note"] == agent
+        assert f"Caller: {agent} (source: SPECY_ROAD_AGENT_ID)" in captured.err
+        assert cli("session", "check", "--path", "src/x", "--repo-root", str(repo)) == 1
+        err = capsys.readouterr().err
+        assert f"overlap live session '{peer}'" in err and f"live session '{agent}'" not in err
+        assert cli("session", "end", peer, "--repo-root", str(repo)) == 1
+        assert f"(you are {agent})" in capsys.readouterr().err
+    for agent in agents:
+        monkeypatch.setenv("SPECY_ROAD_AGENT_ID", agent)
+        assert cli("session", "end", "--repo-root", str(repo)) == 0
+        assert f"session {agent}: ended" in capsys.readouterr().out
+    assert sp.list_sessions(repo) == []
+
+
 def test_pickup_header_warns_on_session_overlap(tmp_path: Path, capsys) -> None:
     repo = make_review_repo(tmp_path)
     sp.start_session(repo, "alice", paths=["src/thing"])

@@ -223,8 +223,10 @@ def cmd_list(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
     sessions = list_sessions(root, live_only=not ns.all)
     if ns.json:
+        print(default_agent_id(describe=True), file=sys.stderr)
         print(json.dumps([s.to_dict() for s in sessions], indent=2))
         return 0
+    print(default_agent_id(describe=True))
     if not sessions:
         print("No live sessions under work/.sessions/.")
     for s in sessions:
