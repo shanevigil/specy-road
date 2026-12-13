@@ -74,7 +74,7 @@ def print_pickup_footer(
     if mr_manual:
         print(
             "Merge requests require manual approval in this repo "
-            "(roadmap/git-workflow.yaml). Open the MR after push and wait for review.",
+            "(roadmap/git-workflow.yaml). Open the MR after push and wait for the maintainer’s decision.",
         )
         print()
     print("-" * 60)

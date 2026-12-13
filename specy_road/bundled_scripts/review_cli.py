@@ -707,7 +707,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_status_parser(hsub, f"Deprecated: use review status (removed in {ALIASES_REMOVED_IN}). Report "
                              "hand-offs, reviews, and whether review policy is met", cmd_handoff_status)
 
-    review = sub.add_parser("review", help="Review records and publish operator decisions")
+    review = sub.add_parser("review", help="Manage agent review records and publish operator decisions")
     rsub = review.add_subparsers(dest="review_cmd", required=True)
     _add_status_parser(rsub, "Report hand-offs, review records (verdict, commit, family), and whether review "
                              "policy is met; reads only", cmd_review_status)

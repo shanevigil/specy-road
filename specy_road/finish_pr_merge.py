@@ -143,6 +143,6 @@ def pr_merge_integration_or_exit(repo: Path, *, branch: str, ib: str, remote: st
               f"to {ib}'s registry minus this leaf's row, generated files rendered again")
         return
     print(f"\nerror: the PR into {ib} would conflict: {problem}. Nothing was pushed.", file=sys.stderr)
-    print(f"  The bookkeeping commit is on {branch}. Run `git merge {ref}`, resolve, commit, have the "
-          f"result reviewed, then `git push -u {remote} {branch}` and open the PR.", file=sys.stderr)
+    print(f"  The bookkeeping commit is on {branch}. Run `git merge {ref}`, resolve, commit, "
+          f"ask an independent agent to review the merge result, then `git push -u {remote} {branch}` and open the PR.", file=sys.stderr)
     raise SystemExit(1)
