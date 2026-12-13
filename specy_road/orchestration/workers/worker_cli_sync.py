@@ -11,12 +11,14 @@ from typing import Any
 from specy_road.cli_args import add_json_arg
 from specy_road.orchestration.workers import worker_ops as ops
 from specy_road.orchestration.workers.worker_cli_render import sync_event_lines, sync_worker_header
+from specy_road.orchestration.workers.worker_process import worker_liveness
 from specy_road.runtime_paths import resolve_repo_root
 from specy_road.orchestration.workers.worker_orphans import with_orphans
 from specy_road.orchestration.workers.worker_state import (
     WorkerError,
     events_since,
     flag_stamp,
+    list_records,
     load_record,
 )
 
@@ -82,6 +84,20 @@ def wait_for_sync(repo_root, timeout: float, since: tuple[int, int] | None, even
     return wait_for_typed_event(repo_root, timeout, since, 0.25, event_types)
 
 
+def visibility_observations(repo_root: Path) -> list[dict[str, Any]]:
+    """Report unresolved ownership independently of the event log and its acknowledgment mark."""
+    observations = []
+    for rec in list_records(repo_root, active_only=True):
+        liveness, reason = worker_liveness(rec, repo_root)
+        if liveness == "unknown":
+            history = events_since(repo_root, rec.worker_id)
+            last = next((e for e in reversed(history) if e.source == "worker"
+                         or e.type in {"launched", "resumed", "first_output"}), None)
+            observations.append({"worker_id": rec.worker_id, "liveness": liveness, "reason": reason,
+                                 "last_wrapper_event": last.summary if last else None})
+    return observations
+
+
 def cmd_sync(ns: argparse.Namespace, *, emit) -> int:
     root = resolve_repo_root(ns)
     until_types = parse_sync_until(getattr(ns, "until", None))
@@ -107,7 +123,14 @@ def cmd_sync(ns: argparse.Namespace, *, emit) -> int:
         lines = ["No new worker events."]
     elif not ns.ack:
         lines.append("(re-run with --ack once handled)")
-    rc = emit(ns, *with_orphans(root, {"workers": delta, "acked": ns.ack}, lines))
+    data = {"workers": delta, "acked": ns.ack}
+    if observations := visibility_observations(root):
+        data["observations"] = observations
+        for obs in observations:
+            lines.append(f"{obs['worker_id']}: liveness unknown ({obs['reason']}); lease retained. "
+                         f"Last wrapper event: {obs['last_wrapper_event'] or 'none'}. "
+                         "Check the writer and its descendants from the launcher.")
+    rc = emit(ns, *with_orphans(root, data, lines))
     return 2 if timed_out else rc
 
 

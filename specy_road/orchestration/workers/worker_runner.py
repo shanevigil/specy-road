@@ -59,6 +59,7 @@ from specy_road.orchestration.workers.worker_state import (
     WorkerError,
     WorkerRecord,
     add_flag,
+    current_process_scope,
     append_event,
     events_path,
     events_since,
@@ -229,6 +230,7 @@ def spawn(repo_root: Path, rec: WorkerRecord, launch: Launch, *, resumed: bool =
 
         def mark(r: WorkerRecord) -> None:
             r.state, r.pid, r.pgid, r.wrapper_token = "running", p.pid, p.pid, token
+            r.process_scope = current_process_scope()
             r.harness_pid = r.harness_start = None
             if launch.session_id and not r.provider_session_id:
                 r.provider_session_id = launch.session_id

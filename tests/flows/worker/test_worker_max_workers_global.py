@@ -9,20 +9,27 @@ locally and whoever owns the claims.
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
+import sys
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from tests.support.same.git_84c8ad8f55f9 import git
+from tests.support.bounded_wait import wait_until
 from tests.support.cli import run_worker_cli
 from tests.support.harness import make_worker_repo, wait_for_worker
 from tests.worker_lease_helpers import checkout_id_file, idle_worker, remote_and_clone, remote_leases
 
 from specy_road.orchestration.workers import worker_lease as lease
 from specy_road.orchestration.workers import worker_ops as ops
+from specy_road.orchestration.workers import worker_process as wp
 from specy_road.orchestration.workers import worker_state as ws
 
 
@@ -110,6 +117,40 @@ def test_sync_releases_a_dead_or_stale_workers_lease(tmp_path: Path) -> None:
     assert len(remote_leases(remote)) == 2
     ops.sync(repo)
     assert ws.load_record(repo, dead.worker_id).state == "failed" and remote_leases(remote) == []
+
+
+@pytest.mark.parametrize(("previous", "failed"), [
+    ({"machine": "here", "boot": "previous"}, True),
+    ({"machine": "elsewhere", "boot": "previous"}, False),
+    ({"boot": "previous"}, False),
+    ({"machine": "here"}, False),
+])
+def test_sync_requires_proof_of_a_reboot_to_retire_a_reused_pid(
+    tmp_path: Path, monkeypatch, previous, failed: bool,
+) -> None:
+    repo, _ = make_worker_repo(tmp_path)
+    remote, _ = remote_and_clone(tmp_path, repo)
+    rec = idle_worker(repo, "M1.1")
+    lease.acquire_lease(repo, rec, new=True)
+    before = remote_leases(remote)
+    ws.mutate(repo, rec, lambda r: r.__dict__.update(
+        state="running", pid=os.getpid(), pgid=os.getpid(),
+        process_scope={**previous, "namespace": "scope-A"},
+    ))
+    monkeypatch.setattr(wp, "current_process_scope", lambda: {
+        "machine": "here", "boot": "now", "namespace": "scope-A",
+    })
+
+    def unexpected_signal(*args):
+        pytest.fail(f"signalling a PID or group across boots or machines: {args}")
+
+    monkeypatch.setattr(os, "kill", unexpected_signal)
+    monkeypatch.setattr(os, "killpg", unexpected_signal, raising=False)
+    ops.sync(repo)
+    ops.sync(repo)
+    assert ws.load_record(repo, rec.worker_id).state == ("failed" if failed else "running")
+    assert remote_leases(remote) == ([] if failed else before)
+    assert len([e for e in ws.events_since(repo, rec.worker_id) if e.type == "error"]) == int(failed)
 
 
 def _unreachable(tmp_path: Path, repo: Path) -> None:
@@ -377,20 +418,67 @@ def _completed_worker(tmp_path: Path, *, max_workers: int = 2) -> tuple[Path, Pa
     return repo, remote, clone, rec.worker_id
 
 
-def test_a_completed_turn_releases_its_lease(tmp_path: Path) -> None:
-    """While the turn runs the lease ref is present; once it ends READY, the ref is gone."""
-    repo, script = make_worker_repo(tmp_path)
+def test_a_completed_turn_releases_its_lease(tmp_path: Path, capsys, monkeypatch) -> None:
+    """A live writer retains its lease across observer scopes until it exits READY."""
+    repo, script = make_worker_repo(tmp_path, max_workers=1)
     script.write_text(_COMPLETE)
     remote, _clone = remote_and_clone(tmp_path, repo)
     (repo / "work").mkdir(exist_ok=True)
     (repo / "work" / "hold-turn").write_text("1")
-    assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus", "--repo-root", str(repo)) == 0
-    cid = lease.checkout_id(repo)
-    assert ws.load_record(repo, "w-0001").state == "running"
-    assert remote_leases(remote) == [f"{cid}/w-0001"]
-    (repo / "work" / "release-turn").write_text("go")
-    rec = wait_for_worker(repo, "w-0001")
-    assert rec.state == "completed" and remote_leases(remote) == []
+    delegate = ("worker", "delegate", "M1.1", "--model", "opus", "--repo-root", str(repo))
+    sync = ("worker", "sync", "--repo-root", str(repo))
+    assert run_worker_cli(*delegate) == 0
+    wid = "w-0001"
+    held = [f"{lease.checkout_id(repo)}/{wid}"]
+    try:
+        wait_until(lambda: any(e.type == "launched" for e in ws.events_since(repo, wid)),
+                   timeout=10, message="the held fake harness never launched")
+        rec = ws.load_record(repo, wid)
+        assert rec.state == "running" and rec.process_scope
+        assert remote_leases(remote) == held
+        # Exercise the kernel boundary as well wherever a nested PID namespace is permitted.
+        unshare = ["unshare", "-Urpf", "--mount-proc"]
+        if (sys.platform == "linux" and shutil.which("unshare")
+                and subprocess.run([*unshare, "true"], capture_output=True).returncode == 0):
+            result = subprocess.run([*unshare, sys.executable, "-m", "specy_road.bundled_scripts.worker_cli",
+                                     *sync, "--json"], check=True, capture_output=True, text=True)
+            assert json.loads(result.stdout)["observations"][0]["liveness"] == "unknown"
+
+        # The deterministic case also runs on hosts that disallow namespace creation.
+        foreign_scope = {**rec.process_scope, "namespace": "other"}
+        monkeypatch.setattr(wp, "current_process_scope", lambda: foreign_scope)
+        capsys.readouterr()
+        for options in ((), ("--json",), ("--ack",), ("--ack", "--json")):
+            assert run_worker_cli(*sync, *options) == 0
+            output = capsys.readouterr().out
+            if "--json" in options:
+                data = json.loads(output)
+                [observation] = data["observations"]
+                assert observation["worker_id"] == wid and observation["liveness"] == "unknown"
+                assert observation["reason"] and observation["last_wrapper_event"]
+                if "--ack" in options:
+                    assert data["workers"] == []  # already acknowledged by the text invocation
+            else:
+                assert wid in output and "liveness unknown" in output
+        assert run_worker_cli(*sync, "--wait", "--until", "error", "--timeout", "0", "--json") == 2
+        assert json.loads(capsys.readouterr().out)["workers"] == []
+        assert run_worker_cli(*delegate, "--json") == 0
+        again = json.loads(capsys.readouterr().out)
+        assert again["worker_id"] == wid and again["created"] is False
+        # The local process table really does contain the writer's PID and command line.
+        # A foreign observer may neither signal that number nor launch another turn.
+        for operation in (ops.resume, ops.handoff, ops.terminate):
+            with pytest.raises(ws.WorkerError):
+                operation(repo, wid)
+        with pytest.raises(ws.WorkerError):
+            ops.recover(repo, wid, now=datetime.now(timezone.utc) + timedelta(days=1))
+        assert not any(e.type == "resumed" for e in ws.events_since(repo, wid))
+        assert [r.state for r in ws.list_records(repo)] == ["running"]
+        assert remote_leases(remote) == held
+    finally:
+        (repo / "work" / "release-turn").write_text("go")
+        ended = wait_for_worker(repo, wid)
+    assert ended.state == "completed" and remote_leases(remote) == []
 
 
 @pytest.mark.slow

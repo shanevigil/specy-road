@@ -61,28 +61,3 @@ entries:
     started: '2026-12-12'
     owner: savigil
     implementation_review: pending
-  - codename: worker-lease-pid-namespace
-    node_id: M16.8.66
-    branch: feature/rm-worker-lease-pid-namespace
-    touch_zones:
-      - specy_road/orchestration/workers/worker_state.py
-      - specy_road/orchestration/workers/worker_runner.py
-      - specy_road/orchestration/workers/worker_process.py
-      - specy_road/orchestration/workers/worker_reconcile.py
-      - specy_road/orchestration/workers/worker_cli_sync.py
-      - specy_road/orchestration/workers/worker_cli_render.py
-      - specy_road/orchestration/workers/worker_orphans.py
-      - specy_road/schemas/worker-record.schema.json
-      - tests/flows/worker/test_worker_max_workers_global.py
-      - tests/flows/worker/test_worker_stall_recovery.py
-      - tests/flows/worker/test_worker_queue_message.py
-      - tests/flows/worker/test_worker_resume_failed.py
-      - tests/flows/worker/test_worker_handoff_writable.py
-      - tests/flows/worker/test_worker_orphans.py
-      - tests/flows/worker/test_worker_cli.py
-      - tests/parity/workers/rows.py
-      - tests/parity/workers/golden/
-      - sr/work/implementation-summary-M16.8.66.md
-    started: '2026-12-12'
-    owner: savigil
-    implementation_review: pending

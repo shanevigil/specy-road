@@ -20,10 +20,13 @@ decisions D3 and D5).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import stat
+import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, fields
 from functools import cache
@@ -106,6 +109,44 @@ class LeaseError(WorkerError):
     """The worker's single writer is someone else (``WORKER_LEASED_BY_HUMAN`` and kin)."""
 
 
+def _identity(value: str) -> str | None:
+    """Only a complete, nonzero UUID can establish machine or boot identity."""
+    digits = value.strip().replace("-", "").lower()
+    if re.fullmatch(r"[0-9a-f]{32}", digits) and digits.strip("0"):
+        return hashlib.sha256(digits.encode()).hexdigest()
+    return None
+
+
+def current_process_scope() -> dict[str, str]:
+    """Identify the machine, boot and PID view independently; omit unavailable evidence."""
+    if sys.platform == "darwin":
+        try:
+            platform = subprocess.check_output(
+                ["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], text=True, timeout=5
+            )
+            boot = subprocess.check_output(["sysctl", "-n", "kern.bootsessionuuid"],
+                                           text=True, timeout=5)
+        except (OSError, UnicodeError, subprocess.SubprocessError):
+            return {}
+        machine = re.search(r'"IOPlatformUUID" = "([^"]+)"', platform)
+        values = {"machine": machine[1] if machine else "", "boot": boot}
+        scope = {"namespace": "darwin"}
+    else:
+        values = {}
+        scope = {}
+        for key, path in (("machine", "/etc/machine-id"), ("boot", "/proc/sys/kernel/random/boot_id")):
+            try:
+                values[key] = Path(path).read_text()
+            except (OSError, UnicodeError):
+                continue
+        try:
+            scope["namespace"] = os.readlink("/proc/self/ns/pid")
+        except OSError:
+            pass
+    scope.update((key, identity) for key, value in values.items() if (identity := _identity(value)))
+    return scope
+
+
 @dataclass
 class WorkerRecord:
     worker_id: str
@@ -147,6 +188,7 @@ class WorkerRecord:
     # `worker recover` runs on this worker so far; bounded by policy
     recoveries: int | None = None
     toolkit_version: str | None = None
+    process_scope: dict[str, str] | None = field(default_factory=current_process_scope)
     # a newer schema's, kept on save
     unknown_fields: dict[str, Any] = field(default_factory=dict, repr=False)
 
@@ -253,6 +295,8 @@ def load_record(repo_root: Path, worker_id: str) -> WorkerRecord:
         raise WorkerError(f"{worker_id}: " + "; ".join(errs))
     # a field the branch's schema added
     known = {f.name for f in fields(WorkerRecord)} - {"unknown_fields"}
+    # An old record carries no evidence about the namespace that assigned its PID.
+    raw.setdefault("process_scope", None)
     return WorkerRecord(**{k: v for k, v in raw.items() if k in known},
                         unknown_fields={k: v for k, v in raw.items() if k not in known})
 

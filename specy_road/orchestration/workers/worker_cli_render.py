@@ -14,6 +14,7 @@ from specy_road.orchestration.workers.worker_usage_plausibility import possible_
 
 def _row(rec) -> dict[str, Any]:
     d = rec.to_dict()
+    d.pop("process_scope", None)  # launcher identity belongs to the local record
     d["alive"] = wrapper_alive(rec)
     return d
 

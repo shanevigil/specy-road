@@ -138,7 +138,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.63` Finish lands a reviewed fix on the same leaf after a failed landing `retry-reviewed-finish` — task — **Not Started**
     - `M16.8.64` Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass `guidance-bypass-routing` — task — **Not Started**
     - `M16.8.65` At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout `sibling-heads-come-from-the-reviewed-checkout` — task — **Not Started**
-    - `M16.8.66` Keep the worker lease when the observer cannot establish process death `worker-lease-pid-namespace` — task — **Not Started**
+    - `M16.8.66` Keep the worker lease when the observer cannot establish process death `worker-lease-pid-namespace` — task — **Complete**
     - `M16.8.67` Show the coordinator's presence ID and carry it across shells and hooks `coordinator-presence-identity` — task — **Complete**
     - `M16.8.68` Show the executor's first-turn input and include an explicit coordinator note `executor-first-turn-note` — task — **Not Started**
     - `M16.8.69` Count executed reviewer commands separately from inspections and refused attempts `review-command-execution-evidence` — task — **Not Started**
@@ -432,7 +432,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.50` on `feature/rm-one-operator-handoff` since 2026-12-12
-- `M16.8.66` on `feature/rm-worker-lease-pid-namespace` since 2026-12-12
 
 ## Quality by area
 
@@ -455,11 +454,11 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 3 | 0 | 2.67 | 100% | 17 | 0 |
 | `scripts` **flagged** | 2 | 0 | 4.00 | 100% | 6 | 0 |
-| `specy_road` **flagged** | 42 | 0 | 2.40 | 57% | 35 | 2 |
+| `specy_road` **flagged** | 43 | 0 | 2.40 | 58% | 35 | 2 |
 | `suggested_prompts` **flagged** | 9 | 0 | 2.22 | 78% | 23 | 0 |
-| `tests` **flagged** | 43 | 0 | 2.51 | 58% | 41 | 2 |
+| `tests` **flagged** | 43 | 0 | 2.53 | 60% | 41 | 2 |
 | `tools` **flagged** | 3 | 0 | 4.00 | 100% | 0 | 0 |
-| `work` | 2 | 0 | 1.50 | 50% | 0 | 0 |
+| `work` **flagged** | 3 | 0 | 1.67 | 67% | 0 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 
