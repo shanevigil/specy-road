@@ -40,4 +40,5 @@ entries:
       - specy_road/orchestration/records/decision_publication.py
     started: '2026-12-13'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-13T21:03:52+00:00'
