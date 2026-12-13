@@ -27,6 +27,9 @@ roster:
   - id: my-executor
     family: my-vendor
     roles: [executor]
+# Raising max_workers or committing a reviewer pause/unpause preserves claims and typed settlements.
+# Changing reviewers_required reopens review. Earlier typed receipts are checked at their recorded
+# Git commit. Upgrade pickup, review and finish clients together.
 policy:
   # Passing review records at the branch HEAD that mark-implementation-reviewed
   # needs. Raise to 2 and set reviewers_distinct_families: true for independent

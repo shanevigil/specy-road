@@ -61,6 +61,8 @@ Run **`specy-road init project`** once from the git root (use `specy-road init p
 
 If the user will run a **separate** prompt to build the full roadmap from existing notes, **do not** deeply author roadmap nodes here—keep a **minimal** graph that validates, or rely on `init project` and governance-only edits.
 
+Explain that raising `max_workers` or committing a reviewer pause or unpause preserves open claims and published typed settlements. Changing `reviewers_required` reopens the review check. Earlier typed receipts are authenticated at their recorded Git commit. Upgrade pickup, review and finish clients together when adopting projected fingerprints.
+
 ## Phase 3 — Verification
 
 From `[REPO_ROOT]`:

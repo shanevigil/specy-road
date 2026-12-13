@@ -78,6 +78,8 @@ A dependency on a phase or milestone is satisfied when that node's leaves are al
 - **`roadmap/orchestration.yaml`** — optional (`version: 1`; missing means an operator and no agent reviewers). Roster entries need `id`, `family` and `roles`. Add a model only if the team will use it. Keys: `schemas/orchestration.schema.json` and the toolkit's `docs/orchestration.md`.
 - **`roadmap/archive/`** — written only by `specy-road archive` and `specy-road restore-archive`. Do not hand-author it, and never delete `index.json`. See the toolkit's `docs/archiving.md`.
 
+Explain that raising `max_workers` or committing a reviewer pause or unpause preserves open claims and published typed settlements. Changing `reviewers_required` reopens the review check. Earlier typed receipts are authenticated at their recorded Git commit. Upgrade pickup, review and finish clients together when adopting projected fingerprints.
+
 ## Verification
 
 From the git root:

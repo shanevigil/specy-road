@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from tests.support.review import NODE, commit_file, make_review_repo, review_text, git
-from tests.support.extracted.review_policy_pin import SUBJECT
+from tests.support.extracted.review_policy_pin import SUBJECT, fixture_digest, historical_block_approval
 
 from specy_road.bundled_scripts import decisions_cli, mark_implementation_reviewed, review_cli
 from specy_road.bundled_scripts.grind_session_args import parse_grind_session_args
@@ -119,7 +119,10 @@ def _on_dev(repo: Path, rel: str, text: str) -> None:
 ])
 def test_the_operator_form_records_the_decision_and_the_gate_honours_it(tmp_path: Path, capsys, monkeypatch,
                                                                         policy: str, block: bool, role, disposition) -> None:
-    repo = make_review_repo(tmp_path, orchestration=ROSTER.replace("{reviewers_required: 1}", policy))
+    rules = ROSTER.replace("{reviewers_required: 1}", policy)
+    scheduled = rules.replace("policy: {", "policy: {max_workers: 4, ").replace(
+        "id: sonnet,", "id: sonnet, available: false,")
+    repo = make_review_repo(tmp_path, orchestration=scheduled)
     if block:
         _block(repo)
     if role:
@@ -145,6 +148,35 @@ def test_the_operator_form_records_the_decision_and_the_gate_honours_it(tmp_path
     assert f"0/{need} approvals" in st["policy"] and text.count(f"accepted by operator decision {entry['id']}") >= 2
     assert run_session(parse_grind_session_args(["--status", "--until", "M1.1", "--repo-root", str(repo)])) == 0
     assert "review gate met" in capsys.readouterr().out
+
+    # Historical writers hashed all committed fields, including this pause and capacity.
+    if disposition == "accept-with-limits":
+        observed = git(repo, "rev-parse", "dev^")
+        entry["approval"] = historical_block_approval(head, observed, fixture_digest(scheduled))
+        _on_dev(repo, LEDGER, yaml.safe_dump({"version": 1, "entries": [entry]}))
+        published = git(repo, "rev-parse", "dev")
+    else:
+        published = receipt["publication"]
+        assert receipt["offer"]["material"]["policy_digest"] == fixture_digest(rules)
+        _on_dev(repo, "roadmap/orchestration.yaml", scheduled.replace("max_workers: 4", "max_workers: 6"))
+        tip = git(repo, "rev-parse", "dev")
+        assert _cli(review_cli, "review", "operator-decision", "M1.1", "--decision", disposition,
+                    "--expect", receipt["request_digest"], "--quote", "accept as-is", "--session", "chat-7",
+                    "--repo-root", str(repo)) == 0
+        assert git(repo, "rev-parse", "dev") == tip and _ledger(repo) == [entry]
+    _on_dev(repo, "roadmap/orchestration.yaml", rules.replace("policy: {", "policy: {max_workers: 6, "))
+    clone = tmp_path / "reader"
+    git(repo, "clone", "-q", "-b", "dev", str(repo), str(clone))
+    git(clone, "remote", "set-head", "origin", "dev")
+    if block:
+        shutil.copytree(reviews_dir(repo, "M1.1"), reviews_dir(clone, "M1.1"), dirs_exist_ok=True)
+    capsys.readouterr()
+    _cli(review_cli, "review", "status", "M1.1", "--json", "--repo-root", str(clone))
+    carried, = json.loads(capsys.readouterr().out)["nodes"][0]["operator_decisions"]
+    assert (carried["id"], carried["publication"], carried["effect"]) == (
+        entry["id"], published, entry["approval"]["effect"])
+    _on_dev(repo, "roadmap/orchestration.yaml", rules.replace("policy: {", "policy: {max_fix_rounds: 3, "))
+    assert not _status(repo, capsys)[1]["operator_decisions"]
 
 
 def test_publication_reports_the_receipt_even_when_an_earlier_question_quotes_its_digest(
@@ -213,7 +245,7 @@ def test_a_later_block_still_counts_until_a_new_decision_names_it(tmp_path: Path
 
 
 @pytest.mark.parametrize("change", ["missing", "invalid", "unattributed", "private", "feature-only", "uncommitted",
-                                    "other-project", "other-source"])
+                                    "other-project", "other-source", "missing-observation", "unrelated-observation", "later-merge", "wrong-policy"])
 def test_only_an_attributed_integration_entry_settles_a_block(tmp_path: Path, change: str) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
     _block(repo)
@@ -231,17 +263,20 @@ def test_only_an_attributed_integration_entry_settles_a_block(tmp_path: Path, ch
         git(repo, "update-ref", "refs/heads/dev", git(repo, "rev-parse", "dev^"))
         assert [b.model for b in evaluate_gate(repo, NODE, candidate).blocks] == ["opus"]
         return
-    elif change in ("uncommitted", "missing"):
-        receipt = yaml.safe_dump(doc)
+    elif change == "missing":
         doc["entries"] = []
-    elif change == "other-project":
-        doc["entries"][0] = rebind(doc["entries"][0], project="f" * 40)
-    elif change == "other-source":
-        doc["entries"][0] = rebind(doc["entries"][0], source_ref="refs/heads/other-branch")
+    elif change in ("missing-observation", "unrelated-observation", "later-merge"):
+        observations = {"missing-observation": "f" * 40, "unrelated-observation": candidate, "later-merge": candidate}
+        doc["entries"][0]["approval"]["observed_oid"] = observations[change]
+    elif change in ("other-source", "wrong-policy", "other-project"):
+        replacements = {"other-project": {"project": "f" * 40}, "wrong-policy": {"policy_digest": "0" * 64},
+                        "other-source": {"source_ref": "refs/heads/other-branch"}}
+        doc["entries"][0] = rebind(doc["entries"][0], **replacements[change])
     _on_dev(repo, LEDGER, "{" if change == "invalid" else yaml.safe_dump(doc))
-    if change == "uncommitted":
+    if change == "later-merge":
         git(repo, "checkout", "-q", "dev")
-        (repo / LEDGER).write_text(receipt)
+        git(repo, "merge", "-q", "--no-ff", "-s", "ours", candidate, "-m", "merge candidate after publication")
+        git(repo, "checkout", "-q", "feature/rm-thing")
     assert [b.model for b in evaluate_gate(repo, NODE, candidate).blocks] == ["opus"]
 
 
@@ -489,7 +524,7 @@ OTHER_FAILURES = {   # roster, before the block, after the decision, the problem
 
 @pytest.mark.slow
 @pytest.mark.parametrize("case", sorted(OTHER_FAILURES))
-def test_other_gate_failures_still_fail(tmp_path: Path, capsys, case: str) -> None:
+def test_other_gate_failures_still_fail(tmp_path: Path, monkeypatch, capsys, case: str) -> None:
     roster, before, after, named, block = OTHER_FAILURES[case]
     repo = make_review_repo(tmp_path, orchestration=roster)
     if before:
@@ -503,6 +538,15 @@ def test_other_gate_failures_still_fail(tmp_path: Path, capsys, case: str) -> No
     assert code == 1 and st["state"] != "approved"
     assert _blockers(repo) == (["opus"] if case == "policy_pin" else [])
     assert any(named in p for p in st["problems"]), st["problems"]
+    if case == "policy_pin":
+        monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+        monkeypatch.setattr("builtins.input", lambda prompt: "accept")
+        assert _cli(review_cli, "review", "accept-policy", "M1.1", "--repo-root", str(repo)) == 0
+        capsys.readouterr()
+        _cli(review_cli, "review", "status", "M1.1", "--json", "--repo-root", str(repo))
+        status = json.loads(capsys.readouterr().out)["nodes"][0]
+        assert not status["operator_decisions"] and _blockers(repo) == ["opus"]
+        assert not any(named in problem for problem in status["problems"])
 
 
 @pytest.mark.slow
@@ -823,7 +867,7 @@ def test_a_policy_change_pushed_meanwhile_withholds_the_approval(tmp_path: Path,
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("changed", ["candidate", "contract", "new-finding", "unrelated"])
+@pytest.mark.parametrize("changed", ["candidate", "contract", "new-finding", "pause", "unrelated"])
 def test_terminal_decision_rechecks_the_offer_after_input(tmp_path: Path, monkeypatch, changed) -> None:
     lay = _layout(tmp_path, monkeypatch, "root", remote=False)
     _blocked(lay)
@@ -838,6 +882,10 @@ def test_terminal_decision_rechecks_the_offer_after_input(tmp_path: Path, monkey
             with review_run_lock(reviews_dir(lay.run, "M1.1")):
                 path = reviews_dir(lay.run, "M1.1") / "REVIEW-opus.md"
                 path.write_text(path.read_text().replace("A1 regressed", "a new finding"))
+        elif changed == "pause":
+            orch = "roadmap/orchestration.yaml"
+            text = (integration_tree / orch).read_text().replace("id: sonnet,", "id: sonnet, available: false,")
+            commit_file(integration_tree, orch, text, "pause a prospective reviewer")
         elif changed == "contract":
             chunk = "roadmap/phases/M1.json"
             graph = json.loads((integration_tree / chunk).read_text())

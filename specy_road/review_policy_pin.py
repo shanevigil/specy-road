@@ -11,6 +11,11 @@ policy at the integration branch (:func:`policy_source`) and refuse a change mad
 until a human accepts it with ``specy-road review accept-policy <ID>``
 on integration, or the leaf is re-claimed.
 
+Upgrade pickup, review and finish clients together. New receipts exclude scheduling
+fields (see FINGERPRINT_EXCLUDED_POLICY_KEYS), roster availability and billing route.
+Historical raw fingerprints are authenticated at their recorded objects before comparing
+the projected rules. Roster order, substitutions and review-lifecycle rules stay bound.
+
 What is hashed: ``roster``, ``substitutions`` and ``policy`` of ``roadmap/orchestration.yaml`` and
 ``require_implementation_review_before_finish`` of ``roadmap/git-workflow.yaml``, as committed (a
 missing key is null, no toolkit defaults, no local availability overlay). A registration commit
@@ -56,7 +61,10 @@ from jsonschema import Draft202012Validator
 
 from specy_road.git_subprocess import git_stdout, git_text
 from specy_road.git_workflow_config import require_implementation_review_before_finish
-from specy_road.orchestration_config import DEFAULT_CONFIG, DEFAULT_POLICY, effective_config, load_orchestration_config
+from specy_road.orchestration_config import (
+    AVAILABILITY_OVERLAY_KEYS, DEFAULT_CONFIG, DEFAULT_POLICY, effective_config,
+    load_orchestration_config,
+)
 from specy_road.review_target import full_sha
 from specy_road.operator_decision import (
     UNREADABLE, PolicyUnreadable, committed_project_tree, committed_yaml, newest_registration_commit,
@@ -70,6 +78,11 @@ ACCEPTANCE_NAME = "POLICY-ACCEPTED.yaml"
 #: Named by the accept-policy prompt and the gate refusal. This module ships in the wheel; ``docs/``
 #: does not.
 INSTALLED_REFERENCE = "specy_road.review_policy_pin"
+FINGERPRINT_EXCLUDED_POLICY_KEYS = frozenset({
+    "max_workers", "stall_after_seconds", "garden_cadence_days", "quality_window",
+    "quality_area_depth", "quality_threshold", "quality_routing",
+})
+_EXCLUDED_ROSTER_KEYS = AVAILABILITY_OVERLAY_KEYS | {"billing_route"}
 TRAILER_KEY = "Review-policy:"
 _TRAILER = re.compile(r"^Review-policy: sha256:([0-9a-f]{64}) at ([0-9a-f]{40})$")
 _SCHEMA = Path(__file__).resolve().parent / "schemas" / "policy-acceptance.schema.json"
@@ -355,13 +368,28 @@ def _encode(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
 
 
-def policy_digest(root: Path, ref: str) -> tuple[str, dict[str, Any]]:
+def raw_policy_digest(root: Path, ref: str) -> tuple[str, dict[str, Any]]:
     """``(sha256 hex, parts)`` of the review policy committed at ``ref``; raises
     :class:`PolicyUnreadable`."""
     # sort_keys on mixed-type keys, deep nesting
     with _unreadable_as(f"the review policy at {ref}"):
         parts = policy_parts(root, ref)
         return hashlib.sha256(_encode(parts).encode("utf-8")).hexdigest(), parts
+
+
+def policy_digest(root: Path, ref: str, *,
+                  recorded: str | None = None) -> tuple[str, dict[str, Any]]:
+    """Project committed rules and authenticate a stored fingerprint at this object."""
+    raw, parts = raw_policy_digest(root, ref)
+    parts["policy"] = {k: v for k, v in (parts["policy"] or {}).items()
+                       if k not in FINGERPRINT_EXCLUDED_POLICY_KEYS} or None
+    if parts["roster"] is not None:
+        parts["roster"] = [{k: v for k, v in entry.items() if k not in _EXCLUDED_ROSTER_KEYS}
+                           for entry in parts["roster"]]
+    digest = hashlib.sha256(_encode(parts).encode("utf-8")).hexdigest()
+    if recorded is not None and recorded not in (raw, digest):
+        raise PolicyUnreadable(f"recorded digest differs from the policy at {ref}")
+    return digest, parts
 
 
 def pinned_message(root: Path, message: str) -> str:
@@ -406,7 +434,7 @@ def pin_of(root: Path, codename: str, tip: str) -> tuple[str, str] | None:
 
 def change_lines(root: Path, pinned_commit: str, ref: str) -> list[str]:
     """One line per change from the policy at ``pinned_commit`` to the policy at ``ref``."""
-    old, new = policy_parts(root, pinned_commit), policy_parts(root, ref)
+    old, new = policy_digest(root, pinned_commit)[1], policy_digest(root, ref)[1]
     out: list[str] = []
     before = {str(e.get("id")): e for e in old["roster"] or []}
     after = {str(e.get("id")): e for e in new["roster"] or []}
@@ -433,9 +461,8 @@ def change_lines(root: Path, pinned_commit: str, ref: str) -> list[str]:
     return out
 
 
-def _policy_values(root: Path, oid: str) -> dict:
+def _policy_values(parts: dict) -> dict:
     """Flatten the hashed parts into the keys shown to the operator."""
-    _, parts = policy_digest(root, oid)
     values = {f"policy.{key}": value for key, value in (parts["policy"] or {}).items()}
     for row in parts["roster"] or []:
         values.update({f"roster {row.get('id')}.{k}": v for k, v in row.items()})
@@ -443,22 +470,23 @@ def _policy_values(root: Path, oid: str) -> dict:
     return json.loads(_encode(values))
 
 
-def policy_changes(root: Path, pinned: str, oid: str) -> list[dict]:
-    """Attribute each final changed value to its introducing first-parent commit."""
-    before, after = _policy_values(root, pinned), _policy_values(root, oid)
+def policy_changes(root: Path, pinned: str, oid: str, *, historical: bool = False) -> list[dict]:
+    """Attribute each final change using the fingerprint encoding of the offer being checked."""
+    digest = raw_policy_digest if historical else policy_digest
+    before, after = (_policy_values(digest(root, rev)[1]) for rev in (pinned, oid))
     missing = object()
     pending = {key for key in before.keys() | after.keys()
                if before.get(key, missing) != after.get(key, missing)}
     if not pending:
-        before, after = ({"policy form or order": policy_digest(root, rev)[0]} for rev in (pinned, oid))
+        before, after = ({"policy form or order": digest(root, rev)[0]} for rev in (pinned, oid))
         pending = set(before)
     changes = []
     revisions = git_text(["rev-list", "--first-parent", f"{pinned}..{oid}"], root) or ""
     for commit in revisions.split():
         parent = full_sha(root, f"{commit}^1")
-        previous = _policy_values(root, parent) if parent else {}
+        previous = _policy_values(digest(root, parent)[1]) if parent else {}
         if "policy form or order" in pending and parent:
-            previous["policy form or order"] = policy_digest(root, parent)[0]
+            previous["policy form or order"] = digest(root, parent)[0]
         introduced = {key for key in pending if previous.get(key, missing) != after.get(key, missing)}
         changes.extend({"key": key, "old": before.get(key), "new": after.get(key), "commit": commit}
                        for key in introduced)
@@ -513,30 +541,55 @@ def _pin_state(root: Path, node: dict[str, Any],
         pin = pin_of(root, node["codename"], commit) if ref and node.get("codename") else None
         if pin is None:
             return None
+        pinned, _ = policy_digest(root, pin[1], recorded=pin[0])
         current, _ = policy_digest(root, oid or ref)
-        return None if current == pin[0] else (ref, pin[0], pin[1], current,
+        return None if current == pinned else (ref, pinned, pin[1], current,
                                                change_lines(root, pin[1], oid or ref))
 
 
+def accepted_policy_effect(root: Path, approval: dict, material: dict) -> dict | None:
+    """The projected digest pair when the recorded objects authenticate the confirmed offer."""
+    effect = approval["effect"]
+    at, observed = effect["policy_source"], approval["observed_oid"]
+    try:
+        projected = {"policy_source": at,
+                     "old_digest": policy_digest(root, at, recorded=effect["old_digest"])[0],
+                     "new_digest": policy_digest(root, observed, recorded=effect["new_digest"])[0]}
+        changes = policy_changes(root, at, observed, historical=projected != effect)
+    except PolicyUnreadable:
+        return None
+    return projected if changes == material["changes"] else None
+
+
 def _published_pin(root, node, commit, snapshot, state):
-    """Match the active registration and digest pair against committed integration entries."""
+    """Match the active registration and authenticated digest pair against published receipts."""
     from specy_road.operator_decision import committed_claim, offer_bound_here, request_item
-    from specy_road.orchestration.records.decisions import committed_decisions
+    from specy_road.orchestration.records.decisions import (
+        committed_decisions, decision_publication_commit,
+    )
 
     ref, pinned, at, current, _ = state
-    effect = {"policy_source": at, "old_digest": pinned, "new_digest": current}
+    expected = {"policy_source": at, "old_digest": pinned, "new_digest": current}
     entries = committed_decisions(root, snapshot)["entries"]
-    matches = [e["approval"] for e in entries if e.get("approval", {}).get("action") == "policy-acceptance"
+    matches = [e for e in entries if e.get("approval", {}).get("action") == "policy-acceptance"
                and e["node"] == node["id"] and e["approval"]["node_key"] == node.get("node_key")
-               and e["approval"]["effect"] == effect]
+               and e["approval"]["effect"]["policy_source"] == at]
     if not matches:
         return False
-    _, claim, registration = committed_claim(root, snapshot, node)
-    if registration != newest_registration_commit(root, node["codename"], commit):
-        return False
-    return any(a["claim_branch"] == claim.get("branch") and a["registration_commit"] == registration
-               and offer_bound_here(root, ref, snapshot, a, request_item(entries, a)["material"])
-               for a in matches)
+    registration = newest_registration_commit(root, node["codename"], commit)
+    for entry in matches:
+        approval = entry["approval"]
+        if approval["registration_commit"] != registration:
+            continue
+        branch = approval["claim_branch"]
+        material = request_item(entries, approval)["material"]
+        if (offer_bound_here(root, ref, snapshot, approval, material)
+                and decision_publication_commit(root, snapshot, entry)
+                and committed_claim(root, snapshot, node, branch)[2] == registration
+                and committed_claim(root, approval["observed_oid"], node, branch)[2] == registration
+                and accepted_policy_effect(root, approval, material) == expected):
+            return True
+    return False
 
 
 def pin_problem(root: Path, node: dict[str, Any], commit: str, *,

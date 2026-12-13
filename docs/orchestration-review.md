@@ -72,12 +72,22 @@ present but does not parse refuses the claim before any registry write; so does
 a `roster` that is not a list of mappings or a `policy` that is not a mapping,
 and at the gate and finish either is a problem, never a pass.
 
+Raising `max_workers`, pausing a reviewer in the committed roster, or unpausing
+them preserves the claim and a published typed settlement. A paused reviewer’s
+existing approval still counts. In `review status ID --json`, the node’s `policy_pin`
+is null when the pin is clear and gives the reason for a hold otherwise. Changing `reviewers_required` holds the claim
+and reopens the original settlement. The pin excludes concurrency, stalls,
+gardening cadence, quality statistics and suggestions, plus roster availability
+and `billing_route`. Other committed fields, including roster order, stay bound.
+Older raw fingerprints are verified at their recorded Git objects. Upgrade pickup,
+review and finish clients together so they can read new projected fingerprints.
+
 When the policy on the integration branch differs from the pin, the gate is
 not met (`review status`, `mark-implementation-reviewed`) and
 `finish-this-task` refuses before any bookkeeping — before it reads the review
 switch, so turning `require_implementation_review_before_finish` off after
 the claim does not skip review. The problem lists each change on its own line (a roster entry
-added or removed, every changed property of a kept entry including
+added or removed, every changed fingerprinted property of a kept entry including
 `public_key`, `substitutions changed`, each `policy.<key>`, the review
 switch). A person runs `specy-road review accept-policy M1.1 M1.2` for a selection
 or `specy-road review accept-policy --all-open` for all active claims. The command
