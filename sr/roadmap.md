@@ -138,6 +138,11 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.63` | Finish lands a reviewed fix on the same leaf after a failed landing | task | Agentic-led | Not Started |
 | `M16.8.64` | Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass | task | Agentic-led | Not Started |
 | `M16.8.65` | At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout | task | Agentic-led | Not Started |
+| `M16.8.66` | Keep the worker lease when the observer cannot establish process death | task | Agentic-led | Not Started |
+| `M16.8.67` | Show the coordinator's presence ID and carry it across shells and hooks | task | Agentic-led | Not Started |
+| `M16.8.68` | Show the executor's first-turn input and include an explicit coordinator note | task | Agentic-led | Not Started |
+| `M16.8.69` | Count executed reviewer commands separately from inspections and refused attempts | task | Agentic-led | Not Started |
+| `M16.8.70` | Give each delegated worker its own presence ID and retire the correct session | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |

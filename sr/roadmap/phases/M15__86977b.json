@@ -56,8 +56,7 @@
     {
       "acceptance": [
         "rework_lines and rework_check apply review list's staleness rule (same_commit with the branch tip): blocks at the tip are listed as today; blocks at an earlier commit follow under '### Earlier blocks (possibly resolved)', each with its commit and required changes and one sentence telling the executor to confirm each is addressed by a later commit and say so in the implementation summary; the stderr note reads 'carries N blocking review(s) at the tip and M earlier (possibly resolved)'; earlier blocks alone still count as something to rework from",
-        "worker delegate --rework --note <file> copies the file to work/reviews/<NODE_ID>/REWORK-NOTE.md stamped with the branch tip's sha; the ## Rework section carries it under '### Coordinator directive', after the accepted RCA when one is carried and before the reviews, only while the branch tip is that sha, so a note never reaches a later rework after a new commit; --note without --rework, or a missing or empty file, is refused before any launch; --op-id binds the note's text, not its path",
-        "worker_cli.py (397 lines) does not grow: delegate's parser and cmd_delegate move to new specy_road/bundled_scripts/worker_cli_delegate.py. Tests: the reported case (one block at an earlier commit fixed by a later commit, one block at the tip) lists one tip block and one possibly-resolved block; a note appears above the reviews and is dropped after a new commit; a leaf with only tip blocks and no note gets today's prompt byte for byte. Out of scope: deciding whether a later commit resolved an earlier block (the reviewer does) and RCA carrying (M15.6)"
+        "Tests: the reported case (one block at an earlier commit fixed by a later commit, one block at the tip) lists one tip block and one possibly-resolved block; a leaf with only tip blocks gets today's prompt byte for byte. Out of scope: deciding whether a later commit resolved an earlier block (the reviewer does), RCA carrying (M15.6), and the coordinator note and delegate CLI split (moved to M16.8.68)"
       ],
       "codename": "rework-carries-current-blocks-and-a-coordinator-note",
       "dependencies": [
@@ -73,9 +72,7 @@
       "status": "Not Started",
       "title": "--rework carries blocks at the branch tip as required changes, lists older blocks as possibly resolved, and takes a coordinator note placed above the reviews",
       "touch_zones": [
-        "specy_road/bundled_scripts/role_prompt_rework.py",
-        "specy_road/bundled_scripts/worker_cli.py",
-        "specy_road/bundled_scripts/worker_cli_delegate.py",
+        "specy_road/orchestration/role_prompt_rework.py",
         "tests/"
       ],
       "type": "task"

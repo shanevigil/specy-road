@@ -146,6 +146,206 @@
         "tests/unit/test_milestone_review_hold_notice.py"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: Delegate a long-running fake executor in namespace A. From namespace B, sharing the checkout and records, run text and JSON `worker sync`, with and without `--ack`. Each reports `unknown` liveness. The running record, worker ID, slot, and published lease survive. The observation remains visible after acknowledgment without generating an unread event or waking an event-filtered wait.",
+        "A2: From B, a second delegate returns the existing worker or the existing slot refusal. A message queues once or explicitly refuses. `resume`, handoff, ordinary termination, and stalled recovery cannot start another writer or signal a coincidentally matching PID or group. After a genuine wrapper exit, a queued follow-up is delivered at most once.",
+        "A3: With authoritative visibility in the launcher's machine, boot, and process scope, a dead wrapper and gone harness/group produce the existing error, `failed` transition, and lease release. A surviving harness/group retains ownership. A wrapper-recorded exit preserves state-specific lease behavior, including an idle worker keeping its lease.",
+        "A4: On the same boot, with no namespace difference, deny signalling and make `ps` either fail or omit the PID. Without independent proof of exit, sync reports `unknown`, retains the record and lease, and A2's operations stay safe. An unavailable group listing supplies no proof of absence. Run these cases deterministically on every supported OS. This intentionally revises the denied-plus-unavailable expectation in tests/flows/worker/test_worker_stall_recovery.py (the denied-PID case). Keep the distinctive matching-command and different-command cases, and assert the new public ownership and signal behavior.",
+        "A5: For any active record whose liveness is `unknown` to the person's terminal, `specy-road worker terminate <W>` offers an explicit record-only close. Exercise both an unstamped rc6 record and a stamped record from a foreign PID namespace on the same identified machine and boot. In the stamped case, end the launcher's scope, leave the record active, and show that ordinary sync and automated operations still retain its slot and lease. A direct person at an interactive TTY, having independently established that the writer and its descendants stopped, must confirm the specific worker and displayed turn. Reload the record under `workers_lock` and recheck the turn, ownership, record contents, and `unknown` observation before committing. Successful closure sends no signal, records the person-confirmed reason, drops queued delivery, marks the record `terminated`, and frees its slot and lease. Cancellation, EOF, a wrong worker or turn, a changed record, or changed liveness leaves the exception unapplied. Non-TTY, harness, worker-role, bulk orphan, and unattended invocations cannot take this path. Exercise a harness-marked caller attached to a TTY and verify that a same-numbered foreign process survives.",
+        "A6: Sync treats an active stamped record from the same identified machine and a different identified boot as gone. It emits one failure event, marks the worker `failed`, and releases the published lease. Reuse the old numeric PID on the new boot and verify that process receives no signal. A different machine, unreadable identity, or foreign namespace on the same boot supplies no reboot proof."
+      ],
+      "codename": "worker-lease-pid-namespace",
+      "dependencies": [
+        "0ef50bec-189e-47a8-8d62-e17b00054a65"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.66",
+      "node_key": "ab8c8fb1-7d73-4f65-affb-6b234761a708",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.66_worker-lease-pid-namespace_ab8c8fb1-7d73-4f65-affb-6b234761a708.md",
+      "sibling_order": 59,
+      "status": "Not Started",
+      "title": "Keep the worker lease when the observer cannot establish process death",
+      "touch_zones": [
+        "specy_road/orchestration/workers/worker_state.py",
+        "specy_road/orchestration/workers/worker_runner.py",
+        "specy_road/orchestration/workers/worker_process.py",
+        "specy_road/orchestration/workers/worker_reconcile.py",
+        "specy_road/orchestration/workers/worker_cli_sync.py",
+        "specy_road/orchestration/workers/worker_cli_render.py",
+        "specy_road/orchestration/workers/worker_orphans.py",
+        "specy_road/schemas/worker-record.schema.json",
+        "tests/flows/worker/test_worker_max_workers_global.py",
+        "tests/flows/worker/test_worker_stall_recovery.py",
+        "tests/flows/worker/test_worker_queue_message.py",
+        "tests/flows/worker/test_worker_resume_failed.py",
+        "tests/flows/worker/test_worker_handoff_writable.py",
+        "tests/flows/worker/test_worker_orphans.py",
+        "tests/flows/worker/test_worker_cli.py",
+        "tests/parity/workers/rows.py",
+        "tests/parity/workers/golden/",
+        "sr/work/implementation-summary-M16.8.66.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: Text `session list` shows the caller ID and its source, including with zero records. Cover a valid explicit environment value, POSIX SID, and PID fallback. If the fallback is SID 1, explain that independent sandboxes can share it. `session list --json` keeps its bare array on stdout and writes the caller diagnostic to stderr. `session end <peer>` continues to resolve the caller independently of the target.",
+        "A2: Follow the documented setup for two coordinators sharing a checkout, user, and visible SID. Across separate tool-call shells, `start`, `touch`, `list`, `check`, and `end` consistently use each assigned ID. Both records coexist. Each coordinator sees the peer's overlap, cannot end its live record, and can end its own.",
+        "A3: Feed representative Claude Code, Codex, and Cursor/Grok Build hook payloads to `session guard` under those IDs. The same peer-owned operation is denied through each adapter's native protocol. Check the effective ID from a fresh tool shell and from the hook environment. Use a deterministic equal-SID case everywhere and a real isolated pair where supported."
+      ],
+      "codename": "coordinator-presence-identity",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.67",
+      "node_key": "09733a4c-3006-4bca-9f86-7d5cd9c3159c",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.67_coordinator-presence-identity_09733a4c-3006-4bca-9f86-7d5cd9c3159c.md",
+      "sibling_order": 60,
+      "status": "Not Started",
+      "title": "Show the coordinator's presence ID and carry it across shells and hooks",
+      "touch_zones": [
+        "specy_road/orchestration/guard/session_presence.py",
+        "specy_road/bundled_scripts/session_cli.py",
+        "specy_road/templates/specyrd/hooks/README.md",
+        "tests/flows/worker/test_session_presence.py",
+        "tests/cli/test_session_guard.py",
+        "sr/work/implementation-summary-M16.8.67.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: After linked-worktree pickup, append a distinctive local coordinator section and delegate from main with no note. Text and JSON identify the actual launch artifact and its SHA-256. Its bytes hash to the worker record's `contract_hash`. The result explains that pickup edits were omitted, names both paths, and shows how to supply a note explicitly.",
+        "A2: `worker delegate <ID> --model <model> --note <file>` includes the note exactly once in the first-turn artifact before hashing and launch. Fake Codex and Claude harnesses consume the bytes on stdin. A fake Cursor/Grok harness follows the actual adapter-supplied path while restricted to the worker's tree. All receive the note on turn one. Cover a nested project root.",
+        "A3: `worker delegate <ID> --rework --note <file>` includes the note after accepted RCA guidance and before reviewer suggestions. A later rework at a different tip does not inherit it implicitly. An absent, unreadable, or empty explicitly named file refuses before replacing a worker or acquiring a lease.",
+        "A4: A retry against an active worker reports the original worker's actual input and digest. Different note bytes cannot silently change its contract. `--op-id` binds note content. `worker reconcile` still detects a genuine changed leaf contract and leaves a launch-note-only difference or unrelated integration drift clear.",
+        "A5: Update the worker guide's sync, process-identity, recovery, and `terminate` descriptions in docs/orchestration-workers.md, including the worker command table's `terminate` row. Describe `unknown`, same-machine reboot proof, and the person-only, named-turn, no-signal close for both stamped and unstamped unknown records, including a vanished launcher scope. Distinguish the record-only close from ordinary verified termination and bulk orphan cleanup. State which worker presence M16.8.70 retires."
+      ],
+      "codename": "executor-first-turn-note",
+      "dependencies": [
+        "ae8d0248-04b3-4d6d-8601-13c813954470"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.68",
+      "node_key": "92a3eb34-46b2-4e3f-b47a-031787f27c72",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.68_executor-first-turn-note_92a3eb34-46b2-4e3f-b47a-031787f27c72.md",
+      "sibling_order": 61,
+      "status": "Not Started",
+      "title": "Show the executor's first-turn input and include an explicit coordinator note",
+      "touch_zones": [
+        "specy_road/bundled_scripts/worker_cli.py",
+        "specy_road/bundled_scripts/worker_cli_delegate.py",
+        "specy_road/bundled_scripts/role_prompt.py",
+        "specy_road/orchestration/workers/worker_ops.py",
+        "specy_road/orchestration/role_prompt_rework.py",
+        "docs/orchestration-workers.md",
+        "tests/flows/worker/test_worker_cli.py",
+        "tests/flows/worker/test_worker_reconcile_contract.py",
+        "tests/parity/golden/help/specy-road__worker__delegate.txt",
+        "tests/parity/workers/golden/",
+        "sr/work/implementation-summary-M16.8.68.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: File an otherwise eligible positive review with one packet inspection and one command refused before execution. With the rerun policy off, status text and JSON show one inspection, one attempt, and zero executions. With the policy on, that evidence cannot satisfy the requirement. A refusal-only record also shows zero executions.",
+        "A2: An executed entry requires a command and integer exit code. Exit `0` and nonzero exits both establish execution. Status displays the code. Missing or invalid codes earn no execution credit. The reviewer still decides the verdict.",
+        "A3: Direct `review record`, ordinary delegated output, and Codex strict structured output accept the same evidence. Filing, status, and marking agree for M16.8.59's `pass` and the historical positive spelling. The rerun rule applies only to positive evidence. A `block` counts on its existing terms.",
+        "A4: Read historical string lists, including a signed record, without changing their bytes. Display them as legacy reviewer-reported evidence with execution unclassified. Under strict rerun policy, require fresh classified evidence. With the policy off, otherwise eligible history remains usable. Altering a signed classified kind or exit code invalidates its signature.",
+        "A5: Update docs/orchestration.md's `policy.reviewer_reruns_required` row to require at least one classified execution with a command and integer exit code. Keep the default `false` and explain reviewer attestation. Replace the bare `commands_rerun` list in the review-record example with valid classified evidence. The example, policy schemas, status categories, and legacy upgrade guidance must agree."
+      ],
+      "codename": "review-command-execution-evidence",
+      "dependencies": [
+        "181434e9-497e-4969-9329-3659d4fc0908",
+        "ae8d0248-04b3-4d6d-8601-13c813954470"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.69",
+      "node_key": "4eacacf0-f88f-4e65-9124-b19958f61cae",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.69_review-command-execution-evidence_4eacacf0-f88f-4e65-9124-b19958f61cae.md",
+      "sibling_order": 62,
+      "status": "Not Started",
+      "title": "Count executed reviewer commands separately from inspections and refused attempts",
+      "touch_zones": [
+        "specy_road/review_command_evidence.py",
+        "specy_road/review_gate.py",
+        "specy_road/review_answer.py",
+        "specy_road/review_record_write.py",
+        "specy_road/review_record_rules.py",
+        "specy_road/review_rejected.py",
+        "specy_road/bundled_scripts/review_cli.py",
+        "specy_road/schemas/review-record.schema.json",
+        "specy_road/templates/project/work/review-record.template.md",
+        "specy_road/templates/project/roadmap/orchestration.yaml",
+        "specy_road/templates/project/schemas/orchestration.schema.json",
+        "sr/schemas/orchestration.schema.json",
+        "docs/orchestration.md",
+        "docs/orchestration-review.md",
+        "docs/orchestration-reviewer-output.md",
+        "docs/upgrading.md",
+        "tests/flows/review/test_review_cli.py",
+        "tests/flows/review/test_review_evidence.py",
+        "tests/flows/review/test_review_record_rules.py",
+        "tests/flows/review/test_review_record_write.py",
+        "tests/flows/review/test_review_signing.py",
+        "tests/flows/review/test_review_strict_schema_removals.py",
+        "tests/unit/test_review_answer.py",
+        "tests/parity/review_gate/cases/gate_rows.yaml",
+        "tests/parity/review_gate/test_review_gate_decision_table.py",
+        "tests/parity/review_gate/records/",
+        "tests/parity/golden/packet/nested-PACKET.md",
+        "tests/parity/golden/packet/over-budget-PACKET.md",
+        "sr/work/implementation-summary-M16.8.69.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: Two coordinators delegate two fake workers sharing a presence store, user, and visible SID, including SID 1. Actual `session start`, `touch`, and `list` from fresh worker shells yield two stable worker presence IDs distinct from both coordinators. Each worker's guard detects its peer. A `touch` before the worker has registered cannot renew a coordinator's or peer's record. Verify that each worker's shell and hook both receive its broker ID.",
+        "A2: `worker terminate <W>` retires only that worker's presence in its recorded worktree. Cover ordinary termination with a PGID, ordinary termination after wrapper exit cleared the PGID, and M16.8.66's person-confirmed record-only close of an unknown turn. Both coordinators' and the other worker's records retain their contents. A refused or cancelled close preserves presence.",
+        "A3: `worker recover <W>` retires the stalled turn's presence after verified shutdown. The resumed turn can establish presence under the same stable worker identity. Refused shutdown preserves the original presence and the peer's record. Exercise equal SIDs through the recovery command.",
+        "A4: Historical worker and `<user>-s<pgid>` presence records remain readable. Preserve matching-worktree cleanup where the historical association is known. Leave ambiguous records in place. Coordinator-only shells retain M16.8.67's resolution. The shared `--agent` help and harness wiring describe the effective defaults and how to verify them."
+      ],
+      "codename": "worker-presence-identity",
+      "dependencies": [
+        "be18ba5d-8817-46c4-b290-97c4e45c1c09",
+        "ab8c8fb1-7d73-4f65-affb-6b234761a708",
+        "09733a4c-3006-4bca-9f86-7d5cd9c3159c"
+      ],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.70",
+      "node_key": "ae8d0248-04b3-4d6d-8601-13c813954470",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.70_worker-presence-identity_ae8d0248-04b3-4d6d-8601-13c813954470.md",
+      "sibling_order": 63,
+      "status": "Not Started",
+      "title": "Give each delegated worker its own presence ID and retire the correct session",
+      "touch_zones": [
+        "specy_road/orchestration/guard/session_presence.py",
+        "specy_road/bundled_scripts/session_cli.py",
+        "specy_road/orchestration/workers/worker_state.py",
+        "specy_road/orchestration/workers/worker_runner.py",
+        "specy_road/orchestration/workers/worker_ops.py",
+        "specy_road/orchestration/workers/worker_orphans.py",
+        "specy_road/schemas/worker-record.schema.json",
+        "tests/flows/worker/test_session_presence.py",
+        "tests/flows/worker/test_worker_stall_recovery.py",
+        "tests/cli/test_session_guard.py",
+        "docs/orchestration.md",
+        "tests/parity/golden/help/specy-road__session__check.txt",
+        "tests/parity/golden/help/specy-road__session__end.txt",
+        "tests/parity/golden/help/specy-road__session__guard.txt",
+        "tests/parity/golden/help/specy-road__session__start.txt",
+        "tests/parity/golden/help/specy-road__session__touch.txt",
+        "sr/work/implementation-summary-M16.8.70.md"
+      ],
+      "type": "task"
     }
   ]
 }
