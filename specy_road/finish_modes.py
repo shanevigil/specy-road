@@ -6,29 +6,35 @@ import argparse
 import shlex
 import sys
 from pathlib import Path
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 from specy_road.milestone_rollup_git import push_branch
-from specy_road.merged_branch import delete_merged_branch
+from specy_road.merged_branch import delete_merged_branch, merged_into
 from specy_road.finish_bookkeeping_undo import (
     BookkeepingSnapshot, UndoOutcome, one_line, undo_bookkeeping, undo_report,
 )
-from specy_road.finish_land_deterministic import codename_from_branch
+from specy_road.finish_land_deterministic import codename_from_branch, destination_registry
+from specy_road.errors import SpecyError
 from specy_road.runtime_paths import project_prefix
 from specy_road.finish_land_integration import (
     integration_worktree,
+    landing_destination,
     integration_worktree_problem,
-    tracking_ref_snapshot,
 )
 from specy_road.finish_land_local import land_on_integration
 from specy_road.finish_on_complete_override import OVERRIDE_FLAG, needs_override
-from specy_road.repo_ops import current_branch
+from specy_road.repo_ops import assert_working_tree_clean, current_branch
+from specy_road.review_target import full_sha
+from specy_road.operator_decision import committed_claim
 from specy_road.finish_work_artifacts import remove_main_checkout_pickup_files
 from specy_road.git_subprocess import git_ok
 from specy_road.git_workflow_config import should_cleanup_work_artifacts_on_finish
 from specy_road.on_complete_session import remove_on_complete_session
 from specy_road.registry_remote_overlay_merge import read_registry_at_ref
 from specy_road.workflow_prefs import LAND_LOCAL, root_land
+
+if TYPE_CHECKING:
+    from specy_road.feature_rm_registry import RetryCheck
 
 
 def print_finish_tail(
@@ -123,7 +129,7 @@ def landing_error_line(ib: str, err_msg: str) -> str:
 
 def _merge_retry_command(
     repo: Path | None, *, committed: bool, delete_branch: bool,
-    land_check_cmd: str | None, push_remote: str | None,
+    land_check_cmd: str | None, push_remote: str | None, no_milestone_rollup: bool = False,
 ) -> str:
     """Repeat the requested landing options after undo or a partial finish."""
     again = "specy-road finish-this-task"
@@ -132,6 +138,8 @@ def _merge_retry_command(
         again += " --on-complete merge"
     if override:
         again += f" {OVERRIDE_FLAG}"
+    if no_milestone_rollup:
+        again += " --no-milestone-rollup"
     if delete_branch:
         again += " --delete-branch"
     if land_check_cmd is not None:
@@ -144,6 +152,8 @@ def _merge_retry_command(
 def merge_landing_failed(
     ib: str, err_msg: str, *, delete_branch: bool = False, land_check_cmd: str | None = None,
     repo: Path | None = None, undo: UndoOutcome | None = None, push_remote: str | None = None,
+    branch: str | None = None, candidate: str | None = None, destination_ref: str | None = None,
+    node_id: str | None = None, no_milestone_rollup: bool = False,
 ) -> NoReturn:
     """Exit 1 after a failed merge landing, naming the re-run that retries it.
 
@@ -157,8 +167,22 @@ def merge_landing_failed(
     """
     again = _merge_retry_command(
         repo, committed=undo is None, delete_branch=delete_branch,
-        land_check_cmd=land_check_cmd, push_remote=push_remote,
+        land_check_cmd=land_check_cmd, push_remote=push_remote, no_milestone_rollup=no_milestone_rollup,
     )
+    if branch and node_id:
+        print(f"Feature candidate {branch} at {candidate}; destination {destination_ref}.",
+              file=sys.stderr)
+        if "conflict" in err_msg.lower() or "edits roadmap content" in err_msg:
+            if destination_ref.startswith("refs/remotes/"):
+                name, ref = destination_ref.removeprefix("refs/remotes/").split("/", 1)
+                print(f"Refresh {destination_ref} with `git fetch {shlex.quote(name)} "
+                      f"{shlex.quote(ref)}`.", file=sys.stderr)
+            print(f"On {branch}, run `git merge {shlex.quote(destination_ref)}`, resolve the "
+                  "reported paths, stage them and commit the resolution.", file=sys.stderr)
+        print(f"After committing a fix, file current evidence for each reviewer with "
+              f"`specy-road review record {node_id} --ref {shlex.quote(branch)} "
+              "--model MODEL --verdict approve --file NOTES.md`. "
+              f"Retry the landing with `{again}`.", file=sys.stderr)
     print(landing_error_line(ib, err_msg), file=sys.stderr)
     if undo is None:
         state = (f"run `{again}` again on this branch: the bookkeeping is already committed, so it "
@@ -383,47 +407,95 @@ def _publish_landed_feature(
     raise SystemExit(1)
 
 
+def _check_pending_claim(
+    repo: Path, branch: str, tip: str, finish: str, target: str,
+    node: dict, entry: dict, registration: str | None,
+) -> None:
+    """A descendant can land only while the destination still holds this registration."""
+    if merged_into(repo, finish, target):
+        raise ValueError(f"the finish {finish} already landed; {tip} adds later work")
+    claimed, pending, active_registration = committed_claim(repo, target, node, branch)
+    identity = ("codename", "started", "owner")
+    if (active_registration != registration or claimed.get("codename") != node["codename"]
+            or pending.get("node_key", node["node_key"]) != node["node_key"]
+            or any(pending.get(field) != entry.get(field) for field in identity)):
+        raise ValueError(f"the destination holds a different registration for {branch}")
+    from specy_road.feature_rm_registry import registry_claim_origin
+
+    if registry_claim_origin(repo, f"{finish}^", entry) != registry_claim_origin(repo, target, pending):
+        raise ValueError(f"{branch} and the destination do not share the original claim")
+
+
+def _retry_proof(
+    repo: Path, branch: str, node: dict, tip: str, target: str, ib: str,
+    remote: str, retry_check: RetryCheck | None, destination_rows: list[dict],
+    transition: tuple[str, dict, str | None],
+) -> None:
+    """Require the original registration and current review before landing a changed tip."""
+    finish, entry, registration = transition
+    has_claim = any(row.get("node_id") == node["id"] or row.get("branch") == branch
+                    for row in destination_rows)
+    if finish != tip or has_claim:
+        _check_pending_claim(repo, branch, tip, finish, target, node, entry, registration)
+    if finish != tip:
+        if retry_check is None:
+            raise ValueError("reviewing the changed candidate requires finish-this-task")
+        assert_working_tree_clean(repo, except_work=True)
+        retry_check(entry, node, ib, remote, tip=tip, destination=target)
+        if full_sha(repo, branch) != tip:
+            raise ValueError(f"{branch} moved while the candidate {tip} was being checked")
+
+
 def retry_merge_landing(
     repo: Path, *, branch: str, ib: str, remote: str, delete_branch: bool = False,
     land_check_cmd: str | None = None, push_remote: str | None = None,
+    retry_check: RetryCheck | None = None, no_milestone_rollup: bool = False,
 ) -> NoReturn:
-    """Land a branch whose finish bookkeeping is committed but whose merge failed.
+    """Prove the earlier finish and land its tip or a currently reviewed descendant."""
+    from specy_road.feature_rm_registry import finish_already_done_on_branch, original_finish
 
-    Only the finish commit itself -- the tip that removed this leaf's registry
-    row -- is landed: a commit added after it was never reviewed or checked.
-    ``--delete-branch`` on this re-run still deletes the branch once it is on
-    ``remote/ib``, including when an earlier run already got it there. Either
-    result then removes the main checkout's pickup files and, when this
-    checkout is still on ``branch`` and the branch was not deleted, prints the
-    switch guidance. This re-run has no ``--no-cleanup-work`` argument; the
-    yaml cleanup flag still applies. The node and that flag are read before
-    landing or ``--delete-branch`` can move this checkout off ``branch``.
-    """
-    from specy_road.feature_rm_registry import finish_already_done_on_branch
-
-    strict_push_preflight(repo, push_remote)
-    refuse_unless_finish_tip(repo, branch)
-    node_id = finish_already_done_on_branch(repo, branch)["id"]
+    node = finish_already_done_on_branch(repo, branch)
+    node_id = node["id"]
+    tip = full_sha(repo, branch)
+    ref, target = landing_destination(repo, ib, remote)
     cleanup = should_cleanup_work_artifacts_on_finish(repo, no_cleanup_work_cli=False)
-    local = root_land(repo) == LAND_LOCAL   # land: local fetches nothing and checks the local branch
-    tracking_before = None if local else tracking_ref_snapshot(repo, remote=remote, integration_branch=ib)
-    if not local:
-        fetched, error = git_ok(["fetch", "-q", remote, ib], repo)
-        if not fetched:
-            sys.exit(f"error: could not verify {remote}/{ib}: {error}")
-    target, where = (f"refs/heads/{ib}", f"local {ib}") if local else (f"refs/remotes/{remote}/{ib}", f"{ib} on {remote}")
-    if git_ok(["merge-base", "--is-ancestor", branch, target], repo)[0]:
+    local = root_land(repo) == LAND_LOCAL
+    where = f"local {ib}" if local else f"{ib} on {remote}"
+    again = _merge_retry_command(repo, committed=True, delete_branch=delete_branch,
+                                 land_check_cmd=land_check_cmd, push_remote=push_remote,
+                                 no_milestone_rollup=no_milestone_rollup)
+    try:
+        strict_push_preflight(repo, push_remote)
+        if not target or not tip:
+            raise ValueError(f"cannot resolve the feature or the destination {ref}")
+        registry = destination_registry(repo, target) or {}
+        published = target if local or ref.startswith("refs/remotes/") else _remote_tip(repo, remote, ib)
+        already_landed = merged_into(repo, tip, published)
+        transition = original_finish(repo, branch, tip, node)
+        if not already_landed:
+            merge_landing_preflight(repo, ib)
+            _retry_proof(repo, branch, node, tip, target, ib, remote, retry_check,
+                         registry.get("entries") or [], transition)
+    except (ValueError, SpecyError, SystemExit) as exc:
+        detail = str(exc) if not isinstance(exc, SystemExit) or isinstance(exc.code, str) else ""
+        print(f"error: cannot land {branch} candidate {tip} on {ref} ({target}): {detail}. "
+              f"Inspect the finish and registration; new commits need review. "
+              f"Run `specy-road review status {node_id} --ref {shlex.quote(branch)}`, "
+              f"then `{again}`.", file=sys.stderr)
+        raise SystemExit(1) from exc
+    if already_landed:
         done = "" if delete_branch or push_remote else "; nothing to do"
         err_msg, outcome = "", f"{branch} is already merged into {where}{done}"
     else:
         ok, err_msg, outcome = land_on_integration(
             repo, remote=remote, ib=ib, branch=branch, land_check_cmd=land_check_cmd,
-            tracking_before=tracking_before,
+            feature_sha=tip, bookkeeping_sha=transition[0], destination_sha=target,
         )
         if not ok:
             merge_landing_failed(
                 ib, err_msg, delete_branch=delete_branch, land_check_cmd=land_check_cmd,
-                repo=repo, push_remote=push_remote,
+                repo=repo, push_remote=push_remote, branch=branch, candidate=tip,
+                destination_ref=ref, node_id=node_id, no_milestone_rollup=no_milestone_rollup,
             )
     if err_msg:
         print(err_msg, file=sys.stderr)
@@ -438,14 +510,33 @@ def retry_merge_landing(
 
 def _land_reporting_errors(
     repo: Path, *, on_mode: str, remote: str, ib: str, branch: str, land_check_cmd: str | None,
+    destination_sha: str | None = None,
 ) -> tuple[bool, str, str]:
     """:func:`land_on_integration`; in merge mode an exception becomes a failure to undo and report."""
     try:
-        return land_on_integration(repo, remote=remote, ib=ib, branch=branch, land_check_cmd=land_check_cmd)
+        options = {"destination_sha": destination_sha} if destination_sha else {}
+        return land_on_integration(repo, remote=remote, ib=ib, branch=branch,
+                                   land_check_cmd=land_check_cmd, **options)
     except Exception as e:  # noqa: BLE001 -- merge mode must still undo its bookkeeping and report
         if on_mode != "merge":
             raise
         return False, f"{type(e).__name__}: {e}", ""
+
+
+def _undo_failed_landing(
+    repo: Path, args: argparse.Namespace, branch: str, ib: str,
+    node_id: str, err_msg: str, undo: BookkeepingSnapshot | None,
+) -> NoReturn:
+    """Restore the feature before printing recovery advice for the original candidate."""
+    merge_landing_failed(
+        ib, err_msg, delete_branch=args.delete_branch,
+        land_check_cmd=args.land_check_cmd, repo=repo,
+        undo=None if undo is None else undo_bookkeeping(repo, undo),
+        push_remote=args.remote if args.push else None, branch=branch, node_id=node_id,
+        candidate=undo.pre_sha if undo else full_sha(repo, branch),
+        destination_ref=getattr(args, "destination_ref", None) or ib,
+        no_milestone_rollup=getattr(args, "no_milestone_rollup", False),
+    )
 
 
 def apply_on_complete_mode(
@@ -489,7 +580,7 @@ def apply_on_complete_mode(
 
     ok, err_msg, done_msg = _land_reporting_errors(
         repo, on_mode=on_mode, remote=gw_remote, ib=ib, branch=branch,
-        land_check_cmd=args.land_check_cmd,
+        land_check_cmd=args.land_check_cmd, destination_sha=getattr(args, "destination_sha", None),
     )
     if ok:
         if err_msg:
@@ -502,12 +593,7 @@ def apply_on_complete_mode(
     if on_mode == "merge":
         # F-012: --on-complete merge means MERGE. Do NOT print PR
         # instructions as a fallback — that's exactly the bug being fixed.
-        merge_landing_failed(
-            ib, err_msg, delete_branch=args.delete_branch,
-            land_check_cmd=args.land_check_cmd, repo=repo,
-            undo=None if undo is None else undo_bookkeeping(repo, undo),
-            push_remote=args.remote if args.push else None,
-        )
+        _undo_failed_landing(repo, args, branch, ib, node_id, err_msg, undo)
 
     print(landing_error_line(ib, err_msg), file=sys.stderr)   # M15.40: after the check output
     # on_mode == "auto": fall back to PR tail only here.
