@@ -152,11 +152,15 @@ def leaf_offer(c: TestClient) -> dict:
 
 def approve(c: TestClient, offer: dict, words: str = "false alarm", code: str | None = CODE):
     """Post an approval of the offer."""
+    node_id = offer["id"]
+    groups = c.get("/api/grind-status", params={"until": node_id}).json()["groups"]
+    digest = next((g["member_digests"][node_id] for g in groups if node_id in g.get("member_digests", {})), None)
     body = {
         "kind": "approve-over-block",
-        "node_id": "M1.1",
+        "node_id": node_id,
         "commit": offer["commit"],
         "settles": offer["settles"],
+        "expect": digest,
         "words": words,
     }
     headers = {DECISION_CODE_HEADER: code} if code else {}
@@ -165,7 +169,10 @@ def approve(c: TestClient, offer: dict, words: str = "false alarm", code: str | 
 
 def answer(c: TestClient, eid: str, option: str | None, words: str, code: str | None = CODE):
     """Post an answer to one decision."""
-    body = {"kind": "answer", "id": eid, "option": option, "words": words}
+    report = c.get("/api/grind-status", params={"until": "M1.1"}).json()
+    entries = report["decisions"]["ledger"]
+    digest = next((e.get("request_digest") for e in entries if e["id"] == eid), None)
+    body = {"kind": "answer", "id": eid, "option": option, "words": words, "expect": digest}
     headers = {DECISION_CODE_HEADER: code} if code else {}
     return c.post("/api/pm-decisions", json=body, headers=headers)
 

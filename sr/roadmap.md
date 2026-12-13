@@ -125,7 +125,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.49` | Publish feature after strict landing | task | Agentic-led | Complete |
 | `M16.8.50` | One handoff and batch settlement | task | Agentic-led | Complete |
 | `M16.8.51` | Compare the reviewed and integration contract | task | Agentic-led | Complete |
-| `M16.8.52` | PM approval handoff | task | Agentic-led | Not Started |
+| `M16.8.52` | PM approval handoff | task | Agentic-led | Complete |
 | `M16.8.53` | Re-roster incidental human fixtures | task | Agentic-led | Complete |
 | `M16.8.54` | Identify hand-filed agent evidence and reserve review for agents | task | Agentic-led | Complete |
 | `M16.8.55` | Upgrade preserves committed implementation summaries | task | Agentic-led | Complete |
@@ -143,6 +143,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.68` | Show the executor's first-turn input and include an explicit coordinator note | task | Agentic-led | Not Started |
 | `M16.8.69` | Count executed reviewer commands separately from inspections and refused attempts | task | Agentic-led | Not Started |
 | `M16.8.70` | Give each delegated worker its own presence ID and retire the correct session | task | Agentic-led | Not Started |
+| `M16.8.71` | Approve selected implementations from any project checkout | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |

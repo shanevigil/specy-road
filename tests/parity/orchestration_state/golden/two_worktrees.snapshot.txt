@@ -58,6 +58,11 @@ exit: 0
       "gate": {
         "state": "waiting",
         "approvals": 0,
+        "need": 1,
+        "problems": [
+          "need 1 approvals at this commit, have 0"
+        ],
+        "settlements": [],
         "blocks": 0,
         "fresh_for_head": true
       },
