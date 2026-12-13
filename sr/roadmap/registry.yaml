@@ -276,6 +276,8 @@ entries:
       - gui/pm-gantt/src/pmDecision.test.ts
       - specy_road/bundled_scripts/upgrade.py
       - tests/sandbox/pm_gui_orchestration/sandbox_setup.py
+      - specy_road/bundled_scripts/refresh_schemas.py
+      - specy_road/finish_pr_merge.py
     started: '2026-12-11'
     owner: savigil
     implementation_review: pending
