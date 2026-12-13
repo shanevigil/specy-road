@@ -433,6 +433,7 @@ Do not pick these up.
 
 - `M16.8.52` on `feature/rm-pm-approval-handoff` since 2026-12-13
 - `M16.8.57` on `feature/rm-pin-review-rules-only` since 2026-12-13
+- `M16.8.59` on `feature/rm-verdict-pass-block` since 2026-12-13
 - `M16.8.63` on `feature/rm-retry-reviewed-finish` since 2026-12-13
 - `M16.8.64` on `feature/rm-guidance-bypass-routing` since 2026-12-13
 - `M16.8.70` on `feature/rm-worker-presence-identity` since 2026-12-13
