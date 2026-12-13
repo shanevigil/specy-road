@@ -56,6 +56,7 @@ entries:
       - tests/flows/review/test_sibling_repo_approvals.py
       - tests/repo/test_enforced_rules_pointers.py
       - tests/flows/registry/test_integrity_gate.py
+      - specy_road/bundled_scripts/grind_session_args.py
     started: '2026-12-12'
     owner: savigil
     implementation_review: pending

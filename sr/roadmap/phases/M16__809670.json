@@ -78,7 +78,8 @@
         "suggested_prompts/bootstrap-roadmap.md",
         "tests/flows/review/test_sibling_repo_approvals.py",
         "tests/repo/test_enforced_rules_pointers.py",
-        "tests/flows/registry/test_integrity_gate.py"
+        "tests/flows/registry/test_integrity_gate.py",
+        "specy_road/bundled_scripts/grind_session_args.py"
       ],
       "type": "task"
     },
