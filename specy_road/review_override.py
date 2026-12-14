@@ -61,7 +61,7 @@ from specy_road.review_policy_pin import policy_digest, policy_source
 from specy_road.review_target import full_sha, is_mark_stamp
 from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref, merge_reconciliation_problem
 from specy_road.runtime_paths import project_prefix, rebase_to_project
-from specy_road.sibling_repos import Sibling, sibling_repos
+from specy_road.sibling_repos import Sibling, sibling_problem, sibling_repos
 from specy_road.text_sections import find_section, review_tier
 
 if TYPE_CHECKING:   # review_gate imports this module
@@ -753,24 +753,29 @@ def _refuse_carry(result: Any, review: ReviewFile, why: str) -> bool:
     return False
 
 
+def _exact_commit_counts(result: Any, root: Path, review: ReviewFile) -> bool:
+    if review.verdict != "pass":
+        return True
+    if why := sibling_problem(root, result.sibling_zones(root), review.data, project_of(review.path)):
+        review.stale_reason = why
+        return _refuse_carry(result, review, why)
+    return True
+
+
 def count_at_later_commit(result: Any, repo_root: Path, node: dict[str, Any],
                           review: ReviewFile) -> bool:
     """False when ``review`` is stale at ``result.commit`` (appended to ``result.stale``).
 
-    A record's ``sibling_heads`` is checked first, on every path: the current sibling map (which
-    siblings, and each one's HEAD, all clean) must equal it exactly, whether or not the root commit
-    moved; a record without the field is not checked. While a sibling repository exists
-    (:mod:`specy_road.sibling_repos`) the bookkeeping carry never applies. Review records ask for
-    the wider carry; a reason string from it is listed the same way. Each refusal's reason is listed
-    in ``result.carry_refused`` for :func:`policy_line`.
+    At the reviewed commit only a positive record depends on covered siblings. A later
+    candidate retains the full-map check and the evaluating checkout's sibling veto.
     """
     siblings, sha = _siblings(result, repo_root), review_commit(result, repo_root, review)
     if sha is None:
         return _refuse_carry(result, review, "re-review the commit under review")
+    if sha == result.commit:
+        return _exact_commit_counts(result, repo_root, review)
     if why := heads_problem(review.data.get("sibling_heads"), siblings):
         return _refuse_carry(result, review, why)
-    if sha == result.commit:
-        return True
     carried = only_planning_or_review_bookkeeping_since(repo_root, node, sha, result.commit,
                                                         records=True, integration_oid=result.integration_oid)
     if carried is True:

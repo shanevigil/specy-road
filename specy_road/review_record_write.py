@@ -305,12 +305,12 @@ def close_review_run(repo_root: Path, t: ReviewTarget, model: str, run: dict[str
 
 
 def _review_record(root: Path, node_id: str, model: str, verdict: str, notes: Path, ref: str | None,
-                   launch_mode: str | None, sign_key: Path | None) -> tuple[int, str]:
+                   launch_mode: str | None, sign_key: Path | None, cwd: Path | None) -> tuple[int, str]:
     """``review record`` itself, its output captured (a ``--json`` caller owns stdout); ``sign_key`` as its
     ``--sign-key``."""
     from specy_road.bundled_scripts.review_cli import cmd_review_record   # deferred: review_cli imports this module's callers
     ns = argparse.Namespace(node_id=node_id, model=model, verdict=verdict, file=str(notes), ref=ref,
-                            launch_mode=launch_mode, sign_key=sign_key, repo_root=root)
+                            launch_mode=launch_mode, sign_key=sign_key, repo_root=root, evidence_cwd=cwd)
     buf = io.StringIO()
     with redirect_stdout(buf), redirect_stderr(buf):
         rc = cmd_review_record(ns)
@@ -320,7 +320,7 @@ def _review_record(root: Path, node_id: str, model: str, verdict: str, notes: Pa
 def file_review(root: Path, node_id: str, model: str, reviews: Path, *, answer: dict[str, Any] | Rerun | ToolkitFault,
                 before: Snapshot, after: Snapshot, ref: str | None = None,
                 launch_mode: str | None = None, sign_key: Path | None = None,
-                model_check: tuple[str | None, Check] | None = None) -> Outcome:
+                model_check: tuple[str | None, Check] | None = None, cwd: Path | None = None) -> Outcome:
     """The run's outcome (module docstring); ``answer`` is :func:`final_answer`'s, ``before`` and ``after`` the
     :func:`snapshot` either side of the run; ``sign_key``: ``review record --sign-key``, for ``policy.signed_reviews``;
     ``model_check``: the harness's reported model and :func:`~specy_road.review_model_check.check`'s result, filed as
@@ -343,7 +343,7 @@ def file_review(root: Path, node_id: str, model: str, reviews: Path, *, answer: 
         record["model_mismatch"] = True
     notes = reviews / f"notes-{model}.md"
     replace_file(notes, render_front_matter(record, "\n" + answer["notes"].strip() + "\n"))   # never through a link
-    rc, said = _review_record(root, node_id, model, record["verdict"], notes, ref, launch_mode, sign_key)
+    rc, said = _review_record(root, node_id, model, record["verdict"], notes, ref, launch_mode, sign_key, cwd)
     if rc != 0:
         return Outcome("rerun", refusal_summary(said, node_id, model), refusal=said)
     return Outcome("recorded", "", review_path(root, node_id, model))
@@ -538,7 +538,7 @@ def _filed_turn(launch: Any, adapter: Any, root: Path, model: str, reviews: Path
     answer = final_answer(adapter, text, output)
     outcome = file_review(
         root, reviews.name, model, reviews, answer=answer, before=before,
-        after=snapshot(cwd, reviews, model, before), ref=ref,
+        after=snapshot(cwd, reviews, model, before), ref=ref, cwd=cwd,
         launch_mode=launch.launch_mode, sign_key=sign_key, model_check=(reported, state))
     return rc, outcome, text
 

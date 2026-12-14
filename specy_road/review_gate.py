@@ -153,6 +153,15 @@ class GateResult:
     settlement_approval: dict | None = None
     shortfall_settled: bool = False   # an honoured operator decision names the approval shortfall
 
+    reviewed_node: dict | None = None
+    _review_zones: list[str] | None = None
+
+    def sibling_zones(self, root: Path) -> list[str]:
+        """Read committed zones once, only when a positive sibling check needs them."""
+        if self._review_zones is None:
+            self._review_zones = _review_zones_at(root, self.reviewed_node, self.commit)
+        return self._review_zones
+
     @property
     def approval_count(self) -> int:
         return (len({a.family for a in self.approvals}) if self.distinct_families
@@ -173,6 +182,11 @@ class GateResult:
                 + (CARRY_NOTE if self.bookkeeping_carry else "")
                 + "".join(f"; {a}" for a in self.accepted))
 
+    def stale_reason(self, path: Path) -> str | None:
+        """The gate's currency decision for the record displayed at this path."""
+        return next((r.stale_reason or "not the commit under review"
+                     for r in self.stale if r.path == path), None)
+
     def problems(self) -> list[str]:
         out = []
         if self.config_error:
@@ -182,6 +196,9 @@ class GateResult:
         for b in self.blocks:
             out.append(f"{b.review.path.name}: {b.model} blocks this commit")
         for r in self.stale:
+            if r.stale_reason:
+                out.append(f"{r.path.name}: {r.stale_reason}")
+                continue
             out.append(f"{r.path.name}: reviewed {r.data.get('commit')}, not the current commit "
                        "— re-review")
         for r in self.invalid:
@@ -390,11 +407,23 @@ def fix_of_for(repo_root: Path, node: dict[str, Any], ready: ReviewFile | None,
 def zones_at(repo_root: Path, node: dict[str, Any], commit: str) -> list[str]:
     """The leaf's touch zones as committed at ``commit``: the registry claim's, else the node's
     own."""
-    claim = next((e for e in _committed_yaml(repo_root, commit, REGISTRY_REL).get("entries") or []
-                  if isinstance(e, dict) and e.get("node_id") == node["id"]), None) or {}
-    zones = (claim.get("touch_zones")
-             or (node_at(repo_root, node["id"], commit) or {}).get("touch_zones"))
-    return _clean(zones)
+    claimed = _claim_zones_at(repo_root, node, commit)
+    own = node_at(repo_root, node["id"], commit) or {}
+    return _clean(claimed or own.get("touch_zones"))
+
+
+def _claim_zones_at(repo_root: Path, node: dict, commit: str) -> list[str]:
+    entries = _committed_yaml(repo_root, commit, REGISTRY_REL).get("entries") or []
+    claim = next((row for row in entries if isinstance(row, dict) and row.get("node_id") == node["id"]), {})
+    return claim.get("touch_zones") or []
+
+
+def _review_zones_at(repo_root: Path, reviewed: dict | None, commit: str | None) -> list[str]:
+    """Both the registry claim and the keyed node are read at the reviewed commit."""
+    if not reviewed or not commit:
+        return []
+    claimed = _claim_zones_at(repo_root, reviewed, commit)
+    return list(dict.fromkeys(_clean(claimed) + _clean(reviewed.get("touch_zones"))))
 
 
 def _fix_range_problem(repo_root: Path, node: dict[str, Any], fix: FixOf) -> str | None:
@@ -526,6 +555,7 @@ def evaluate_gate(repo_root: Path, node: dict[str, Any], commit: str | None, *,
                         distinct_families=bool(policy["reviewers_distinct_families"]),
                         config_error=err, config=config, integration_oid=ref, integration_ref=source)
     contract = compare_contract(repo_root, node, result.commit, ref)
+    result.reviewed_node = contract.reviewed
     result.contract_problem = contract.hold(repo_root)
     node = {**node, "acceptance": (contract.reviewed or {}).get("acceptance", [])}
     # a record name spanning families, or an unreadable READY: gate closed
