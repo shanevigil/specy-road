@@ -172,6 +172,7 @@ def _policy_replay_matches(root, oid, entries, entry, replay, quoted):
             current["effect"] = original["effect"]
         if raw_policy_digest(root, approval["observed_oid"])[0] != raw_policy_digest(root, oid)[0]:
             current["material"]["eligibility"] = original["material"]["eligibility"]
+    # Older terminal receipts bound the first five consequences, before candidate and findings.
     if (not quoted and entry["channel"] == "terminal"
             and all(len(item["material"]["consequences"]) == 5 for item in previous["items"])):
         for item in replay["items"]:
