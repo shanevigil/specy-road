@@ -73,6 +73,7 @@ from specy_road.orchestration_config import (
 from specy_road.operator_decision import compare_contract
 from specy_road.orchestration_pinned import pinned_config, pinned_profile_for_entry
 from specy_road.registry_yaml import read_registry, registry_path
+from specy_road.review_command_evidence import missing_execution
 from specy_road.review_defer_rules import apply_deferrals
 from specy_road.review_files import (
     PACKET_NAME, REVIEWS_REL, ReviewFile, agent_record, canonical_verdict,
@@ -222,9 +223,8 @@ def _signature_problem(config: dict[str, Any], model: str, review: ReviewFile) -
 
 def rerun_problem(policy: dict[str, Any], data: dict[str, Any]) -> str | None:
     """Why a passing review without a re-run does not count under ``reviewer_reruns_required``."""
-    if (policy.get("reviewer_reruns_required") and canonical_verdict(data.get("verdict")) == "pass"
-            and not data.get("commands_rerun")):
-        return "passed without re-running a command (policy.reviewer_reruns_required)"
+    if policy.get("reviewer_reruns_required") and canonical_verdict(data.get("verdict")) == "pass":
+        return missing_execution(data)
     return None
 
 

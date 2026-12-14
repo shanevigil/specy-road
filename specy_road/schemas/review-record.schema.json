@@ -37,7 +37,44 @@
         "test_integrity": { "$ref": "#/$defs/notes" }
       }
     },
-    "commands_rerun": { "$ref": "#/$defs/notes", "description": "Commands the reviewer ran independently." },
+    "command_evidence": {
+      "type": "array",
+      "description": "Reviewer-attested inspections, refused command attempts and executed commands. Record the integer exit code even when a command fails.",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "description"],
+            "properties": {
+              "kind": {"type": "string", "enum": ["inspection"]},
+              "description": {"type": "string", "pattern": "\\S"}
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "command", "reason"],
+            "properties": {
+              "kind": {"type": "string", "enum": ["attempted"]},
+              "command": {"type": "string", "pattern": "\\S"},
+              "reason": {"type": "string", "pattern": "\\S"}
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "command", "exit_code"],
+            "properties": {
+              "kind": {"type": "string", "enum": ["executed"]},
+              "command": {"type": "string", "pattern": "\\S"},
+              "exit_code": {"type": "integer"}
+            }
+          }
+        ]
+      }
+    },
+    "commands_rerun": { "$ref": "#/$defs/notes", "description": "Legacy reviewer-reported evidence. Execution is unclassified." },
     "verify_pre_existing": {
       "$ref": "#/$defs/notes",
       "description": "Verifier commands from the READY file that the reviewer claims already fail on the integration branch. Only passing records count, and a claim clears a failing READY verifier only after `specy-road review check-pre-existing` ran the command twice on the integration tip, both runs exited non-zero, and that tip is still current (work/reviews/<NODE_ID>/PRE-EXISTING.md)."

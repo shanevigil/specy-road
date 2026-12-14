@@ -13,7 +13,11 @@ verdict: pass
 commit: "the packet's 'Commit under review'"
 acceptance: {A1: pass, A2: pass}
 findings: {correctness: [], regression: [], boundary: [], test_integrity: []}
-commands_rerun: []
+command_evidence: []
+# Replace [] with the entries you can attest to, for example:
+#   - {kind: inspection, description: "Read the packet diff"}
+#   - {kind: attempted, command: "pytest -q", reason: "Shell refused the launch"}
+#   - {kind: executed, command: "pytest -q", exit_code: 1}
 # verify_pre_existing: [pytest -q tests/foo.py]   # optional: READY verifiers already failing on the integration branch
 # For an impossible leaf criterion, block, mark the item fail and add a quoted
 # "owner-decision A2: <specific reason>" alongside any implementation findings.

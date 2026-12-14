@@ -435,6 +435,17 @@ rows:
     branch: ineligible
     roster: team
     policy: {reviewer_reruns_required: true}
+    steps: [{review: {model: opus, fields: {command_evidence: [{kind: executed, command: pytest, exit_code: 0}]}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: reruns-required-legacy-unclassified
+    branch: ineligible
+    roster: team
+    policy: {reviewer_reruns_required: true}
+    steps: [{review: {model: opus, fields: {commands_rerun: [pytest -q]}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: reruns-off-legacy-unclassified
+    branch: ineligible
+    roster: team
     steps: [{review: {model: opus, fields: {commands_rerun: [pytest -q]}}}]
     expect: {passed: true, approvals: 1, problems: 0}
 

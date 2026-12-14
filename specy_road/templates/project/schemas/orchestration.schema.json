@@ -100,7 +100,7 @@
         },
         "reviewer_reruns_required": {
           "type": "boolean",
-          "description": "When true, a passing review record counts only if its commands_rerun lists at least one command the reviewer re-ran. A block is never affected. An operator decision is separate from the agent’s review record. Default false."
+          "description": "When true, a passing review record counts only if the reviewer attests to at least one executed command in command_evidence with a command and integer exit_code. A block is never affected. An operator decision is separate from the agent’s review record. Default false."
         },
         "max_workers": {
           "type": "integer",

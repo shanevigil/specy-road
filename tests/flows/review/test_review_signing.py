@@ -49,11 +49,16 @@ def _record(repo: Path, model: str, **kw) -> dict:
 def test_sign_and_verify_round_trip_and_tamper(tmp_path: Path) -> None:
     key, pub = key_fn(tmp_path, "opus")
     data = {"node_id": "M1.1", "model": "opus", "verdict": "approve", "commit": "abc1234", "family": "ignored"}
+    entry = {"kind": "executed", "command": "pytest", "exit_code": 0}
+    data["command_evidence"] = [entry]
     sig = rs.sign(data, key)
     assert rs.verify(data, sig, pub, "opus") == (True, "")
     assert rs.verify({**data, "family": "anthropic", "independence": "same-family"}, sig, pub, "opus")[0]  # CLI-added fields excluded
     ok, why = rs.verify({**data, "verdict": "block"}, sig, pub, "opus")
     assert not ok and why
+    for mutation in ({"kind": "attempted"}, {"exit_code": 7}):
+        altered = {**data, "command_evidence": [{**entry, **mutation}]}
+        assert not rs.verify(altered, sig, pub, "opus")[0]
     _other, other_pub = key_fn(tmp_path, "sol")
     assert not rs.verify(data, sig, other_pub, "opus")[0]              # wrong key
     assert not rs.verify(data, "not base64!", pub, "opus")[0]
@@ -93,10 +98,13 @@ def test_gate_requires_a_verifying_signature_when_policy_says_so(tmp_path: Path)
     assert not g.passed and "does not verify" in g.ineligible[0][1]
 
 
+@pytest.mark.parametrize("strict", [False, True])
 def test_rerender_signed_record_without_toolkit_version_keeps_signature(
-        tmp_path: Path, capsys) -> None:
+        tmp_path: Path, capsys, strict: bool) -> None:
     key, pub = key_fn(tmp_path, "opus")
-    repo = make_review_repo(tmp_path, orchestration=roster_fn(pub, signed=False))
+    policy = f"policy: {{reviewer_reruns_required: {str(strict).lower()}, "
+    config = roster_fn(pub, signed=False).replace("policy: {", policy)
+    repo = make_review_repo(tmp_path, orchestration=config)
     from specy_road.review_files import render_front_matter
 
     data = {
@@ -105,6 +113,7 @@ def test_rerender_signed_record_without_toolkit_version_keeps_signature(
         "date": "2026-10-26",
         "verdict": "approve",
         "commit": git(repo, "rev-parse", "HEAD"),
+        "commands_rerun": ["pytest -q"],
         "acceptance": {"A1": "pass", "A2": "n/a"},
         "findings": {"correctness": [], "regression": [], "boundary": [], "test_integrity": []},
         "fresh_session": True,
@@ -133,9 +142,12 @@ def test_rerender_signed_record_without_toolkit_version_keeps_signature(
     original = path.read_bytes()
     message = git(repo, "show", "-s", "--format=%B", "legacy-mark")
     assert trailer in message
-    assert _cli("review", "status", "M1.1", "--json", "--repo-root", str(repo)) == 0
+    assert _cli("review", "status", "M1.1", "--json", "--repo-root", str(repo)) == int(strict)
     assert not capsys.readouterr().err
-    assert evaluate_gate(repo, NODE, data["commit"]).passed
+    assert _cli("review", "status", "M1.1", "--repo-root", str(repo)) == int(strict)
+    output = capsys.readouterr().out.lower()
+    assert "legacy" in output and "unclassified" in output and "pytest -q" in output
+    assert evaluate_gate(repo, NODE, data["commit"]).passed is (not strict)
     assert run_upgrade(repo) == 0
     assert path.read_bytes() == history.read_bytes() == original
     assert git(repo, "show", "-s", "--format=%B", "legacy-mark") == message
