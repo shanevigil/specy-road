@@ -321,7 +321,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.70_worker-presence-identity_ae8d0248-04b3-4d6d-8601-13c813954470.md",
       "sibling_order": 63,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Give each delegated worker its own presence ID and retire the correct session",
       "touch_zones": [
         "specy_road/orchestration/guard/session_presence.py",
