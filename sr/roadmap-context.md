@@ -435,6 +435,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
+- `M16.8.65` on `feature/rm-sibling-heads-come-from-the-reviewed-checkout` since 2026-12-14
 - `M16.8.68` on `feature/rm-executor-first-turn-note` since 2026-12-14
 
 ## Quality by area
