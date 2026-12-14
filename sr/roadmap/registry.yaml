@@ -50,7 +50,8 @@ entries:
       - specy_road/finish_land_roadmap_graph.py
     started: '2026-12-13'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-14T04:14:00+00:00'
   - codename: guidance-bypass-routing
     node_id: M16.8.64
     branch: feature/rm-guidance-bypass-routing
