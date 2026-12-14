@@ -31,27 +31,6 @@ entries:
     started: '2026-12-13'
     owner: savigil
     implementation_review: pending
-  - codename: retry-reviewed-finish
-    node_id: M16.8.63
-    branch: feature/rm-retry-reviewed-finish
-    touch_zones:
-      - specy_road/bundled_scripts/finish_task.py
-      - specy_road/feature_rm_registry.py
-      - specy_road/finish_modes.py
-      - specy_road/finish_land_local.py
-      - specy_road/finish_land_integration.py
-      - specy_road/finish_land_deterministic.py
-      - tests/flows/finish/test_finish_merge_mode.py
-      - tests/flows/finish/test_finish_land_deterministic.py
-      - tests/flows/finish/test_finish_merge_failure_undo.py
-      - tests/flows/release/test_prerelease_s2.py
-      - tests/flows/release/test_prerelease_s5.py
-      - docs/dev-workflow.md
-      - specy_road/finish_land_roadmap_graph.py
-    started: '2026-12-13'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-14T04:14:00+00:00'
   - codename: guidance-bypass-routing
     node_id: M16.8.64
     branch: feature/rm-guidance-bypass-routing
