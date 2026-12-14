@@ -451,7 +451,16 @@ def retry_merge_landing(
     land_check_cmd: str | None = None, push_remote: str | None = None,
     retry_check: RetryCheck | None = None, no_milestone_rollup: bool = False,
 ) -> NoReturn:
-    """Prove the earlier finish and land its tip or a currently reviewed descendant."""
+    """Prove the earlier finish and land its tip or a currently reviewed descendant.
+
+    Once the tip has landed on the selected destination, ``--delete-branch``
+    requests branch deletion even if an earlier run already landed that tip.
+    In either case, the YAML cleanup setting controls removal of the main
+    checkout's pickup files. This retry has no ``--no-cleanup-work`` override.
+    Read the node and cleanup setting on the feature branch before landing or
+    deletion can switch the checkout. If deletion was not requested and the
+    checkout still holds the feature branch, print the switch guidance.
+    """
     from specy_road.feature_rm_registry import finish_already_done_on_branch, original_finish
 
     node = finish_already_done_on_branch(repo, branch)
