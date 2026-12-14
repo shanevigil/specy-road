@@ -95,8 +95,7 @@ that follows is the wrapper's.
 
 A roster entry names its harness; `delegate` refuses a model without the
 executor role, outside its availability, or that may not process the leaf's
-sensitivity (the same rules as `orchestrate plan`). While `policy.signed_reviews`
-is on it also refuses an entry whose model's profile records guidance bypass
+sensitivity (the same rules as `orchestrate plan`). It also refuses an entry whose model's profile records guidance bypass
 (the shipped one: **composer-2.5**, a finding about that model, not the Grok Build
 harness) unless the committed entry sets `allow_guidance_bypass_model: true`:
 before the preflight and the harness, for chores, `message` and `resume` too.
@@ -705,19 +704,20 @@ the model was seen going around specy-road's guidance. The shipped flag is on **
 (its alias `composer-2.5-fast` too), from the 2026-11-05/06 replay through Grok Build; it is a finding
 about that model, not about the Grok Build harness, and `composer-2` is not flagged.
 
-While `policy.signed_reviews` is on, an entry is flagged when any model it can launch (its profile's
+With either signing setting, an entry is flagged when any model it can launch (its profile's
 `api_id` or alias, `harness_model`, the roster id, or a literal `--model` / `-m` in `channels.cli`,
 `cli_resume` or the profile's `access.cli`) matches a flagged profile on the integration branch or in
 the bundled set; a project or branch copy
 without the field does not clear it, and the committed copy of the entry's profile names its model even
-when the working tree's copy differs. A git or file read that fails while reading those profiles
-refuses the entry rather than reading as "not flagged"; a committed profile whose front matter does not
-parse flags nothing and is refused as an invalid profile wherever it is routed. A flagged entry is excluded from the executor and reviewer roles
+when the working tree's copy differs. A failed pinned read excludes every entry under signed policy.
+Under unsigned policy, a known bundled match remains excluded until the pinned read succeeds.
+A committed profile whose front matter does not parse flags nothing and is refused as an invalid
+profile wherever it is routed. A flagged entry is excluded from the executor and reviewer roles
 and stays eligible as coordinator. `validate` and `doctor` print one warning per flagged executor or
 reviewer entry:
 
 ```text
-warning: composer-2.5 (model composer-2.5) is excluded: set allow_guidance_bypass_model: true on its roster entry to use it at your own risk
+warning: composer-2.5 (model composer-2.5) is excluded: Commit allow_guidance_bypass_model: true on this entry in the integration branch's roadmap/orchestration.yaml and push when routing reads the remote ref.
 ```
 
 The rule is bounded: it covers declared configuration, not a model hidden in a custom command. It
@@ -725,7 +725,7 @@ reads the profile's `api_id` and aliases, `harness_model`, the roster id, and th
 `channels.cli`, `channels.cli_resume` and the profile's `access.cli` (every committed copy included),
 and compares names after normalising (case and separators, and Grok Build's `cursor-` prefix, so
 `COMPOSER-2.5`, `Composer_2.5` and `cursor-composer-2.5` all match `composer-2.5`). A model flag it
-cannot read is refused as `<id> (model unreadable in <field>)`: a command readable for this is one
+cannot read under signed policy is refused as `<id> (model unreadable in <field>)`: a command readable for this is one
 simple command with one literal `--model <id>`, `--model=<id>` or `-m <id>`, so a flag inside a list
 or pipeline (`cd . && agent --model …`), a substitution or variable (`"$(printf …)"`, `"$M"`), an
 attached `-m<id>`, two model flags, or a command that cannot be split (an unbalanced quote) is
@@ -734,7 +734,7 @@ launch configuration: one that sets `harness`, `harness_model`, `harness_bin`, `
 `channels.cli` or `channels.cli_resume`, or whose id finds a profile, is judged like a model entry,
 committed or `roster_add` alike (`channels.paste`, `channels.subagent` and `preflight` launch no
 model). The exemption is decided only from a successful read of the integration branch's profiles:
-while that read fails, a human entry is refused like every other, since whether a profile answers to
+while that read fails under signed policy, a human entry is refused like every other, since whether a profile answers to
 its id is unknown. The rule does not see a model chosen inside a script, wrapper or alias the command runs, by
 an environment variable, by a harness's own config file, or by a harness's default when no model is
 passed; nor an abbreviated long option (`--mod`). The coordinator role, how signatures are verified,
@@ -755,7 +755,8 @@ entry is refused, and `orchestrate plan --roster-from-worktree` ignores an uncom
 protect that file with a code owner, since an executor that can push there could
 set it. `validate` and `doctor` then print `warning: <id> (model <api_id>) opted in at its own risk`,
 `orchestrate plan` adds the same warning to its notes, and every executor or reviewer launch prints it
-once. With `signed_reviews` off none of this applies.
+once. The planner prefers eligible unflagged entries for each executor, reviewer-family and
+strong-review requirement, including across the full `--spread` rotation.
 
 ### Spreading executors: `orchestrate plan --spread`
 

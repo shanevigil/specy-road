@@ -1,5 +1,5 @@
 """M21.44: a model whose profile records guidance bypass (composer-2.5) is kept out of the executor and reviewer roles
-while ``policy.signed_reviews`` is on, unless its committed roster entry sets ``allow_guidance_bypass_model: true``.
+unless its committed roster entry sets ``allow_guidance_bypass_model: true``.
 
 Public CLI only: ``orchestrate plan``, ``worker delegate``, ``review delegate``, ``prompt``, ``handoff status``,
 ``review record``, ``validate``, ``doctor`` and ``models show``, on temp repos whose roster and profiles are committed
@@ -28,9 +28,10 @@ from specy_road.bundled_scripts import chore_cli, models_cli, orchestrate_cli, r
 
 BUNDLED = REPO / "specy_road" / "templates" / "project" / "model-profiles" / "cursor-composer"   # the shipped set
 COMPOSER = "model-profiles/cursor-composer/composer-2.5.md"
-EXCLUDED = ("is excluded from executor and reviewer roles while policy.signed_reviews is on: its profile records "
+EXCLUDED = ("is excluded from executor and reviewer roles: its profile records "
             "guidance bypass observed (2026-11-06, cursor: ")
-OPT_IN_HINT = "Set allow_guidance_bypass_model: true on its roster entry to use it at your own risk."
+OPT_IN_HINT = ("Commit allow_guidance_bypass_model: true on this entry in the integration branch's "
+               "roadmap/orchestration.yaml and push when routing reads the remote ref.")
 WARNED = ("opted in at its own risk: its profile records guidance bypass observed (2026-11-06, cursor)")
 DUMMY_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDummyKeyForRosterRowsOnly0000000000000"
 
@@ -101,13 +102,33 @@ def main_exit(main, *args: str) -> int:
     return 0
 
 
-def plan(tmp_path: Path, orchestration: str, capfd, worktree_roster: str | None = None) -> dict:
-    """``orchestrate plan --json``'s assignment for M1.1, unclaimed in a repo of its own (the planner skips claims)."""
-    repo = guidance_repo(tmp_path / "plan", orchestration)
+def planning_repo(tmp_path: Path, orchestration: str, *, leaves: int = 1,
+                  profile: str | None = None, eligibility: str = "any", profile_path: str = COMPOSER) -> Path:
+    """Unclaimed, authored leaves visible to the public planner."""
+    repo = guidance_repo(tmp_path, orchestration)
+    if profile is not None:
+        path = repo / profile_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(profile)
     (repo / "roadmap" / "registry.yaml").write_text("version: 1\nentries: []\n")
     chunk = repo / "roadmap" / "phases" / "M1.json"
-    chunk.write_text(chunk.read_text().replace('"status": "In Progress"', '"status": "Not Started"'))
+    data = json.loads(chunk.read_text())
+    first = data["nodes"][0]
+    first.update(status="Not Started", executor_eligibility=eligibility)
+    for i in range(2, leaves + 1):
+        key = first["node_key"][:-1] + str(i)
+        sheet = f"planning/M1.{i}_thing-{i}_{key}.md"
+        (repo / sheet).write_text((repo / first["planning_dir"]).read_text())
+        data["nodes"].append(dict(first, id=f"M1.{i}", node_key=key, codename=f"thing-{i}",
+                                  sibling_order=i, planning_dir=sheet))
+    chunk.write_text(json.dumps(data))
     on_dev(repo, "ready")
+    return repo
+
+
+def plan(tmp_path: Path, orchestration: str, capfd, worktree_roster: str | None = None) -> dict:
+    """First assignment from a committed roster or an explicitly requested dry run."""
+    repo = planning_repo(tmp_path / "plan", orchestration)
     capfd.readouterr()
     if worktree_roster is not None:   # uncommitted: read only by the --roster-from-worktree dry run
         (repo / "roadmap" / "orchestration.yaml").write_text(
@@ -125,8 +146,8 @@ def worker_delegate(repo: Path, *extra: str) -> int:
     return run_worker_cli("worker", "delegate", "M1.1", "--model", "composer-2.5", *extra, "--repo-root", str(repo))
 
 
-def review_delegate(repo: Path, *extra: str) -> int:
-    return run_review_cli("review", "delegate", "M1.1", "--model", "composer-2.5", "--backoff", "0", *extra,
+def review_delegate(repo: Path, *extra: str, model: str = "composer-2.5") -> int:
+    return run_review_cli("review", "delegate", "M1.1", "--model", model, "--backoff", "0", *extra,
                           "--repo-root", str(repo)) or 0
 
 
@@ -143,13 +164,12 @@ def checks(repo: Path, capfd, monkeypatch) -> tuple[str, str]:
 # ---- the decision table: flag x signed_reviews x opt-in, per role ----
 
 @pytest.mark.slow
-@pytest.mark.parametrize("flagged, signed, cli", [
-    (False, False, "{harness}"), (False, True, "{harness}"), (True, False, "{harness}"),
-    (False, False, '{harness} --model "$(printf composer-2.5)"'),   # unreadable, but signed reviews are off
+@pytest.mark.parametrize("signed, cli", [
+    (False, "{harness}"), (True, "{harness}"),
+    (False, '{harness} --model "$(printf composer-2.5)"'),   # unreadable, but signed reviews are off
 ])
-def test_unchanged_unless_a_flagged_model_meets_signed_reviews(tmp_path: Path, capfd, monkeypatch, flagged: bool,
-                                                                 signed: bool, cli: str) -> None:
-    rid = "composer-2.5" if flagged else "composer-2"
+def test_unflagged_model_launches_silently(tmp_path: Path, capfd, monkeypatch, signed: bool, cli: str) -> None:
+    rid = "composer-2"
     orchestration = roster(signed=signed, rid=rid, cli=cli)
     repo = guidance_repo(tmp_path, orchestration)
     a = plan(tmp_path, orchestration, capfd)
@@ -165,13 +185,15 @@ def test_unchanged_unless_a_flagged_model_meets_signed_reviews(tmp_path: Path, c
 
 
 @pytest.mark.slow
-def test_flagged_model_is_refused_as_executor_and_reviewer_under_signed_reviews(tmp_path: Path, capfd, monkeypatch) -> None:
-    repo = guidance_repo(tmp_path, roster())
-    a = plan(tmp_path, roster(), capfd)
+@pytest.mark.parametrize("signed", [False, True])
+def test_flagged_model_is_refused_as_executor_and_reviewer(tmp_path: Path, capfd, monkeypatch, signed: bool) -> None:
+    repo = guidance_repo(tmp_path, roster(signed=signed))
+    a = plan(tmp_path, roster(signed=signed), capfd)
     assert a["executor"] == "sol" and "composer-2.5" not in a["reviewers"]
     assert any(EXCLUDED in n and OPT_IN_HINT in n for n in a["notes"])
     for role in ("executor", "reviewer", "rca"):
-        assert prompt(repo, role) == 1
+        assert prompt(repo, role, "--output", str(tmp_path / "denied.md")) == 1
+        assert not (tmp_path / "denied.md").exists()
         err = capfd.readouterr().err
         assert "composer-2.5 (model composer-2.5) " + EXCLUDED in err and OPT_IN_HINT in err
     assert prompt(repo, "executor", "--channel", "cli", "--run") == 1
@@ -182,17 +204,18 @@ def test_flagged_model_is_refused_as_executor_and_reviewer_under_signed_reviews(
     assert EXCLUDED in capfd.readouterr().err
     assert launched(tmp_path) == (False, False)
     v, d = checks(repo, capfd, monkeypatch)
-    line = ("warning: composer-2.5 (model composer-2.5) is excluded: set allow_guidance_bypass_model: true on its "
-            "roster entry to use it at your own risk")
+    line = "warning: composer-2.5 (model composer-2.5) is excluded: " + OPT_IN_HINT
     assert v.count(line) == 1 and d.count(line) == 1
 
 
 @pytest.mark.slow
-def test_opted_in_flagged_model_is_used_and_warns_once_per_launch(tmp_path: Path, capfd, monkeypatch) -> None:
-    repo = guidance_repo(tmp_path, roster(opt_in=True))
-    a = plan(tmp_path, roster(opt_in=True), capfd)
-    assert a["executor"] == "composer-2.5" and any(WARNED in n for n in a["notes"])
-    assert prompt(repo, "reviewer") == 0
+@pytest.mark.parametrize("signed", [False, True])
+def test_opted_in_flagged_model_is_used_and_warns_once_per_launch(tmp_path: Path, capfd, monkeypatch, signed) -> None:
+    repo = guidance_repo(tmp_path, roster(opt_in=True, signed=signed))
+    a = plan(tmp_path, roster(opt_in=True, signed=signed), capfd)
+    assert a["executor"] == "sol" and any("eligible unflagged" in n for n in a["notes"])
+    output = tmp_path / "reviewer.md"
+    assert prompt(repo, "reviewer", "--output", str(output)) == 0 and output.is_file()
     assert "guidance bypass" not in capfd.readouterr().err   # writing a prompt launches nothing
     assert worker_delegate(repo, "--json") == 0
     out, err = capfd.readouterr()
@@ -205,13 +228,22 @@ def test_opted_in_flagged_model_is_used_and_warns_once_per_launch(tmp_path: Path
 
 
 @pytest.mark.slow
-def test_opted_in_reviewer_and_prompt_run_warn_once_per_launch(tmp_path: Path, capfd) -> None:
-    repo = guidance_repo(tmp_path, roster(opt_in=True))
-    review_delegate(repo)
-    assert capfd.readouterr().err.count(WARNED) == 1
+@pytest.mark.parametrize("signed", [False, True])
+@pytest.mark.parametrize("model, warnings", [("composer-2.5", 1), ("composer-2", 0)])
+def test_review_and_direct_launch_warn_only_for_recorded_model(tmp_path: Path, capfd, signed: bool,
+                                                               model: str, warnings: int) -> None:
+    repo = guidance_repo(tmp_path, roster(opt_in=True, signed=signed, rid=model))
+    review_delegate(repo, model=model)
+    err = capfd.readouterr().err
+    warning = f"warning: {model} (model {model}) " + WARNED
+    assert err.count(warning) == err.count("guidance bypass") == warnings
     assert launched(tmp_path) == (True, True)
-    prompt(repo, "executor", "--channel", "cli", "--run")
-    assert capfd.readouterr().err.count(WARNED) == 1
+    for marker in ("PREFLIGHT-RAN", "HARNESS-RAN"):
+        (tmp_path / marker).unlink()
+    assert prompt(repo, "executor", "--channel", "cli", "--run", model=model) == 0
+    assert (tmp_path / "HARNESS-RAN").exists()
+    err = capfd.readouterr().err
+    assert err.count(warning) == err.count("guidance bypass") == warnings
 
 
 def test_multi_role_entry_stays_coordinator_without_a_warning(tmp_path: Path, capfd) -> None:
@@ -225,6 +257,68 @@ def test_multi_role_entry_stays_coordinator_without_a_warning(tmp_path: Path, ca
     repo2 = guidance_repo(tmp_path / "in", roster(roles="[coordinator, executor, reviewer]", opt_in=True))
     assert prompt(repo2, "coordinator", "--channel", "cli", "--run") == 0
     assert "guidance bypass" not in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("signing", [None, False, True])
+def test_spread_prefers_unflagged_for_every_leaf(tmp_path: Path, capfd, signing) -> None:
+    config = roster(opt_in=True, signed=bool(signing), extra="\n    class: cheap")
+    if signing is None:
+        config = config.replace(", signed_reviews: false", "")
+    repo = planning_repo(tmp_path, config, leaves=2)
+    args = ["orchestrate", "plan", "--spread", "--repo-root", str(repo)]
+    assert main_exit(orchestrate_cli.main, *args, "--json") == 0
+    assignments = [a for batch in json.loads(capfd.readouterr().out)["batches"] for a in batch]
+    assert [a["executor"] for a in assignments] == ["sol", "sol"]
+    reason = "composer-2.5 has recorded guidance bypass; skipped in favour of an eligible unflagged candidate"
+    assert all(any(reason in note for note in a["notes"]) for a in assignments)
+    assert main_exit(orchestrate_cli.main, *args) == 0
+    assert reason in capfd.readouterr().out
+
+
+@pytest.mark.parametrize("other", ["available: false", "class: senior", "may_process: []", "profile"])
+@pytest.mark.parametrize("opt_in", [False, True])
+@pytest.mark.repo
+def test_only_eligible_executor_needs_committed_opt_in(tmp_path: Path, capfd, other: str, opt_in: bool) -> None:
+    config = roster(signed=False, opt_in=opt_in, extra="\n    class: cheap")
+    low = unflagged((BUNDLED / "composer-2.5.md").read_text()).replace("composer-2.5", "sol")
+    low = low.replace("executor:    { score: 4", "executor:    { score: 1")
+    low_path = "model-profiles/test/sol.md"
+    field = f"profile: {low_path}" if other == "profile" else other
+    config = config.replace("id: sol,", f"id: sol, {field},").replace(
+        "policy:", "  - {id: peer, family: independent, roles: [reviewer]}\npolicy:")
+    repo = planning_repo(tmp_path, config, profile=low if other == "profile" else None,
+                         eligibility="cheap" if other == "class: senior" else "any", profile_path=low_path)
+    assert main_exit(orchestrate_cli.main, "orchestrate", "plan", "--json", "--repo-root", str(repo)) == int(not opt_in)
+    a = json.loads(capfd.readouterr().out)["batches"][0][0]
+    assert a["executor"] == ("composer-2.5" if opt_in else None)
+    assert any(("no eligible unflagged" if opt_in else OPT_IN_HINT) in n for n in a["notes"])
+    assert bool(a["problems"]) is not opt_in
+
+
+@pytest.mark.parametrize("opt_in", [True, False])
+@pytest.mark.parametrize("requirement", ["ordinary", "distinct", "strong", "strong alternative"])
+@pytest.mark.repo
+def test_reviewers_prefer_unflagged_per_requirement(tmp_path: Path, capfd, opt_in: bool, requirement: str) -> None:
+    config = roster(signed=False, opt_in=opt_in, roles="[reviewer]").replace(
+        "id: human, family: human", "id: peer, family: team")
+    if requirement == "distinct":
+        config = config.replace("policy:", "  - {id: teammate, family: team, roles: [reviewer]}\npolicy:")
+        config = config.replace("reviewers_required: 1", "reviewers_required: 2, reviewers_distinct_families: true")
+    if requirement.startswith("strong"):
+        ids = "composer-2.5, peer" if requirement.endswith("alternative") else "composer-2.5"
+        config = config.replace("signed_reviews: false", f"strong_review: [{{zones: [src], require_one_of: [{ids}]}}]")
+    repo = planning_repo(tmp_path, config, profile=(BUNDLED / "composer-2.5.md").read_text())
+    needs_flagged = requirement in ("distinct", "strong")
+    missing = needs_flagged and not opt_in
+    assert main_exit(orchestrate_cli.main, "orchestrate", "plan", "--json", "--repo-root", str(repo)) == int(missing)
+    a = json.loads(capfd.readouterr().out)["batches"][0][0]
+    assert a["executor"] == "sol" and ("composer-2.5" in a["reviewers"]) == (needs_flagged and opt_in)
+    assert ("peer" in a["reviewers"]) == (requirement != "strong" or missing)
+    assert "teammate" not in a["reviewers"]
+    assert bool(a["problems"]) == missing
+    if requirement.startswith("strong"):
+        assert ("composer-2.5" in a["strong_review"][0]["can_satisfy"]) == opt_in
+    assert any("composer-2.5" in n and "guidance bypass" in n for n in a["notes"])
 
 
 # ---- which copy of the profile flags, and which model an entry launches ----
@@ -281,7 +375,7 @@ def test_every_model_an_entry_launches_is_matched(tmp_path: Path, capfd, extra: 
 
 def test_an_uncommitted_opt_in_does_not_admit_the_model(tmp_path: Path, capfd) -> None:
     """The dry run reads the working tree's roster, but the opt-in counts only on the committed one."""
-    a = plan(tmp_path, roster(), capfd, worktree_roster=roster(opt_in=True))
+    a = plan(tmp_path, roster(signed=False), capfd, worktree_roster=roster(opt_in=True, signed=False))
     assert a["executor"] == "sol" and any(EXCLUDED in n for n in a["notes"])
 
 
@@ -313,6 +407,18 @@ def test_an_unreadable_integration_branch_profile_refuses(tmp_path: Path, capfd,
         assert not rows[rid]["eligible"] and f"{rid} (model " in rows[rid]["reason"] and why in rows[rid]["reason"]
 
 
+@pytest.mark.repo
+def test_unsigned_bundled_match_requires_readable_pinned_source(tmp_path: Path, capfd) -> None:
+    config = roster(signed=False, opt_in=True, rid="renamed", extra="\n    harness_model: composer-2.5-fast")
+    repo = guidance_repo(tmp_path, config, profile=unflagged((BUNDLED / "composer-2.5.md").read_text()))
+    obj = git(repo, "rev-parse", f"dev:{COMPOSER}")
+    (repo / ".git" / "objects" / obj[:2] / obj[2:]).unlink()
+    assert prompt(repo, "executor", model="renamed") == 1
+    err = capfd.readouterr().err
+    assert "composer-2.5-fast" in err and f"cannot read {COMPOSER}" in err and "Restore the pinned" in err
+    assert prompt(repo, "executor", model="sol") == 0
+
+
 def test_composer_2_is_not_flagged(tmp_path: Path, capfd) -> None:
     repo = guidance_repo(tmp_path, roster(rid="composer-2"))
     assert prompt(repo, "executor", model="composer-2") == 0
@@ -339,12 +445,13 @@ def test_chore_executor_and_reviewer_are_refused_before_preflight_and_harness(tm
 
 @pytest.mark.slow
 def test_worker_and_review_resume_are_refused(tmp_path: Path, capfd) -> None:
-    repo = guidance_repo(tmp_path, roster(signed=False, harness="claude-code"))   # generic cannot resume
+    repo = guidance_repo(tmp_path, roster(signed=False, opt_in=True, harness="claude-code"))   # generic cannot resume
     assert worker_delegate(repo, "--json") == 0
     wid = json.loads(capfd.readouterr().out)["worker_id"]
     wait_for_worker(repo, wid)
     roster_file = repo / "roadmap" / "orchestration.yaml"
-    roster_file.write_text(roster_file.read_text().replace("signed_reviews: false", "signed_reviews: true"))
+    roster_file.write_text(roster_file.read_text().replace("signed_reviews: false", "signed_reviews: true")
+                           .replace("allow_guidance_bypass_model: true", "allow_guidance_bypass_model: false"))
     on_dev(repo, "signed reviews on")
     (tmp_path / "PREFLIGHT-RAN").unlink()
     (tmp_path / "HARNESS-RAN").unlink()
@@ -392,14 +499,16 @@ def status(repo: Path, capfd) -> dict:
 @pytest.mark.slow
 @pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="ssh-keygen not available")
 @pytest.mark.parametrize("opt_in", [False, True])
-def test_gate_counts_a_signed_approval_only_from_an_opted_in_entry(tmp_path: Path, capfd, opt_in: bool) -> None:
+@pytest.mark.parametrize("signed", [True, False])
+def test_gate_counts_signed_approval_under_evidence_policy(tmp_path: Path, capfd, opt_in: bool, signed: bool) -> None:
     key, pub = make_key(tmp_path, "composer")
-    repo = guidance_repo(tmp_path, roster(key=pub, opt_in=opt_in))
+    repo = guidance_repo(tmp_path, roster(key=pub, opt_in=opt_in, signed=signed))
     sign_approval(repo, key)
     node = status(repo, capfd)
     counted = [r["model"] for r in node["reviews"]]
-    assert (counted, node["policy_met"]) == ((["composer-2.5"], True) if opt_in else ([], False))
-    assert (EXCLUDED in json.dumps(node["problems"])) is not opt_in
+    eligible = not signed or opt_in
+    assert (counted, node["policy_met"]) == ((["composer-2.5"], True) if eligible else ([], False))
+    assert (EXCLUDED in json.dumps(node["problems"])) is not eligible
 
 
 def test_handoff_status_row_and_next_step_never_offer_the_excluded_id(tmp_path: Path, capfd) -> None:
@@ -432,13 +541,14 @@ def test_models_show_prints_the_record(tmp_path: Path, capfd) -> None:
 ])
 @pytest.mark.repo
 def test_a_malformed_record_makes_the_profile_invalid(tmp_path: Path, capfd, value: str) -> None:
-    text = unflagged((BUNDLED / "composer-2.5.md").read_text())   # signed_reviews off: no refusal comes first
-    repo = guidance_repo(tmp_path, roster(signed=False), profile=text.replace("role_fit:", f"guidance_bypass_observed: {value}\n"
-                                                                              "role_fit:", 1))
+    text = unflagged((BUNDLED / "composer-2.5.md").read_text()).replace("composer-2.5", "project-model")
+    repo = guidance_repo(tmp_path, roster(rid="project-model", signed=False, opt_in=True),
+                         profile=text.replace("role_fit:", f"guidance_bypass_observed: {value}\nrole_fit:", 1))
     capfd.readouterr()
-    assert prompt(repo, "executor") == 1
+    assert prompt(repo, "executor", model="project-model") == 1
     err = capfd.readouterr().err
-    assert "profile for 'composer-2.5'" in err and "`guidance_bypass_observed`" in err and "Traceback" not in err
+    assert "profile for 'project-model'" in err and "`guidance_bypass_observed`" in err and "Traceback" not in err
+
 
 
 def test_a_non_boolean_opt_in_is_a_schema_error(tmp_path: Path, capfd) -> None:

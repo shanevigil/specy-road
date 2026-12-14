@@ -93,7 +93,7 @@ roster:
   - {id: human, family: human, roles: [coordinator]}
   - {id: claude-opus-5-5, family: anthropic, roles: [reviewer]}
   - {id: gpt-6.1-sol, family: openai, roles: [reviewer]}
-  - {id: composer-2.5, family: cursor, roles: [executor]}
+  - {id: composer-2, family: cursor, roles: [executor]}
 policy:
   reviewers_required: 2
   reviewers_distinct_families: true
@@ -136,7 +136,10 @@ unmerged `feature/rm-*` branch, minus unauthored leaves (a placeholder planning 
 `acceptance`). `orchestrate plan` lists the unauthored ones apart (`unauthored` in `--json`) and staffs
 none of them.
 
-**Executor ranking.** Among capable executors, `orchestrate plan` orders by roster `class` first
+**Executor ranking.** A plan prefers eligible unflagged entries for each executor or reviewer requirement,
+including with `--spread`. A flagged entry needs a committed opt-in and can fill a requirement when
+no unflagged entry qualifies. Within the preferred executor pool,
+`orchestrate plan` orders by roster `class` first
 (`cheap`, then untagged or any other tag, then `senior`), then list price from the profile, then
 `billing_route` (a label containing `subscription` or `oauth` before none, before any other, such as
 `api_key`). A roster whose cheaper entries have no profile, so no price, still routes to what it
