@@ -12,6 +12,7 @@ entries:
       - docs/orchestration-workers.md
       - tests/flows/worker/test_worker_cli.py
       - tests/flows/worker/test_worker_reconcile_contract.py
+      - tests/parity/command_map.yaml
       - tests/parity/golden/help/specy-road__worker__delegate.txt
       - tests/parity/workers/golden/
       - sr/work/implementation-summary-M16.8.68.md
