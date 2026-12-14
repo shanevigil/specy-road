@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -248,6 +249,84 @@ def test_finish_merge_refuses_a_claim_registered_off_the_integration_branch(
     assert after[f"origin/{stayed}"] == before[f"origin/{stayed}"]
     assert after[f"bare/{stayed}"] == before[f"bare/{stayed}"]
     assert f"merged feature/rm-thing into {landed} and pushed to origin" in result.stdout
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("history", ["copied-subject", "foreign-row", "replaced-registration", "registry-mode", "active-brief"])
+def test_merge_retry_requires_the_original_claim_transition(tmp_path, monkeypatch, history):
+    """Current reviews cannot make an unrelated deregistration the finish for this claim."""
+    from specy_road.registry_yaml import read_registry, registry_path, write_registry
+    from specy_road.roadmap_chunk_utils import load_json_chunk, write_json_chunk
+    from tests.support.extracted.review_override import ROSTER
+    from tests.support.review import review_text
+
+    repo, bare = merge_mode_finish_repo(tmp_path, monkeypatch)
+    branch = "feature/rm-thing"
+    git(repo, "switch", "dev")
+    policy = yaml.safe_load(ROSTER)
+    policy["policy"].update(reviewers_required=2, reviewers_distinct_families=True)
+    (repo / "roadmap/orchestration.yaml").write_text(yaml.safe_dump(policy))
+    workflow = repo / "roadmap/git-workflow.yaml"
+    workflow.write_text(workflow.read_text() + "require_implementation_review_before_finish: true\n")
+    path = registry_path(repo)
+    doc = read_registry(path)
+    own = doc["entries"][0]
+    other = {**own, "node_id": "M1.2", "codename": "other", "branch": "feature/rm-other"}
+    doc["entries"].append(other)
+    write_registry(path, doc)
+    chunk = repo / "roadmap/phases/M1.json"
+    nodes = load_json_chunk(chunk)
+    nodes.append({**NODE, "id": "M1.2", "codename": "other", "sibling_order": 2,
+                  "node_key": "22222222-2222-5222-8222-222222222222"})
+    write_json_chunk(chunk, nodes)
+    commit(repo, "configure reviews and claim a sibling")
+    _claim_reachable_from_feature(repo, on="dev")
+    title = "chore(rm-thing): complete, deregister"
+
+    if history == "copied-subject":
+        git(repo, "commit", "--allow-empty", "-qm", title)
+    if history == "foreign-row":
+        write_registry(path, {**doc, "entries": [own]})
+        nodes[1]["status"] = "Complete"
+        write_json_chunk(chunk, nodes)
+        commit(repo, title)
+    nodes[0]["status"] = "Complete"
+    write_json_chunk(chunk, nodes)
+    write_registry(path, {**doc, "entries": [] if history == "foreign-row" else [other]})
+    if history == "registry-mode":
+        path.chmod(0o755)
+    if history == "active-brief":
+        brief = repo / "work/brief-M1.1.md"
+        brief.parent.mkdir(exist_ok=True)
+        brief.write_text("added during alleged completion\n")
+    commit(repo, "later bookkeeping" if history in ("copied-subject", "foreign-row") else title)
+    candidate = commit_file(repo, "src/test_thing.py", "assert True\n", "test fix")
+    if history == "replaced-registration":
+        git(repo, "switch", "dev")
+        write_registry(path, {**doc, "entries": [other]})
+        commit(repo, "release first claim")
+        write_registry(path, doc)
+        commit(repo, _REGISTER)
+        git(repo, "push", "-q", "origin", "dev")
+        git(repo, "switch", branch)
+    for model in ("opus", "sol"):
+        notes = tmp_path / f"{model}.md"
+        notes.write_text(review_text(candidate, model=model))
+        result = run_cli(["review", "record", "M1.1", "--ref", branch, "--model", model,
+                          "--verdict", "approve", "--file", str(notes), "--repo-root", str(repo)], cwd=repo)
+        assert result.returncode == 0, result.stdout + result.stderr
+    status = run_cli(["review", "status", "M1.1", "--ref", branch, "--json",
+                      "--repo-root", str(repo)], cwd=repo)
+    assert status.returncode == 0, status.stderr
+    evidence = json.loads(status.stdout)
+    assert evidence["nodes"][0]["policy_met"]
+    assert evidence["records"]["commit"] == candidate
+    before = _snapshot(repo, bare)
+    result = _finish_cli(repo)
+    assert result.returncode != 0, result.stdout
+    assert candidate in result.stderr and "dev" in result.stderr
+    assert _snapshot(repo, bare) == before
+    assert git(repo, "status", "--porcelain") == ""
 
 
 def _legacy_question(name: str, summary: str) -> dict:

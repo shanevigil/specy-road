@@ -5,21 +5,27 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Callable
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 
 from specy_road.operator_decision import (
-    canonical_digest, committed_claim, human_criteria, is_human_item as is_human_item, offer_bound_here,
+    canonical_digest, committed_claim, human_criteria, integration, is_human_item as is_human_item, offer_bound_here,
     request_item,
 )
 from specy_road.cli_args import add_remote_arg
 from specy_road.cli_entry import run_reporting
 from specy_road.feature_rm_registry import resolve_feature_rm_registry_context_for_finish
+from specy_road.finish_land_deterministic import destination_registry
+from specy_road.finish_land_integration import landing_destination
 from specy_road.finish_ancestor_rollup import complete_rolled_up_ancestors
-from specy_road.finish_bookkeeping_undo import bookkeeping_guard, merge_undo_snapshot
+from specy_road.finish_bookkeeping_undo import (
+    bookkeeping_guard, merge_undo_snapshot, pre_commit_paths, snapshot_pre_commit,
+)
 from specy_road.finish_milestone_rollout import (
     rollup_session_applies,
     try_milestone_rollup_finish,
@@ -71,10 +77,11 @@ from specy_road.planning_scaffold_check import scaffold_planning_or_exit
 from specy_road.registry_yaml import dump_registry_text, registry_path, write_registry
 from specy_road.repo_lock import pickup_finish_lock
 from specy_road.repo_ops import current_branch
-from specy_road.review_gate import gate_holds_at_head_or_exit, review_required, trial_merge_or_exit
+from specy_road.review_gate import evaluate_gate, gate_holds_at_head_or_exit, review_required, trial_merge_or_exit
+from specy_road.review_gate_ready import trial_merge
 from specy_road.review_override import commit_ledger_entry
 from specy_road.review_policy_pin import pin_holds_or_exit, policy_source
-from specy_road.review_target import full_sha
+from specy_road.review_target import full_sha, resolve_target
 from specy_road.roadmap_chunk_utils import find_chunk_path, load_json_chunk, write_json_chunk
 from specy_road.runtime_paths import add_repo_root_arg, project_prefix, resolve_repo_root
 from specy_road.steering_gate import zones_or_exit
@@ -239,12 +246,13 @@ def resolve_context(
     no_milestone_rollup: bool = False,
     land_check_cmd: str | None = None,
     push_remote: str | None = None,
+    retry_check: Callable | None = None,
 ) -> tuple[str, dict, dict, list[dict]]:
     """Return (codename, registry_doc, entry, nodes) or raise SystemExit."""
     return resolve_feature_rm_registry_context_for_finish(
         root, branch, on_complete, delete_branch=delete_branch,
         no_milestone_rollup=no_milestone_rollup, land_check_cmd=land_check_cmd,
-        push_remote=push_remote,
+        push_remote=push_remote, retry_check=retry_check,
     )
 
 
@@ -389,12 +397,85 @@ def impl_review_or_exit(root: Path, entry: dict, node: dict) -> None:
     raise SystemExit(1)
 
 
+def _review_retry(
+    root: Path, node: dict, entry: dict, branch: str, ib: str, remote: str,
+    tip: str, destination: str,
+) -> None:
+    """Judge this exact descendant under its registration and the integration policy."""
+    source, error = policy_source(root)
+    if not source or integration(source) not in ((None, ib), (remote, ib)):
+        raise SpecyError(error or f"destination {remote}/{ib} differs from policy source {source}", 1)
+    target = resolve_target(root, node["id"], tip)
+    zones = [*(entry.get("touch_zones") or []), *(node.get("touch_zones") or [])]
+    # A different local integration tip cannot weaken the policy from the published ref.
+    revisions = [destination]
+    if destination == full_sha(root, f"refs/heads/{ib}") and destination != full_sha(root, source):
+        revisions.append(full_sha(root, source))
+    for oid in revisions:
+        gate = evaluate_gate(root, {**node, "touch_zones": zones}, target.commit, branch=branch,
+                             integration_oid=oid)
+        if gate.passed and (gate.approvals or gate.shortfall_settled):
+            continue
+        print(f"error: new commits need review for {node['id']} at {target.commit}: "
+              f"{gate.summary()}", file=sys.stderr)
+        for problem in gate.problems():
+            print(f"  - {problem}", file=sys.stderr)
+        print(f"  File current evidence with `specy-road review record {node['id']} "
+              f"--ref {shlex.quote(branch)} --model MODEL --verdict approve "
+              "--file NOTES.md` for each required reviewer.", file=sys.stderr)
+        raise SystemExit(1)
+
+
+def check_finish_candidate(
+    root: Path, args: argparse.Namespace, branch: str, entry: dict, node: dict,
+    ib: str, remote: str, *, tip: str | None = None, destination: str | None = None,
+) -> None:
+    """Apply finish checks before bookkeeping or before landing a reviewed descendant."""
+    if destination:
+        merge = trial_merge(root, tip or "HEAD", destination)
+        if merge is not None and merge.code_conflicts:
+            ref = getattr(args, "destination_ref", None) or base_ref(root, remote, ib)
+            paths = ", ".join(merge.code_conflicts)
+            print(f"error: trial merge conflicts on {paths}. On {branch}, merge the selected "
+                  f"integration commit {destination} from {ref} with `git merge {destination}`. "
+                  "Resolve those paths, stage them and commit. File current reviews with "
+                  f"`specy-road review record {node['id']} --ref {shlex.quote(branch)} "
+                  "--model MODEL --verdict approve --file NOTES.md`, then run "
+                  f"`{args.retry_command}`.", file=sys.stderr)
+            raise SystemExit(1)
+    else:
+        trial_merge_or_exit(root)
+    scaffold_planning_or_exit(root, node, allow=args.allow_scaffold_planning)
+    human_acceptance_or_exit(root, node, base_ref(root, remote, ib))
+    if tip is None:
+        impl_review_or_exit(root, entry, node)
+    else:
+        _review_retry(root, node, entry, branch, ib, remote, tip, destination)
+    zones_or_exit(root, node=node, entry=entry, node_id=node["id"], remote=remote,
+                  integration_branch=ib, allow_empty=args.allow_empty_implementation)
+
+
+@contextmanager
+def _strict_failure_context(root, args, mode, branch, node_id):
+    """Add candidate, destination and repeatable commands after the failed check explains why."""
+    try:
+        yield
+    except (SpecyError, SystemExit):
+        if mode == "merge":
+            print(f"  Feature {branch} at {full_sha(root, branch)}; destination {args.destination_ref}. "
+                  f"Inspect current evidence with `specy-road review status {node_id} "
+                  f"--ref {shlex.quote(branch)}`, then retry with `{args.retry_command}`.",
+                  file=sys.stderr)
+        raise
+
+
 def _resolve_main_context(root: Path, args: argparse.Namespace, branch: str) -> dict:
     """Resolve all main-time context in one call (keeps main() under cap)."""
     codename, reg, entry, nodes = resolve_context(
         root, branch, args.on_complete, delete_branch=args.delete_branch,
         no_milestone_rollup=args.no_milestone_rollup, land_check_cmd=args.land_check_cmd,
         push_remote=args.remote if args.push else None,
+        retry_check=partial(check_finish_candidate, root, args, branch),
     )
     node_id = entry["node_id"]
     node = next(n for n in nodes if n["id"] == node_id)
@@ -412,26 +493,29 @@ def _resolve_main_context(root: Path, args: argparse.Namespace, branch: str) -> 
         node_id=node_id,
         nodes=nodes,
     )
-    if on_mode == "merge" and not rollup:
-        strict_push_preflight(root, args.remote if args.push else None)
-    delete_branch_preflight(on_mode, delete_branch=args.delete_branch, rollup=rollup)
-    trial_merge_or_exit(root)
-    scaffold_planning_or_exit(root, node, allow=args.allow_scaffold_planning)
     ib, gw_remote, _gw = resolve_integration_defaults(
         root, explicit_base=None, explicit_remote=None,
     )
-    human_acceptance_or_exit(root, node, base_ref(root, gw_remote, ib))
-    impl_review_or_exit(root, entry, node)
-    zones_or_exit(   # the implementation check, then the steering files
-        root, node=node, entry=entry, node_id=node_id,
-        remote=gw_remote, integration_branch=ib,
-        allow_empty=args.allow_empty_implementation,
-    )
-    if on_mode == "merge":
-        refuse_merge_of_foreign_claim(
-            root, codename=codename, ib=ib, remote=gw_remote,
-        )
-        merge_landing_preflight(root, ib)
+    args.destination_ref = base_ref(root, gw_remote, ib) or ib
+    with _strict_failure_context(root, args, on_mode, branch, node_id):
+        if on_mode == "merge" and not rollup:
+            strict_push_preflight(root, args.remote if args.push else None)
+            merge_landing_preflight(root, ib)
+            args.destination_ref, args.destination_sha = landing_destination(root, ib, gw_remote)
+            if args.destination_sha is None:
+                raise SpecyError(f"cannot read the destination {args.destination_ref}; "
+                                 "check the integration branch and remote", 1)
+            registry = destination_registry(root, args.destination_sha) or {}
+            matches = [row for row in registry.get("entries", [])
+                       if row.get("codename") == codename or row.get("branch") == branch]
+            if matches and (len(matches) != 1 or any(matches[0].get(key) != entry.get(key)
+                                                     for key in ("node_id", "codename", "branch"))):
+                raise SpecyError(f"{args.destination_ref}: roadmap/registry.yaml holds a "
+                                 f"different claim for {branch}", 1)
+        delete_branch_preflight(on_mode, delete_branch=args.delete_branch, rollup=rollup)
+        check_finish_candidate(root, args, branch, entry, node, ib, gw_remote)
+        if on_mode == "merge":
+            refuse_merge_of_foreign_claim(root, codename=codename, ib=ib, remote=gw_remote)
     print(f"Finishing [{node_id}] {node.get('title', '')}")
     print(f"Branch:   {branch}")
     print(f"on_complete: {on_mode}\n")
@@ -781,7 +865,9 @@ def migrate_open_questions(root: Path) -> None:
 
 
 def _finish(argv: list[str] | None) -> None:
-    args = parse_finish_args(argv if argv is not None else sys.argv[1:])
+    arguments = argv if argv is not None else sys.argv[1:]
+    args = parse_finish_args(arguments)
+    args.retry_command = shlex.join(["specy-road", "finish-this-task", *arguments])
     root = resolve_repo_root(args)
     with pickup_finish_lock(root, operation="finish-this-task"):
         if args.migrate_open_questions:
@@ -792,6 +878,17 @@ def _finish(argv: list[str] | None) -> None:
             except ValueError as exc:
                 raise SpecyError(str(exc), 1) from exc
         _finish_locked(root, args)
+
+
+def _snapshot_landing_undo(root: Path, branch: str, ctx: dict):
+    """Retain generated files and any prior review copy alongside the active work documents."""
+    undo = merge_undo_snapshot(root, branch, ctx)
+    if undo is not None:
+        paths = pre_commit_paths(root, ctx["node_id"], ctx["sess_path"])
+        previous = snapshot_pre_commit(root, [rel for rel in paths if rel not in undo.entries])
+        undo.entries.update(previous.files)
+        undo.modes.update(previous.modes)
+    return undo
 
 
 def _finish_locked(root: Path, args) -> None:
@@ -815,7 +912,8 @@ def _finish_locked(root: Path, args) -> None:
     ib, gw_remote = ctx["ib"], ctx["gw_remote"]
 
     # Validate first; a failure before the bookkeeping commit puts every path back.
-    with bookkeeping_guard(root, node_id, sess_path):
+    with (_strict_failure_context(root, args, on_mode, branch, node_id),
+          bookkeeping_guard(root, node_id, sess_path)):
         # F-015: snapshot the work-packet brief + impl-summary into a PR body
         # markdown BEFORE the cleanup pass deletes the source files. Only when
         # a PR/MR is actually expected (on_mode == 'pr' or 'auto').
@@ -824,7 +922,7 @@ def _finish_locked(root: Path, args) -> None:
             codename=codename, branch=branch, integration_branch=ib,
         )
 
-        undo = merge_undo_snapshot(root, branch, ctx)   # a failed merge landing restores this
+        undo = _snapshot_landing_undo(root, branch, ctx)
         bookkeeping_commit_phase(
             root, args, codename, node_id, branch, reg,
             pr_body_path=pr_body_path, sess_path=sess_path,

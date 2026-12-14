@@ -1,79 +1,5 @@
 version: 1
 entries:
-  - codename: pm-approval-handoff
-    node_id: M16.8.52
-    branch: feature/rm-pm-approval-handoff
-    touch_zones:
-      - specy_road/gui_app.py
-      - specy_road/grind_status.py
-      - specy_road/operator_prompt.py
-      - specy_road/operator_decision.py
-      - specy_road/orchestration/state.py
-      - specy_road/orchestration/__init__.py
-      - tests/repo/test_import_layers.py
-      - gui/pm-gantt/src/pmDecision.ts
-      - gui/pm-gantt/src/pmDecision.test.ts
-      - gui/pm-gantt/src/grindStatus.ts
-      - gui/pm-gantt/src/grindStatus.test.ts
-      - gui/pm-gantt/src/orchestrationSnapshot.ts
-      - gui/pm-gantt/src/orchestrationSnapshot.test.ts
-      - gui/pm-gantt/src/components/StatusModal.tsx
-      - gui/pm-gantt/src/fixtures/grind_status_mock.json
-      - gui/pm-gantt/src/fixtures/orchestration_snapshot_mock.json
-      - specy_road/pm_gantt_static/
-      - tests/gui/test_gui_app_pm_decisions.py
-      - tests/gui/test_gui_app_grind_status.py
-      - tests/flows/orchestrate/test_orchestration_snapshot_v2.py
-      - tests/fixtures/orchestration_snapshot_v2.json
-      - docs/pm-gui.md
-      - tests/support/extracted/gui_app_pm_decisions.py
-      - tests/parity/orchestration_state/golden/
-    started: '2026-12-13'
-    owner: savigil
-    implementation_review: pending
-  - codename: retry-reviewed-finish
-    node_id: M16.8.63
-    branch: feature/rm-retry-reviewed-finish
-    touch_zones:
-      - specy_road/bundled_scripts/finish_task.py
-      - specy_road/feature_rm_registry.py
-      - specy_road/finish_modes.py
-      - specy_road/finish_land_local.py
-      - specy_road/finish_land_integration.py
-      - specy_road/finish_land_deterministic.py
-      - tests/flows/finish/test_finish_merge_mode.py
-      - tests/flows/finish/test_finish_land_deterministic.py
-      - tests/flows/finish/test_finish_merge_failure_undo.py
-      - tests/flows/release/test_prerelease_s2.py
-      - tests/flows/release/test_prerelease_s5.py
-      - docs/dev-workflow.md
-    started: '2026-12-13'
-    owner: savigil
-    implementation_review: pending
-  - codename: guidance-bypass-routing
-    node_id: M16.8.64
-    branch: feature/rm-guidance-bypass-routing
-    touch_zones:
-      - specy_road/orchestration/orchestrate_assign.py
-      - specy_road/orchestration/orchestrate_plan.py
-      - specy_road/orchestration/workers/worker_ops.py
-      - specy_road/review_delegate.py
-      - specy_road/bundled_scripts/role_prompt.py
-      - specy_road/orchestration/roster_profile_check.py
-      - tests/flows/review/test_guidance_bypass_roles.py
-      - tests/flows/worker/test_model_profile_aliases.py
-      - docs/orchestration.md
-      - docs/orchestration-harness-launch.md
-      - docs/orchestration-workers.md
-      - docs/orchestration-models.md
-      - docs/orchestration-review.md
-      - specy_road/templates/project/schemas/orchestration.schema.json
-      - specy_road/templates/project/model-profiles/README.md
-      - sr/schemas/orchestration.schema.json
-      - sr/model-profiles/README.md
-    started: '2026-12-13'
-    owner: savigil
-    implementation_review: pending
   - codename: worker-presence-identity
     node_id: M16.8.70
     branch: feature/rm-worker-presence-identity
@@ -118,6 +44,7 @@ entries:
       - specy_road/templates/project/roadmap/orchestration.yaml
       - suggested_prompts/bootstrap-governance.md
       - suggested_prompts/bootstrap-roadmap.md
+      - specy_road/operator_prompt.py
     started: '2026-12-13'
     owner: savigil
     implementation_review: pending
@@ -187,6 +114,7 @@ entries:
       - tests/sandbox/pm_gui_orchestration/sandbox_setup.py
       - tests/fixtures/orchestration_snapshot_v*.json
       - tests/sandbox/pm_gui_orchestration/browser_check.py
+      - specy_road/review_override.py
     started: '2026-12-13'
     owner: savigil
     implementation_review: pending

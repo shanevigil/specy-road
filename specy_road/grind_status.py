@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from specy_road.brainstorm_session import SESSION_PREFIX, SESSION_SUFFIX, list_slugs, read_session
+from specy_road.operator_decision import canonical_digest
 from specy_road.review_record_rules import criterion_disputes, owner_question
 from specy_road.bundled_scripts.review_cli import open_outcome_groups, rca_command, review_state
 from specy_road.orchestration.records.decisions import open_questions, recorded_on_sheet
@@ -282,7 +283,23 @@ _LEDGER_FIELDS = ("node", "summary", "why_now", "options", "recommendation", "re
                   "default_if_unanswered", "needed_by")
 
 
-def ledger(root: Path, scope_nodes: set[str], missing: list[dict]) -> tuple[list, list]:
+def _scoped_offers(root: Path, leaves: list[str]) -> tuple[list, list, dict]:
+    """Bind the browser's single-item actions to the material in scoped confirmation cards."""
+    _, groups, offer_errors = open_outcome_groups(root, leaves)
+    criteria = {}
+    for group in groups:
+        request = group["request"]
+        for item in request["items"]:
+            if item["action"] == "criterion-answer":
+                criteria[item["item_key"]] = (item["material"]["question"], group["request_digest"])
+            elif item["action"] == "leaf-outcome":
+                # The browser settles one leaf even when the terminal can settle a group.
+                group.setdefault("member_digests", {})[item["material"]["node"]] = canonical_digest(
+                    {**request, "items": [item]})
+    return groups, offer_errors, criteria
+
+
+def ledger(root: Path, scope_nodes: set[str], missing: list[dict], criteria: dict) -> tuple[list, list]:
     """Open decision and human-action entries, in scope (every recorded field) and outside it (one line)."""
     doc, local_ids, problems = load_merged(root, listed=True)
     missing += [{"record": "decisions ledger", "field": p} for p in problems]
@@ -293,6 +310,11 @@ def ledger(root: Path, scope_nodes: set[str], missing: list[dict]) -> tuple[list
             continue
         row = {"id": e["id"], "kind": e.get("kind"), **{f: e.get(f) for f in _LEDGER_FIELDS},
                "pros_cons": PROS_CONS, "ledger": LOCAL if e["id"] in local_ids else SHARED}
+        if e.get("criterion"):
+            offer = criteria.get(e["id"])
+            row["request_digest"] = offer[1] if offer and offer[0] == e and row["ledger"] == SHARED else None
+        else:
+            row["request_digest"] = canonical_digest([row["ledger"], e])
         missing += [{"record": e["id"], "field": f} for f in _LEDGER_FIELDS if e.get(f) in (None, "", [])]
         inside.append(row)
     return inside, outside
@@ -377,11 +399,13 @@ def build_report(root: Path, until: str | None, under: str | None, now: datetime
     buckets = classify(root, index, plan, reg, scope["leaves"])
     tot = totals(buckets)
     missing: list[dict] = []
-    inside, outside = ledger(root, scope["nodes"], missing)
+    groups, offer_errors, criteria = _scoped_offers(root, scope["leaves"])
+    inside, outside = ledger(root, scope["nodes"], missing, criteria)
     held = [{"node": h["id"], **r, "options": NO_OPTIONS} for h in buckets["held"] for r in h["reasons"]]
     ok, branch = git_ok(["symbolic-ref", "-q", "--short", "HEAD"], root)
     return {
         "generated_at": now.isoformat(),
+        "groups": groups, "offer_errors": offer_errors,
         "source": {"branch": branch.strip() if ok else None, "head": head_sha(root), "fetched": False},
         "goal": until or scope["under"],
         "scope": {"rule": scope["rule"], "until": scope["until"], "under": scope["under"], "leaves": scope["leaves"]},
@@ -499,7 +523,6 @@ def run_status(root: Path, args, *, clock: Callable[[], datetime] = _local_now,
         seconds = watch_seconds(root, args.watch) if args.watch is not None else None
         while True:
             report = build_report(root, args.until, args.under, clock())
-            _, report["groups"], report["offer_errors"] = open_outcome_groups(root, report["scope"]["leaves"])
             if args.json:
                 print(json.dumps(report), flush=True)
             else:

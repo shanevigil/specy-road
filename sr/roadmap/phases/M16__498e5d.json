@@ -38,7 +38,8 @@
         "docs/orchestration-review.md",
         "specy_road/templates/project/roadmap/orchestration.yaml",
         "suggested_prompts/bootstrap-governance.md",
-        "suggested_prompts/bootstrap-roadmap.md"
+        "suggested_prompts/bootstrap-roadmap.md",
+        "specy_road/operator_prompt.py"
       ],
       "type": "task"
     },
@@ -360,7 +361,8 @@
         "tests/repo/test_running_toolkit_version.py",
         "tests/sandbox/pm_gui_orchestration/sandbox_setup.py",
         "tests/fixtures/orchestration_snapshot_v*.json",
-        "tests/sandbox/pm_gui_orchestration/browser_check.py"
+        "tests/sandbox/pm_gui_orchestration/browser_check.py",
+        "specy_road/review_override.py"
       ],
       "type": "task"
     },
@@ -400,7 +402,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.63_retry-reviewed-finish_d1c6dfb9-0d37-416d-8d2d-9faea194873e.md",
       "sibling_order": 56,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Finish lands a reviewed fix on the same leaf after a failed landing",
       "touch_zones": [
         "specy_road/bundled_scripts/finish_task.py",
@@ -414,7 +416,8 @@
         "tests/flows/finish/test_finish_merge_failure_undo.py",
         "tests/flows/release/test_prerelease_s2.py",
         "tests/flows/release/test_prerelease_s5.py",
-        "docs/dev-workflow.md"
+        "docs/dev-workflow.md",
+        "specy_road/finish_land_roadmap_graph.py"
       ],
       "type": "task"
     },
@@ -435,7 +438,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.64_guidance-bypass-routing_be18ba5d-8817-46c4-b290-97c4e45c1c09.md",
       "sibling_order": 57,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass",
       "touch_zones": [
         "specy_road/orchestration/orchestrate_assign.py",
@@ -454,7 +457,8 @@
         "specy_road/templates/project/schemas/orchestration.schema.json",
         "specy_road/templates/project/model-profiles/README.md",
         "sr/schemas/orchestration.schema.json",
-        "sr/model-profiles/README.md"
+        "sr/model-profiles/README.md",
+        "specy_road/orchestration/workers/worker_models.py"
       ],
       "type": "task"
     }
