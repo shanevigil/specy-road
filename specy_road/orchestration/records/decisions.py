@@ -174,6 +174,13 @@ def decision_publication_commit(root: Path, oid: str, entry: dict) -> str | None
         if entry not in historical["entries"]:
             break
         publication = revision
+    approval = entry.get("approval", {})
+    if publication and approval.get("action") in ("leaf-outcome", "policy-acceptance"):
+        from specy_road.history_git import is_first_parent_ancestor
+
+        observed = approval.get("observed_oid")
+        if not observed or not is_first_parent_ancestor(root, observed, f"{publication}^1"):
+            return None
     return publication
 
 

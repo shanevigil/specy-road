@@ -1,28 +1,5 @@
 version: 1
 entries:
-  - codename: pin-review-rules-only
-    node_id: M16.8.57
-    branch: feature/rm-pin-review-rules-only
-    touch_zones:
-      - specy_road/review_policy_pin.py
-      - specy_road/review_override.py
-      - specy_road/operator_decision.py
-      - specy_road/orchestration/records/decisions.py
-      - specy_road/bundled_scripts/review_cli.py
-      - tests/flows/review/test_review_policy_pin.py
-      - tests/flows/review/test_review_override.py
-      - tests/support/extracted/review_policy_pin.py
-      - tests/parity/review_gate/cases/policy_keys.yaml
-      - tests/parity/review_gate/cases/gate_rows.yaml
-      - tests/parity/review_gate/test_review_gate_decision_table.py
-      - docs/orchestration-review.md
-      - specy_road/templates/project/roadmap/orchestration.yaml
-      - suggested_prompts/bootstrap-governance.md
-      - suggested_prompts/bootstrap-roadmap.md
-      - specy_road/operator_prompt.py
-    started: '2026-12-13'
-    owner: savigil
-    implementation_review: pending
   - codename: verdict-pass-block
     node_id: M16.8.59
     branch: feature/rm-verdict-pass-block

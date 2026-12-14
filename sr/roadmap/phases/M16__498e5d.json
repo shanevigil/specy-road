@@ -21,7 +21,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.57_pin-review-rules-only_498e5d02-cc2a-47d9-bbef-91f230c9f6e0.md",
       "sibling_order": 49,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Keep claims and settlements valid across scheduling edits",
       "touch_zones": [
         "specy_road/review_policy_pin.py",

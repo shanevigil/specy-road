@@ -26,7 +26,8 @@ from specy_road.review_gate import evaluate_gate, reviewer_reasons
 from specy_road.review_override import blocks_to_settle, settle_lines
 from specy_road.review_lock import FILING_WAIT, review_run_lock
 from specy_road.review_policy_pin import (
-    _asked_because, _pin_state, policy_changes, policy_digest, policy_source, read_acceptance,
+    _asked_because, _pin_state, accepted_policy_effect, policy_changes, policy_source,
+    raw_policy_digest, read_acceptance,
 )
 from specy_road.review_target import ReviewTargetError, default_ref, full_sha, reviewed_commit
 
@@ -60,8 +61,6 @@ def _policy_item(root, ref, oid, node, branch, target, registration, scope):
     if state is None:
         return None
     _, old, pinned, new, lines = state
-    if policy_digest(root, pinned)[0] != old:
-        raise ValueError(f"{node['id']} pin differs from its recorded policy source")
     if invalid := read_acceptance(root, node["id"])[1]:
         raise ValueError(invalid)
     base = git_text(["merge-base", target, oid], root)
@@ -121,10 +120,10 @@ def _scan(root, ref, oid, ids, override, *, quoted=False):
         item = _policy_item(root, ref, oid, node, claim["branch"], tip, registration, scope)
         if item:
             rows.append(item)
-    return _offer(rows, skips, committed_decisions(root, oid)["entries"], quoted)
+    return _offer(root, oid, rows, skips, committed_decisions(root, oid)["entries"], quoted)
 
 
-def _offer(rows, skips, entries, quoted):
+def _offer(root, oid, rows, skips, entries, quoted):
     """Build a pending request, or recover the original receipt of a completed request."""
     ordered = sorted(rows, key=lambda row: row.approval["item_key"])
     # A replay can include leaves that already had authority from a different batch.
@@ -137,7 +136,7 @@ def _offer(rows, skips, entries, quoted):
             members = [row for row in ordered if row.approval["item_key"] in member_keys]
             completed = [row for row in ordered if row not in members]
             replay = _request(members, completed, skips)
-            if _policy_replay_matches(entry, previous, replay, quoted):
+            if _policy_replay_matches(root, oid, entries, entry, replay, quoted):
                 return PolicyOffer([], previous, entry["approval"]["request_digest"], {}, entry)
     pending = [row for row in ordered if not row.applied]
     request = _request(pending, [row for row in ordered if row.applied], skips)
@@ -153,11 +152,29 @@ def _offer(rows, skips, entries, quoted):
     return PolicyOffer(approvals, request, digest, groups)
 
 
-def _policy_replay_matches(entry, previous, replay, quoted):
-    """Older terminal receipts bound the first five consequences, before candidate and findings."""
+def _policy_replay_matches(root, oid, entries, entry, replay, quoted):
+    """Verify replay against the original canonical request."""
+    previous = entry["approval"]["request"]
+    digest = entry["approval"]["request_digest"]
+    members = [e for e in entries if e.get("approval", {}).get("request_digest") == digest]
+    if len(replay["items"]) != len(members):
+        return False
+    replay = copy.deepcopy(replay)
+    for current, original, member in zip(replay["items"], previous["items"], members, strict=True):
+        approval = member["approval"]
+        if (not decision_publication_commit(root, oid, member)
+                or accepted_policy_effect(root, approval, original["material"]) != current["effect"]):
+            return False
+        # Only replay substitutes historical values. Publication rechecks the whole live offer.
+        if original["effect"] != current["effect"]:
+            current["material"]["changes"] = policy_changes(
+                root, original["effect"]["policy_source"], approval["observed_oid"], historical=True)
+            current["effect"] = original["effect"]
+        if raw_policy_digest(root, approval["observed_oid"])[0] != raw_policy_digest(root, oid)[0]:
+            current["material"]["eligibility"] = original["material"]["eligibility"]
+    # Older terminal receipts bound the first five consequences, before candidate and findings.
     if (not quoted and entry["channel"] == "terminal"
             and all(len(item["material"]["consequences"]) == 5 for item in previous["items"])):
-        replay = copy.deepcopy(replay)
         for item in replay["items"]:
             del item["material"]["consequences"][5:]
     return replay == previous

@@ -16,6 +16,7 @@ gate_inputs:
   red_green: integrity_gate.integrity_gate_problems (red_green.red_green_problems)
   ratchet_paths: integrity.compare_integrity, whose findings the integrity gate reports
   strong_review: review_gate.unmet_strong
+# The five escalation, fix-round and milestone rules still bind claims and settlements.
 non_gate:
   max_workers: worker delegate's concurrency limit
   escalate_same_acceptance_blocks: review loop escalation to root-cause analysis (handoff status)
