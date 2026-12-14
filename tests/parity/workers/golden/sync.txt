@@ -2,12 +2,14 @@ $ specy-road sync
 exit: 0
 --- stdout ---
 {"argv": ["sync"], "exit": 0, "out": "No new worker events.\n", "err": ""}
-{"argv": ["delegate", "M1.1", "--model", "opus"], "exit": 0, "out": "w-0001: delegated \u2014 M1.1 on claude-code/opus in <REPO>\nPoll with `specy-road worker sync`.\n", "err": ""}
+{"argv": ["delegate", "M1.1", "--model", "opus"], "exit": 0, "out": "w-0001: delegated \u2014 M1.1 on claude-code/opus in <REPO>\nFirst-turn input: <REPO>/work/.workers/launch-inputs/<HASH>.md (SHA-256 <HASH>)\nPoll with `specy-road worker sync`.\n", "err": ""}
 {"argv": ["sync", "--ack"], "exit": 0, "out": "w-0001 M1.1 idle worktree=<REPO> lease=broker epoch=0\n  #1 started (broker): delegated M1.1 to claude-code/opus (attempt 1)\n  #2 launched (system): started sh (pid <N>)\n  #3 first_output (system): first stdout line read\n  #4 started (worker): claude session s-3 (fake)\n  #5 turn_completed (worker): success: done\n  done\n  #6 usage (worker): usage: in ? (? cached), out ?, reasoning ?, $?\n  #7 post_run_check (system): post-run check: clean\n  #8 completion (worker): exit 0; READY file missing\n  `specy-road worker resume w-0001 --ready-only`\n  done\n", "err": ""}
 {"argv": ["sync"], "exit": 0, "out": "No new worker events.\n", "err": ""}
 === .lock
 <present>
 === FLAG
+<present>
+=== launch-inputs/<HASH>.md
 <present>
 === sync.yaml
 {

@@ -2,12 +2,14 @@ $ specy-road outbox_replay_after_crash
 exit: 0
 --- stdout ---
 {"argv": ["delegate", "M1.1", "--model", "opus", "--op-id", "op-1"], "exit": 1, "out": "", "err": "error: op op-1 is still pending (crashed?); pass a new --op-id or remove <REPO>/work/.workers/ops/op-1.yaml; M1.1 stays claimed with no worker: retry `specy-road worker delegate M1.1` or release it with `specy-road abort-task-pickup`\n"}
-{"argv": ["delegate", "M1.1", "--model", "opus", "--op-id", "op-2", "--json"], "exit": 0, "out": "{\n  \"worker_id\": \"w-0001\",\n  \"created\": true,\n  \"state\": \"running\",\n  \"worktree\": \"<REPO>\",\n  \"harness\": \"claude-code\",\n  \"model\": \"opus\",\n  \"pid\": <N>\n}\n", "err": ""}
-{"argv": ["delegate", "M1.1", "--model", "opus", "--op-id", "op-2", "--json"], "exit": 0, "out": "{\n  \"worker_id\": \"w-0001\",\n  \"created\": true,\n  \"state\": \"running\",\n  \"worktree\": \"<REPO>\",\n  \"harness\": \"claude-code\",\n  \"model\": \"opus\",\n  \"pid\": <N>\n}\n", "err": ""}
+{"argv": ["delegate", "M1.1", "--model", "opus", "--op-id", "op-2", "--json"], "exit": 0, "out": "{\n  \"worker_id\": \"w-0001\",\n  \"created\": true,\n  \"state\": \"running\",\n  \"worktree\": \"<REPO>\",\n  \"harness\": \"claude-code\",\n  \"model\": \"opus\",\n  \"pid\": <N>,\n  \"prompt_path\": \"<REPO>/work/.workers/launch-inputs/<HASH>.md\",\n  \"contract_hash\": \"<HASH>\"\n}\n", "err": ""}
+{"argv": ["delegate", "M1.1", "--model", "opus", "--op-id", "op-2", "--json"], "exit": 0, "out": "{\n  \"worker_id\": \"w-0001\",\n  \"created\": true,\n  \"state\": \"running\",\n  \"worktree\": \"<REPO>\",\n  \"harness\": \"claude-code\",\n  \"model\": \"opus\",\n  \"pid\": <N>,\n  \"prompt_path\": \"<REPO>/work/.workers/launch-inputs/<HASH>.md\",\n  \"contract_hash\": \"<HASH>\"\n}\n", "err": ""}
 {"argv": ["delegate", "M1.1", "--model", "sol", "--op-id", "op-2"], "exit": 1, "out": "", "err": "error: op op-2 ran with different arguments; an op id names one operation\n"}
 === .lock
 <present>
 === FLAG
+<present>
+=== launch-inputs/<HASH>.md
 <present>
 === ops/op-1.yaml
 {
@@ -25,10 +27,12 @@ exit: 0
   "kind": "delegate",
   "op_id": "op-2",
   "result": {
+    "contract_hash": "<MASKED>",
     "created": "<MASKED>",
     "harness": "claude-code",
     "model": "opus",
     "pid": "<MASKED>",
+    "prompt_path": "<REPO>/work/.workers/launch-inputs/<HASH>.md",
     "state": "running",
     "worker_id": "w-0001",
     "worktree": "<REPO>"
