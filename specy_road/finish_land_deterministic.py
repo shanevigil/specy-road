@@ -126,6 +126,21 @@ def _has_roadmap_graph(repo: Path) -> bool:
     return True
 
 
+def destination_registry(repo: Path, ref: str) -> dict | None:
+    """Read the selected revision's registry, distinguishing absence from a failed read."""
+    doc = read_registry_at_ref(repo, ref, _REF_READ_TIMEOUT)
+    if doc is not None:
+        return doc
+    rel = REGISTRY_REL.as_posix()
+    ok, paths = git_ok(["ls-tree", "--name-only", ref, "--", rel], repo, _REF_READ_TIMEOUT)
+    if ok and not paths:
+        return None
+    raise DeterministicResolveError(
+        f"could not read {ref}:{project_prefix(repo)}{rel}; correct the destination "
+        "registry or retry the read before finishing"
+    )
+
+
 def _resolve_registry(repo: Path, codename: str | None, other_ref: str) -> str | None:
     """Write integration's registry minus ``codename``. Rel path, or ``None``.
 
@@ -137,12 +152,11 @@ def _resolve_registry(repo: Path, codename: str | None, other_ref: str) -> str |
     hold conflict markers, and ``git show`` is the only view of either side
     that is guaranteed clean.
     """
-    head = read_registry_at_ref(repo, "HEAD", _REF_READ_TIMEOUT)
-    theirs = read_registry_at_ref(repo, other_ref, _REF_READ_TIMEOUT)
-    if head is None and theirs is None:
+    head = destination_registry(repo, "HEAD")
+    doc = head if head is not None else read_registry_at_ref(repo, other_ref, _REF_READ_TIMEOUT)
+    if doc is None:
         return None
     rel = REGISTRY_REL.as_posix()
-    doc = head if head is not None else theirs
     entries = [e for e in (doc.get("entries") or []) if isinstance(e, dict)]
     if codename is not None and any(e.get("codename") == codename for e in entries):
         doc["entries"] = [e for e in entries if e.get("codename") != codename]
@@ -152,7 +166,9 @@ def _resolve_registry(repo: Path, codename: str | None, other_ref: str) -> str |
         # than re-dumping it. write_registry normalises YAML and drops
         # comments, and the scaffolded registry ships with a header comment.
         # This also clears any conflict stage for the path.
-        git_code(["checkout", "HEAD", "--", rel], repo)
+        code, detail = git_code(["checkout", "HEAD", "--", rel], repo)
+        if code:
+            raise DeterministicResolveError(f"could not restore {rel} from HEAD: {detail}")
     else:
         # The registry exists only on the feature side; HEAD has no blob to
         # restore, so write the parsed document out.
@@ -209,15 +225,16 @@ def resolve_deterministic_paths(
     and ``bookkeeping``'s Complete status is applied to it again, so the
     rendered files below see the merged graph.
 
-    Registry first, then the derived files: ``render_digest`` reads the
+    Registry first: both ancestor completion and ``render_digest`` read the
     registry from the **worktree** to list claims still in flight, so the
     digest must be rendered after the row is gone. Reordering these two lines
     silently reintroduces the drift.
     """
-    staged = _resolve_graph(repo, codename, graph_paths, bookkeeping)
-    rel = _resolve_registry(repo, codename, other_ref)
-    if rel is not None:
-        staged.append(rel)
+    # Standalone roadmap rendering has no committed registry to reconcile.
+    has_destination = codename is not None or git_ok(["rev-parse", "--verify", "HEAD"], repo)[0]
+    rel = _resolve_registry(repo, codename, other_ref) if has_destination else None
+    staged = [rel] if rel is not None else []
+    staged.extend(_resolve_graph(repo, codename, graph_paths, bookkeeping))
     staged.extend(_regenerate_generated_files(repo))
     return staged
 
@@ -226,7 +243,10 @@ def _failed(
     repo: Path, integration_branch: str, feature_branch: str, detail: str
 ) -> tuple[bool, str]:
     """Abort the staged merge and report in the caller's established wording."""
-    git_code(["merge", "--abort"], repo)
+    if merge_in_progress(repo):
+        code, error = git_code(["merge", "--abort"], repo)
+        if code:
+            detail += f"; git merge --abort failed: {error}"
     return (
         False,
         f"git merge {feature_branch} into {integration_branch} failed: {detail}",
@@ -257,8 +277,10 @@ def _reconcile_digest(repo: Path) -> bool:
     safe_write.write(repo, target, fresh)
     if DEFAULT_OUTPUT in set(unstageable_generated_files(repo)):
         return False
-    git_code(["add", "--", DEFAULT_OUTPUT], repo)
-    git_code(["commit", "--amend", "--no-edit"], repo)
+    for args in (["add", "--", DEFAULT_OUTPUT], ["commit", "--amend", "--no-edit"]):
+        code, error = git_code(args, repo)
+        if code:
+            raise DeterministicResolveError(f"git {' '.join(args)} failed: {error}")
     return True
 
 
@@ -316,7 +338,7 @@ def _graph_note(
 
 def resolvable_conflict(
     repo: Path, git_output: str, *, codename: str | None,
-    branch: str, integration_branch: str,
+    branch: str, integration_branch: str, bookkeeping_sha: str | None = None,
 ) -> tuple[list[str], str | None, str | None]:
     """Classify a conflicted merge or pick: ``(graph paths, bookkeeping sha, problem)``.
 
@@ -331,7 +353,9 @@ def resolvable_conflict(
         # Either not a content conflict at all, or a real one in the
         # source. Both are the caller's existing hard failure.
         return [], None, git_output
-    own, bookkeeping = branch_roadmap_edits(repo, graph, codename=codename)
+    own, bookkeeping = branch_roadmap_edits(
+        repo, graph, codename=codename, bookkeeping=bookkeeping_sha,
+    )
     if own:
         ref = policy_source(repo)[0] if review_required(repo) else None
         remedy = own_roadmap_edit_refusal(own, branch, ref or integration_branch)
@@ -341,11 +365,25 @@ def resolvable_conflict(
         return [], None, remedy
     return graph, bookkeeping, None
 
+
+def _stage_resolution(
+    repo: Path, codename: str | None, graph: list[str], bookkeeping: str | None,
+) -> None:
+    """Stage the resolved registry, graph and generated files together."""
+    staged = resolve_deterministic_paths(repo, codename=codename, graph_paths=graph, bookkeeping=bookkeeping)
+    if staged:
+        code, out = git_code(["add", "--", *staged], repo)
+        if code:
+            raise DeterministicResolveError(f"staging {', '.join(staged)} failed: {out}")
+
+
 def merge_feature_deterministically(
     repo: Path,
     *,
     integration_branch: str,
     feature_branch: str,
+    feature_sha: str | None = None,
+    bookkeeping_sha: str | None = None,
 ) -> tuple[bool, str]:
     """Merge ``feature_branch`` into the checked-out integration branch.
 
@@ -365,11 +403,15 @@ def merge_feature_deterministically(
 
     graph: list[str] = []
     bookkeeping: str | None = None
-    code, out = git_code(["merge", "--no-commit", "--no-ff", feature_branch], repo)
+    if merge_in_progress(repo):
+        return False, f"{integration_branch} already has a merge in progress"
+    code, out = git_code(
+        ["merge", "--no-commit", "--no-ff", "--no-overwrite-ignore", feature_sha or feature_branch], repo,
+    )
     if code != 0:
         graph, bookkeeping, problem = resolvable_conflict(
             repo, out, codename=codename,
-            branch=feature_branch, integration_branch=integration_branch,
+            branch=feature_branch, integration_branch=integration_branch, bookkeeping_sha=bookkeeping_sha,
         )
         if problem is not None:
             return _failed(repo, integration_branch, feature_branch, problem)
@@ -382,19 +424,9 @@ def merge_feature_deterministically(
         return True, ""  # already up to date; its bookkeeping is already here
 
     try:
-        staged = resolve_deterministic_paths(
-            repo, codename=codename, graph_paths=graph, bookkeeping=bookkeeping
-        )
+        _stage_resolution(repo, codename, graph, bookkeeping)
     except DeterministicResolveError as exc:
         return _failed(repo, integration_branch, feature_branch, str(exc))
-
-    if staged:
-        code, out = git_code(["add", "--", *staged], repo)
-        if code != 0:
-            return _failed(
-                repo, integration_branch, feature_branch,
-                f"staging {', '.join(staged)} failed: {out}",
-            )
 
     applied = leaf_landed_complete(repo, codename, bookkeeping) if graph else False
     code, out = git_code(

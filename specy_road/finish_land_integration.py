@@ -47,12 +47,13 @@ from collections import deque
 from pathlib import Path
 
 from specy_road.checks_config import check_commands
-from specy_road.finish_land_deterministic import (
-    merge_feature_deterministically,
-)
+from specy_road.finish_bookkeeping_undo import restore_pre_commit, snapshot_pre_commit
+from specy_road.finish_land_deterministic import merge_feature_deterministically, merge_in_progress
+from specy_road.generated_files import GENERATED_COMMITTED
 from specy_road.git_subprocess import git_code, git_ok, git_root
 from specy_road.nested_repos import land_nested_branches
 from specy_road.runtime_paths import project_prefix
+from specy_road.workflow_prefs import LAND_LOCAL, root_land
 
 #: How much of a failing check's output the error repeats.
 TAIL_LINES = 20
@@ -124,6 +125,8 @@ def integration_worktree_problem(repo: Path, integration_branch: str) -> str | N
             "worktree, then re-run."
         )
     if not out:
+        if merge_in_progress(holder):
+            return f"{integration_branch!r} in {holder} already has an unfinished merge; finish it before retrying."
         return None
     return (
         f"{integration_branch!r} is checked out in {holder} with uncommitted "
@@ -142,8 +145,10 @@ def _checkout_feature_after_landing(
     stands. When the merge or push failed, that failure is returned unchanged
     so the caller still undoes bookkeeping.
     """
-    code, _out = git_code(["checkout", feature_branch], repo)
+    code, out = git_code(["checkout", "--no-overwrite-ignore", feature_branch], repo)
     if not landed:
+        if code and git_ok(["symbolic-ref", "--short", "HEAD"], repo)[1] != feature_branch:
+            err += f"\n  Restoring the feature checkout with git checkout {feature_branch} also failed: {out}"
         return False, err
     if code != 0:
         return True, (
@@ -153,9 +158,11 @@ def _checkout_feature_after_landing(
     return True, ""
 
 
-def _reset_integration(tree: Path, integration_branch: str, pre: str) -> str:
+def _reset_integration(tree: Path, integration_branch: str, pre: str, *, clean: bool) -> str:
     """Put ``integration_branch`` (checked out in ``tree``) back at ``pre``; a note on failure."""
-    code, out = git_code(["reset", "--keep", pre], tree)
+    # A clean destination has no tracked edits to keep; discard partial resolver writes
+    # even when they affect a tracked path whose blob was identical on both branches.
+    code, out = git_code(["reset", "--hard" if clean else "--keep", pre], tree)
     if code == 0:
         return f"Local {integration_branch} is back at {pre[:12]}."
     return f"Resetting local {integration_branch} to {pre[:12]} also failed: {out}"
@@ -203,7 +210,7 @@ def _run_streaming(cmd: str, cwd: Path) -> tuple[int, list[str]]:
     return proc.wait(), list(tail)
 
 
-def run_land_check(tree: Path, cmd: str) -> str | None:
+def run_land_check(tree: Path, cmd: str, *, commit: str | None = None) -> str | None:
     """Run ``cmd`` at the project root of a detached worktree of ``tree``'s HEAD.
 
     ``tree`` is the project root of the checkout holding the new merge commit;
@@ -213,7 +220,9 @@ def run_land_check(tree: Path, cmd: str) -> str | None:
     error to report. Only this worktree is removed: a repository-wide
     ``git worktree prune`` would also drop other checkouts' stale registrations.
     """
-    _ok, sha = git_ok(["rev-parse", "HEAD"], tree)
+    sha = commit or _ref_sha(tree, "HEAD")
+    if not sha:
+        return f"could not read HEAD for land check: {cmd}"
     holder = Path(tempfile.mkdtemp(prefix="specy-road-land-check-"))
     worktree = holder / "tree"
     code, out = git_code(["worktree", "add", "--detach", str(worktree), sha], tree)
@@ -237,61 +246,122 @@ def run_land_check(tree: Path, cmd: str) -> str | None:
     )
 
 
-def run_land_checks(tree: Path, cmds: list[str]) -> str | None:
+def run_land_checks(tree: Path, cmds: list[str], *, commit: str | None = None) -> str | None:
     """Run each land check in order (:func:`run_land_check`).
 
     Returns the first failure's error, or ``None`` when every one passed.
     """
     for cmd in cmds:
-        if (problem := run_land_check(tree, cmd)) is not None:
+        if (problem := run_land_check(tree, cmd, commit=commit)) is not None:
             return problem
     return None
 
 
-def _merge_and_push(
-    tree: Path, *, remote: str, integration_branch: str, feature_branch: str,
-    land_checks: list[str], tracking_before: str = "",
+def _checked_landing(
+    tree: Path, ib: str, branch: str, checks: list[str], remote: str | None,
+    feature_sha: str | None, bookkeeping_sha: str | None, destination_sha: str | None,
 ) -> tuple[bool, str]:
-    """Fast-forward, merge, land-check and push ``integration_branch``, checked out in ``tree``.
-
-    A failed land check or a rejected push resets the local integration branch
-    to where it was before this landing, so a re-run merges onto the remote's
-    new tip and checks that commit instead. The push is the compare-and-swap:
-    a tip that moved since the check makes it fail. A failed land check also
-    puts ``remote/integration_branch`` back at ``tracking_before``, undoing
-    finish's fetch, because it pushed nothing.
-    """
-    _ok, pre = git_ok(["rev-parse", "HEAD"], tree)
-    rr = f"{remote}/{integration_branch}"
-    if _ref_exists_local(tree, f"refs/remotes/{rr}"):
-        code, out = git_code(["merge", "--ff-only", rr], tree)
-        if code != 0:
-            return (
-                False,
-                f"fast-forward {integration_branch} to {rr} failed "
-                f"(sync the integration branch locally, then retry): {out}",
-            )
+    """Advance integration, merge the candidate, and publish only the object checked."""
+    if remote and _ref_exists_local(tree, f"refs/remotes/{remote}/{ib}"):
+        code, out = git_code(["merge", "--ff-only", "--no-overwrite-ignore", f"{remote}/{ib}"], tree)
+        if code:
+            return False, f"fast-forward {ib} to {remote}/{ib} failed (sync the integration branch locally, then retry): {out}"
+    if destination_sha and _ref_sha(tree, "HEAD") != destination_sha:
+        return False, f"destination {ib} moved from {destination_sha}; inspect the new destination and retry"
     ok, out = merge_feature_deterministically(
-        tree,
-        integration_branch=integration_branch,
-        feature_branch=feature_branch,
+        tree, integration_branch=ib, feature_branch=branch,
+        feature_sha=feature_sha, bookkeeping_sha=bookkeeping_sha,
     )
     if not ok:
         return False, out
-    if (problem := run_land_checks(tree, land_checks)) is not None:
-        return False, (
-            f"{problem}\n  {_reset_integration(tree, integration_branch, pre)} "
-            f"{_restore_tracking(tree, remote, integration_branch, tracking_before)}"
-        )
-    code, out = git_code(["push", remote, integration_branch], tree)
-    if code != 0:
-        return (
-            False,
-            f"git push {remote} {integration_branch} failed: {out}\n  "
-            f"{_reset_integration(tree, integration_branch, pre)} If {rr} moved, "
-            "re-running merges onto its new tip and runs the land check again.",
-        )
+    checked = _ref_sha(tree, "HEAD")
+    if checked is None:
+        return False, f"could not read the merge commit on {ib} for its land checks"
+    if problem := run_land_checks(tree, checks, commit=checked):
+        return False, problem
+    if remote:
+        code, out = git_code(["push", remote, f"{checked}:refs/heads/{ib}"], tree)
+        if code:
+            return False, (f"git push {remote} {ib} failed: {out}. If {remote}/{ib} moved, "
+                           "re-running merges onto its new tip and runs the land check again.")
     return True, ""
+
+
+def _merge_in_checkout(
+    tree: Path, *, integration_branch: str, feature_branch: str, land_checks: list[str],
+    remote: str | None = None, tracking_before: str = "", feature_sha: str | None = None,
+    bookkeeping_sha: str | None = None, destination_sha: str | None = None,
+) -> tuple[bool, str]:
+    """Restore the integration holder on every unsuccessful ordinary landing before publication.
+
+    Git restores tracked content. The generated views can have been untracked or ignored even
+    in a clean holder, so retain their actual contents and the pre-merge index before any ff.
+    """
+    if merge_in_progress(tree):
+        return False, f"{integration_branch} already has an unfinished merge; finish it before retrying"
+    status_ok, tracked = git_ok(["status", "--porcelain", "--untracked-files=no"], tree)
+    if not status_ok:
+        return False, f"could not inspect the tracked files of {integration_branch} before merging"
+    snap = snapshot_pre_commit(tree, list(GENERATED_COMMITTED))
+    if not snap.head:
+        return False, f"could not read the original tip of {integration_branch} before merging"
+    try:
+        ok, detail = _checked_landing(
+            tree, integration_branch, feature_branch, land_checks, remote, feature_sha,
+            bookkeeping_sha, destination_sha,
+        )
+    except (Exception, SystemExit) as exc:
+        ok, detail = False, f"{type(exc).__name__}: {exc}"
+    if ok:
+        return True, detail
+
+    if merge_in_progress(tree):
+        code, out = git_code(["merge", "--abort"], tree)
+        if code:
+            detail += f"\n  git merge --abort in {tree} failed: {out}"
+    detail += f"\n  {_reset_integration(tree, integration_branch, snap.head, clean=not tracked)}"
+    for path, problem in restore_pre_commit(tree, snap).items():
+        detail += f"\n  Restoring {path} in {tree} also failed: {problem}"
+    if remote:
+        detail += f" {_restore_tracking(tree, remote, integration_branch, tracking_before)}"
+    return False, detail
+
+
+def land_checked_merge(
+    repo: Path, *, integration_branch: str, feature_branch: str, land_check_cmd: str | None,
+    remote: str | None = None, tracking_before: str = "", feature_sha: str | None = None,
+    bookkeeping_sha: str | None = None, destination_sha: str | None = None,
+) -> tuple[bool, str]:
+    """Use the existing integration holder or switch this checkout for the duration of landing."""
+    problem = integration_worktree_problem(repo, integration_branch)
+    if problem is not None:
+        return False, problem
+    # nested_repos: each nested branch lands first, so a failure there stops
+    # the landing before the main repository moves.
+    ok, err = land_nested_branches(repo, feature_branch)
+    if not ok:
+        return False, err
+    checks = check_commands(repo, "land", cli=land_check_cmd)
+    holder = integration_worktree(repo, integration_branch)
+    tree = holder_project_root(repo, holder) if holder else repo
+    if not holder:
+        code, out = git_code(["checkout", "--no-overwrite-ignore", integration_branch], repo)
+        if code:
+            reason = f"git checkout {integration_branch} failed: {out}"
+            # post-checkout hooks can fail after Git has already switched branches.
+            if git_ok(["symbolic-ref", "--short", "HEAD"], repo)[1] == integration_branch:
+                return _checkout_feature_after_landing(repo, feature_branch, False, reason)
+            return False, reason
+    try:
+        ok, err = _merge_in_checkout(
+            tree, integration_branch=integration_branch, feature_branch=feature_branch,
+            land_checks=checks, remote=remote, tracking_before=tracking_before,
+            feature_sha=feature_sha, bookkeeping_sha=bookkeeping_sha, destination_sha=destination_sha,
+        )
+    except OSError as exc:
+        # An unreadable index or generated file prevents even the pre-merge snapshot.
+        ok, err = False, f"could not capture {integration_branch} in {tree}: {exc}"
+    return (ok, err) if holder else _checkout_feature_after_landing(repo, feature_branch, ok, err)
 
 
 def _ref_sha(repo: Path, ref: str) -> str | None:
@@ -334,6 +404,28 @@ def _integration_tip_after_ff(
             return local
         return local
     return local or tracked
+
+
+def landing_destination(repo: Path, ib: str, remote: str) -> tuple[str, str | None]:
+    """Resolve the pre-merge destination without advancing any local or remote-tracking ref."""
+    local_ref = f"refs/heads/{ib}"
+    local = _ref_sha(repo, local_ref)
+    if root_land(repo) == LAND_LOCAL:
+        return local_ref, local
+    tracking = f"refs/remotes/{remote}/{ib}"
+    ok, observed = git_ok(["ls-remote", "--refs", remote, local_ref], repo)
+    if not ok:
+        return tracking, None
+    if not observed:
+        return local_ref, local
+    tip = observed.split()[0]
+    if not _ref_exists_local(repo, f"{tip}^{{commit}}"):
+        ok, _ = git_ok(["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", remote, tip], repo)
+        if not ok:
+            return tracking, None
+    if local and local != tip and _is_ancestor(repo, tip, local):
+        return local_ref, local
+    return tracking, tip
 
 
 def _feature_merge_adds_commit(repo: Path, integration_tip: str, feature_branch: str) -> bool:
@@ -398,6 +490,7 @@ def land_merge_feature_into_integration(
     feature_branch: str,
     land_check_cmd: str | None = None,
     tracking_before: str | None = None,
+    feature_sha: str | None = None, bookkeeping_sha: str | None = None, destination_sha: str | None = None,
 ) -> tuple[bool, str]:
     """
     Fetch, checkout integration, fast-forward to remote tracking ref, merge feature,
@@ -440,29 +533,8 @@ def land_merge_feature_into_integration(
             f"{remote}/{integration_branch}",
         )
 
-    problem = integration_worktree_problem(repo, integration_branch)
-    if problem is not None:
-        return False, problem
-    # nested_repos: each nested branch lands first, so a failure there stops
-    # the landing before the main repository moves.
-    ok, err = land_nested_branches(repo, feature_branch)
-    if not ok:
-        return False, err
-    checks = check_commands(repo, "land", cli=land_check_cmd)
-    holder = integration_worktree(repo, integration_branch)
-    if holder is not None:
-        return _merge_and_push(
-            holder_project_root(repo, holder), remote=remote,
-            integration_branch=integration_branch, feature_branch=feature_branch,
-            land_checks=checks, tracking_before=tracking_before,
-        )
-
-    code, out = git_code(["checkout", integration_branch], repo)
-    if code != 0:
-        return False, f"git checkout {integration_branch} failed: {out}"
-    ok, err = _merge_and_push(
-        repo, remote=remote,
-        integration_branch=integration_branch, feature_branch=feature_branch,
-        land_checks=checks, tracking_before=tracking_before,
+    return land_checked_merge(
+        repo, remote=remote, integration_branch=integration_branch, feature_branch=feature_branch,
+        land_check_cmd=land_check_cmd, tracking_before=tracking_before, feature_sha=feature_sha,
+        bookkeeping_sha=bookkeeping_sha, destination_sha=destination_sha,
     )
-    return _checkout_feature_after_landing(repo, feature_branch, ok, err)

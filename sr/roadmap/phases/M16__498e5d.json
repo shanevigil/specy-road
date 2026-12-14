@@ -402,7 +402,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.63_retry-reviewed-finish_d1c6dfb9-0d37-416d-8d2d-9faea194873e.md",
       "sibling_order": 56,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Finish lands a reviewed fix on the same leaf after a failed landing",
       "touch_zones": [
         "specy_road/bundled_scripts/finish_task.py",
