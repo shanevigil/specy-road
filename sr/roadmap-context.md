@@ -142,7 +142,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.67` Show the coordinator's presence ID and carry it across shells and hooks `coordinator-presence-identity` — task — **Complete**
     - `M16.8.68` Show the executor's first-turn input and include an explicit coordinator note `executor-first-turn-note` — task — **Not Started**
     - `M16.8.69` Count executed reviewer commands separately from inspections and refused attempts `review-command-execution-evidence` — task — **Not Started**
-    - `M16.8.70` Give each delegated worker its own presence ID and retire the correct session `worker-presence-identity` — task — **Not Started**
+    - `M16.8.70` Give each delegated worker its own presence ID and retire the correct session `worker-presence-identity` — task — **Complete**
     - `M16.8.71` Approve selected implementations from any project checkout `approve-any-checkout` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
@@ -434,7 +434,6 @@ Do not pick these up.
 
 - `M16.8.57` on `feature/rm-pin-review-rules-only` since 2026-12-13
 - `M16.8.59` on `feature/rm-verdict-pass-block` since 2026-12-13
-- `M16.8.70` on `feature/rm-worker-presence-identity` since 2026-12-13
 
 ## Quality by area
 
@@ -445,22 +444,21 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `.github` **flagged** | 3 | 0 | 3.00 | 67% | 6 | 0 |
 | `.specyrd` **flagged** | 5 | 0 | 1.80 | 60% | 15 | 0 |
 | `AGENTS.md` **flagged** | 2 | 0 | 4.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 22 | 0 | 3.09 | 64% | 10 | 2 |
+| `CHANGELOG.md` **flagged** | 21 | 0 | 2.95 | 62% | 8 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 3 | 0 | 2.00 | 67% | 15 | 0 |
-| `constraints` **flagged** | 1 | 0 | 6.00 | 100% | 2 | 0 |
-| `docs` **flagged** | 36 | 0 | 2.53 | 58% | 44 | 1 |
+| `docs` **flagged** | 36 | 0 | 2.42 | 58% | 42 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 1 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 4 | 0 | 2.25 | 75% | 21 | 0 |
 | `scripts` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `specy_road` **flagged** | 46 | 0 | 2.30 | 54% | 38 | 2 |
+| `specy_road` **flagged** | 46 | 0 | 2.22 | 54% | 36 | 2 |
 | `suggested_prompts` **flagged** | 11 | 0 | 2.00 | 64% | 23 | 0 |
-| `tests` **flagged** | 46 | 0 | 2.43 | 57% | 45 | 2 |
+| `tests` **flagged** | 46 | 0 | 2.35 | 57% | 43 | 2 |
 | `tools` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
-| `work` **flagged** | 3 | 0 | 1.67 | 67% | 0 | 0 |
+| `work` **flagged** | 4 | 0 | 1.75 | 75% | 0 | 0 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.

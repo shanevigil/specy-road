@@ -103,9 +103,8 @@ def default_agent_id(*, describe: bool = False) -> str:
 
 def _resolve_agent_id() -> tuple[str, str]:
     """Return the caller ID and the source used to derive it."""
-    env = env_agent_id()
-    if env:
-        return env, "SPECY_ROAD_AGENT_ID"
+    if identity := _environment_identity():
+        return identity
     try:
         sid = os.getsid(0)
     except (AttributeError, OSError):   # Windows has no POSIX sessions
@@ -115,9 +114,18 @@ def _resolve_agent_id() -> tuple[str, str]:
 
 
 def env_agent_id() -> str | None:
-    """A usable ``SPECY_ROAD_AGENT_ID``, else ``None``."""
-    env = os.environ.get("SPECY_ROAD_AGENT_ID", "").strip()
-    return env if env and _ID.match(env) else None
+    """The presence ID set at launch, if available."""
+    identity = _environment_identity()
+    return identity[0] if identity else None
+
+
+def _environment_identity() -> tuple[str, str] | None:
+    """A delegated worker owns its broker ID even under a coordinator environment."""
+    for source in ("SPECY_ROAD_WORKER_ID", "SPECY_ROAD_AGENT_ID"):
+        value = os.environ.get(source, "").strip()
+        if _ID.fullmatch(value):
+            return value, source
+    return None
 
 
 def current_user() -> str:

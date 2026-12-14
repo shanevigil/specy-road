@@ -142,7 +142,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.67` | Show the coordinator's presence ID and carry it across shells and hooks | task | Agentic-led | Complete |
 | `M16.8.68` | Show the executor's first-turn input and include an explicit coordinator note | task | Agentic-led | Not Started |
 | `M16.8.69` | Count executed reviewer commands separately from inspections and refused attempts | task | Agentic-led | Not Started |
-| `M16.8.70` | Give each delegated worker its own presence ID and retire the correct session | task | Agentic-led | Not Started |
+| `M16.8.70` | Give each delegated worker its own presence ID and retire the correct session | task | Agentic-led | Complete |
 | `M16.8.71` | Approve selected implementations from any project checkout | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |

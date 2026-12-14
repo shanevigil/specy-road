@@ -1,30 +1,5 @@
 version: 1
 entries:
-  - codename: worker-presence-identity
-    node_id: M16.8.70
-    branch: feature/rm-worker-presence-identity
-    touch_zones:
-      - specy_road/orchestration/guard/session_presence.py
-      - specy_road/bundled_scripts/session_cli.py
-      - specy_road/orchestration/workers/worker_state.py
-      - specy_road/orchestration/workers/worker_runner.py
-      - specy_road/orchestration/workers/worker_ops.py
-      - specy_road/orchestration/workers/worker_orphans.py
-      - specy_road/schemas/worker-record.schema.json
-      - tests/flows/worker/test_session_presence.py
-      - tests/flows/worker/test_worker_stall_recovery.py
-      - tests/cli/test_session_guard.py
-      - docs/orchestration.md
-      - tests/parity/golden/help/specy-road__session__check.txt
-      - tests/parity/golden/help/specy-road__session__end.txt
-      - tests/parity/golden/help/specy-road__session__guard.txt
-      - tests/parity/golden/help/specy-road__session__start.txt
-      - tests/parity/golden/help/specy-road__session__touch.txt
-      - sr/work/implementation-summary-M16.8.70.md
-      - tests/parity/workers/golden/
-    started: '2026-12-13'
-    owner: savigil
-    implementation_review: pending
   - codename: pin-review-rules-only
     node_id: M16.8.57
     branch: feature/rm-pin-review-rules-only
