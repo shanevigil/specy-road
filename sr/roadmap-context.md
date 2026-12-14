@@ -433,6 +433,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.59` on `feature/rm-verdict-pass-block` since 2026-12-13
+- `M16.8.68` on `feature/rm-executor-first-turn-note` since 2026-12-14
 
 ## Quality by area
 
