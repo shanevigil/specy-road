@@ -125,24 +125,25 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.49` Publish feature after strict landing `finish-publish-after-land` — task — **Complete**
     - `M16.8.50` One handoff and batch settlement `one-operator-handoff` — task — **Complete**
     - `M16.8.51` Compare the reviewed and integration contract `acceptance-at-reviewed-commit` — task — **Complete**
-    - `M16.8.52` PM approval handoff `pm-approval-handoff` — task — **Not Started**
+    - `M16.8.52` PM approval handoff `pm-approval-handoff` — task — **Complete**
     - `M16.8.53` Re-roster incidental human fixtures `agent-review-fixtures` — task — **Complete**
     - `M16.8.54` Identify hand-filed agent evidence and reserve review for agents `hand-filed-agent-evidence` — task — **Complete**
-    - `M16.8.57` Keep claims and settlements valid across scheduling edits `pin-review-rules-only` — task — **Not Started**
+    - `M16.8.57` Keep claims and settlements valid across scheduling edits `pin-review-rules-only` — task — **Complete**
     - `M16.8.55` Upgrade preserves committed implementation summaries `preserve-committed-summaries` — task — **Complete**
     - `M16.8.56` Review and validation recognize same-repository worktrees, and the agent load order renders correctly `nested-repo-warning-and-load-order` — task — **Complete**
     - `M16.8.58` Reserve review for agents and approval for people throughout the toolkit `terms-list` — task — **Complete**
     - `M16.8.59` File agent verdicts as pass or block and preserve historical evidence `verdict-pass-block` — task — **Not Started**
     - `M16.8.62` Gate: naming experiment complete and command mapping recorded `naming-mapping-gate` — gate — **Complete**
     - `M16.8.61` Apply the maintainer's chosen command and argument names `command-names` — task — **Not Started**
-    - `M16.8.63` Finish lands a reviewed fix on the same leaf after a failed landing `retry-reviewed-finish` — task — **Not Started**
-    - `M16.8.64` Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass `guidance-bypass-routing` — task — **Not Started**
+    - `M16.8.63` Finish lands a reviewed fix on the same leaf after a failed landing `retry-reviewed-finish` — task — **Complete**
+    - `M16.8.64` Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass `guidance-bypass-routing` — task — **Complete**
     - `M16.8.65` At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout `sibling-heads-come-from-the-reviewed-checkout` — task — **Not Started**
     - `M16.8.66` Keep the worker lease when the observer cannot establish process death `worker-lease-pid-namespace` — task — **Complete**
     - `M16.8.67` Show the coordinator's presence ID and carry it across shells and hooks `coordinator-presence-identity` — task — **Complete**
     - `M16.8.68` Show the executor's first-turn input and include an explicit coordinator note `executor-first-turn-note` — task — **Not Started**
     - `M16.8.69` Count executed reviewer commands separately from inspections and refused attempts `review-command-execution-evidence` — task — **Not Started**
-    - `M16.8.70` Give each delegated worker its own presence ID and retire the correct session `worker-presence-identity` — task — **Not Started**
+    - `M16.8.70` Give each delegated worker its own presence ID and retire the correct session `worker-presence-identity` — task — **Complete**
+    - `M16.8.71` Approve selected implementations from any project checkout `approve-any-checkout` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -377,6 +378,14 @@ Work behind these is deliberately held back until they clear.
 
 Someone deliberately dropped these. Check why before re-adding one.
 
+- 2026-12-13 `M16.8.63` stopped depending on `M16.8.59 File agent verdicts as pass or block and preserve historical evidence`
+- 2026-12-13 `M16.8.64` stopped depending on `M16.8.59 File agent verdicts as pass or block and preserve historical evidence`
+- 2026-12-13 `M16.8.70` stopped depending on `M16.8.64 Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass`
+- 2026-12-13 `M16.8.59` stopped depending on `M16.8.57 Keep claims and settlements valid across scheduling edits`
+- 2026-12-13 `M16.8.69` stopped depending on `M16.8.70 Give each delegated worker its own presence ID and retire the correct session`
+- 2026-12-13 `M16.8.69` stopped depending on `M16.8.65 At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout`
+- 2026-12-13 `M16.8.57` stopped depending on `M16.8.52 PM approval handoff`
+- 2026-12-13 `M16.8.65` stopped depending on `M16.8.64 Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass`
 - 2026-12-07 `M16.8.9` stopped depending on `e93b05f8-6a2c-4d17-b4e9-8f0d2a61c7b3` (no longer live)
 - 2026-11-20 `M16.7.8` stopped depending on `M16.7.7 Tests: five named properties replace the single-input tests they cover`
 - 2026-11-19 `M22.73` stopped depending on `M22.72 Gate: current harness facts delivered as a dated research report`
@@ -394,15 +403,7 @@ Someone deliberately dropped these. Check why before re-adding one.
 - 2026-11-09 `M17.7` stopped depending on `M16.3.7 Fold the PM UI server and roadmap CRUD splits, after the orchestration snapshot is fixed`
 - 2026-11-09 `M16.7.3` stopped depending on `M16.7.2 Tests: apply the dedupe worklist for review gate`
 - 2026-11-09 `M16.7.4` stopped depending on `M16.7.3 Tests: apply the dedupe worklist for worker`
-- 2026-11-09 `M22.64` stopped depending on `M16.2.3 Git queries and registry I/O go through one helper each`
-- 2026-11-09 `M22.58` stopped depending on `1d6c8e4b-7a95-4e20-9c3f-d58b2e0a9f16` (no longer live)
-- 2026-11-09 `M22.55` stopped depending on `M22.54 Public-hygiene gate: personal data, machine setup and process content refused in tracked files and commit messages`
-- 2026-11-09 `M18.1` stopped depending on `7b52d543-e78c-4e74-bcd1-24d5a8b3034b` (no longer live)
-- 2026-11-09 `M16.5.7` stopped depending on `M23.7 upgrade migrates rosters to core fields plus run:`
-- 2026-11-09 `M16.6.1` stopped depending on `7b52d543-e78c-4e74-bcd1-24d5a8b3034b` (no longer live)
-- 2026-11-09 `M16.6.3` stopped depending on `7b52d543-e78c-4e74-bcd1-24d5a8b3034b` (no longer live)
-- 2026-11-09 `M16.5.12` stopped depending on `M16.1.6 Review-policy evidence: how often each optional review policy changed a gate outcome`
-- _…and 86 earlier — `specy-road history --json`_
+- _…and 94 earlier — `specy-road history --json`_
 
 ## Archived (not in the live roadmap)
 
@@ -431,12 +432,8 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.52` on `feature/rm-pm-approval-handoff` since 2026-12-13
-- `M16.8.57` on `feature/rm-pin-review-rules-only` since 2026-12-13
 - `M16.8.59` on `feature/rm-verdict-pass-block` since 2026-12-13
-- `M16.8.63` on `feature/rm-retry-reviewed-finish` since 2026-12-13
-- `M16.8.64` on `feature/rm-guidance-bypass-routing` since 2026-12-13
-- `M16.8.70` on `feature/rm-worker-presence-identity` since 2026-12-13
+- `M16.8.68` on `feature/rm-executor-first-turn-note` since 2026-12-14
 
 ## Quality by area
 
@@ -447,23 +444,22 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `.github` **flagged** | 3 | 0 | 3.00 | 67% | 6 | 0 |
 | `.specyrd` **flagged** | 5 | 0 | 1.80 | 60% | 15 | 0 |
 | `AGENTS.md` **flagged** | 2 | 0 | 4.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 24 | 0 | 2.96 | 62% | 10 | 2 |
+| `CHANGELOG.md` **flagged** | 20 | 0 | 3.05 | 65% | 8 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 3 | 0 | 2.00 | 67% | 15 | 0 |
-| `constraints` **flagged** | 1 | 0 | 6.00 | 100% | 2 | 0 |
-| `docs` **flagged** | 35 | 0 | 2.57 | 60% | 40 | 1 |
-| `gui` **flagged** | 2 | 0 | 4.00 | 100% | 1 | 0 |
-| `pyproject.toml` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
+| `docs` **flagged** | 37 | 0 | 2.43 | 59% | 42 | 1 |
+| `gui` **flagged** | 3 | 0 | 3.00 | 67% | 1 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
-| `schemas` **flagged** | 3 | 0 | 2.67 | 100% | 17 | 0 |
+| `schemas` **flagged** | 4 | 0 | 2.25 | 75% | 21 | 0 |
 | `scripts` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `specy_road` **flagged** | 44 | 0 | 2.34 | 55% | 34 | 2 |
-| `suggested_prompts` **flagged** | 11 | 0 | 2.00 | 64% | 23 | 0 |
-| `tests` **flagged** | 44 | 0 | 2.48 | 57% | 41 | 2 |
-| `tools` **flagged** | 3 | 0 | 4.00 | 100% | 0 | 0 |
-| `work` **flagged** | 3 | 0 | 1.67 | 67% | 0 | 0 |
+| `specy_road` **flagged** | 46 | 0 | 2.26 | 57% | 36 | 2 |
+| `suggested_prompts` **flagged** | 12 | 0 | 2.08 | 67% | 23 | 0 |
+| `tests` **flagged** | 46 | 0 | 2.39 | 59% | 43 | 2 |
+| `tools` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
+| `work` **flagged** | 4 | 0 | 1.75 | 75% | 0 | 0 |
+| `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

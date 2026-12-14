@@ -11,7 +11,8 @@ options:
   -h, --help       show this help message and exit
   --force          A human at a terminal (stdin a TTY) ends another agent's live record of the
                    same user
-  --agent AGENT    Session id (default: $SPECY_ROAD_AGENT_ID, else <user>-s<POSIX session id>)
+  --agent AGENT    Session id (default: $SPECY_ROAD_WORKER_ID, then $SPECY_ROAD_AGENT_ID, else
+                   <user>-s<SID or PID>)
   --repo-root DIR  Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
                    .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git root,
                    else the current directory).

@@ -449,12 +449,13 @@ describe("buildOrchestrationView", () => {
       ["no", "0", "2"],
     ]);
     expect(g.reviews[0].fresh).toBe("stale");
-    expect(g.gate).toEqual({ state: "blocked", approvals: "0", blocks: "1", fresh: "stale" });
+    expect(g.gate).toEqual({ state: "blocked", approvals: "0/2", blocks: "1", fresh: "stale" });
 
+    expect(g.holds).toEqual([{ source: "review gate", id: "M10", reason: "need 2 distinct-family approvals at this commit, have 0" }]);
     const settled = structuredClone(mock);
-    settled.leaves.M10.gate = { state: "approved", approvals: 0, blocks: 0, fresh_for_head: true };
+    settled.leaves.M10.gate = { state: "approved", approvals: 0, need: 1, blocks: 0, fresh_for_head: true, settlements: ["D3 on dev @ abc1234"] };
     const withSettlement = buildOrchestrationView(settled, outline, NOW).find((x) => x.key === "M10")!;
-    expect(withSettlement.gate).toEqual({ state: "gate met", approvals: "0", blocks: "0", fresh: "fresh" });
+    expect(withSettlement.gate).toEqual({ state: "gate met · D3 on dev @ abc1234", approvals: "0/1", blocks: "0", fresh: "fresh" });
   });
 
   it("renders explicit unknown as unknown and a null hold reason as —", () => {

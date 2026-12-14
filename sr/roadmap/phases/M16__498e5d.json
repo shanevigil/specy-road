@@ -21,7 +21,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.57_pin-review-rules-only_498e5d02-cc2a-47d9-bbef-91f230c9f6e0.md",
       "sibling_order": 49,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Keep claims and settlements valid across scheduling edits",
       "touch_zones": [
         "specy_road/review_policy_pin.py",
@@ -402,7 +402,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.63_retry-reviewed-finish_d1c6dfb9-0d37-416d-8d2d-9faea194873e.md",
       "sibling_order": 56,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Finish lands a reviewed fix on the same leaf after a failed landing",
       "touch_zones": [
         "specy_road/bundled_scripts/finish_task.py",
@@ -438,7 +438,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.64_guidance-bypass-routing_be18ba5d-8817-46c4-b290-97c4e45c1c09.md",
       "sibling_order": 57,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass",
       "touch_zones": [
         "specy_road/orchestration/orchestrate_assign.py",
@@ -457,7 +457,8 @@
         "specy_road/templates/project/schemas/orchestration.schema.json",
         "specy_road/templates/project/model-profiles/README.md",
         "sr/schemas/orchestration.schema.json",
-        "sr/model-profiles/README.md"
+        "sr/model-profiles/README.md",
+        "specy_road/orchestration/workers/worker_models.py"
       ],
       "type": "task"
     }

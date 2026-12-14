@@ -106,35 +106,49 @@ def _applicable_rule(entry: dict, node_id: str) -> bool:
             and entry.get("node") in (None, node_id))
 
 
-def outcome_applies(root: Path, entry: dict, entries: list[dict], node: dict, gate: GateResult, oid: str) -> bool:
+def outcome_applies(root: Path, entry: dict, entries: list[dict], node: dict,
+                    gate: GateResult, oid: str) -> bool:
+    """Whether this receipt can authorize a registry stamp at the current integration object."""
+    return _outcome_publication(root, entry, entries, node, gate, oid) is not None
+
+
+def _outcome_publication(root: Path, entry: dict, entries: list[dict], node: dict,
+                         gate: GateResult, oid: str) -> str | None:
+    """Return the verified publication to report alongside its enumerated effect."""
     approval = entry["approval"]
     at = approval["effect"]["candidate"]
     if entry["node"] != node["id"] or (at != gate.commit and (
             _siblings(gate, root) or not only_planning_or_review_bookkeeping_since(
                 root, node, at, gate.commit, integration_oid=oid))):
-        return False
+        return None
     material = request_item(entries, approval)["material"]
     if not offer_bound_here(root, policy_source(root)[0], oid, approval, material):
-        return False
+        return None
+    publication = decision_publication_commit(root, oid, entry)
+    if not publication:
+        return None
     try:
         current, _, registration = committed_claim(root, oid, node, approval.get("claim_branch") or "")
-        digest, _ = policy_digest(root, oid)
+        observed = approval["observed_oid"]
+        digest, _ = policy_digest(root, observed, recorded=material["policy_digest"])
+        current_digest, _ = policy_digest(root, oid)
     except ValueError:
-        return False
-    if (registration != approval.get("registration_commit") or digest != material["policy_digest"]
+        return None
+    if (registration != approval.get("registration_commit") or digest != current_digest
             or current.get("acceptance", []) != material["contract"] or current["title"] != material["title"]
             or current.get("planning_dir") != material.get("sheet")
             or sheet_tier(_sheet_text(root, oid, current)) != material.get("tier")):
-        return False
+        return None
     if entry["channel"] != "standing-rule":
-        return True
+        return publication
     cited = material["evidence"]
     if (material.get("tier") not in ("plain", "behavioural")
             or evidence_problem(gate.config, set(), set(), cited[:2], cited[2:])):
-        return False
+        return None
     rule = decision_by_id(entries, approval["rule_id"]) or {}
-    return (_applicable_rule(rule, node["id"]) and rule["why_now"] == approval["quote"]
-            and rule == material.get("rule"))
+    applicable = (_applicable_rule(rule, node["id"]) and rule["why_now"] == approval["quote"]
+                  and rule == material.get("rule"))
+    return publication if applicable else None
 
 
 def apply_operator_decisions(repo_root: Path, result: GateResult, node: dict[str, Any], ref: str | None, *,
@@ -152,7 +166,7 @@ def apply_operator_decisions(repo_root: Path, result: GateResult, node: dict[str
                 or approval["request_digest"] == replay_digest):
             continue
         effect = approval["effect"]
-        if not outcome_applies(repo_root, entry, entries, node, result, ref):
+        if not (publication := _outcome_publication(repo_root, entry, entries, node, result, ref)):
             continue
         line = accepted_line(entry)
         named = [b for b in result.blocks if _block_effect(repo_root, result, b.model, b.review) in effect["blocks"]]
@@ -167,7 +181,7 @@ def apply_operator_decisions(repo_root: Path, result: GateResult, node: dict[str
             result.settlements.append({"id": entry["id"], "channel": entry["channel"], **approval,
                                        "attestation": "recorder-attested; independent message unavailable",
                                        "offer": request_item(entries, approval),
-                                       "publication": decision_publication_commit(repo_root, ref, entry)})
+                                       "publication": publication})
 
 
 def sheet_tier(text: str | None) -> str | None:

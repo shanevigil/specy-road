@@ -29,7 +29,7 @@ from specy_road.review_gate import evaluate_gate
 from specy_road.review_policy_pin import ACCEPTANCE_NAME, pin_of, pin_problem, pinned_message, policy_digest
 from tests.support.same.exit_a673d831c5ea import exit_fn
 from tests.support.same.gate_9f3572d00caf import gate as gate_fn
-from tests.support.extracted.review_policy_pin import SUBJECT, seed_legacy_receipt
+from tests.support.extracted.review_policy_pin import SUBJECT, fixture_digest, seed_legacy_receipt
 
 ORCH = "roadmap/orchestration.yaml"
 WORKFLOW = "roadmap/git-workflow.yaml"
@@ -101,17 +101,91 @@ def _tree(repo: Path) -> tuple[str, str, str]:
 
 
 def test_claim_pins_the_policy_at_head_and_keeps_the_subject(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
+    orchestration = TWO_FAMILIES.replace("policy: {", "policy: {max_workers: 4, ")
+    repo = _repo(tmp_path, orchestration)
     head = git(repo, "rev-parse", "dev^")
     subject, _, rest = git(repo, "log", "-1", "--format=%B", "dev").partition("\n")
+    expected = fixture_digest(TWO_FAMILIES)
     assert subject == SUBJECT
-    assert rest.strip() == f"Review-policy: sha256:{policy_digest(repo, head)[0]} at {head}"
-    assert pin_of(repo, "thing", "HEAD") == (policy_digest(repo, head)[0], head)
+    assert fixture_digest(orchestration) != expected
+    assert rest.strip() == f"Review-policy: sha256:{expected} at {head}"
+    assert pin_of(repo, "thing", "HEAD") == (expected, head)
+
+
+
+@pytest.mark.parametrize("historical", [False, True])
+def test_pickup_and_finish_on_release_with_scalar_main(tmp_path, monkeypatch, capsys, historical):
+    from tests.support.pickup import FEATURE, make_pickup_project, run_pickup, run_specy_road
+
+    repo = make_pickup_project(tmp_path, "require_implementation_review_before_finish: true\n")
+    rules = ("version: 1\nroster:\n  - {id: opus, family: anthropic, roles: [reviewer]}\n"
+             "policy: {reviewers_required: 1}")
+    scheduled = rules.replace("policy: {", "policy: {max_workers: 4, ")
+    claimed_at = commit_file(repo, ORCH, scheduled, "configure review and capacity")
+    git(repo, "checkout", "-qb", "release")
+    git(repo, "push", "-qu", "origin", "release")
+    monkeypatch.setenv("SPECY_ROAD_INTEGRATION_BRANCH", "release")
+    pickup = run_pickup(repo)
+    assert pickup.returncode == 0, pickup.stderr
+    body = git(repo, "log", "-1", "--format=%B", "release")
+    subject = registration_commit_message("leaf-one", include_ci_skip=True)
+    assert body == f"{subject}\n\nReview-policy: sha256:{fixture_digest(rules)} at {claimed_at}"
+    if historical:
+        # Recreate the registration written by a client that hashed every committed field.
+        raw = body.replace(fixture_digest(rules), fixture_digest(scheduled))
+        registration = git(repo, "commit-tree", "release^{tree}", "-p", "release", "-m", raw)
+        git(repo, "branch", "-f", "release", registration)
+        git(repo, "checkout", "-q", "-B", FEATURE, registration)
+    git(repo, "push", "-q", "origin", "release")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--ff-only", "release")
+    capacity = scheduled.replace("max_workers: 4", "max_workers: 6")
+    commit_file(repo, ORCH, capacity, "raise worker limit")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "checkout", "-q", FEATURE)
+    candidate = commit_file(repo, "src/result.py", "value = 1\n", "implement leaf")
+    folder = reviews_dir(repo, "M1")
+    folder.mkdir(parents=True, exist_ok=True)
+    record = review_text(candidate, model="opus", node_id="M1", acceptance={})
+    (folder / "REVIEW-opus.md").write_text(record)
+    (repo / "work/implementation-summary-M1.md").write_text("## Summary\nImplemented leaf.\n")
+    status = run_specy_road(repo, "review", "status", "M1", "--json")
+    node = json.loads(status.stdout)["nodes"][0]
+    assert node["policy_met"] and node["policy_pin"] is None, node["problems"]
+    for selection in ("M1", "--all-open"):
+        args = ["review", "accept-policy", selection, "--repo-root", str(repo)]
+        assert _run_review(monkeypatch, args, tty=True) == 0
+        assert "nothing to accept" in capsys.readouterr().out
+    git(repo, "checkout", "-q", "main")
+    retained = capacity.replace("reviewers_required: 1", "reviewers_required: 2")
+    commit_file(repo, ORCH, retained, "require two reviewers")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "checkout", "-q", FEATURE)
+    held = run_specy_road(repo, "review", "status", "M1", "--json")
+    problems = json.loads(held.stdout)["nodes"][0]["problems"]
+    assert any("policy.reviewers_required 1 -> 2" in problem for problem in problems)
+    git(repo, "checkout", "-q", "main")
+    main = commit_file(repo, ORCH, capacity, "restore approved review rule")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "checkout", "-q", FEATURE)
+    mark = run_specy_road(repo, "mark-implementation-reviewed", "--yes")
+    assert mark.returncode == 0, mark.stderr
+    finish = run_specy_road(repo, "finish-this-task")
+    assert finish.returncode == 0, finish.stderr
+    assert git(repo, "rev-parse", "origin/main") == main
+    assert git(repo, "merge-base", "origin/release", candidate) == candidate
 
 
 # (case, orchestration at claim, edit on dev after the claim, expected problem text or None for a pass)
+PAUSED = TWO_FAMILIES.replace("id: opus,", "id: opus, available: false,")
 GATE_CASES = [
     ("unchanged", TWO_FAMILIES, None, None),
+    *((key, TWO_FAMILIES, (ORCH, TWO_FAMILIES.replace("policy: {", f"policy: {{{key}: {value}, ")),
+       f"policy.{key}") for key, value in [
+           ("escalate_same_acceptance_blocks", 3), ("escalate_review_rounds", 4),
+           ("escalate_when_converging", "true"), ("max_fix_rounds", 5),
+           ("milestone_full_review", "true"),
+       ]),
     ("filing policy spelling changed",
      TWO_FAMILIES.replace("policy: {", "policy: {count_human_filed_reviews: true, "),
      (ORCH, TWO_FAMILIES.replace("policy: {", "policy: {count_unsigned_hand_filed_evidence: true, ")),
@@ -121,13 +195,31 @@ GATE_CASES = [
     ("public_key changed", KEYED, (ORCH, KEYED.replace("AAAAone", "AAAAtwo")), "roster opus.public_key"),
     ("quoted dates hash equal", TWO_FAMILIES,
      (ORCH, TWO_FAMILIES.replace("2026-01-01", "'2026-01-01'").replace("2026-12-31", "'2026-12-31'")), None),
+    ("pause plus routing", TWO_FAMILIES,
+     (ORCH, PAUSED.replace("available: false", "available: false, routing: fixed")),
+     "roster opus.routing"),
+    ("pause plus harness", TWO_FAMILIES,
+     (ORCH, PAUSED.replace("available: false", "available: false, harness: generic")),
+     "roster opus.harness"),
+    ("pause plus key", KEYED,
+     (ORCH, KEYED.replace("AAAAone'", "AAAAtwo', available: false")), "roster opus.public_key"),
+    ("pause plus role", TWO_FAMILIES,
+     (ORCH, CR1_ROSTER.replace("id: opus,", "id: opus, available: false,")), "roster composer.roles"),
+    ("capacity plus count", TWO_FAMILIES,
+     (ORCH, TWO_FAMILIES.replace("reviewers_required: 2", "max_workers: 4, reviewers_required: 1")),
+     "policy.reviewers_required 2 -> 1"),
+    ("substitution changed", TWO_FAMILIES,
+     (ORCH, TWO_FAMILIES.replace("2026-12-31", "2027-01-01")), "substitutions changed"),
+    ("roster order changed", TWO_FAMILIES,
+     (ORCH, TWO_FAMILIES.replace("id: opus,", "id: TEMP,").replace("id: sonnet,", "id: opus,")
+      .replace("id: TEMP,", "id: sonnet,")), "changed in order"),
     ("one line per change", TWO_FAMILIES, (ORCH, CR1_ROSTER.replace("reviewers_required: 2", "reviewers_required: 1")),
      '-> ["executor","reviewer"]\n      policy.reviewers_required 2 -> 1\n'),
 ]
 
 
 @pytest.mark.parametrize(("case", "orchestration", "edit", "problem"), GATE_CASES, ids=[c[0] for c in GATE_CASES])
-def test_gate_judges_by_the_policy_pinned_at_claim(tmp_path: Path, case, orchestration, edit, problem) -> None:
+def test_gate_judges_by_the_policy_pinned_at_claim(tmp_path: Path, capsys, case, orchestration, edit, problem) -> None:
     repo = _repo(tmp_path, orchestration)
     if edit:
         _on_dev(repo, *edit)
@@ -136,6 +228,43 @@ def test_gate_judges_by_the_policy_pinned_at_claim(tmp_path: Path, case, orchest
     assert gate.passed is (problem is None), gate.problems()
     if problem:
         assert problem in gate.policy_pin and gate.policy_pin in gate.problems()
+        exit_fn(review_cli.main, ["review", "status", "M1.1", "--json", "--repo-root", str(repo)])
+        problems = json.loads(capsys.readouterr().out)["nodes"][0]["problems"]
+        assert gate.policy_pin in problems
+        assert "max_workers" not in gate.policy_pin and ".available" not in gate.policy_pin
+
+
+@pytest.mark.parametrize(("field", "first", "second"), [
+    ("max_workers", 4, 6), ("stall_after_seconds", 600, 900), ("garden_cadence_days", 4, 6),
+    ("quality_window", 10, 20), ("quality_area_depth", 1, 2), ("quality_threshold", 0.2, 0.4),
+    ("quality_routing", True, False), ("billing_route", "subscription", "api"),
+    ("available", False, True), ("paused_until", "2099-01-01", "2099-01-02"),
+    ("unavailable_until", "2099-01-01", "2099-01-02"),
+])
+def test_scheduling_edits_leave_the_pin_clear(tmp_path, capsys, field, first, second):
+    doc = yaml.safe_load(TWO_FAMILIES)
+    roster_field = field in {"billing_route", "available", "paused_until", "unavailable_until"}
+    if not roster_field:
+        del doc["policy"]
+    repo = _repo(tmp_path, yaml.safe_dump(doc))
+    _approve(repo)
+    (reviews_dir(repo, "M1.1") / "REVIEW-sol.md").unlink()
+    for value in (first, second, None):
+        targets = [row for row in doc["roster"] if row["id"] in ("opus", "sol")] if roster_field else [
+            doc.setdefault("policy", {})]
+        for target in targets:
+            if value is None:
+                del target[field]
+            else:
+                target[field] = value
+        _on_dev(repo, ORCH, yaml.safe_dump(doc))
+        exit_fn(review_cli.main, ["review", "status", "M1.1", "--json", "--repo-root", str(repo)])
+        status = json.loads(capsys.readouterr().out)["nodes"][0]
+        assert status["policy_pin"] is None, status["problems"]
+        assert [row["model"] for row in status["reviews"] if row["counted"]] == ["opus"]
+        if roster_field and field != "billing_route" and value == first:
+            reasons = {row["model"]: row["reason"] for row in status["reviewer_eligibility"]}
+            assert "unavailable" in reasons["opus"] and "unavailable" in reasons["sol"]
 
 
 def test_cr1_change_refuses_mark_reviewed_and_finish_writing_nothing(tmp_path: Path, capsys) -> None:
@@ -167,6 +296,8 @@ def test_review_switch_turned_off_after_claim_refuses_finish_before_bookkeeping(
 def test_accept_policy_needs_a_terminal_then_the_gate_passes(tmp_path: Path, monkeypatch, capsys) -> None:
     repo = _repo(tmp_path)
     _on_dev(repo, ORCH, CR1_ROSTER)
+    cause = git(repo, "rev-parse", "dev")
+    _on_dev(repo, ORCH, CR1_ROSTER.replace("policy: {", "policy: {max_workers: 4, "))
     _approve(repo)
     acceptance = reviews_dir(repo, "M1.1") / ACCEPTANCE_NAME
     assert _accept(repo, monkeypatch, tty=False) == 1
@@ -186,6 +317,17 @@ def test_accept_policy_needs_a_terminal_then_the_gate_passes(tmp_path: Path, mon
     assert not acceptance.exists()
     assert _acceptance(repo, "M1.1")["accepted_sha256"] == policy_digest(repo, "dev")[0]
     assert gate_fn(repo).passed
+    receipt, = committed_decisions(repo, "dev")["entries"]
+    item, = receipt["approval"]["request"]["items"]
+    assert item["material"]["changes"] == [{"key": "roster composer.roles", "old": ["executor"],
+                                            "new": ["executor", "reviewer"], "commit": cause}]
+    registration = receipt["approval"]["registration_commit"]
+    _claim(repo, git(repo, "log", "-1", "--format=%B", registration))
+    _approve(repo)
+    exit_fn(review_cli.main, ["review", "status", "M1.1", "--json", "--repo-root", str(repo)])
+    status = json.loads(capsys.readouterr().out)["nodes"][0]
+    assert any("roster composer.roles" in problem for problem in status["problems"])
+
 
 
 _CHANGED = "review policy changed on refs/heads/dev since M1.1 was claimed"
@@ -198,6 +340,7 @@ ACCEPTANCE_CASES = [
     ("another node", True, lambda d: {**d, "node_id": "M9.9"}, _INVALID),
     ("another node, policy unchanged", False, lambda d: {**d, "node_id": "M9.9"}, _INVALID),
     ("pinned digest mismatch", True, "old_digest", _CHANGED),
+    ("wrong causal commit", True, "changes", _CHANGED),
     ("accepted digest mismatch", True, "new_digest", _CHANGED),
     ("second edit after acceptance", True, None, _CHANGED),
 ]
@@ -219,9 +362,12 @@ def test_an_acceptance_counts_only_for_its_node_and_digests(tmp_path: Path, monk
     elif isinstance(change, str):
         doc = committed_decisions(repo, "dev")
         approval = doc["entries"][0]["approval"]
-        approval["effect"][change] = "0" * 64
         item = approval["request"]["items"][0]
-        item["effect"][change] = approval["effect"][change]
+        if change == "changes":
+            item["material"]["changes"][0]["commit"] = git(repo, "rev-parse", "HEAD")
+        else:
+            approval["effect"][change] = "0" * 64
+            item["effect"][change] = approval["effect"][change]
         approval["item_digest"] = canonical_digest(item)
         approval["request_digest"] = canonical_digest(approval["request"])
         _on_dev(repo, "roadmap/decisions.yaml", yaml.safe_dump(doc))
@@ -306,16 +452,23 @@ def test_unreadable_input_is_a_problem_and_every_command_refuses_cleanly(tmp_pat
 
 @pytest.mark.parametrize(("case", "message", "problem"), [
     ("unpinned claim is judged as today", SUBJECT, None),
+    ("digest from current policy", "current", "recorded digest differs"),
+    ("unreadable pinned object", f"{SUBJECT}\n\nReview-policy: sha256:{'0' * 64} at {'f' * 40}", "trailer"),
     ("unparsable trailer", f"{SUBJECT}\n\nReview-policy: sha256:zz at nowhere", "trailer"),
 ])
-def test_registration_commit_trailer(tmp_path: Path, case, message, problem) -> None:
-    repo = _repo(tmp_path, pin=message)
+def test_registration_commit_trailer(tmp_path: Path, capsys, case, message, problem) -> None:
+    repo = _repo(tmp_path, pin=message if message != "current" else None)
+    if message == "current":
+        pinned = git(repo, "rev-parse", "dev")
+        _claim(repo, f"{SUBJECT}\n\nReview-policy: sha256:{fixture_digest(CR1_ROSTER)} at {pinned}")
     _on_dev(repo, ORCH, CR1_ROSTER)
     _approve(repo)
     gate = gate_fn(repo)
     assert gate.passed is (problem is None), gate.problems()
     if problem:
         assert problem in gate.policy_pin
+        exit_fn(review_cli.main, ["review", "status", "M1.1", "--json", "--repo-root", str(repo)])
+        assert gate.policy_pin in json.loads(capsys.readouterr().out)["nodes"][0]["problems"]
 
 
 def _add_claimed_leaf(repo: Path, node_id: str, codename: str, node_key: str, *,
@@ -617,6 +770,8 @@ def test_review_delegate_on_a_pinned_claim_is_unaffected(tmp_path: Path) -> None
 @pytest.mark.parametrize("quoted", [False, True])
 def test_selected_legacy_receipts_publish_together_and_replay(tmp_path, monkeypatch, capsys, quoted):
     repo, pins = _leaves_at_three_policies(tmp_path)
+    scheduled = git(repo, "show", f"dev:{ORCH}").replace("policy: {", "policy: {max_workers: 4, ")
+    _on_dev(repo, ORCH, scheduled)
     before = git(repo, "rev-parse", "dev")
     for nid in ("M1.1", "M1.2"):
         seed_legacy_receipt(repo, nid, pins[nid], policy_digest(repo, before)[0])
@@ -643,7 +798,8 @@ def test_selected_legacy_receipts_publish_together_and_replay(tmp_path, monkeypa
     assert {e["node"] for e in entries} == {"M1.1", "M1.2"}
     digest = entries[0]["approval"]["request_digest"]
     receipt = capsys.readouterr().out.splitlines()[-1]
-    _on_dev(repo, "notes.txt", "Unrelated change")
+    policy = git(repo, "show", f"dev:{ORCH}").replace("id: sonnet,", "id: sonnet, available: false,")
+    _on_dev(repo, ORCH, policy)
     head = git(repo, "rev-parse", "dev")
     assert _run_review(monkeypatch, [*args, "--expect", digest], tty=True) == 0
     assert receipt == capsys.readouterr().out.strip()
@@ -656,6 +812,11 @@ def test_selected_legacy_receipts_publish_together_and_replay(tmp_path, monkeypa
         # Recreate the earlier terminal receipt, before policy cards bound candidate and findings.
         request = entries[0]["approval"]["request"]
         for item, entry in zip(request["items"], entries, strict=True):
+            item["effect"]["new_digest"] = fixture_digest(scheduled)
+            entry["approval"]["effect"]["new_digest"] = fixture_digest(scheduled)
+            changes = item["material"]["changes"]
+            changes.append({"key": "policy.max_workers", "old": None, "new": 4, "commit": before})
+            changes.sort(key=lambda change: change["key"])
             del item["material"]["consequences"][5:]
             entry["approval"]["item_digest"] = canonical_digest(item)
         legacy_digest = canonical_digest(request)

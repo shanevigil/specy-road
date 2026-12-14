@@ -11,8 +11,8 @@ options:
                         Which harness's stdin payload and exit codes to use (default: generic)
   --always              Deny even when no other session is live
   --print-config        Print the snippet that wires this guard into --format's harness
-  --agent AGENT         Session id (default: $SPECY_ROAD_AGENT_ID, else <user>-s<POSIX session
-                        id>)
+  --agent AGENT         Session id (default: $SPECY_ROAD_WORKER_ID, then $SPECY_ROAD_AGENT_ID,
+                        else <user>-s<SID or PID>)
   --repo-root DIR       Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
                         .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git
                         root, else the current directory).

@@ -87,6 +87,9 @@ export type SnapshotGate = {
   /** A `specy-road review status` label (approved, blocked, executor_blocked, …). */
   state: string | Unknown;
   approvals: number | Unknown;
+  need?: number | Unknown;
+  problems?: string[] | Unknown;
+  settlements?: string[] | Unknown;
   blocks: number | Unknown;
   fresh_for_head: boolean | Unknown;
 };
@@ -150,7 +153,7 @@ export const optionalKeys: readonly string[] = [
   ...under("leaves.*.ready", ["commit", "model", "at", "blocked_on"]),
   ...under("leaves.*.ready.blocked_on[]", ["acceptance", "reason"]),
   "leaves.*.gate",
-  ...under("leaves.*.gate", ["state", "approvals", "blocks", "fresh_for_head"]),
+  ...under("leaves.*.gate", ["state", "approvals", "need", "blocks", "fresh_for_head", "settlements", "problems"]),
   "leaves.*.holds",
   ...under("leaves.*.holds[]", ["source", "id", "reason"]),
 ];
@@ -399,6 +402,10 @@ function leafGroup(
   now: Date,
 ): OrchestrationGroupView {
   const { claim, ready, gate } = leaf;
+  const holds = holdRows(leaf.holds);
+  if (isGate(gate) && Array.isArray(gate.problems)) {
+    holds.push(...gate.problems.map((reason) => ({ source: "review gate", id: key, reason })));
+  }
   return {
     key,
     inOutline: node !== undefined,
@@ -443,13 +450,13 @@ function leafGroup(
       ? { state: "unknown", approvals: "unknown", blocks: "unknown", fresh: "unknown" }
       : isGate(gate)
         ? {
-            state: gateStateLabel(text(gate.state)),
-            approvals: text(gate.approvals),
+            state: [gateStateLabel(text(gate.state)), ...(Array.isArray(gate.settlements) ? gate.settlements : [])].join(" · "),
+            approvals: typeof gate.need === "number" ? `${text(gate.approvals)}/${gate.need}` : text(gate.approvals),
             blocks: text(gate.blocks),
             fresh: yesNo(gate.fresh_for_head, "fresh", "stale"),
           }
         : null,
-    holds: holdRows(leaf.holds),
+    holds,
   };
 }
 

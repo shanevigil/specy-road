@@ -65,7 +65,7 @@ const sameTarget = (a: DecisionTarget, b: DecisionTarget | null) =>
  * **Preview decision**, then **Record decision** sends the previewed request. The code lives in `decisionCodeStore`
  * (page memory), so closing and reopening Status keeps it until a reload: never in web storage, a URL or a body.
  */
-function DecisionPanel({ report, onRecorded }: { report: GrindStatusReport; onRecorded: () => void }) {
+function DecisionPanel({ report, onRefresh }: { report: GrindStatusReport; onRefresh: () => void }) {
   const [form, setForm] = useState<Omit<DecisionForm, "code">>(EMPTY_FORM);
   const code = useSyncExternalStore(decisionCodeStore.subscribe, decisionCodeStore.get);
   const [reviewed, setReviewed] = useState<ReviewedDecision | null>(null);
@@ -92,8 +92,11 @@ function DecisionPanel({ report, onRecorded }: { report: GrindStatusReport; onRe
     if (sent.kind === "ok") {
       setForm(EMPTY_FORM);
       setReviewed(null);
-      onRecorded();
     }
+    if (sent.kind === "pending") {
+      edit({ target: null, choice: null });
+    }
+    if (sent.kind === "ok" || sent.kind === "pending") onRefresh();
   };
   const t = form.target;
   const selected = targets.findIndex((x) => sameTarget(x, t));
@@ -290,7 +293,7 @@ export function StatusModal({ onClose, repoId }: Props) {
             </section>
           ))
         : null}
-      {!blank && report ? <DecisionPanel report={report} onRecorded={() => pollRef.current?.refreshNow()} /> : null}
+      {!blank && report ? <DecisionPanel report={report} onRefresh={() => pollRef.current?.refreshNow()} /> : null}
     </ModalFrame>
   );
 }

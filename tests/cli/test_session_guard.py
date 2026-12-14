@@ -11,7 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from tests.helpers import script_subprocess_env
+from tests.helpers import REPO, script_subprocess_env
+from tests.support.harness import make_worker_repo, wait_for_worker
+from specy_road.bundled_scripts import chore_cli
+from specy_road.orchestration.workers import worker_ops
 from tests.support.guard_cases import (
     BROAD_PATHSPECS,
     DYNAMIC_SHELL_FORMS,
@@ -63,6 +66,55 @@ def test_every_harness_form_denies_env_alias_with_a_live_peer(
     assert f"(live sessions: {peer})" in text
     if channel == "stdout":
         assert json.loads(r.stdout)["permission"] == "deny"
+
+
+@pytest.mark.slow
+def test_delegated_workers_own_their_shell_and_hook_presence(tmp_path: Path, monkeypatch) -> None:
+    repo, harness = make_worker_repo(tmp_path)
+    # Every fresh tool shell and hook sees SID 1, as in independent PID namespaces.
+    (tmp_path / "sitecustomize.py").write_text("import os\nos.getsid = lambda pid: 1\n")
+    monkeypatch.setenv("PYTHONPATH", f"{tmp_path}:{REPO}")
+    monkeypatch.setenv("USER", "erin")
+    harness.write_text('''
+import json, os, subprocess, sys
+from pathlib import Path
+agent = os.environ["SPECY_ROAD_WORKER_ID"]
+cli = [sys.executable, "-m", "specy_road.bundled_scripts.session_cli", "session"]
+for command in (["touch", "--note", agent], ["start", "--path", "src"], ["touch"]):
+    subprocess.run(cli + command, check=True, stdout=subprocess.DEVNULL)
+listed = subprocess.run(cli + ["list", "--json"], check=True, text=True, capture_output=True)
+payload = {"tool_name": "Bash", "tool_input": {"command": "git stash"}}
+hook = subprocess.run(cli + ["guard", "--format", "claude-code"], input=json.dumps(payload),
+                      text=True, capture_output=True)
+report = dict(source=listed.stderr, records=json.loads(listed.stdout), hook=hook.stderr,
+              code=hook.returncode)
+(Path("work") / (agent + ".json")).write_text(json.dumps(report))
+''' + harness.read_text())
+
+    workers = []
+    previous = {}
+    for coordinator in ("east", "west"):
+        monkeypatch.setenv("SPECY_ROAD_AGENT_ID", coordinator)
+        session = sp.start_session(repo, coordinator, paths=["src"], worktree=repo)
+        previous[session.path] = session.path.read_bytes()
+        chore_cli.start(repo, coordinator, task="check presence", zones=["src"])
+        worker, created = worker_ops.delegate(repo, coordinator, "opus", offline=True)
+        assert created
+        workers.append(worker.worker_id)
+        assert wait_for_worker(repo, worker.worker_id, timeout=30).state == "idle"
+        assert {path: path.read_bytes() for path in previous} == previous
+        path = sp.session_path(repo, worker.worker_id)
+        previous[path] = path.read_bytes()
+
+    # The first worker now sees the second in a fresh hook too.
+    worker_ops.message(repo, workers[0], "check again", offline=True)
+    assert wait_for_worker(repo, workers[0], timeout=30).state == "idle"
+    for worker, peer in zip(workers, reversed(workers)):
+        report = json.loads((repo / "work" / f"{worker}.json").read_text())
+        assert f"Caller: {worker} (source: SPECY_ROAD_WORKER_ID)" in report["source"]
+        assert {row["agent"] for row in report["records"]} == {"east", "west", *workers}
+        peers = report["hook"].split("live sessions: ")[1].split(")")[0].split(", ")
+        assert report["code"] == 2 and peer in peers and worker not in peers
 
 
 # --- B15: process substitution and dynamic git verbs -------------------------

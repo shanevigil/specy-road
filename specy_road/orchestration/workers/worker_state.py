@@ -189,6 +189,7 @@ class WorkerRecord:
     recoveries: int | None = None
     toolkit_version: str | None = None
     process_scope: dict[str, str] | None = field(default_factory=current_process_scope)
+    presence_id: str | None = None
     # a newer schema's, kept on save
     unknown_fields: dict[str, Any] = field(default_factory=dict, repr=False)
 
@@ -198,6 +199,8 @@ class WorkerRecord:
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        if self.presence_id is None:
+            del d["presence_id"]  # Only managed launches record a presence identity.
         unknown = d.pop("unknown_fields")
         return {**d, **unknown}
 

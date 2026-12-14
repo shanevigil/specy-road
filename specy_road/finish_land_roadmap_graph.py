@@ -113,7 +113,7 @@ def _authored_in(
 
 def branch_roadmap_edits(
     repo: Path, paths: Sequence[str], *, codename: str | None,
-    tip: str = "MERGE_HEAD", integration: str = "HEAD",
+    tip: str = "MERGE_HEAD", integration: str = "HEAD", bookkeeping: str | None = None,
 ) -> tuple[list[str], str | None]:
     """Which of ``paths`` the branch authored, and this run's bookkeeping commit.
 
@@ -121,7 +121,9 @@ def branch_roadmap_edits(
     (:func:`_authored_in` classifies each commit). The tip, when it is
     finish's bookkeeping commit for ``codename``, is set aside first: its
     status edits are finish's, not the branch's, and are applied again after
-    resolution. When git cannot list the history, every path counts as
+    resolution. A retry supplies the proven original finish SHA so its later
+    substantive changes still undergo the same authorship check.
+    When git cannot list the history, every path counts as
     authored, so nothing is dropped. Paths are git-root-relative. Returns
     ``(authored paths, bookkeeping sha or None)``.
     """
@@ -131,13 +133,14 @@ def branch_roadmap_edits(
     if not ok:
         return list(paths), None
     commits = [line.partition("\x01") for line in out.splitlines() if line.strip()]
-    bookkeeping: str | None = None
-    if codename and commits and commits[0][2] == BOOKKEEPING_SUBJECT.format(codename=codename):
-        bookkeeping = commits.pop(0)[0].split()[0]
+    if bookkeeping is None and codename and commits:
+        if commits[0][2] == BOOKKEEPING_SUBJECT.format(codename=codename):
+            bookkeeping = commits[0][0].split()[0]
     authored: set[str] = set()
     for shas, _, _subject in commits:
         sha, *parents = shas.split()
-        authored |= _authored_in(repo, sha, parents, paths, integration)
+        if sha != bookkeeping:
+            authored |= _authored_in(repo, sha, parents, paths, integration)
     return [p for p in paths if p in authored], bookkeeping
 
 

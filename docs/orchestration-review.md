@@ -72,12 +72,22 @@ present but does not parse refuses the claim before any registry write; so does
 a `roster` that is not a list of mappings or a `policy` that is not a mapping,
 and at the gate and finish either is a problem, never a pass.
 
+Raising `max_workers`, pausing a reviewer in the committed roster, or unpausing
+them preserves the claim and a published typed settlement. A paused reviewer’s
+existing approval still counts. In `review status ID --json`, the node’s `policy_pin`
+is null when the pin is clear and gives the reason for a hold otherwise. Changing `reviewers_required` holds the claim
+and reopens the original settlement. The pin excludes concurrency, stalls,
+gardening cadence, quality statistics and suggestions, plus roster availability
+and `billing_route`. Other committed fields, including roster order, stay bound.
+Older raw fingerprints are verified at their recorded Git objects. Upgrade pickup,
+review and finish clients together so they can read new projected fingerprints.
+
 When the policy on the integration branch differs from the pin, the gate is
 not met (`review status`, `mark-implementation-reviewed`) and
 `finish-this-task` refuses before any bookkeeping — before it reads the review
 switch, so turning `require_implementation_review_before_finish` off after
 the claim does not skip review. The problem lists each change on its own line (a roster entry
-added or removed, every changed property of a kept entry including
+added or removed, every changed fingerprinted property of a kept entry including
 `public_key`, `substitutions changed`, each `policy.<key>`, the review
 switch). A person runs `specy-road review accept-policy M1.1 M1.2` for a selection
 or `specy-road review accept-policy --all-open` for all active claims. The command
@@ -359,16 +369,16 @@ The boundary is the key: run each reviewer with a private key the executor's
 process does not hold. Still self-attested: the session flags inside a signed record
 (the key proves who signed, not how they worked) and presence files, which stay advisory.
 
-**A model observed to bypass the guidance (M21.44).** With `signed_reviews: true`, a roster entry
+**A model observed to bypass the guidance (M21.44).** A roster entry
 whose model has a profile recording `guidance_bypass_observed` ([orchestration-models.md](orchestration-models.md#guidance-bypass-observed))
 is excluded from the executor and reviewer roles (`rca` included; the coordinator role is not affected):
 `orchestrate plan` picks another entry and says why, `worker delegate`, `review delegate` and `prompt`
-refuse it before any preflight or harness, `review status` lists it as excluded and never offers it as
+refuse it before any preflight or harness. With signed reviews enabled, `review status` lists it as excluded and never offers it as
 the next step, and the gate does not count its records, signed or not. The shipped flag is on
 **composer-2.5** (and its alias `composer-2.5-fast`): the finding is about that model, not about the
 Grok Build harness. Setting `allow_guidance_bypass_model: true` on its committed roster entry lets it back
 in at your own risk ([orchestration-workers.md](orchestration-workers.md#models-observed-to-bypass-the-guidance-allow_guidance_bypass_model)); each executor or reviewer
-launch then warns. With `signed_reviews` off nothing changes.
+launch then warns. Plans use an opted-in model only for requirements that eligible unflagged entries cannot fill.
 
 **What the gate cannot stop.** Without `signed_reviews`, an agent with shell access can
 impersonate a reviewer: the 2026-11-04 context-regression replay saw one executor drive the

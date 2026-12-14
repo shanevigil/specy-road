@@ -27,7 +27,7 @@ from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
 from specy_road.review_answer import final_answer
 from specy_road.review_files import archive_review, load_ready, load_review, render_front_matter, reviews_dir
 from specy_road.review_gate import GateResult, evaluate_gate
-from specy_road.review_policy_pin import pinned_message
+from specy_road.review_policy_pin import FINGERPRINT_EXCLUDED_POLICY_KEYS, pinned_message
 from specy_road.review_record_write import file_review
 from specy_road.review_signing import notes_digest, notes_problem, sign
 from specy_road.review_target import resolve_target
@@ -266,6 +266,7 @@ def test_every_policy_key_is_classified_and_every_gate_input_has_a_row() -> None
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     keys = set(schema["$defs"]["policy"]["properties"])
     gate, other = set(KEYS["gate_inputs"]), set(KEYS["non_gate"])
+    assert FINGERPRINT_EXCLUDED_POLICY_KEYS <= set(KEYS["non_gate"])
     assert not gate & other
     assert gate | other == keys
     rows_set = {k for r in GATE["rows"] if (text := orchestration(r))

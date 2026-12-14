@@ -37,6 +37,9 @@ from pathlib import Path
 from typing import Any
 
 from specy_road.cli_args import add_json_arg
+from specy_road.orchestration.guard.session_presence import (
+    current_user, end_session, load_session, session_path,
+)
 from specy_road.orchestration.records.chore_records import load_chore
 from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
 from specy_road.git_subprocess import git_text
@@ -202,6 +205,23 @@ def list_view(repo_root: Path, recs: list[WorkerRecord], row: Callable[[WorkerRe
     return {"workers": rows}, lines + ([_HINT] if gone else [])
 
 
+def end_worker_session(root: Path, turn: WorkerRecord) -> None:
+    """Remove only the recorded turn's presence in its worktree, including known legacy PGIDs."""
+    agent = turn.presence_id
+    if agent is None:
+        # SID 1 is shared by independent sandboxes. A missing PGID gives no association.
+        if turn.pgid is None or turn.pgid <= 1:
+            return
+        agent = f"{current_user()}-s{turn.pgid}"
+    elif agent != turn.worker_id:
+        return
+    session = load_session(session_path(root, agent))
+    if (session and session.agent == agent and isinstance(session.worktree, str)
+            and Path(session.worktree).is_absolute()
+            and Path(session.worktree).resolve() == Path(turn.worktree).resolve()):
+        end_session(root, agent)
+
+
 def _confirm_close(root: Path, displayed: WorkerRecord, observation: tuple[str, str]) -> WorkerRecord:
     """Ask outside the lock, then apply only to the exact unresolved turn the person inspected."""
     from specy_road.orchestration.workers.worker_process import worker_liveness
@@ -229,6 +249,9 @@ def _confirm_close(root: Path, displayed: WorkerRecord, observation: tuple[str, 
         current = load_record(root, displayed.worker_id)
         if current != displayed or worker_liveness(current, root) != observation:
             raise WorkerError("Worker record or liveness changed during confirmation. Run terminate again.")
+        if current.presence_id:
+            # Unknown process visibility cannot establish a historical SID association.
+            end_worker_session(root, current)
         mutate(root, current, close)
         append_event(root, current, "terminated", source="orchestrator", authority="orchestrator",
                      summary=f"Person confirmed the writer and descendants stopped for turn {turn}; "

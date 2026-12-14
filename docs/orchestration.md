@@ -93,7 +93,7 @@ roster:
   - {id: human, family: human, roles: [coordinator]}
   - {id: claude-opus-5-5, family: anthropic, roles: [reviewer]}
   - {id: gpt-6.1-sol, family: openai, roles: [reviewer]}
-  - {id: composer-2.5, family: cursor, roles: [executor]}
+  - {id: composer-2, family: cursor, roles: [executor]}
 policy:
   reviewers_required: 2
   reviewers_distinct_families: true
@@ -136,7 +136,10 @@ unmerged `feature/rm-*` branch, minus unauthored leaves (a placeholder planning 
 `acceptance`). `orchestrate plan` lists the unauthored ones apart (`unauthored` in `--json`) and staffs
 none of them.
 
-**Executor ranking.** Among capable executors, `orchestrate plan` orders by roster `class` first
+**Executor ranking.** A plan prefers eligible unflagged entries for each executor or reviewer requirement,
+including with `--spread`. A flagged entry needs a committed opt-in and can fill a requirement when
+no unflagged entry qualifies. Within the preferred executor pool,
+`orchestrate plan` orders by roster `class` first
 (`cheap`, then untagged or any other tag, then `senior`), then list price from the profile, then
 `billing_route` (a label containing `subscription` or `oauth` before none, before any other, such as
 `api_key`). A roster whose cheaper entries have no profile, so no price, still routes to what it
@@ -458,10 +461,13 @@ force-push count every session). The adapters (`--format`) know each harness's s
 [Wiring the guard into a harness](#wiring-the-guard-into-a-harness) wires them. A non-denial never sets a harness permission
 decision (Claude Code gets context only; Codex nothing), so the harness's own prompt policy still applies.
 
-Records are `work/.sessions/<agent-id>.yaml` (gitignored, main worktree): branch, worktree, paths, expiry. The id is
-`$SPECY_ROAD_AGENT_ID`, else `<user>-s<POSIX session id>`, shared by every command from one terminal or harness process, so
-`start`, `touch`, `end` and the hook name one record; `--agent` names it; `touch` keeps the paths. A crashed record ages
-out; one that will not load counts as live to the guard until fixed or deleted. `session end` removes only the caller's own record (`$SPECY_ROAD_AGENT_ID`, else the derived id) or an expired one: `<id>` and `--agent` pick the target, never the caller. Another agent's live record is refused (it is kept, exit 1) unless a human passes `--force` from a terminal (stdin a TTY), so a closed terminal's record counts as a live peer to the guard until it expires; with no record for the caller's id, `end` names the id `session start` printed and ends nothing. A record keeps the `$USER` that started it, and one another user started is always refused. `review status` lists live sessions first,
+Records are `work/.sessions/<agent-id>.yaml` (gitignored, main worktree): branch, worktree, paths, expiry.
+Delegated workers use the broker's `SPECY_ROAD_WORKER_ID`. Coordinators use a valid
+`SPECY_ROAD_AGENT_ID`, falling back to `<user>-s<POSIX session id>` (PID if the SID is unavailable).
+Separate sandboxes can both see SID 1, and fresh tool shells can have different SIDs.
+`start`, `touch`, `end` and the hook resolve the same ID when the harness forwards the launch variable.
+`touch` keeps the recorded paths. A crashed record ages out, and an unreadable record counts as live to the
+guard until fixed or deleted. `session end` removes only the caller's own record or an expired one: `<id>` and `--agent` pick the target, never the caller. Another agent's live record is refused (it is kept, exit 1) unless a human passes `--force` from a terminal (stdin a TTY), so a closed terminal's record counts as a live peer to the guard until it expires; with no record for the caller's id, `end` names the id `session start` printed and ends nothing. A record keeps the `$USER` that started it, and one another user started is always refused. `review status` lists live sessions first,
 `do-next-available-task` warns on touch-zone overlap, `grind-session --plan` and `orchestrate plan` never put two ready leaves sharing a zone in one parallel batch, and `session check` refuses a commit on another live session's paths.
 
 ### Wiring the guard into a harness
@@ -472,6 +478,18 @@ guard` denies the git commands that move or discard another session's work
 "before a shell command runs" hook. `specy-road session guard --format <harness>
 --print-config` prints the snippet on stdout, pure JSON you can paste whole,
 and the harness's caveats on stderr.
+
+Assign a unique ID **before** starting each coordinator (for example,
+`SPECY_ROAD_AGENT_ID=coord-east codex`). Reserve worker IDs such as `w-0001` for the broker.
+Forward the coordinator's `SPECY_ROAD_AGENT_ID` or the delegated worker's
+`SPECY_ROAD_WORKER_ID` through any environment filter to both tool shells and hook commands.
+An export inside a disposable shell lasts only for that shell and its children.
+
+Verify the wiring for each coordinator and worker. Run `specy-road session list` in a fresh
+tool shell and check the caller ID and source. To check the actual hook environment, temporarily
+prefix its guard command with `specy-road session list --json >/dev/null 2>>/path/to/private-log &&`,
+using a writable private log. Trigger a shell tool call and check that the log shows the
+same caller ID and source. Remove the prefix after verification.
 
 **Claude Code** (verified against the hooks docs, 2026-10): a `PreToolUse` hook
 matched to `Bash` in `.claude/settings.json`:
@@ -499,9 +517,7 @@ Claude's own permission policy still applies to the call. Any other exit code le
 call proceed, so the guard exits 2 on an internal error rather than fail
 open. Hooks run in `claude -p`; `claude --bare` skips every hook; a sandbox
 run (2026-10-28) saw the hook fire and block under
-`claude -p --dangerously-skip-permissions` (`bypassPermissions`). Export
-`SPECY_ROAD_AGENT_ID` in the session so the guard knows which presence record
-is its own.
+`claude -p --dangerously-skip-permissions` (`bypassPermissions`).
 
 **Codex** (verified against the hooks docs, 2026-10): the same stdin shape,
 as a `PreToolUse` hook on `Bash` in `.codex/hooks.json` (or `[hooks]` in
@@ -514,9 +530,10 @@ Codex skips an untrusted hook silently, with nothing in the output, so a
 headless run looks guarded when it is not. Hooks fire under `codex exec`; a
 sandbox run (2026-10-28) saw the guard block under
 `--dangerously-bypass-approvals-and-sandbox` too. The IDE extension is
-unverified.
+unverified. Include the launch variable in any Codex shell environment allowlist and
+verify the trusted hook separately as described above.
 
-**Grok Build** (verified against the hooks docs, 2026-10): a
+**Cursor / Grok Build** (verified against the hooks docs, 2026-10): a
 `beforeShellExecution` hook in `.cursor/hooks.json`. The command arrives as
 top-level `command` on stdin; the answer is JSON on stdout,
 `{"permission": "allow" | "deny", "agent_message": "…"}`. Empty output on exit
@@ -527,6 +544,8 @@ the guard answers every event explicitly and the printed snippet sets
 `deny` holds; the model saw the short `user_message`, not `agent_message`.
 Grok Build also runs `.claude/settings.json` hooks, naming its shell tool `Shell`;
 the `claude-code` format judges those too, so either snippet guards Grok Build.
+Launch the CLI or IDE with the assigned environment and verify the variable in the
+actual tool shell and whichever hook is installed.
 
 Get each snippet with `specy-road session guard --format cursor --print-config`
 (or `codex`). The repo's own test suite runs every adapter as a subprocess

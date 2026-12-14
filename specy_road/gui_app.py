@@ -21,7 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from specy_road.grind_status import StatusError, build_report
+from specy_road.orchestration import StatusError, build_report
 from specy_road.gui_app_helpers import get_repo_root
 from specy_road.gui_app_models import PublishRoadmapBody
 from specy_road.gui_app_routes_archive import register_archive_routes
@@ -39,9 +39,9 @@ from specy_road.orchestration import timeline, usage
 from specy_road.orchestration import sync_marks
 from specy_road.orchestration import WorkerError, events_since, list_records, load_record
 from specy_road.clock import utc_now_iso
-from specy_road.orchestration import close_entry, decision_by_id, decisions_path, read_decisions
+from specy_road.orchestration import LOCAL, SHARED, close_entry, decision_by_id, decisions_path, read_decisions
 from specy_road.orchestration import close_shared_criterion, committed_decisions, integration_destination, load_local_decisions
-from specy_road.operator_decision import criterion_material
+from specy_road.operator_decision import canonical_digest, criterion_material
 from specy_road.review_target import full_sha
 from specy_road.review_override import (
     OPERATOR,
@@ -191,8 +191,18 @@ _ANSWERABLE = ("decision", "human-action")
 NOT_STAMPED = "the registry was not stamped"
 
 
-class _OptionRefused(Exception):
-    """The integration branch's entry does not offer the chosen option; nothing is committed."""
+class _StaleQuestion(Exception):
+    """The displayed material differs from the current question or criterion."""
+
+
+def _require_current_question(observed: Any, expected: Any, eid: str) -> None:
+    if observed != expected:
+        raise _StaleQuestion(eid)
+
+
+def _pending(status: int, detail: str) -> tuple[int, dict[str, Any]]:
+    """Return a pending decision with the evaluator or publisher's reason."""
+    return status, {"status": "pending", "detail": detail}
 
 
 def _option_problem(eid: str, option: Any, entry: dict[str, Any] | None) -> str | None:
@@ -203,17 +213,6 @@ def _option_problem(eid: str, option: Any, entry: dict[str, Any] | None) -> str 
         return (f"option {option!r} is not one of {eid}'s options ({', '.join(labels)}) "
                 "nor Other")
     return None
-
-
-def _refuse_option_at(project: Path, eid: str, option: Any) -> None:
-    """:class:`_OptionRefused` when ``project``'s open ledger entry ``eid`` lacks ``option``.
-
-    An entry missing or closed there is left to :func:`close_entry` (409).
-    """
-    entries = read_decisions(decisions_path(project)).get("entries") or []
-    entry = decision_by_id(entries, eid)
-    if entry and entry.get("status") == "open" and (why := _option_problem(eid, option, entry)):
-        raise _OptionRefused(why)
 
 
 def _question_at_destination(root: Path, eid: str) -> tuple[dict | None, str | None, str | None]:
@@ -241,55 +240,64 @@ def _answer(root: Path, payload: dict[str, Any], words: str) -> tuple[int, dict[
     try:
         entry, ref, oid = _question_at_destination(root, eid)
     except ValueError as exc:
-        return 400, {"detail": str(exc)}
+        return _pending(400, str(exc))
     local = ref is None
     if entry is None or entry.get("kind") not in _ANSWERABLE:
-        return 400, {"detail": f"{eid!r} is not a decision or human-action entry in the ledger"}
+        return _pending(400, f"{eid!r} is not a decision or human-action entry in the ledger")
     if entry.get("status") != "open":
-        return 409, {"detail": f"{eid} is no longer open (closed since the status was loaded); "
-                               "nothing was recorded"}
+        return _pending(409, f"{eid} is no longer open (closed since the status was loaded); "
+                             "nothing was recorded")
     if why := _option_problem(eid, option, entry):
-        return 400, {"detail": why}
+        return _pending(400, why)
     answer = words if option is None else f"{option}: {words}"
 
     try:
+        expect = payload.get("expect")
         if local:
+            _require_current_question(canonical_digest([LOCAL, entry]), expect, eid)
             close_entry(root, eid, answer, sheet_text=None, ledger_only=True, local=True,
                         decided_by=OPERATOR, channel=PM_GUI)
             return 200, {"id": eid, "integration_commit": None, "destination": "local ledger"}
-        return _commit_answer(root, entry, option, words, answer, ref, oid)
-    except _OptionRefused as e:
-        return 400, {"detail": f"{e} on the integration branch; nothing was recorded"}
-    except ValueError as e:   # the local ledger's copied schema refuses channel
-        return 400, {"detail": f"{e}; run `specy-road upgrade --only schemas`; nothing was recorded"}
+        return _commit_answer(root, entry, words, answer, ref, oid, expect)
+    except _StaleQuestion:
+        return _pending(409, f"{eid} or its criterion changed; reload the question")
+    except ValueError as e:
+        remedy = "; run `specy-road upgrade --only schemas`" if local else ""
+        return _pending(400, f"{e}{remedy}")
     # close_entry: not open on the integration branch (closed there, or never committed there)
     except SystemExit:
-        return 409, {"detail": f"{eid} is not open on the integration branch; nothing was recorded"}
+        return _pending(409, f"{eid} is not open on the integration branch; nothing was recorded")
 
 
 def _commit_answer(
-    root: Path, entry: dict, option: str | None, words: str, answer: str, ref: str, oid: str
+    root: Path, entry: dict, words: str, answer: str, ref: str, oid: str, expect: str
 ) -> tuple[int, dict[str, Any]]:
     """Publish the same question and option the PM answered."""
     eid = entry["id"]
     material = criterion_material(root, entry, oid) if entry.get("criterion") else None
 
+    if material is None:
+        _require_current_question(canonical_digest([SHARED, entry]), expect, eid)
+
     def close(project: Path) -> dict:
-        _refuse_option_at(project, eid, option)
         if material:
-            return close_shared_criterion(project, entry, answer, channel=PM_GUI, recorder=recorder(root),
-                                          ref=ref, expected_material=material, quote=words, origin=root)
+            closed = close_shared_criterion(
+                project, entry, answer, channel=PM_GUI, recorder=recorder(root), ref=ref,
+                expected_material=material, quote=words, origin=root,
+            )
+            _require_current_question(closed["approval"]["request_digest"], expect, eid)
+            return closed
         current = decision_by_id(read_decisions(decisions_path(project))["entries"], eid)
-        if current != entry:
-            raise ValueError(f"{eid} changed on integration; reload the question")
+        _require_current_question(current, entry, eid)
         return close_entry(project, eid, answer, sheet_text=None, ledger_only=True, local=False,
                            decided_by=OPERATOR, channel=PM_GUI)
 
     landed = commit_ledger_entry(root, ref, close,
                                  lambda _e: f"roadmap: PM GUI answer closes {eid}")
     if landed.error:
-        return 400, {"detail": f"{landed.error}; nothing was recorded"}
-    return 200, {"id": eid, "integration_commit": landed.commit, "destination": landed.where}
+        return _pending(400, landed.error)
+    return 200, {"id": eid, "integration_commit": landed.commit, "destination": landed.where,
+                 **({"criterion": entry["criterion"]} if material else {})}
 
 
 def _approve_over_block(
@@ -305,29 +313,30 @@ def _approve_over_block(
     try:
         t = resolve_target(root, str(node_id))
     except ReviewTargetError as e:
-        return 400, {"detail": str(e)}
+        return _pending(400, str(e))
     branch = (t.entry or {}).get("branch")
     if not branch:
-        return 400, {"detail": f"{node_id} is not a claimed leaf; an approval over a block is "
-                               "for one leaf's branch"}
+        return _pending(400, f"{node_id} is not a claimed leaf; an approval over a block is "
+                             "for one leaf's branch")
     gate = evaluate_gate(root, t.node, t.commit, branch=branch)
     if gate.commit != commit:
-        return 409, {"detail": f"the commit under review is now {gate.commit}, not {commit}; "
-                               "reload the status"}
+        return _pending(409, f"the commit under review is now {gate.commit}, not {commit}; "
+                             "reload the status")
     if not gate.blocks:
-        return 400, {"detail": f"no reviewer block counts at {gate.commit}; "
-                               "nothing to approve over"}
+        return _pending(400, f"no reviewer block counts at {gate.commit}; "
+                             "nothing to approve over")
     gate, ref, why = over_block_preflight(root, t.node, gate, branch)
     if why or ref is None:
-        return 400, {"detail": f"approval over the block withheld: {why}"}
-    if settle_lines(root, gate, blocks_to_settle(root, gate, str(gate.commit))) != settles:
-        return 409, {"detail": "what the decision would settle changed since the status was "
-                               "loaded; reload it"}
+        return _pending(400, f"approval over the block withheld: {why}")
+    current_settles = settle_lines(root, gate, blocks_to_settle(root, gate, str(gate.commit)))
+    if current_settles != settles or gate.settlement_digest != payload.get("expect"):
+        return _pending(409, "what the decision would settle changed since the status was "
+                             "loaded; reload it")
     rec = record_over_block(root, t.node, gate, ref, words, branch,
                             session=f"pm-gui {utc_now_iso()}", channel=PM_GUI)
     landed = rec.landed
     if landed.error or landed.entry is None or rec.gate is None:
-        return 400, {"detail": f"{landed.error}; nothing was recorded"}
+        return _pending(400, landed.error)
     body = {"id": landed.entry["id"], "integration_commit": landed.commit,
             "destination": landed.where, "gate_met": rec.gate.passed}
     if not rec.gate.passed:
@@ -344,12 +353,12 @@ def record_pm_decision(root: Path, payload: dict[str, Any]) -> tuple[int, dict[s
             or "\n" in words.strip() or "\r" in words.strip()):
         # one line: an answer's `<ID>: <answer>` planning-sheet line is how the coordinator
         # marks it processed
-        return 400, {"detail": "words: say why, in your own words, on one line"}
+        return _pending(400, "words: say why, in your own words, on one line")
     if payload.get("kind") == "answer":
         return _answer(root, payload, words.strip())
     if payload.get("kind") == "approve-over-block":
         return _approve_over_block(root, payload, words.strip())
-    return 400, {"detail": "kind: answer or approve-over-block"}
+    return _pending(400, "kind: answer or approve-over-block")
 
 
 @asynccontextmanager

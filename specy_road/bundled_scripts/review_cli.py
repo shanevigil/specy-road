@@ -265,7 +265,7 @@ def node_status(root: Path, node_id: str, ref: str | None = None) -> dict[str, A
         "policy": gate_policy_summary(gate, runs), "reviewer_eligibility": reviewer_eligibility(root, t.node, gate, branch),
         "refused": refused_by_model(root, node_id, gate.commit),
         "refused_unreadable": unreadable_rejected_lines(reviews_dir(root, node_id)),
-        "policy_met": gate.passed,
+        "policy_pin": gate.policy_pin, "policy_met": gate.passed,
         "human_criteria_undecided": undecided_human_items(root, t.node, t.base_ref, t.ref),
         "trial_merge": {"ref": tm.base_ref, "behind": tm.behind, "conflicts": tm.conflicts,
                         "blocking": tm.code_conflicts} if tm and tm.conflicts else None,

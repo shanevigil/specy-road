@@ -33,6 +33,9 @@ exit: 0
       "gate": {
         "state": "approved",
         "approvals": 1,
+        "need": 1,
+        "problems": [],
+        "settlements": [],
         "blocks": 0,
         "fresh_for_head": true
       },

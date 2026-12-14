@@ -14,6 +14,7 @@
     "node_id": { "type": "string", "minLength": 1 },
     "harness": { "enum": ["claude-code", "codex", "cursor", "generic"], "description": "Which vendor harness runs the worker. Distinct from model: a Claude model under Cursor's agent is a cursor worker." },
     "model": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "description": "Roster id of the model the harness was asked for. Not what the harness reported; see events." },
+    "presence_id": { "type": ["string", "null"], "pattern": "^w-[0-9]{4,}$", "description": "The broker ID exported to this managed worker for session presence." },
     "provider_session_id": { "type": ["string", "null"], "description": "The harness's own session/thread/chat id, once known; what resume and handoff use." },
     "worktree": { "type": "string", "minLength": 1 },
     "branch": { "type": ["string", "null"] },

@@ -256,6 +256,14 @@ rows:
       - review: {model: sol}
       - accept_policy: {}
     expect: {passed: true, approvals: 2, problems: 0}
+  - id: scheduling-change-preserves-pin
+    branch: policy_pin
+    roster: agent
+    steps:
+      - claim: {}
+      - dev: {path: roadmap/orchestration.yaml, text: "version: 1\nroster:\n  - {id: opus, family: anthropic, roles: [reviewer], available: false}\npolicy: {max_workers: 6}\n"}
+      - review: {model: opus}
+    expect: {passed: true, approvals: 1, problems: 0}
   - id: pin-holds
     branch: policy_pin
     roster: agent
