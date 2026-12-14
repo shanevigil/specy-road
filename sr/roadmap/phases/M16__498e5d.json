@@ -438,7 +438,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.64_guidance-bypass-routing_be18ba5d-8817-46c4-b290-97c4e45c1c09.md",
       "sibling_order": 57,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass",
       "touch_zones": [
         "specy_road/orchestration/orchestrate_assign.py",

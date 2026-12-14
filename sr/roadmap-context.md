@@ -136,7 +136,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.62` Gate: naming experiment complete and command mapping recorded `naming-mapping-gate` — gate — **Complete**
     - `M16.8.61` Apply the maintainer's chosen command and argument names `command-names` — task — **Not Started**
     - `M16.8.63` Finish lands a reviewed fix on the same leaf after a failed landing `retry-reviewed-finish` — task — **Not Started**
-    - `M16.8.64` Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass `guidance-bypass-routing` — task — **Not Started**
+    - `M16.8.64` Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass `guidance-bypass-routing` — task — **Complete**
     - `M16.8.65` At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout `sibling-heads-come-from-the-reviewed-checkout` — task — **Not Started**
     - `M16.8.66` Keep the worker lease when the observer cannot establish process death `worker-lease-pid-namespace` — task — **Complete**
     - `M16.8.67` Show the coordinator's presence ID and carry it across shells and hooks `coordinator-presence-identity` — task — **Complete**
@@ -435,7 +435,6 @@ Do not pick these up.
 - `M16.8.57` on `feature/rm-pin-review-rules-only` since 2026-12-13
 - `M16.8.59` on `feature/rm-verdict-pass-block` since 2026-12-13
 - `M16.8.63` on `feature/rm-retry-reviewed-finish` since 2026-12-13
-- `M16.8.64` on `feature/rm-guidance-bypass-routing` since 2026-12-13
 - `M16.8.70` on `feature/rm-worker-presence-identity` since 2026-12-13
 
 ## Quality by area
