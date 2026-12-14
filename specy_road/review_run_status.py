@@ -96,7 +96,7 @@ def review_list_payload(repo_root: Path, node_id: str, ref: str | None) -> dict[
         "ref": t.ref if t else None,
         "commit": commit,
         "reviews": [
-            {"file": r.path.name, "model": r.data.get("model"), "verdict": r.data.get("verdict"),
+            {"file": r.path.name, "model": r.data.get("model"), "verdict": r.verdict,
              "family": r.data.get("family"), "commit": r.data.get("commit"), "ok": r.ok,
              "stale": t is not None and r.ok and not same_commit(repo_root, r.data.get("commit"), t.commit)}
             for r in list_reviews(repo_root, node_id)

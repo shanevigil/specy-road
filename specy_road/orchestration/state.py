@@ -486,7 +486,7 @@ def _review_row(repo: Path, review: ReviewFile, tip: str | None) -> dict[str, An
     commit = review.data.get("commit")
     return {
         "model": review.data.get("model") or UNKNOWN,
-        "verdict": review.data.get("verdict") or UNKNOWN,
+        "verdict": review.verdict or UNKNOWN,
         "commit": commit or UNKNOWN,
         "fresh_for_head": same_commit(repo, str(commit), tip) if commit and tip else UNKNOWN,
     }

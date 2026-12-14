@@ -1,8 +1,8 @@
 $ specy-road review record --help
 exit: 0
 --- stdout ---
-usage: specy-road review record [-h] --model MODEL --verdict {approve,block} --file FILE
-                                [--ref REF] [--sign-key PATH] [--launch-mode {full,bare,explicit}]
+usage: specy-road review record [-h] --model MODEL --verdict {pass,block} --file FILE [--ref REF]
+                                [--sign-key PATH] [--launch-mode {full,bare,explicit}]
                                 [--filed-by-hand WHO_AND_WHY] [--repo-root DIR]
                                 node_id
 
@@ -12,7 +12,7 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --model MODEL         Reviewer model id from the roster (not human)
-  --verdict {approve,block}
+  --verdict {pass,block}
   --file FILE           Markdown with review-record front matter
   --ref REF             Branch or commit under review (default: the node's registered branch)
   --sign-key PATH       Sign the record with this OpenSSH private key (ssh-keygen -Y sign)

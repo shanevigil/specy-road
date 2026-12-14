@@ -55,6 +55,7 @@ def output_schema() -> dict[str, Any]:
     """The review-record schema without the fields specy-road fills, plus the reviewer's ``notes``."""
     base = json.loads((specy_road_package_dir() / "schemas" / "review-record.schema.json").read_text(encoding="utf-8"))
     props = {k: v for k, v in base["properties"].items() if k not in FILLED_BY_SPECY_ROAD}
+    props["verdict"] = {"enum": ["pass", "block"]}
     props["notes"] = {"type": "string", "minLength": 1, "description": NOTES_DESCRIPTION}
     return {"$schema": base["$schema"], "title": "specy-road reviewer output",
             "description": "One reviewer's verdict as its final message; specy-road files it as REVIEW-<model>.md.",
@@ -267,8 +268,10 @@ def _verdict(body: dict[str, Any], *,
     carry one, and :func:`final_answer` turns that into the unreadable rerun."""
     data = drop_nulls(body)
     check = validator if validator is not None else Draft202012Validator(output_schema())
+    # Preserve the input spelling for the filing command to report a deprecated input once.
+    candidate = {**data, "verdict": "pass"} if data.get("verdict") == "approve" else data
     errors = [f"{'/'.join(map(str, e.path)) or '(root)'}: {e.message}"
-              for e in check.iter_errors(data)]
+              for e in check.iter_errors(candidate)]
     if errors:
         detail = "; ".join(sorted(errors)[:5])
         reason = RERUN + "the final JSON does not match the review output schema: "

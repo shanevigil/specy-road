@@ -354,7 +354,7 @@ def _unclaimed(root: Path, nid: str) -> dict[str, Any]:
         "ready": [{"file": r.path.name, "commit": r.data.get("commit"), "errors": r.errors} for r in ready],
         "reviews": [
             {"file": r.path.name, "model": r.data["model"], "family": r.data.get("family"),
-             "verdict": r.data["verdict"], "counted": False, "signed": bool(r.data.get("signature")),
+             "verdict": r.verdict, "counted": False, "signed": bool(r.data.get("signature")),
              "launch_mode": r.data.get("launch_mode"), "commit": r.data.get("commit")}
             for r in reviews if r.ok
         ],
@@ -534,7 +534,7 @@ def _print_review_list_text(root: Path, node_id: str, t: ReviewTarget | None) ->
     for r in reviews:
         d = r.data
         stale = t is not None and r.ok and not same_commit(root, d.get("commit"), t.commit)
-        print(f"{r.path.name}: {d.get('verdict')} by {d.get('model')} ({d.get('family')}) "
+        print(f"{r.path.name}: {r.verdict} by {d.get('model')} ({d.get('family')}) "
               f"at {str(d.get('commit') or '?')[:12]}{' [signed]' if d.get('signature') else ''}"
               + ("" if r.ok else f" — invalid: {'; '.join(r.errors)}") + (" — stale: not the commit under review" if stale else ""))
     if t:
@@ -860,7 +860,7 @@ def build_parser() -> argparse.ArgumentParser:
     rec = rsub.add_parser("record", help="Validate a reviewer's notes and file them as a review record")
     rec.add_argument("node_id")
     add_model_arg(rec, help="Reviewer model id from the roster (not human)", required=True)
-    rec.add_argument("--verdict", required=True, choices=["approve", "block"])
+    rec.add_argument("--verdict", required=True, choices=["pass", "block", "approve"], metavar="{pass,block}")
     rec.add_argument("--file", required=True, help="Markdown with review-record front matter")
     add_ref_arg(rec)
     rec.add_argument("--sign-key", metavar="PATH", help="Sign the record with this OpenSSH private key (ssh-keygen -Y sign)")

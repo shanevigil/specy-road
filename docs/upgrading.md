@@ -1,5 +1,32 @@
 # Upgrading specy-road
 
+## Upgrade review participants before filing a pass
+
+Upgrade every participating checkout that files reviews, evaluates the gate, marks
+implementation reviewed or finishes a leaf **before the first new `pass` write**.
+Include workers that write chore reviews directly to disk. Pause filing while
+upgrading the participants and their toolkit installations. Resume once each
+participant can read and count both positive spellings.
+
+From the first new record, the writer selects `pass` before signing a positive
+verdict. The live record, its history copy and new agent `Reviewed-by` trailers
+use that spelling. Explicit `approve` input still files a `pass` and prints one
+deprecation notice on stderr. The input alias remains available for at least
+two releases or 12 months.
+Historical `approve` evidence stays readable permanently. Leave its signed bytes,
+history and existing trailers intact.
+
+The public `reviews[].verdict` field immediately displays `pass` for either
+positive spelling, including historical records. Update JSON consumers that
+compare this field. The `approvals` count, `approved` gate state and human
+`--decision approve` retain their existing meanings.
+
+An older schema rejects a new `pass` record. Even if a reviewed commit supplies
+a schema that accepts it, an older evaluator can miss the passing review.
+Reverting an evaluator after new evidence exists can therefore reopen a gate
+and prevent marking or finishing. Restore the upgraded evaluator before using
+that checkout for a gate decision.
+
 ## Recover implementation summaries after rc6
 
 With omitted or explicit `implementation_summary: commit`, rc6 could hide both

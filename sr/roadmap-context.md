@@ -132,7 +132,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.55` Upgrade preserves committed implementation summaries `preserve-committed-summaries` — task — **Complete**
     - `M16.8.56` Review and validation recognize same-repository worktrees, and the agent load order renders correctly `nested-repo-warning-and-load-order` — task — **Complete**
     - `M16.8.58` Reserve review for agents and approval for people throughout the toolkit `terms-list` — task — **Complete**
-    - `M16.8.59` File agent verdicts as pass or block and preserve historical evidence `verdict-pass-block` — task — **Not Started**
+    - `M16.8.59` File agent verdicts as pass or block and preserve historical evidence `verdict-pass-block` — task — **Complete**
     - `M16.8.62` Gate: naming experiment complete and command mapping recorded `naming-mapping-gate` — gate — **Complete**
     - `M16.8.61` Apply the maintainer's chosen command and argument names `command-names` — task — **Not Started**
     - `M16.8.63` Finish lands a reviewed fix on the same leaf after a failed landing `retry-reviewed-finish` — task — **Complete**
@@ -435,7 +435,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.59` on `feature/rm-verdict-pass-block` since 2026-12-13
 - `M16.8.68` on `feature/rm-executor-first-turn-note` since 2026-12-14
 
 ## Quality by area
@@ -447,19 +446,19 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `.github` **flagged** | 3 | 0 | 3.00 | 67% | 6 | 0 |
 | `.specyrd` **flagged** | 5 | 0 | 1.80 | 60% | 15 | 0 |
 | `AGENTS.md` **flagged** | 2 | 0 | 4.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 20 | 0 | 3.05 | 65% | 8 | 2 |
+| `CHANGELOG.md` **flagged** | 19 | 0 | 3.16 | 68% | 8 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 3 | 0 | 2.00 | 67% | 15 | 0 |
-| `docs` **flagged** | 37 | 0 | 2.43 | 59% | 42 | 1 |
+| `docs` **flagged** | 38 | 0 | 2.42 | 58% | 42 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 1 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 4 | 0 | 2.25 | 75% | 21 | 0 |
 | `scripts` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `specy_road` **flagged** | 46 | 0 | 2.26 | 57% | 36 | 2 |
-| `suggested_prompts` **flagged** | 12 | 0 | 2.08 | 67% | 23 | 0 |
-| `tests` **flagged** | 46 | 0 | 2.39 | 59% | 43 | 2 |
+| `specy_road` **flagged** | 46 | 0 | 2.28 | 57% | 36 | 2 |
+| `suggested_prompts` **flagged** | 13 | 0 | 2.08 | 62% | 23 | 0 |
+| `tests` **flagged** | 46 | 0 | 2.41 | 59% | 43 | 2 |
 | `tools` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
 | `work` **flagged** | 4 | 0 | 1.75 | 75% | 0 | 0 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |

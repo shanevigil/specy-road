@@ -54,6 +54,11 @@ HUMAN = "human"
 REVIEW_LAUNCH_MODES = ("full", "bare", "explicit")
 
 
+def canonical_verdict(value: str | None) -> str | None:
+    """The public spelling of an agent verdict. Signed evidence retains its original spelling."""
+    return "pass" if value == "approve" else value
+
+
 @dataclass
 class ReviewFile:
     path: Path
@@ -61,6 +66,11 @@ class ReviewFile:
     body: str
     errors: list[str] = field(default_factory=list)
     on_disk: Path | None = None   # the file itself, when its name differs from ``path`` only in case
+
+    @property
+    def verdict(self) -> str | None:
+        """The displayed verdict, including for records whose signed spelling is historical."""
+        return canonical_verdict(self.data.get("verdict"))
 
     @property
     def ok(self) -> bool:
@@ -284,12 +294,12 @@ def review_semantic_errors(data: dict[str, Any], acceptance_ids: list[str] | Non
     if data.get("is_coordinator") and data.get("model") != HUMAN:
         errs.append("is_coordinator: the coordinator's own session is never a reviewer")
     results = data.get("acceptance") or {}
-    if data.get("verdict") == "approve":
+    if canonical_verdict(data.get("verdict")) == "pass":
         failed = sorted(k for k, v in results.items() if v == "fail")
         if failed:
-            errs.append(f"verdict: approve with failing acceptance {', '.join(failed)}")
+            errs.append(f"verdict: pass with failing acceptance {', '.join(failed)}")
         if data.get("required_changes"):
-            errs.append("verdict: approve with required_changes listed; use block")
+            errs.append("verdict: pass with required_changes listed; use block")
     if acceptance_ids is not None:
         missing = [a for a in acceptance_ids if a not in results]
         # An `n/a` on an id the brief lacks (a criterion moved to another leaf and still named in the summary)

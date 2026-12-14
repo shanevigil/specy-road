@@ -91,8 +91,8 @@ def test_handoff_status_and_review_list_report_a_lowercase_record(tmp_path: Path
     assert st["review_rounds"]["rounds"] == 1
     assert run("review", "list", "M1.1", "--repo-root", str(repo)) == 0
     out = capsys.readouterr().out
-    assert "REVIEW-opus.md: approve by opus" in out and "review-opus.md" not in out
-    assert "1/1 approvals, 0 block(s): met" in out
+    assert "REVIEW-opus.md: pass by opus" in out and "review-opus.md" not in out
+    assert "1/1 reviews, 0 block(s): met" in out
 
 
 def test_rejected_marker_replaces_a_case_variant(tmp_path: Path) -> None:

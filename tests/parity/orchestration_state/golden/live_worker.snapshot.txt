@@ -41,7 +41,7 @@ exit: 0
         "approvals": 0,
         "need": 1,
         "problems": [
-          "need 1 approvals at this commit, have 0"
+          "need 1 reviews at this commit, have 0"
         ],
         "settlements": [],
         "blocks": 0,

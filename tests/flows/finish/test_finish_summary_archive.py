@@ -40,12 +40,13 @@ RC6 = """# >>> specy-road managed block — do not edit inside <<<
 
 
 def review_and_finish(project: Path, capsys) -> str:
-    """Approve the current feature commit with two eligible families and close the task."""
+    """Mark and finish with one historical and one current passing review from distinct families."""
     head = git(project, "rev-parse", "HEAD")
     handoffs = reviews_dir(project, "M1.1")
     handoffs.mkdir(parents=True, exist_ok=True)
-    for model in ("opus", "sol"):
-        (handoffs / f"REVIEW-{model}.md").write_text(review_text(head, model=model))
+    for model, verdict in (("opus", "approve"), ("sol", "pass")):
+        record = handoffs / f"REVIEW-{model}.md"
+        record.write_text(review_text(head, model=model, verdict=verdict))
     for command, options in ((mir.main, ["--yes"]), (finish_task.main, [])):
         with pytest.raises(SystemExit) as exc:
             command([*options, "--repo-root", str(project)])
