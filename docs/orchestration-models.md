@@ -56,7 +56,7 @@ Any other shape (null, a list, a missing or extra key, an impossible date, anoth
 non-string evidence) makes the profile invalid. `models show` prints the date, harness and evidence
 (`--json`: under `front_matter`). The shipped **composer-2.5** profile carries it (its alias
 `composer-2.5-fast` too), from the 2026-11-05/06 replay through Grok Build; the finding is about that model,
-not the Grok Build harness, and `composer-2` is not flagged. While `policy.signed_reviews` is on, an entry
+not the Grok Build harness, and `composer-2` is not flagged. With either signing setting, an entry
 that launches a flagged model is excluded from the executor and reviewer roles unless it opts in:
 [orchestration-workers.md](orchestration-workers.md#models-observed-to-bypass-the-guidance-allow_guidance_bypass_model).
 

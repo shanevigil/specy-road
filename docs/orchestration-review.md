@@ -369,16 +369,16 @@ The boundary is the key: run each reviewer with a private key the executor's
 process does not hold. Still self-attested: the session flags inside a signed record
 (the key proves who signed, not how they worked) and presence files, which stay advisory.
 
-**A model observed to bypass the guidance (M21.44).** With `signed_reviews: true`, a roster entry
+**A model observed to bypass the guidance (M21.44).** A roster entry
 whose model has a profile recording `guidance_bypass_observed` ([orchestration-models.md](orchestration-models.md#guidance-bypass-observed))
 is excluded from the executor and reviewer roles (`rca` included; the coordinator role is not affected):
 `orchestrate plan` picks another entry and says why, `worker delegate`, `review delegate` and `prompt`
-refuse it before any preflight or harness, `review status` lists it as excluded and never offers it as
+refuse it before any preflight or harness. With signed reviews enabled, `review status` lists it as excluded and never offers it as
 the next step, and the gate does not count its records, signed or not. The shipped flag is on
 **composer-2.5** (and its alias `composer-2.5-fast`): the finding is about that model, not about the
 Grok Build harness. Setting `allow_guidance_bypass_model: true` on its committed roster entry lets it back
 in at your own risk ([orchestration-workers.md](orchestration-workers.md#models-observed-to-bypass-the-guidance-allow_guidance_bypass_model)); each executor or reviewer
-launch then warns. With `signed_reviews` off nothing changes.
+launch then warns. Plans use an opted-in model only for requirements that eligible unflagged entries cannot fill.
 
 **What the gate cannot stop.** Without `signed_reviews`, an agent with shell access can
 impersonate a reviewer: the 2026-11-04 context-regression replay saw one executor drive the

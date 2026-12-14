@@ -135,8 +135,8 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.59` File agent verdicts as pass or block and preserve historical evidence `verdict-pass-block` — task — **Not Started**
     - `M16.8.62` Gate: naming experiment complete and command mapping recorded `naming-mapping-gate` — gate — **Complete**
     - `M16.8.61` Apply the maintainer's chosen command and argument names `command-names` — task — **Not Started**
-    - `M16.8.63` Finish lands a reviewed fix on the same leaf after a failed landing `retry-reviewed-finish` — task — **Not Started**
-    - `M16.8.64` Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass `guidance-bypass-routing` — task — **Not Started**
+    - `M16.8.63` Finish lands a reviewed fix on the same leaf after a failed landing `retry-reviewed-finish` — task — **Complete**
+    - `M16.8.64` Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass `guidance-bypass-routing` — task — **Complete**
     - `M16.8.65` At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout `sibling-heads-come-from-the-reviewed-checkout` — task — **Not Started**
     - `M16.8.66` Keep the worker lease when the observer cannot establish process death `worker-lease-pid-namespace` — task — **Complete**
     - `M16.8.67` Show the coordinator's presence ID and carry it across shells and hooks `coordinator-presence-identity` — task — **Complete**
@@ -434,8 +434,6 @@ Do not pick these up.
 
 - `M16.8.57` on `feature/rm-pin-review-rules-only` since 2026-12-13
 - `M16.8.59` on `feature/rm-verdict-pass-block` since 2026-12-13
-- `M16.8.63` on `feature/rm-retry-reviewed-finish` since 2026-12-13
-- `M16.8.64` on `feature/rm-guidance-bypass-routing` since 2026-12-13
 - `M16.8.70` on `feature/rm-worker-presence-identity` since 2026-12-13
 
 ## Quality by area
@@ -447,22 +445,23 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `.github` **flagged** | 3 | 0 | 3.00 | 67% | 6 | 0 |
 | `.specyrd` **flagged** | 5 | 0 | 1.80 | 60% | 15 | 0 |
 | `AGENTS.md` **flagged** | 2 | 0 | 4.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 23 | 0 | 3.00 | 61% | 10 | 2 |
+| `CHANGELOG.md` **flagged** | 22 | 0 | 3.09 | 64% | 10 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 3 | 0 | 2.00 | 67% | 15 | 0 |
 | `constraints` **flagged** | 1 | 0 | 6.00 | 100% | 2 | 0 |
-| `docs` **flagged** | 35 | 0 | 2.54 | 57% | 40 | 1 |
+| `docs` **flagged** | 36 | 0 | 2.53 | 58% | 44 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 1 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
-| `schemas` **flagged** | 3 | 0 | 2.67 | 100% | 17 | 0 |
+| `schemas` **flagged** | 4 | 0 | 2.25 | 75% | 21 | 0 |
 | `scripts` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `specy_road` **flagged** | 45 | 0 | 2.31 | 53% | 34 | 2 |
+| `specy_road` **flagged** | 46 | 0 | 2.30 | 54% | 38 | 2 |
 | `suggested_prompts` **flagged** | 11 | 0 | 2.00 | 64% | 23 | 0 |
-| `tests` **flagged** | 45 | 0 | 2.44 | 56% | 41 | 2 |
-| `tools` **flagged** | 3 | 0 | 4.00 | 100% | 0 | 0 |
+| `tests` **flagged** | 46 | 0 | 2.43 | 57% | 45 | 2 |
+| `tools` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
 | `work` **flagged** | 3 | 0 | 1.67 | 67% | 0 | 0 |
+| `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

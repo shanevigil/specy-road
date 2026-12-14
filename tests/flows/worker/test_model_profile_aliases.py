@@ -180,7 +180,7 @@ def test_the_refusal_needs_only_config_entry_and_profile() -> None:
     assert "w (model composer-2.5) is excluded from executor and reviewer roles" in guidance_bypass_refusal(
         config(False), flagged, None)
     assert guidance_bypass_refusal(config(True), flagged, None) is None
-    assert guidance_bypass_refusal({"policy": {}, "roster": []}, flagged, None) is None
+    assert "model composer-2.5" in guidance_bypass_refusal({"policy": {}, "roster": []}, flagged, None)
 
 
 OPUS_REL = "model-profiles/anthropic-claude/claude-opus-5-5.md"

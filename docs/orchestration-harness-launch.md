@@ -51,7 +51,7 @@ The default commands run `claude`, `codex` or `agent`. Before launching, specy-r
 
 ```yaml
 roster:
-  - id: composer-2.5
+  - id: composer-2
     family: cursor
     harness: cursor
     harness_bin: ~/.local/bin/agent   # optional: only when agent is on neither PATH nor ~/.local/bin
