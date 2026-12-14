@@ -437,6 +437,7 @@ Do not pick these up.
 
 - `M16.8.65` on `feature/rm-sibling-heads-come-from-the-reviewed-checkout` since 2026-12-14
 - `M16.8.68` on `feature/rm-executor-first-turn-note` since 2026-12-14
+- `M16.8.69` on `feature/rm-review-command-execution-evidence` since 2026-12-14
 
 ## Quality by area
 

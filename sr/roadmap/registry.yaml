@@ -41,3 +41,39 @@ entries:
     started: '2026-12-14'
     owner: savigil
     implementation_review: pending
+  - codename: review-command-execution-evidence
+    node_id: M16.8.69
+    branch: feature/rm-review-command-execution-evidence
+    touch_zones:
+      - specy_road/review_command_evidence.py
+      - specy_road/review_gate.py
+      - specy_road/review_answer.py
+      - specy_road/review_record_write.py
+      - specy_road/review_record_rules.py
+      - specy_road/review_rejected.py
+      - specy_road/bundled_scripts/review_cli.py
+      - specy_road/schemas/review-record.schema.json
+      - specy_road/templates/project/work/review-record.template.md
+      - specy_road/templates/project/roadmap/orchestration.yaml
+      - specy_road/templates/project/schemas/orchestration.schema.json
+      - sr/schemas/orchestration.schema.json
+      - docs/orchestration.md
+      - docs/orchestration-review.md
+      - docs/orchestration-reviewer-output.md
+      - docs/upgrading.md
+      - tests/flows/review/test_review_cli.py
+      - tests/flows/review/test_review_evidence.py
+      - tests/flows/review/test_review_record_rules.py
+      - tests/flows/review/test_review_record_write.py
+      - tests/flows/review/test_review_signing.py
+      - tests/flows/review/test_review_strict_schema_removals.py
+      - tests/unit/test_review_answer.py
+      - tests/parity/review_gate/cases/gate_rows.yaml
+      - tests/parity/review_gate/test_review_gate_decision_table.py
+      - tests/parity/review_gate/records/
+      - tests/parity/golden/packet/nested-PACKET.md
+      - tests/parity/golden/packet/over-budget-PACKET.md
+      - sr/work/implementation-summary-M16.8.69.md
+    started: '2026-12-14'
+    owner: savigil
+    implementation_review: pending
