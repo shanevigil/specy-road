@@ -246,7 +246,8 @@
         "tests/flows/worker/test_worker_reconcile_contract.py",
         "tests/parity/golden/help/specy-road__worker__delegate.txt",
         "tests/parity/workers/golden/",
-        "sr/work/implementation-summary-M16.8.68.md"
+        "sr/work/implementation-summary-M16.8.68.md",
+        "tests/parity/command_map.yaml"
       ],
       "type": "task"
     },
