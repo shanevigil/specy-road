@@ -30,14 +30,14 @@ def _roster(rev: str, *, distinct: bool = True) -> str:
             f"policy: {{reviewers_required: 2, reviewers_distinct_families: {str(distinct).lower()}}}\n")
 
 
-def _gate(tmp_path: Path, rev: str, *, distinct: bool = True, rev_verdict: str = "approve"):
+def _gate(tmp_path: Path, rev: str, *, distinct: bool = True, rev_verdict: str = "pass"):
     repo = make_review_repo(tmp_path, orchestration=_roster(rev, distinct=distinct))
     head = git(repo, "rev-parse", "HEAD")
     d = reviews_dir(repo, "M1.1")
     d.mkdir(parents=True)
     (d / "REVIEW-opus.md").write_text(review_text(head, model="opus"))
     (d / "REVIEW-rev.md").write_text(review_text(head, model="rev", verdict=rev_verdict,
-                                                 a1="pass" if rev_verdict == "approve" else "fail"))
+                                                 a1="fail" if rev_verdict == "block" else "pass"))
     return repo, evaluate_gate(repo, NODE, head)
 
 

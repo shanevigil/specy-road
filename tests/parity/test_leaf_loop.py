@@ -189,7 +189,7 @@ def _author(loop: Loop) -> None:
 
 
 def _implement_and_review(loop: Loop, reviewers: tuple[str, ...]) -> None:
-    """The work committed, ready filed, and one hand-filed approval per reviewer."""
+    """The work committed, ready filed, and one hand-filed passing review per reviewer."""
     root = loop.root
     (root / "src").mkdir()
     (root / "src" / "hello.py").write_text('GREETING = "hello"\n', encoding="utf-8")
@@ -208,7 +208,7 @@ def _implement_and_review(loop: Loop, reviewers: tuple[str, ...]) -> None:
             "node_id": LEAF,
             "model": model,
             "date": "2026-11-07",
-            "verdict": "approve",
+            "verdict": "pass",
             "commit": head,
             "acceptance": {"A1": "pass"},
             "findings": {"correctness": [], "regression": [], "boundary": [], "test_integrity": []},
@@ -230,7 +230,7 @@ def _implement_and_review(loop: Loop, reviewers: tuple[str, ...]) -> None:
             "--model",
             model,
             "--verdict",
-            "approve",
+            "pass",
             "--file",
             str(notes),
             "--human-filed",

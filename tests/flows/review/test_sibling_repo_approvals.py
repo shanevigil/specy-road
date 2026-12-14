@@ -97,7 +97,7 @@ def test_reported_case_sibling_code_and_root_summary_only_does_not_carry(tmp_pat
     assert not st["policy_met"]
     assert run_review_cli("handoff", "status", "M1.1", "--repo-root", str(repo)) == 1
     assert "still count" not in st["policy"]
-    assert (f"opus's approve at {approved[:12]} is stale: sibling repositories app are present and "
+    assert (f"opus's pass at {approved[:12]} is stale: sibling repositories app are present and "
             "nested_repos does not configure them") in st["policy"]
 
 
@@ -170,7 +170,7 @@ def test_an_approval_counts_only_while_the_recorded_sibling_map_holds(tmp_path: 
     counts = change == "unchanged" and root == "same"
     assert g.passed is counts and len(g.stale) == (0 if counts else 1) and not g.bookkeeping_carry
     if change != "unchanged":
-        assert f"opus's approve at {approved[:12]} is stale: sibling repositories changed since the review" \
+        assert f"opus's pass at {approved[:12]} is stale: sibling repositories changed since the review" \
             in policy_line(g)
 
 
@@ -248,7 +248,7 @@ def test_policy_line_lists_each_approval_and_marks_a_carried_one(tmp_path: Path,
     new = _approve(repo, "gpt")
     g = gate(repo)
     assert g.passed and g.bookkeeping_carry
-    line = (f"2/1 approvals (gpt@{new[:12]}, opus@{old[:12]} carried from an older commit), 0 block(s): met; "
+    line = (f"2/1 reviews (gpt@{new[:12]}, opus@{old[:12]} carried from an older commit), 0 block(s): met; "
             "passing reviews still count")
     assert policy_line(g).startswith(line)
     assert handoff_status_node(repo, capsys)["policy"].startswith(line)
@@ -262,7 +262,7 @@ def test_review_record_prints_the_same_policy_line(tmp_path: Path, capsys) -> No
     assert run_review_cli("review", "record", "M1.1", "--model", "opus", "--verdict", "approve",
                 "--file", str(notes_file(repo)), "--repo-root", str(repo)) == 0
     head = git(repo, "rev-parse", "HEAD")
-    assert f"policy: 1/1 approvals (opus@{head[:12]}), 0 block(s): met" in capsys.readouterr().out
+    assert f"policy: 1/1 reviews (opus@{head[:12]}), 0 block(s): met" in capsys.readouterr().out
 
 
 def test_strict_validation_accepts_a_linked_project_worktree(tmp_path: Path) -> None:
@@ -351,8 +351,8 @@ def test_a_seven_character_legacy_commit_shows_twelve_characters(tmp_path: Path,
     p.write_text(p.read_text().replace(full, full[:7]))
     g = gate(repo)
     assert g.passed
-    assert policy_line(g).startswith(f"1/1 approvals (opus@{full[:12]}), 0 block(s): met")
-    assert handoff_status_node(repo, capsys)["policy"].startswith(f"1/1 approvals (opus@{full[:12]})")
+    assert policy_line(g).startswith(f"1/1 reviews (opus@{full[:12]}), 0 block(s): met")
+    assert handoff_status_node(repo, capsys)["policy"].startswith(f"1/1 reviews (opus@{full[:12]})")
 
 
 def test_a_record_whose_commit_does_not_resolve_says_so(tmp_path: Path) -> None:
@@ -362,7 +362,7 @@ def test_a_record_whose_commit_does_not_resolve_says_so(tmp_path: Path) -> None:
     (d / "REVIEW-opus.md").write_text(review_text("deadbee", model="opus"))
     g = gate(repo)
     assert not g.passed and len(g.stale) == 1
-    assert "opus's approve at deadbee (not a commit in this repository) is stale: re-review" in policy_line(g)
+    assert "opus's pass at deadbee (not a commit in this repository) is stale: re-review" in policy_line(g)
 
 
 # --- mark-implementation-reviewed's own stamp does not move the commit under review ---

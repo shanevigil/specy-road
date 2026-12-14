@@ -290,7 +290,7 @@ def test_a_codex_review_delegate_files_the_verdict_from_its_output_file(tmp_path
     out = Path(argv[argv.index("-o") + 1])                                  # a private scratch file, removed after
     assert repo not in out.parents and reviews not in out.parents and not out.exists()
     rec = rf.load_review(rf.review_path(repo, "M1.1", "sol"), ["A1", "A2"])
-    assert rec.ok and rec.data["verdict"] == "approve" and rec.data["launch_mode"] == "full"
+    assert rec.ok and rec.data["verdict"] == "pass" and rec.data["launch_mode"] == "full"
 
 
 def test_prompt_channel_cli_runs_a_cursor_reviewer_read_only_and_files_its_answer(tmp_path: Path, monkeypatch) -> None:
@@ -678,7 +678,7 @@ def _strict_instance(schema: dict, **over: object) -> dict:
     inst = {k: None for k in schema["properties"]}
     acc = {k: None for k in schema["properties"]["acceptance"]["properties"]}
     body: dict = {
-        "node_id": "M1.1", "model": "sol", "date": "2026-11-30", "verdict": "approve", "commit": "a" * 40,
+        "node_id": "M1.1", "model": "sol", "date": "2026-11-30", "verdict": "pass", "commit": "a" * 40,
         "findings": {k: ["noted"] for k in ("correctness", "regression", "boundary", "test_integrity")},
         "fresh_session": True, "authored_fix": False, "is_coordinator": False, "notes": "reviewed",
         "commands_rerun": ["pytest -q"], "verify_pre_existing": ["pytest -n 4"],

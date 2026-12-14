@@ -8,9 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.cli import run_main
 from tests.support.review import NODE, make_review_repo, review_text, git
 
 from specy_road import review_signing as rs
+from specy_road.bundled_scripts.upgrade import run_upgrade
 from specy_road.bundled_scripts import mark_implementation_reviewed as mir
 from specy_road.bundled_scripts import review_cli, role_prompt
 from specy_road.bundled_scripts import review_packet as rp
@@ -79,6 +81,11 @@ def test_gate_requires_a_verifying_signature_when_policy_says_so(tmp_path: Path)
     from specy_road.review_files import render_front_matter
     review_path(repo, "M1.1", "opus").write_text(render_front_matter(data, "notes\n"))
     assert evaluate_gate(repo, NODE, git(repo, "rev-parse", "HEAD")).passed
+    # Reinterpreting a stored spelling must never rewrite the signed bytes.
+    path = review_path(repo, "M1.1", "opus")
+    path.write_text(render_front_matter({**data, "verdict": "pass"}, "notes\n"))
+    g = evaluate_gate(repo, NODE, git(repo, "rev-parse", "HEAD"))
+    assert not g.passed and "does not verify" in g.ineligible[0][1]
     # Tampered after signing: refused.
     data["verdict"] = "approve"; data["acceptance"]["A1"] = "n/a"
     review_path(repo, "M1.1", "opus").write_text(render_front_matter(data, "notes\n"))
@@ -86,7 +93,8 @@ def test_gate_requires_a_verifying_signature_when_policy_says_so(tmp_path: Path)
     assert not g.passed and "does not verify" in g.ineligible[0][1]
 
 
-def test_rerender_signed_record_without_toolkit_version_keeps_signature(tmp_path: Path) -> None:
+def test_rerender_signed_record_without_toolkit_version_keeps_signature(
+        tmp_path: Path, capsys) -> None:
     key, pub = key_fn(tmp_path, "opus")
     repo = make_review_repo(tmp_path, orchestration=roster_fn(pub, signed=False))
     from specy_road.review_files import render_front_matter
@@ -115,6 +123,23 @@ def test_rerender_signed_record_without_toolkit_version_keeps_signature(tmp_path
     again = load_review(path, ["A1", "A2"])
     assert again.ok and "toolkit_version" not in again.data
     assert rs.verify(again.data, again.data["signature"], pub, "opus")[0]
+    history = path.parent / "history" / "legacy-opus.md"
+    history.parent.mkdir()
+    shutil.copyfile(path, history)
+    git(repo, "checkout", "-qb", "legacy-mark")
+    trailer = f"Reviewed-by: opus (anthropic) approve {data['commit']}"
+    git(repo, "commit", "--allow-empty", "-qm", "Record review", "-m", trailer)
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    original = path.read_bytes()
+    message = git(repo, "show", "-s", "--format=%B", "legacy-mark")
+    assert trailer in message
+    assert _cli("review", "status", "M1.1", "--json", "--repo-root", str(repo)) == 0
+    assert not capsys.readouterr().err
+    assert evaluate_gate(repo, NODE, data["commit"]).passed
+    assert run_upgrade(repo) == 0
+    assert path.read_bytes() == history.read_bytes() == original
+    assert git(repo, "show", "-s", "--format=%B", "legacy-mark") == message
+
 
 
 def test_a_signature_is_checked_even_with_the_policy_off(tmp_path: Path) -> None:
@@ -153,12 +178,42 @@ def test_review_record_signs_with_a_key_and_refuses_without_one(tmp_path: Path, 
     assert _cli("review", "record", "M1.1", "--model", "opus", "--verdict", "approve",
                 "--file", str(notes), "--sign-key", str(key), "--repo-root", str(repo)) == 0
     out = capsys.readouterr().out
-    assert "1/1 approvals" in out and "met" in out
+    assert "1/1 reviews" in out and "met" in out
     rec = load_review(review_path(repo, "M1.1", "opus"))
     assert rec.ok and rec.data["signature"] and rec.data["family"] == "anthropic"
     assert evaluate_gate(repo, NODE, git(repo, "rev-parse", "HEAD")).passed
     assert _cli("handoff", "status", "M1.1", "--repo-root", str(repo)) == 0
     assert "[signed]" in capsys.readouterr().out
+
+
+def test_equivalent_positive_filings_sign_identical_evidence(tmp_path: Path, capsys) -> None:
+    key, public_key = key_fn(tmp_path, "opus")
+    original = make_review_repo(tmp_path, orchestration=roster_fn(public_key))
+    head = git(original, "rev-parse", "HEAD")
+    other = shutil.copytree(original, tmp_path / "other")
+    evidence = []
+    for repo, spelling in [(original, "approve"), (other, "pass")]:
+        notes = tmp_path / "notes.md"
+        notes.write_text(review_text(head, model="opus", verdict=spelling))
+        assert _cli("review", "record", "M1.1", "--model", "opus", "--verdict", spelling,
+                    "--file", str(notes), "--sign-key", str(key), "--repo-root", str(repo)) == 0
+        notices = capsys.readouterr().err.count("verdict 'approve' is deprecated")
+        assert notices == int(spelling == "approve")
+        path = review_path(repo, "M1.1", "opus")
+        filed = load_review(path)
+        assert filed.ok and filed.data["verdict"] == "pass"
+        assert filed.data["notes_sha256"] == rs.notes_digest(filed.body)
+        assert rs.verify(filed.data, filed.data["signature"], public_key, "opus")[0]
+        history, = (path.parent / "history").glob("*.md")
+        assert _cli("review", "status", "M1.1", "--json", "--repo-root", str(repo)) == 0
+        assert not capsys.readouterr().err
+        (repo / "work/implementation-summary-M1.1.md").write_text("Implementation summary\n")
+        assert run_main(mir, "--yes", "--repo-root", str(repo)) == 0
+        trailers = [line for line in git(repo, "show", "-s", "--format=%B", "HEAD").splitlines()
+                    if line.startswith("Reviewed-by:")]
+        assert trailers == [f"Reviewed-by: opus (anthropic) pass {head}"]
+        evidence.append((path.read_bytes(), history.read_bytes(), trailers))
+    assert evidence[0] == evidence[1]
 
 
 def test_signed_policy_needs_agent_evidence_even_with_a_persons_key(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -187,7 +242,7 @@ def test_reviewer_prompt_and_handoff_status_name_the_sign_key(tmp_path: Path, ca
     (reviews_dir(repo, "M1.1") / PACKET_NAME).write_text(rp.build_packet(repo, "M1.1", ref=None, verify_cmds=[]))
     text, _prof, err = role_prompt.build_prompt(repo, "M1.1", role="reviewer", model="opus")
     assert err is None, err
-    record = "`specy-road review record M1.1 --model opus --verdict approve|block --file <notes.md>"
+    record = "`specy-road review record M1.1 --model opus --verdict pass|block --file <notes.md>"
     if signed:
         assert f"{record} --sign-key <path to your private key>`." in text
         assert "`policy.signed_reviews` is on: `review record` refuses a record without `--sign-key`" in text

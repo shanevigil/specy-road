@@ -7,7 +7,7 @@
 - **Generated:** 2020-01-15 by review-packet at HEAD `eb92e263b920e3ca785ef857d5c3fe93449b16cd`
 - **Trial merge:** up to date with `refs/remotes/origin/dev`
 
-Record your verdict with `specy-road review record M1.1 --model <id> --verdict approve|block --file <notes.md>`. Your record's `commit` must equal the commit above.
+Record your verdict with `specy-road review record M1.1 --model <id> --verdict pass|block --file <notes.md>`. Your record's `commit` must equal the commit above.
 
 ---
 

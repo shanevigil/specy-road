@@ -319,7 +319,7 @@ def _refuse_unmet(args: argparse.Namespace, node: dict, gate: GateResult, block_
         f"  Inspect: specy-road review status {node['id']}\n"
         f"  Reviewers read: specy-road review packet {node['id']}\n"
         f"  Record each review: specy-road review record {node['id']} --model <id> "
-        "--verdict approve|block --file <notes.md>",
+        "--verdict pass|block --file <notes.md>",
         file=sys.stderr,
     )
     if args.yes:

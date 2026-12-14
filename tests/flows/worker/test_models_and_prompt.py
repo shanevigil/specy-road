@@ -186,7 +186,7 @@ def test_reviewer_prompt_needs_a_packet_and_embeds_it(tmp_path: Path) -> None:
     (d / PACKET_NAME).write_text("# Review packet: `M1.1`\n\n- **Commit under review:** `abc`\n")
     text, _prof, err = role_prompt.build_prompt(repo, "M1.1", role="reviewer", model="opus")
     assert err is None
-    assert "## Your role: reviewer" in text and "--model opus --verdict approve|block" in text
+    assert "## Your role: reviewer" in text and "--model opus --verdict pass|block" in text
     assert "Effort for review: `high`" in text
     assert "Sections the packet marks as executor-asserted are claims" in text
     assert "start no `specy-road session`" in text and "run `specy-road session end` before you stop" in text

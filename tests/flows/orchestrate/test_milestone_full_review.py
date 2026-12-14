@@ -143,7 +143,7 @@ def test_effective_rollup_is_held_until_approval_and_complete_when_policy_is_off
     assert _effective_rollup(root, "M2") == "In Progress"
     reason = held_milestones(root, load_roadmap(root)["nodes"])["M2"]
     assert reason == ("its full review gate is unmet at refs/heads/dev "
-                      "(0/1 approvals, 0 block(s): not met)")
+                      "(0/1 reviews, 0 block(s): not met)")
     capsys.readouterr()
     validate_at(root)
     notice = capsys.readouterr().out
@@ -199,7 +199,7 @@ def test_approval_through_mark_implementation_reviewed_releases_the_rollup(tmp_p
     assert git(root, "status", "--porcelain") == ""
     body = git(root, "log", "-1", "--format=%B")
     assert "M2 full review gate met; status -> Complete" in body
-    assert f"Reviewed-by: opus (anthropic) approve {tip}" in body
+    assert f"Reviewed-by: opus (anthropic) pass {tip}" in body
     assert "roadmap.md" in git(root, "show", "--name-only", "--format=", "HEAD")
     assert _cli(["handoff", "status", "M2", "--repo-root", str(root)]) == 0
     assert "M2: complete_no_claim" in capsys.readouterr().out

@@ -110,7 +110,7 @@ def _ready_value(repo: Path, commit: str, blocked: list | None) -> dict:
     return row
 
 
-MISSING_APPROVAL = "need 1 approvals at this commit, have 0"
+MISSING_APPROVAL = "need 1 reviews at this commit, have 0"
 
 
 def _gate(state: str, *problems: str, approvals: int = 0, blocks: int = 0, need: int = 1) -> dict:
@@ -179,7 +179,7 @@ def test_insufficient_approvals(tmp_path: Path) -> None:
     leaf = _leaf(repo)
     assert len(leaf["reviews"]) == 2
     assert leaf["gate"] == _gate(
-        "in-review", "need 2 distinct-family approvals at this commit, have 1", approvals=1, need=2
+        "in-review", "need 2 distinct-family reviews at this commit, have 1", approvals=1, need=2
     )
     assert leaf["ready"] == _ready_value(repo, commit, [])
     assert leaf["gate"]["state"] == _handoff_state(repo)
@@ -230,7 +230,7 @@ def test_unreadable_ready_is_unknown_and_keeps_a_sibling_review(tmp_path: Path) 
     assert "READY-composer.md is unreadable" in problem
     assert leaf["ready"] == "unknown" and leaf["gate"] == _gate("waiting", problem, approvals=1)
     assert leaf["reviews"] == [{
-        "model": "opus", "verdict": "approve", "commit": commit, "fresh_for_head": True,
+        "model": "opus", "verdict": "pass", "commit": commit, "fresh_for_head": True,
     }]
     assert leaf["gate"]["state"] == _handoff_state(repo)
 

@@ -1,75 +1,5 @@
 version: 1
 entries:
-  - codename: verdict-pass-block
-    node_id: M16.8.59
-    branch: feature/rm-verdict-pass-block
-    touch_zones:
-      - specy_road/review_answer.py
-      - specy_road/review_record_write.py
-      - specy_road/review_record_rules.py
-      - specy_road/review_rejected.py
-      - specy_road/review_files.py
-      - specy_road/review_gate.py
-      - specy_road/review_gate_ready.py
-      - specy_road/review_run_status.py
-      - specy_road/orchestration_routing.py
-      - specy_road/orchestration/state.py
-      - specy_road/orchestration/role_prompt_rca.py
-      - specy_road/orchestration/records/chore_records.py
-      - specy_road/bundled_scripts/review_cli.py
-      - specy_road/bundled_scripts/review_packet.py
-      - specy_road/bundled_scripts/role_prompt.py
-      - specy_road/bundled_scripts/mark_implementation_reviewed.py
-      - specy_road/bundled_scripts/chore_cli.py
-      - specy_road/cli.py
-      - specy_road/cli_usage.py
-      - specy_road/milestone_review_hold.py
-      - specy_road/schemas/review-record.schema.json
-      - specy_road/templates/project/work/review-record.template.md
-      - specy_road/templates/specyrd/commands/specyrd-*.md
-      - docs/terminology.md
-      - docs/orchestration.md
-      - docs/orchestration-review.md
-      - docs/orchestration-reviewer-output.md
-      - docs/agentic-sandbox-runbook.md
-      - docs/upgrading.md
-      - suggested_prompts/*.md
-      - tests/flows/review/
-      - tests/flows/finish/
-      - tests/flows/orchestrate/
-      - tests/flows/chore/
-      - tests/flows/registry/test_writers_refuse_links_out.py
-      - tests/flows/roadmap/test_schema_revision.py
-      - tests/flows/roadmap/test_planned_test_changes.py
-      - tests/flows/worker/test_dynamic_routing_reviewers.py
-      - tests/flows/worker/test_models_and_prompt.py
-      - tests/flows/worker/test_worker_sandbox.py
-      - tests/flows/worker/test_worktree_paths_agree.py
-      - tests/unit/test_review_answer.py
-      - tests/unit/test_role_prompt_reviewer.py
-      - tests/unit/test_milestone_review_hold_notice.py
-      - tests/gui/
-      - tests/parity/review_gate/
-      - tests/parity/orchestration_state/
-      - tests/parity/process/
-      - tests/parity/records/
-      - tests/parity/golden/help/
-      - tests/parity/golden/packet/nested-PACKET.md
-      - tests/parity/golden/packet/over-budget-PACKET.md
-      - tests/parity/test_leaf_loop.py
-      - tests/parity/test_review_map.py
-      - tests/review_delegate_helpers.py
-      - tests/support/review.py
-      - tests/support/extracted/delta_review.py
-      - tests/support/extracted/digest_quality.py
-      - tests/repo/test_running_toolkit_version.py
-      - tests/sandbox/pm_gui_orchestration/sandbox_setup.py
-      - tests/fixtures/orchestration_snapshot_v*.json
-      - tests/sandbox/pm_gui_orchestration/browser_check.py
-      - specy_road/review_override.py
-    started: '2026-12-13'
-    owner: savigil
-    implementation_review: pending
   - codename: executor-first-turn-note
     node_id: M16.8.68
     branch: feature/rm-executor-first-turn-note
@@ -85,6 +15,65 @@ entries:
       - tests/parity/golden/help/specy-road__worker__delegate.txt
       - tests/parity/workers/golden/
       - sr/work/implementation-summary-M16.8.68.md
+    started: '2026-12-14'
+    owner: savigil
+    implementation_review: pending
+  - codename: sibling-heads-come-from-the-reviewed-checkout
+    node_id: M16.8.65
+    branch: feature/rm-sibling-heads-come-from-the-reviewed-checkout
+    touch_zones:
+      - specy_road/sibling_repos.py
+      - specy_road/review_delegate.py
+      - specy_road/review_record_write.py
+      - specy_road/review_rejected.py
+      - specy_road/review_answer.py
+      - specy_road/review_files.py
+      - specy_road/schemas/review-record.schema.json
+      - specy_road/review_override.py
+      - specy_road/review_gate.py
+      - specy_road/review_run_status.py
+      - specy_road/bundled_scripts/review_cli.py
+      - tests/flows/review/test_sibling_repo_approvals.py
+      - tests/flows/review/test_review_delegate.py
+      - tests/flows/review/test_review_record_write.py
+      - docs/orchestration-review.md
+      - docs/git-workflow.md
+    started: '2026-12-14'
+    owner: savigil
+    implementation_review: pending
+  - codename: review-command-execution-evidence
+    node_id: M16.8.69
+    branch: feature/rm-review-command-execution-evidence
+    touch_zones:
+      - specy_road/review_command_evidence.py
+      - specy_road/review_gate.py
+      - specy_road/review_answer.py
+      - specy_road/review_record_write.py
+      - specy_road/review_record_rules.py
+      - specy_road/review_rejected.py
+      - specy_road/bundled_scripts/review_cli.py
+      - specy_road/schemas/review-record.schema.json
+      - specy_road/templates/project/work/review-record.template.md
+      - specy_road/templates/project/roadmap/orchestration.yaml
+      - specy_road/templates/project/schemas/orchestration.schema.json
+      - sr/schemas/orchestration.schema.json
+      - docs/orchestration.md
+      - docs/orchestration-review.md
+      - docs/orchestration-reviewer-output.md
+      - docs/upgrading.md
+      - tests/flows/review/test_review_cli.py
+      - tests/flows/review/test_review_evidence.py
+      - tests/flows/review/test_review_record_rules.py
+      - tests/flows/review/test_review_record_write.py
+      - tests/flows/review/test_review_signing.py
+      - tests/flows/review/test_review_strict_schema_removals.py
+      - tests/unit/test_review_answer.py
+      - tests/parity/review_gate/cases/gate_rows.yaml
+      - tests/parity/review_gate/test_review_gate_decision_table.py
+      - tests/parity/review_gate/records/
+      - tests/parity/golden/packet/nested-PACKET.md
+      - tests/parity/golden/packet/over-budget-PACKET.md
+      - sr/work/implementation-summary-M16.8.69.md
     started: '2026-12-14'
     owner: savigil
     implementation_review: pending

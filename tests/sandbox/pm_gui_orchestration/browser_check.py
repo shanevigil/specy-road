@@ -189,7 +189,7 @@ def ready_reviews(c: Ctx) -> str:
     tip, old = c.s.commits["tip"], c.s.commits["old"]
     expect(d).to_contain_text(f"{tip[:12]} · {ss.MODEL} ·")
     got = rows(d.locator("table").last)
-    same(got, [[ss.MODEL, "approve", old, "stale"], ["sol", "approve", tip, "fresh"]], "review rows")
+    same(got, [[ss.MODEL, "pass", old, "stale"], ["sol", "pass", tip, "fresh"]], "review rows")
     expect(d).to_contain_text("gate met · passing reviews 1 · blocks 0 · fresh for HEAD fresh")
     return json.dumps(got)
 

@@ -63,6 +63,7 @@ def test_the_inline_schema_is_the_file_less_its_dollar_schema(tmp_path: Path, mo
     inline = json.loads(argv[argv.index("--json-schema") + 1])
     on_disk = json.loads((reviews_dir(repo, "M1.1") / OUTPUT_SCHEMA_NAME).read_text())
     assert isinstance(inline, dict) and "$schema" not in inline
+    assert inline["properties"]["verdict"]["enum"] == ["pass", "block"]
     assert "$schema" in on_disk   # the file keeps it, for Codex and agy
     assert inline == {k: v for k, v in on_disk.items() if k != "$schema"}
 

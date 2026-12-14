@@ -109,6 +109,13 @@ def test_record_refuses_mismatched_flags_and_invalid_notes(tmp_path: Path, capsy
     assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "block",
                 "--file", str(notes), "--repo-root", str(repo)) == 1
     assert "verdict is 'approve'" in capsys.readouterr().err
+    for flag, spelling in [("approve", "block"), ("pass", "block"), ("block", "pass"),
+                           ("unknown", "pass"), ("pass", "unknown")]:
+        notes = _notes(repo, verdict=spelling)
+        assert run("review", "record", "M1.1", "--model", "opus", "--verdict", flag,
+                   "--file", str(notes), "--repo-root", str(repo)) != 0
+        assert not review_path(repo, "M1.1", "opus").exists()
+        assert not (reviews_dir(repo, "M1.1") / "history").exists()
     bad = _notes(repo, a1="fail")
     assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "approve",
                 "--file", str(bad), "--repo-root", str(repo)) == 1
@@ -155,7 +162,7 @@ def test_records_without_a_claim_are_listed_with_their_verdicts(tmp_path: Path, 
     out = capsys.readouterr().out
     assert "M1.1: unclaimed — no commit under review" in out
     assert "READY-composer.md (ok)" in out
-    assert "REVIEW-opus.md: approve by opus (anthropic)" in out
+    assert "REVIEW-opus.md: pass by opus (anthropic)" in out
     assert "--ref <branch>" in out and "do-next-available-task --under M1.1 --local" in out
     assert "leftover" not in out and "--under M1.1`" not in out
     capsys.readouterr()
@@ -180,7 +187,7 @@ def test_a_complete_node_without_a_claim_exits_0(tmp_path: Path, capsys) -> None
     assert run("handoff", "status", "M1.1", "--repo-root", str(repo)) == 0
     out = capsys.readouterr().out
     assert "M1.1: complete_no_claim — no commit under review" in out
-    assert "REVIEW-opus.md: approve by opus (anthropic)" in out
+    assert "REVIEW-opus.md: pass by opus (anthropic)" in out
     assert "--ref <branch or commit>" in out and "do-next-available-task" not in out
     assert run("handoff", "status", "M1.1", "--json", "--repo-root", str(repo)) == 0
     assert json.loads(capsys.readouterr().out)["nodes"][0]["state"] == "complete_no_claim"
@@ -196,13 +203,13 @@ def test_review_list_prints_records_and_the_gate_and_writes_nothing(tmp_path: Pa
     capsys.readouterr()
     assert run("review", "list", "M1.1", "--repo-root", str(repo)) == 0
     out = capsys.readouterr().out
-    assert f"REVIEW-opus.md: approve by opus (anthropic) at {head[:12]}" in out
-    assert f"gate at feature/rm-thing @ {head[:12]}: 1/1 approvals, 0 block(s): met" in out
+    assert f"REVIEW-opus.md: pass by opus (anthropic) at {head[:12]}" in out
+    assert f"gate at feature/rm-thing @ {head[:12]}: 1/1 reviews, 0 block(s): met" in out
     _complete(repo)
     assert run("review", "list", "M1.1", "--repo-root", str(repo)) == 0
     assert "gate: not evaluated" in capsys.readouterr().out
     assert run("review", "list", "M1.1", "--ref", "feature/rm-thing", "--repo-root", str(repo)) == 0
-    assert "1/1 approvals, 0 block(s): met" in capsys.readouterr().out
+    assert "1/1 reviews, 0 block(s): met" in capsys.readouterr().out
     assert {p.relative_to(d): p.read_text() for p in d.rglob("*") if p.is_file()} == before
 
 

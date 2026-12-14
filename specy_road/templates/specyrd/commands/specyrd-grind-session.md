@@ -49,7 +49,7 @@ Step mode is the in-pane path: this session is the coordinator, and each
    rostered as a `reviewer` in `roadmap/orchestration.yaml` **as committed on
    the integration branch**. It reads only `work/reviews/<ID>/PACKET.md`, fills
    in `work/review-record.template.md`, and files it with
-   `specy-road review record <ID> --model <id> --verdict approve|block --file <notes>`.
+   `specy-road review record <ID> --model <id> --verdict pass|block --file <notes>`.
    `review record` refuses `--model human` and unrostered models; the family
    comes from the roster. Then run
    `specy-road mark-implementation-reviewed --yes` here. This shell is not a

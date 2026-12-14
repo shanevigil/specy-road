@@ -132,7 +132,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.55` Upgrade preserves committed implementation summaries `preserve-committed-summaries` — task — **Complete**
     - `M16.8.56` Review and validation recognize same-repository worktrees, and the agent load order renders correctly `nested-repo-warning-and-load-order` — task — **Complete**
     - `M16.8.58` Reserve review for agents and approval for people throughout the toolkit `terms-list` — task — **Complete**
-    - `M16.8.59` File agent verdicts as pass or block and preserve historical evidence `verdict-pass-block` — task — **Not Started**
+    - `M16.8.59` File agent verdicts as pass or block and preserve historical evidence `verdict-pass-block` — task — **Complete**
     - `M16.8.62` Gate: naming experiment complete and command mapping recorded `naming-mapping-gate` — gate — **Complete**
     - `M16.8.61` Apply the maintainer's chosen command and argument names `command-names` — task — **Not Started**
     - `M16.8.63` Finish lands a reviewed fix on the same leaf after a failed landing `retry-reviewed-finish` — task — **Complete**
@@ -144,6 +144,9 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.69` Count executed reviewer commands separately from inspections and refused attempts `review-command-execution-evidence` — task — **Not Started**
     - `M16.8.70` Give each delegated worker its own presence ID and retire the correct session `worker-presence-identity` — task — **Complete**
     - `M16.8.71` Approve selected implementations from any project checkout `approve-any-checkout` — task — **Not Started**
+    - `M16.8.72` Judge held workers against their own integration refs `worker-own-refs` — task — **Not Started**
+    - `M16.8.73` Preserve leaf-local review files before pruning a worktree `prune-keeps-reviews` — task — **Not Started**
+    - `M16.8.74` Refuse alternate-line pickup when its review rules differ from the trusted policy `alt-line-policy-pickup` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -432,8 +435,9 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.59` on `feature/rm-verdict-pass-block` since 2026-12-13
+- `M16.8.65` on `feature/rm-sibling-heads-come-from-the-reviewed-checkout` since 2026-12-14
 - `M16.8.68` on `feature/rm-executor-first-turn-note` since 2026-12-14
+- `M16.8.69` on `feature/rm-review-command-execution-evidence` since 2026-12-14
 
 ## Quality by area
 
@@ -444,19 +448,19 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `.github` **flagged** | 3 | 0 | 3.00 | 67% | 6 | 0 |
 | `.specyrd` **flagged** | 5 | 0 | 1.80 | 60% | 15 | 0 |
 | `AGENTS.md` **flagged** | 2 | 0 | 4.00 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 20 | 0 | 3.05 | 65% | 8 | 2 |
+| `CHANGELOG.md` **flagged** | 19 | 0 | 3.16 | 68% | 8 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 3 | 0 | 2.00 | 67% | 15 | 0 |
-| `docs` **flagged** | 37 | 0 | 2.43 | 59% | 42 | 1 |
+| `docs` **flagged** | 38 | 0 | 2.42 | 58% | 42 | 1 |
 | `gui` **flagged** | 3 | 0 | 3.00 | 67% | 1 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 4 | 0 | 2.25 | 75% | 21 | 0 |
 | `scripts` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `specy_road` **flagged** | 46 | 0 | 2.26 | 57% | 36 | 2 |
-| `suggested_prompts` **flagged** | 12 | 0 | 2.08 | 67% | 23 | 0 |
-| `tests` **flagged** | 46 | 0 | 2.39 | 59% | 43 | 2 |
+| `specy_road` **flagged** | 46 | 0 | 2.28 | 57% | 36 | 2 |
+| `suggested_prompts` **flagged** | 13 | 0 | 2.08 | 62% | 23 | 0 |
+| `tests` **flagged** | 46 | 0 | 2.41 | 59% | 43 | 2 |
 | `tools` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
 | `work` **flagged** | 4 | 0 | 1.75 | 75% | 0 | 0 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |

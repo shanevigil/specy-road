@@ -189,7 +189,7 @@ Dev task loop:
   handoff status [NODE_ID] — READY hand-offs and review records under work/reviews/,
     and whether review policy is met at the commit under review (optional: --json --ref BRANCH);
     for one node exits 0 met or complete_no_claim, 1 not met, 2 undeterminable
-  review record <NODE_ID> --model ID --verdict approve|block --file NOTES.md
+  review record <NODE_ID> --model ID --verdict pass|block --file NOTES.md
     — validate a roster reviewer's notes and file them as REVIEW-<model>.md
     (optional: --ref BRANCH; only eligible agents contribute reviews)
   review list <NODE_ID>   — read-only: filed review records (verdict, commit, family),

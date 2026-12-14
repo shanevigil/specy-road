@@ -75,9 +75,9 @@ from specy_road.orchestration_pinned import pinned_config, pinned_profile_for_en
 from specy_road.registry_yaml import read_registry, registry_path
 from specy_road.review_defer_rules import apply_deferrals
 from specy_road.review_files import (
-    PACKET_NAME, REVIEWS_REL, ReviewFile, agent_record, executor_blocked_gate_problems,
-    latest_ready, list_ready, list_review_history, list_reviews, review_semantic_errors,
-    reviews_dir, verifier_gate_problems,
+    PACKET_NAME, REVIEWS_REL, ReviewFile, agent_record, canonical_verdict,
+    executor_blocked_gate_problems, latest_ready, list_ready, list_review_history, list_reviews,
+    review_semantic_errors, reviews_dir, verifier_gate_problems,
 )
 from specy_road.review_gate_ready import (  # noqa: F401 — public names re-exported
     TRIAL_MERGE_BOOKKEEPING, TrialMerge, is_trial_merge_bookkeeping, trial_merge,
@@ -117,8 +117,8 @@ class CountedReview:
         return self.review.data["model"]
 
     @property
-    def verdict(self) -> str:
-        return self.review.data["verdict"]
+    def verdict(self) -> str | None:
+        return self.review.verdict
 
 
 @dataclass
@@ -166,7 +166,7 @@ class GateResult:
                 and (self.approval_count >= self.required or self.shortfall_settled))
 
     def summary(self) -> str:
-        unit = "distinct-family approvals" if self.distinct_families else "approvals"
+        unit = "distinct-family reviews" if self.distinct_families else "reviews"
         state = "met" if self.passed else "not met"
         return (f"{self.approval_count}/{self.required} {unit}, {len(self.blocks)} block(s): "
                 f"{state}"
@@ -189,7 +189,7 @@ class GateResult:
         for r, why in self.ineligible:
             out.append(f"{r.path.name}: does not count — {why}")
         if self.approval_count < self.required and not self.shortfall_settled:
-            unit = "distinct-family approvals" if self.distinct_families else "approvals"
+            unit = "distinct-family reviews" if self.distinct_families else "reviews"
             out.append(f"need {self.required} {unit} at this commit, have {self.approval_count}")
         out.extend(self.verifier_problems
                    + [strong_problem(i, item) for i, item in self.strong_unmet])
@@ -222,7 +222,7 @@ def _signature_problem(config: dict[str, Any], model: str, review: ReviewFile) -
 
 def rerun_problem(policy: dict[str, Any], data: dict[str, Any]) -> str | None:
     """Why a passing review without a re-run does not count under ``reviewer_reruns_required``."""
-    if (policy.get("reviewer_reruns_required") and data.get("verdict") == "approve"
+    if (policy.get("reviewer_reruns_required") and canonical_verdict(data.get("verdict")) == "pass"
             and not data.get("commands_rerun")):
         return "passed without re-running a command (policy.reviewer_reruns_required)"
     return None
@@ -324,7 +324,7 @@ def prior_approvals(repo_root: Path, config: dict[str, Any], node: dict[str, Any
         if sha not in counts:
             counts[sha], r = False, latest.get(sha)
             base = full_sha(repo_root, r.data.get("delta_from")) if r else None
-            counts[sha] = bool(r and r.data["verdict"] == "approve"
+            counts[sha] = bool(r and r.verdict == "pass"
                                and not review_semantic_errors(r.data, ids)
                                and _eligibility(repo_root, config, node, r, today)[0] is not None
                                and (not r.data.get("delta_from")
@@ -457,7 +457,7 @@ def _carried_by_fix(result: GateResult, repo_root: Path, review: ReviewFile, fix
     ``fix`` answers and the fix carries it: it leaves ``result.stale``. A refusal is listed in
     ``result.carry_refused``."""
     d = review.data
-    if fix is None or review not in result.stale or d["verdict"] != "approve" or \
+    if fix is None or review not in result.stale or review.verdict != "pass" or \
             review_commit(result, repo_root, review) != fix.blocked or \
             family_of(result.config, d["model"]) == family_of(result.config, fix.blocker):
         return False
@@ -546,7 +546,7 @@ def evaluate_gate(repo_root: Path, node: dict[str, Any], commit: str | None, *,
         if (at := _judged_at(result, repo_root, node, review, fix, fix_why)) is None:
             continue
         counted, why = _eligibility(repo_root, config, node, review, today)
-        if counted is not None and counted.verdict == "approve" and review.data.get("delta_from"):
+        if counted is not None and counted.verdict == "pass" and review.data.get("delta_from"):
             priors = prior_approvals(repo_root, config, node, review.data["model"], at, today)
             why = _delta_why(repo_root, node, priors, review, at, policy)
             counted = None if why else counted
@@ -637,7 +637,7 @@ def reviewer_reasons(repo_root: Path, node: dict, gate: GateResult, branch: str 
 def commit_trailers(gate: GateResult) -> list[str]:
     """``Reviewed-by`` lines for the gate commit: the durable record of the passing reviewers."""
     return [
-        f"Reviewed-by: {a.model} ({a.family}) approve {gate.commit}"
+        f"Reviewed-by: {a.model} ({a.family}) pass {gate.commit}"
         + (f" [substitute for {a.substitution['slot']}]" if a.substitution else "")
         for a in gate.approvals
     ]
@@ -895,7 +895,7 @@ def fresh_only_note(repo_root: Path, config: dict[str, Any], node: dict[str, Any
     priors = prior_approvals(repo_root, config, node, model, commit, today)
     head = f"{FRESH_SESSION}, the only reason it does not count"
     # the delta rules gate passing reviews only; a waived block always counts
-    if review.data["verdict"] != "approve":
+    if review.verdict != "pass":
         return (f"{head}; with {RESUMED_KEY}: true this resumed block would count" if base else
                 f"{head}; a resumed block counts only when it names delta_from"
                 + ("" if policy.get("reviewer_resumed_delta") else f" and {RESUMED_KEY} is on"))

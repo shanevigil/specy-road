@@ -61,7 +61,7 @@ def test_tally_trailer_counts_the_leafs_review_records(tmp_path: Path) -> None:
 def test_mark_implementation_reviewed_writes_the_tally_after_the_reviewed_by_lines(tmp_path: Path) -> None:
     repo = _gate_repo(tmp_path)
     head = _two_rounds(repo)
-    assert _mark_reviewed(repo) == [f"Reviewed-by: opus (anthropic) approve {head}", TALLY]
+    assert _mark_reviewed(repo) == [f"Reviewed-by: opus (anthropic) pass {head}", TALLY]
 
 
 @pytest.mark.parametrize("model", ["human", "opus"])
@@ -110,7 +110,7 @@ def test_a_failed_tally_is_visible_and_the_gate_still_closes(
 
     monkeypatch.setattr("specy_road.review_tally.leaf_tally", boom)
     trailer = f"Review-tally: M1.1 {UNREADABLE}"
-    assert _mark_reviewed(repo) == [f"Reviewed-by: opus (anthropic) approve {head}", trailer]
+    assert _mark_reviewed(repo) == [f"Reviewed-by: opus (anthropic) pass {head}", trailer]
     assert capsys.readouterr().err.splitlines() == [
         f"review tally: RuntimeError: {shown}; the leaf's quality numbers will be missing"
     ]

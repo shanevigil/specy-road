@@ -73,8 +73,8 @@ def test_yes_with_recorded_reviews_commits_with_trailers(tmp_path: Path, capsys)
     assert "Summary file: work/implementation-summary-M1.1.md" in out and "Did it." not in out   # nobody reads it
     assert _review_state(repo) == "approved"
     msg = git(repo, "log", "-1", "--format=%B")
-    assert f"Reviewed-by: opus (anthropic) approve {impl}" in msg
-    assert f"Reviewed-by: sol (openai) approve {impl}" in msg
+    assert f"Reviewed-by: opus (anthropic) pass {impl}" in msg
+    assert f"Reviewed-by: sol (openai) pass {impl}" in msg
     # The gate's own registry-only commit does not make the reviews stale.
     target = resolve_target(repo, "M1.1", "HEAD")
     assert target.commit == impl
@@ -194,7 +194,7 @@ def test_team_shortfall_and_trust_decisions_require_words(tmp_path: Path, monkey
     seen = capsys.readouterr()
     assert "your own words" in seen.err
     if case == "team":
-        assert "need 2 distinct-family approvals" in seen.out
+        assert "need 2 distinct-family reviews" in seen.out
         assert "opus (anthropic)" in seen.out and "sol (openai)" in seen.out
     assert git(repo, "rev-parse", "dev") == before and _review_state(repo) == "pending"
 
@@ -373,7 +373,7 @@ def test_post_write_gate_failure_prints_its_problems(tmp_path: Path, monkeypatch
     monkeypatch.setattr(mir, "resolve_target_or_exit", after_publication)
     assert _run(repo) == 1
     captured = capsys.readouterr()
-    problem = "verifier `false` exited 1" if changed == "verifier" else "need 1 approvals at this commit, have 0"
+    problem = "verifier `false` exited 1" if changed == "verifier" else "need 1 reviews at this commit, have 0"
     assert problem in captured.out and "was not stamped" in captured.err
     assert "leaf-outcome" in git(repo, "show", "dev:roadmap/decisions.yaml")
     assert _review_state(repo) == "pending"

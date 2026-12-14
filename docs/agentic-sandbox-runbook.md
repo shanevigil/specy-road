@@ -105,7 +105,7 @@ has no host to open that PR on.
 2. `review packet <ID>` writes `PACKET.md` with the brief's `A1..An`, the
    diff, and the verify tails.
 3. In a **fresh** session of another harness, record a review:
-   `review record <ID> --model <roster id> --verdict approve --file …`.
+   `review record <ID> --model <roster id> --verdict pass --file …`.
    `review status` shows the policy met.
 4. `mark-implementation-reviewed --yes` closes the gate; the registry commit
    carries a `Reviewed-by:` trailer.
