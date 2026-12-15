@@ -13,6 +13,7 @@ from tests.support.extracted.review_cli import ONE_AI
 from tests.support.review import NODE, advance_dev, commit_file, diverge, git, make_review_repo, review_text
 from tests.support.extracted.review_gate import TWO_FAMILIES
 
+from specy_road import cli
 from specy_road.bundled_scripts import mark_implementation_reviewed as mir
 from specy_road.review_files import review_path, reviews_dir
 from specy_road.review_gate import evaluate_gate
@@ -54,22 +55,45 @@ def _failing_ready(repo: Path) -> None:
     )
 
 
-def test_yes_without_reviews_refuses(tmp_path: Path, capsys) -> None:
+def test_yes_without_reviews_refuses(tmp_path: Path, capsys, monkeypatch) -> None:
     repo = _repo(tmp_path)
+    monkeypatch.delenv("SPECY_ROAD_SILENCE_DEPRECATIONS", raising=False)
     assert _run(repo, "--yes") == 1
     err = capsys.readouterr().err
     assert "review gate is not met" in err
     assert "--yes only stamps a gate" in err
+    warning = ("warning: `specy-road mark-implementation-reviewed --yes` is deprecated; "
+               "use `specy-road finish-this-task --delegated-mark-for-closure`.\n")
+    assert err.count(warning) == 1
+    monkeypatch.setenv("SPECY_ROAD_SILENCE_DEPRECATIONS", "1")
+    assert _run(repo, "--yes") == 1
+    assert capsys.readouterr().err == err.replace(warning, "")
     assert _review_state(repo) == "pending"
 
 
-def test_yes_with_recorded_reviews_commits_with_trailers(tmp_path: Path, capsys) -> None:
+def test_delegated_mark_without_reviews_refuses(tmp_path: Path, capsys) -> None:
+    repo = _repo(tmp_path)
+    head = git(repo, "rev-parse", "HEAD")
+    assert cli.run(["finish-this-task", "--delegated-mark-for-closure", "--repo-root", str(repo)]) == 1
+    assert "review gate is not met" in capsys.readouterr().err
+    assert _review_state(repo) == "pending" and git(repo, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize("command", [
+    ["finish-this-task", "--delegated-mark-for-closure"], ["mark-implementation-reviewed", "--yes"],
+])
+def test_yes_with_recorded_reviews_commits_with_trailers(tmp_path: Path, capsys, command) -> None:
     repo = _repo(tmp_path, orchestration=TWO_FAMILIES)
     impl = git(repo, "rev-parse", "HEAD")
     _record(repo, "opus")
     _record(repo, "sol")
-    assert _run(repo, "--yes") == 0
-    out = capsys.readouterr().out
+    integration = git(repo, "rev-parse", "dev")
+    assert cli.run([*command, "--repo-root", str(repo)]) == 0
+    captured = capsys.readouterr()
+    out = captured.out
+    assert ("gate met under the review policy; no person approved" in out.splitlines()) == (command[0] == "finish-this-task")
+    assert git(repo, "rev-parse", "dev") == integration
+    assert git(repo, "branch", "--show-current") == "feature/rm-thing"
     assert "Summary file: work/implementation-summary-M1.1.md" in out and "Did it." not in out   # nobody reads it
     assert _review_state(repo) == "approved"
     msg = git(repo, "log", "-1", "--format=%B")
@@ -81,26 +105,36 @@ def test_yes_with_recorded_reviews_commits_with_trailers(tmp_path: Path, capsys)
     assert evaluate_gate(repo, target.node, target.commit).passed
 
 
-def test_plain_solo_decision_publishes_and_stamps(tmp_path: Path, monkeypatch, capsys) -> None:
+@pytest.mark.parametrize("command", ["mark-implementation-reviewed", "approve-implementation"])
+def test_plain_solo_decision_publishes_and_stamps(tmp_path: Path, monkeypatch, capsys, command) -> None:
     repo = _repo(tmp_path)
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     advance_dev(repo, NODE["planning_dir"], "## Tier\nplain\n")
     git(repo, "merge", "-q", "--no-edit", "dev")
     before = git(repo, "rev-parse", "dev")
     monkeypatch.setattr("builtins.input", lambda _prompt="": pytest.fail("stale offer prompted"))
-    assert _run(repo, "--expect", "0" * 64) == 1
+    assert cli.run([command, "--expect", "0" * 64, "--repo-root", str(repo)]) == 1
     stale = capsys.readouterr()
     assert "the request digest differs" in stale.err and git(repo, "rev-parse", "dev") == before
-    command, = [line for line in stale.out.splitlines() if line.startswith("specy-road mark-")]
-    _, _, *args = shlex.split(command)
+    remedy, = [line for line in stale.out.splitlines() if line.startswith("specy-road approve-implementation")]
+    _, _, *args = shlex.split(remedy)
     replies = iter(["accept"])
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(replies))
-    assert _run(repo, *args) == 0
+    assert cli.run([command, *args]) == 0
     out = capsys.readouterr().out
     assert "Did it." in out and "+print('a')" in out and "approval shortfall: need 1, have 0" in out
     assert not review_path(repo, "M1.1", "human").exists()
     entry, = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"]
     assert entry["approval"]["quote"] == "accept"
+    assert entry["approval"]["locator"].startswith(command + " ")
+    saved = ["--expect", entry["approval"]["request_digest"], "--repo-root", str(repo)]
+    stamp, published = git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "dev")
+    monkeypatch.setattr("builtins.input", lambda _: "q")
+    assert cli.run(["mark-implementation-reviewed", *saved]) == 0
+    assert "[w] Show Walkthrough" in capsys.readouterr().out
+    assert cli.run(["approve-implementation", *saved]) == 1
+    assert "finish-this-task --delegated-mark-for-closure" in capsys.readouterr().err
+    assert git(repo, "rev-parse", "HEAD") == stamp and git(repo, "rev-parse", "dev") == published
     account = (repo / "work/implementation-summary-M1.1.md").read_bytes()
     assert entry["approval"]["provenance"] == [{"source_class": "executor’s local account, uncommitted",
                                                 "byte_digest": hashlib.sha256(account).hexdigest()}]
@@ -108,7 +142,10 @@ def test_plain_solo_decision_publishes_and_stamps(tmp_path: Path, monkeypatch, c
     assert "Reviewed-by: human" not in git(repo, "log", "-1", "--format=%B")
 
 
-def test_recorded_batch_resumes_a_claim_from_another_checkout(tmp_path: Path, monkeypatch, capsys) -> None:
+@pytest.mark.parametrize("command", [
+    ["finish-this-task", "--delegated-mark-for-closure"], ["mark-implementation-reviewed", "--yes"],
+])
+def test_recorded_batch_resumes_a_claim_from_another_checkout(tmp_path: Path, monkeypatch, capsys, command) -> None:
     from specy_road import review_lock
     from specy_road.review_override import over_block_preflight, record_over_block
     from tests.support.review import make_layout_finish_repo
@@ -125,7 +162,7 @@ def test_recorded_batch_resumes_a_claim_from_another_checkout(tmp_path: Path, mo
     result = record_over_block(repo, NODE, gate, ref, "I accept the shortfall", branch, session="test terminal")
     assert not result.landed.error
     oid = result.landed.commit
-    args = ("--yes", "--recorded-batch", oid)
+    args = [*command, "--repo-root", str(coordinator), "--recorded-batch", oid]
 
     assert _run(coordinator, "--recorded-batch", oid) == 2
     assert _run(coordinator, "--yes", "--recorded-batch", before) == 1
@@ -139,37 +176,103 @@ def test_recorded_batch_resumes_a_claim_from_another_checkout(tmp_path: Path, mo
     integration_tip = git(coordinator, "rev-parse", "HEAD")
     assert _run(coordinator, "--yes", "--recorded-batch", integration_tip) == 1
     git(repo, "switch", "-q", "--detach")
-    assert _run(coordinator, *args) == 1
+    assert cli.run(args) == 1
     assert "no checked-out worktree" in capsys.readouterr().out
     git(repo, "switch", "-q", branch)
     duplicate = tmp_path / "duplicate"
     git(repo, "worktree", "add", "-q", "--force", str(duplicate), branch)
-    assert _run(coordinator, *args, "--allow-missing-summary") == 1
+    assert cli.run([*args, "--allow-missing-summary"]) == 1
     assert "checked out in multiple worktrees" in capsys.readouterr().out
     assert not handoff.exists() and git(duplicate, "rev-parse", "HEAD") == before
     git(duplicate, "switch", "-q", "--detach")
     monkeypatch.setattr(review_lock, "FILING_WAIT", 0)
     with review_lock.review_run_lock(reviews_dir(repo, "M1.1")):
-        assert _run(coordinator, *args, "--allow-missing-summary") == 1
+        assert cli.run([*args, "--allow-missing-summary"]) == 1
     assert "holds work/reviews/M1.1" in capsys.readouterr().out
-    assert _run(coordinator, *args) == 1
-    assert "M1.1: pending" in capsys.readouterr().out
+    assert cli.run(args) == 1
+    pending = capsys.readouterr()
+    assert "M1.1: pending" in pending.out
+    assert "gate met under the review policy; no person approved" not in pending.out
+    assert f"finish-this-task --delegated-mark-for-closure --recorded-batch {oid}" in pending.err
     summary = repo / "work/implementation-summary-M1.1.md"
     outside = tmp_path / "other-account"
     outside.write_text("unrelated account")
     summary.symlink_to(outside)
-    assert _run(coordinator, *args) == 1
+    assert cli.run(args) == 1
     assert "symlink" in capsys.readouterr().out and outside.read_text() == "unrelated account"
     summary.unlink()
     assert git(repo, "rev-parse", "HEAD") == before
-    assert _run(coordinator, *args, "--allow-missing-summary") == 0
-    assert "M1.1: stamped" in capsys.readouterr().out and _review_state(repo) == "approved"
+    assert cli.run([*args, "--allow-missing-summary"]) == 0
+    captured = capsys.readouterr()
+    assert "M1.1: stamped" in captured.out and _review_state(repo) == "approved"
+    assert "missing" in captured.err and "--allow-missing-summary" in captured.err
+    success = "gate met under the review policy; no person approved"
+    assert (success in captured.out.splitlines()) == (command[0] == "finish-this-task")
     stamp = git(repo, "rev-parse", "HEAD")
     changed = git(top, "diff-tree", "--no-commit-id", "--name-only", "-r", stamp)
     assert changed == (repo.relative_to(top) / "roadmap/registry.yaml").as_posix()
-    assert _run(coordinator, *args, "--allow-missing-summary") == 0
-    assert "M1.1: already stamped" in capsys.readouterr().out
+    assert cli.run([*args, "--allow-missing-summary"]) == 0
+    out = capsys.readouterr().out
+    assert "M1.1: already stamped" in out
+    assert (success in out.splitlines()) == (command[0] == "finish-this-task")
     assert git(repo, "rev-parse", "HEAD") == stamp and git(coordinator, "rev-parse", "HEAD") == integration_tip
+
+
+def test_passing_leaf_menu_and_canonical_approval(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo = _repo(tmp_path, orchestration=ONE_AI)
+    _record(repo, "opus")
+    tip = git(repo, "rev-parse", "HEAD")
+    integration = git(repo, "rev-parse", "dev")
+    root = ["--repo-root", str(repo)]
+    legacy = ["mark-implementation-reviewed", *root]
+    assert cli.run(["approve-implementation", *root]) == 1
+    assert "finish-this-task --delegated-mark-for-closure" in capsys.readouterr().err
+    assert cli.run(legacy) == 1
+    assert "not a TTY" in capsys.readouterr().err
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    assert cli.run([*legacy, "--expect", "0" * 64]) == 1
+    assert "request digest differs" in capsys.readouterr().err
+    monkeypatch.setattr("builtins.input", lambda _: "q")
+    assert cli.run(legacy) == 0
+    def eof(_):
+        raise EOFError
+    monkeypatch.setattr("builtins.input", eof)
+    assert cli.run(legacy) == 0
+    assert git(repo, "rev-parse", "HEAD") == tip and _review_state(repo) == "pending"
+    replies = iter(["w", "a"])
+    monkeypatch.setattr("builtins.input", lambda _: next(replies))
+    assert cli.run(legacy) == 0
+    assert "No ## Walkthrough section" in capsys.readouterr().out
+    assert _review_state(repo) == "approved" and git(repo, "rev-parse", "dev") == integration
+
+
+def test_delegated_modes_refuse_explicit_finish_options_before_writing(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, orchestration=ONE_AI)
+    _record(repo, "opus")
+    tip = git(repo, "rev-parse", "HEAD")
+    for mode in (["--delegated-mark-for-closure"], ["--delegated-close", "M1"]):
+        for option in (["--push"], ["--remote", "origin"], ["--on-complete", "pr"],
+                       ["--override-on-complete"], ["--delete-branch"], ["--land-check-cmd", "true"],
+                       ["--migrate-open-questions"], ["--no-cleanup-work"], ["--allow-empty-implementation"],
+                       ["--allow-scaffold-planning"], ["--no-milestone-rollup"]):
+            assert cli.run(["finish-this-task", *mode, *option, "--repo-root", str(repo)]) == 2
+    assert git(repo, "rev-parse", "HEAD") == tip and _review_state(repo) == "pending"
+
+
+def test_review_disabled_delegated_mark_keeps_legacy_noop(tmp_path: Path, capsys) -> None:
+    repo = _repo(tmp_path)
+    config = repo / "roadmap/git-workflow.yaml"
+    advance_dev(repo, "roadmap/git-workflow.yaml",
+                config.read_text().replace("require_implementation_review_before_finish: true",
+                                           "require_implementation_review_before_finish: false"))
+    git(repo, "merge", "-q", "--no-edit", "dev")
+    tip = git(repo, "rev-parse", "HEAD")
+    for command in (["finish-this-task", "--delegated-mark-for-closure"], ["mark-implementation-reviewed", "--yes"]):
+        assert cli.run([*command, "--repo-root", str(repo)]) == 0
+        captured = capsys.readouterr()
+        assert "nothing to do" in captured.err
+        assert "gate met under the review policy; no person approved" not in captured.out
+    assert git(repo, "rev-parse", "HEAD") == tip and _review_state(repo) == "pending"
 
 
 def test_interactive_quit_leaves_everything_unchanged(tmp_path: Path, monkeypatch) -> None:

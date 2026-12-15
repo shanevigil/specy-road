@@ -18,6 +18,7 @@ from tests.support.milestone import (
 )
 from tests.support.review import commit_file, git
 
+from specy_road import cli
 from specy_road.bundled_scripts import mark_implementation_reviewed as mir
 from specy_road.bundled_scripts import review_cli
 from specy_road.bundled_scripts import review_packet as rp
@@ -87,7 +88,7 @@ def test_milestone_packet_covers_both_leaves_and_base_overrides(tmp_path: Path) 
     assert f"- **Commit under review:** `{tip}` (`refs/heads/dev`)" in text
     assert "(first parent of the oldest leaf registration)" in text
     assert "**Milestone full review:** the combined change of its leaves (`M2.1`, `M2.2`)" in text
-    assert "mark-implementation-reviewed M2" in text
+    assert "finish-this-task --delegated-close M2" in text
     assert rp.MILESTONE_SUMMARY in text
     assert "+print('alpha')" in text and "+print('beta')" in text
     assert "- **Status (rollup):** In Progress" in text
@@ -121,7 +122,7 @@ def test_rollup_is_held_until_the_milestone_full_review_passes(tmp_path: Path, c
     assert _statuses(root)["M2"] == "Not Started"
     out = capsys.readouterr().out
     assert "[hold] M2 rolled up to Complete but its full review gate is unmet at refs/heads/dev" in out
-    assert "specy-road review packet M2" in out and "specy-road mark-implementation-reviewed M2" in out
+    assert "specy-road review packet M2" in out and "specy-road finish-this-task --delegated-close M2" in out
     assert reviews_dir(root, "M2").is_dir()   # so review status lists the milestone
     _review(root)
     assert complete_rolled_up_ancestors(root, "M2.2") == ["roadmap/phases/M2.json"]
@@ -184,17 +185,23 @@ def test_handoff_status_and_review_list_show_a_milestone_awaiting_its_full_revie
     _review(root)
     assert _cli(["handoff", "status", "--repo-root", str(root)]) == 0   # the sweep lists it too
     out = capsys.readouterr().out
-    assert "M2: approved" in out and "mark-implementation-reviewed M2 sets it Complete" in out
+    assert "M2: approved" in out and "finish-this-task --delegated-close M2 immediately closes the earned milestone" in out
 
 
 @pytest.mark.slow
-def test_approval_through_mark_implementation_reviewed_releases_the_rollup(tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize("command", [
+    ["mark-implementation-reviewed", "M2", "--yes", "--allow-missing-summary"], ["finish-this-task", "--delegated-close", "M2"],
+])
+def test_approval_through_mark_implementation_reviewed_releases_the_rollup(tmp_path: Path, capsys, command) -> None:
     root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
     tip = git(root, "rev-parse", "dev")
-    assert _mir(root, "M2", "--yes") == 1   # no record yet: --yes never creates one
+    argv = [*command, "--repo-root", str(root)]
+    assert cli.run(argv) == 1   # an unmet gate creates no record
     assert _statuses(root)["M2"] == "Not Started"
     _review(root)
-    assert _mir(root, "M2", "--yes") == 0
+    assert cli.run(argv) == 0
+    out = capsys.readouterr().out
+    assert ("gate met under the review policy; no person approved" in out.splitlines()) == (command[0] == "finish-this-task")
     assert _statuses(root)["M2"] == "Complete"
     assert git(root, "status", "--porcelain") == ""
     body = git(root, "log", "-1", "--format=%B")
@@ -204,6 +211,11 @@ def test_approval_through_mark_implementation_reviewed_releases_the_rollup(tmp_p
     assert _cli(["handoff", "status", "M2", "--repo-root", str(root)]) == 0
     assert "M2: complete_no_claim" in capsys.readouterr().out
     assert _effective_rollup(root, "M2") == "Complete"  # the closure commit must not reopen the hold
+    closed = git(root, "rev-parse", "HEAD")
+    _review(root)  # an already-complete target with a passing current gate
+    assert cli.run(argv) == 0
+    assert "already Complete; nothing to commit" in capsys.readouterr().out
+    assert git(root, "rev-parse", "HEAD") == closed
     commit_file(root, "src/later.py", "print('later')\n", "later work on integration")
     assert _effective_rollup(root, "M2") == "Complete"
     assert _statuses(root)["M2"] == "Complete"
@@ -215,6 +227,35 @@ def test_mark_implementation_reviewed_refuses_a_leaf_id_and_an_open_milestone(tm
     assert "not a milestone" in capsys.readouterr().err
     assert _mir(root, "M2", "--yes") == 1
     assert "unfinished leaves" in capsys.readouterr().err
+
+
+def test_milestone_menu_and_wrong_delegated_targets(tmp_path: Path, monkeypatch, capsys) -> None:
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
+    _review(root)
+    tip = git(root, "rev-parse", "HEAD")
+    args = ["--repo-root", str(root)]
+    for command in (["finish-this-task", "M2"], ["finish-this-task", "--delegated-mark-for-closure", "M2"],
+                    ["approve-implementation", "M2"], ["approve-implementation", "M2.1", "M2"]):
+        assert cli.run([*command, *args]) == 1
+        assert "finish-this-task --delegated-close M2" in capsys.readouterr().err
+    assert cli.run(["finish-this-task", "--delegated-close", "M2.1", *args]) == 1
+    assert "finish-this-task --delegated-mark-for-closure" in capsys.readouterr().err
+    assert cli.run(["finish-this-task", "--delegated-close", "M2", "--allow-missing-summary", *args]) == 2
+    legacy = ["mark-implementation-reviewed", "M2", "--allow-missing-summary", *args]
+    assert cli.run(legacy) == 1
+    assert "not a TTY" in capsys.readouterr().err
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    def eof(_):
+        raise EOFError
+    monkeypatch.setattr("builtins.input", eof)
+    assert cli.run(legacy) == 0
+    replies = iter(["w", "q", "a"])
+    monkeypatch.setattr("builtins.input", lambda _: next(replies))
+    assert cli.run(legacy) == 0
+    assert "No ## Walkthrough section" in capsys.readouterr().out
+    assert git(root, "rev-parse", "HEAD") == tip and _statuses(root)["M2"] == "Not Started"
+    assert cli.run(legacy) == 0
+    assert _statuses(root)["M2"] == "Complete"
 
 
 def test_an_approval_before_the_last_leaf_lands_never_releases_the_hold(tmp_path: Path, capsys) -> None:
