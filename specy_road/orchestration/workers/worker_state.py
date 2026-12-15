@@ -41,6 +41,7 @@ from specy_road.fs_atomic import atomic_write_text
 from specy_road.git_subprocess import head_sha, run
 from specy_road.review_files import reviews_root  # noqa: F401 — re-exported for callers
 from specy_road.runtime_paths import specy_road_package_dir
+from specy_road.git_workflow_config import resolve_integration_defaults
 from specy_road.schema_revision import accepted_at_revision
 from specy_road.toolkit_version import running_toolkit_version
 from specy_road.orchestration.workers.worker_lock import (
@@ -190,6 +191,8 @@ class WorkerRecord:
     toolkit_version: str | None = None
     process_scope: dict[str, str] | None = field(default_factory=current_process_scope)
     presence_id: str | None = None
+    integration_branch: str | None = None
+    integration_remote: str | None = None
     # a newer schema's, kept on save
     unknown_fields: dict[str, Any] = field(default_factory=dict, repr=False)
 
@@ -330,6 +333,9 @@ def create_record(repo_root: Path, node_id: str, harness: str, model: str, workt
                   billing_route: str | None = None, lease: str = "broker") -> WorkerRecord:
     if harness not in HARNESSES:
         raise WorkerError(f"harness {harness!r}: expected one of {', '.join(HARNESSES)}")
+    base, remote, _ = resolve_integration_defaults(
+        repo_root, explicit_base=None, explicit_remote=None,
+    )
     with workers_lock(repo_root):
         attempts = [r.attempt for r in list_records(repo_root) if r.node_id == node_id]
         now = utc_now_iso()
@@ -347,6 +353,8 @@ def create_record(repo_root: Path, node_id: str, harness: str, model: str, workt
             now,
             now,
             branch=branch,
+            integration_branch=base,
+            integration_remote=remote,
             contract_hash=contract_hash,
             billing_route=billing_route,
             started_head=head_sha(Path(worktree)),
