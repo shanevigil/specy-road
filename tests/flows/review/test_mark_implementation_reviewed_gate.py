@@ -693,21 +693,47 @@ def test_direct_signoff_refuses_when_the_stamp_or_lock_changes_during_confirmati
 
 def test_nested_selection_from_another_claim_and_a_marker_free_clone(tmp_path, monkeypatch, capsys):
     import json
+    from tests.support.extracted.grind_status import claim, node
     from tests.support.review import make_layout_finish_repo
 
     top, leaf = make_layout_finish_repo(tmp_path, "nested")
     prefix = leaf.relative_to(top)
+    integration = tmp_path / "integration"
+    git(top, "worktree", "add", "-q", str(integration), "dev")
+    project = integration / prefix
+    chunk_path = project / "roadmap/phases/M1.json"
+    chunk = json.loads(chunk_path.read_text())
+    chunk["nodes"].append(node("M1.2", status="In Progress"))
+    commit_file(project, "roadmap/phases/M1.json", json.dumps(chunk), "add second leaf")
+    registry = yaml.safe_load((project / "roadmap/registry.yaml").read_text())
+    second = claim("M1.2")
+    registry["entries"].append(second)
+    commit_file(project, "roadmap/registry.yaml", yaml.safe_dump(registry), "claim second leaf")
     elsewhere = tmp_path / "other leaf"
-    git(top, "worktree", "add", "-q", "-b", "feature/rm-other", str(elsewhere), "dev")
+    git(top, "worktree", "add", "-q", "-b", second["branch"], str(elsewhere), "dev")
     caller = elsewhere / prefix
+    commit_file(caller, "src/M1.2.py", "done = True\n", "implement second leaf")
     before = git(top, "rev-parse", "dev")
     summary = leaf / "work/implementation-summary-M1.1.md"
     summary.parent.mkdir(exist_ok=True)
     summary.write_text("Implemented the change.\n")
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _: "accept the unsigned shortfall")
-    assert cli.run(["approve-implementation", "--repo-root", str(caller)]) == 1
+    assert cli.run(["approve-implementation", "--repo-root", str(project)]) == 1
     assert "review status" in capsys.readouterr().err and git(top, "rev-parse", "dev") == before
+    with monkeypatch.context() as cancel:
+        cancel.setattr("builtins.input", lambda _: "q")
+        assert cli.run(["approve-implementation", "--repo-root", str(caller)]) == 0
+        assert "M1.2: cancelled" in capsys.readouterr().out and git(top, "rev-parse", "dev") == before
+    imported = tmp_path / "checkout of remote claim"
+    git(tmp_path, "clone", "-q", "-b", "feature/rm-thing", str(top), str(imported))
+    git(imported, "remote", "set-head", "origin", "dev")
+    git(imported, "config", "user.name", "Reader")
+    git(imported, "config", "user.email", "reader@example.com")
+    with monkeypatch.context() as no_confirmation:
+        no_confirmation.setattr("builtins.input", lambda _: pytest.fail("a remote copy cannot attest zero reviews"))
+        assert cli.run(["approve-implementation", "M1.1", "--repo-root", str(imported / prefix)]) == 1
+        assert "review evidence is not readable here" in capsys.readouterr().err
     assert cli.run(["approve-implementation", NODE["node_key"], "--repo-root", str(caller)]) == 0
     assert "M1.1: stamped" in capsys.readouterr().out
     publication = git(top, "rev-parse", "dev")

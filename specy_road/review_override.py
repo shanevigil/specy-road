@@ -58,7 +58,7 @@ from specy_road.git_changed_paths import ordinary_blob_paths
 from specy_road.registry_remote_overlay_merge import PER_SHOW_TIMEOUT_S, read_registry_at_ref
 from specy_road.review_files import REVIEWS_REL, ReviewFile, project_of, reviews_dir
 from specy_road.review_policy_pin import policy_digest, policy_source
-from specy_road.review_target import full_sha, is_mark_stamp
+from specy_road.review_target import full_sha, is_mark_stamp, shortfall_text
 from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref, merge_reconciliation_problem
 from specy_road.runtime_paths import project_prefix, rebase_to_project
 from specy_road.sibling_repos import Sibling, sibling_problem, sibling_repos
@@ -80,11 +80,6 @@ def block_item(reviewer: str, commit: str, findings: Any) -> str:
     """How a decision's answer names one counted block it settles (``commit`` full), and what the
     gate looks for."""
     return f"block by {reviewer} at {commit} with findings {json.dumps(finding_texts(findings), ensure_ascii=False)}"
-
-
-def shortfall_text(need: int, have: int) -> str:
-    """How a decision's answer names the approval shortfall it settles."""
-    return f"approval shortfall: need {need}, have {have}"
 
 
 def accepted_line(entry: dict[str, Any]) -> str:
@@ -821,6 +816,12 @@ def policy_line(gate: Any) -> str:
     return "; ".join([line, *(getattr(gate, "carry_refused", None) or [])])
 
 
+def _claim_started_here(root: Path, branch: str, integration_ref: str) -> bool:
+    """A remote claim's local ref must reach back to integration before its implementation."""
+    history = git_text(["reflog", "show", "--format=%H", f"refs/heads/{branch}"], root)
+    return bool(history and merged_into(root, history.splitlines()[-1], integration_ref))
+
+
 def leaf_member(root, nid, ref, oid, disposition, replay_digest=None):
     """Build one offer from the registered branch and its committed integration contract."""
     from specy_road.review_gate import evaluate_gate
@@ -831,9 +832,14 @@ def leaf_member(root, nid, ref, oid, disposition, replay_digest=None):
     if not claim.get("branch"):
         raise ValueError(f"{nid}: no registered claim on integration")
     committed_claim(root, oid, node, claim["branch"])
-    target = default_ref(root, claim or {"node_id": nid}, integration(ref)[0] or "origin")
-    if not reviews_dir(root, nid).is_dir() and target != claim["branch"]:
-        raise ValueError(f"{nid}: review evidence is not readable here; retry in the clone holding {claim['branch']}")
+    branch = claim["branch"]
+    remote = integration(ref)[0] or "origin"
+    target = default_ref(root, claim, remote)
+    if not reviews_dir(root, nid).is_dir():
+        # A local branch created by cloning the remote claim does not bring its review files.
+        tracking = f"refs/remotes/{remote}/{branch}"
+        if target != branch or (full_sha(root, tracking) and not _claim_started_here(root, branch, ref)):
+            raise ValueError(f"{nid}: review evidence is not readable here; retry in the clone holding {branch}")
     candidate = reviewed_commit(root, target, git_text(["merge-base", oid, target], root), node=node)
     gate = evaluate_gate(root, node, candidate, branch=claim["branch"], integration_oid=oid,
                          replay_digest=replay_digest)

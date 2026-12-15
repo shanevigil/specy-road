@@ -222,6 +222,11 @@ def current_stamp(root: Path, node: dict, branch: str, candidate: str) -> bool:
                for sha in (revisions or "").splitlines())
 
 
+def shortfall_text(need: int, have: int) -> str:
+    """How a decision's answer names the approval shortfall it settles."""
+    return f"approval shortfall: need {need}, have {have}"
+
+
 def receipt_authority(entry: dict) -> str:
     """Describe the authority and effect recorded in this implementation receipt."""
     approval = entry["approval"]
@@ -231,8 +236,6 @@ def receipt_authority(entry: dict) -> str:
     if approval["action"] == "leaf-signoff" or effect["disposition"] in ("signoff", "disabled"):
         disabled = "; full review disabled" if effect["disposition"] == "disabled" else ""
         return f"a person signed off (decision {entry['id']}{disabled})"
-    from specy_road.review_override import shortfall_text
-
     settled = [f"{block['reviewer']}: {', '.join(block['findings'])}" for block in effect.get("blocks", [])]
     if effect.get("need", 0) > effect.get("have", 0):
         settled.append(shortfall_text(effect["need"], effect["have"]))
