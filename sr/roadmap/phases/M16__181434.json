@@ -23,7 +23,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.65_sibling-heads-come-from-the-reviewed-checkout_181434e9-497e-4969-9329-3659d4fc0908.md",
       "sibling_order": 58,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "At the reviewed commit, only siblings covered by the leaf’s touch zones can stale its review, from either checkout",
       "touch_zones": [
         "specy_road/sibling_repos.py",
