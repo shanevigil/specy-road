@@ -831,10 +831,17 @@ def leaf_member(root, nid, ref, oid, disposition, replay_digest=None):
     return approval, settle_lines(root, gate, blocks), gate
 
 
+def has_outstanding_offer(member) -> bool:
+    """A person can decide an unmet gate only when the decision can settle something."""
+    _, settles, gate = member
+    return not gate.passed and bool(settles)
+
+
 def require_outstanding_offers(members) -> None:
     """Refuse the whole selection when a leaf has no outstanding decision to record."""
-    for approval, settles, gate in members:
-        if gate.passed or not settles:
+    for member in members:
+        if not has_outstanding_offer(member):
+            approval, _, _ = member
             nid = approval["request"]["items"][0]["material"]["node"]
             raise ValueError(f"{nid} has no outstanding approval offer; inspect it with specy-road review status {nid}")
 

@@ -11,6 +11,11 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
+
+from specy_road import cli
+from specy_road.orchestration.records.decisions import committed_decisions
+from tests.support.extracted.grind_status import branch_with, claim, node
 
 from tests.support.review import commit_file, make_review_repo, review_text, git
 
@@ -60,6 +65,42 @@ def test_status_lists_a_failing_verifier(tmp_path: Path, capsys) -> None:
     st = _status(repo, capsys)
     assert "READY-exec.md (executor-reported): verifier `false` exited 1" in st["problems"]
     assert not any("pytest" in p for p in st["problems"])
+
+    _gate(repo, _review(repo, verdict="pass"))
+    git(repo, "checkout", "-q", "dev")
+    options = ["--repo-root", str(repo), "--json"]
+    assert cli.run(["review", "status", "M1.1", *options]) == 1
+    scoped = json.loads(capsys.readouterr().out)
+    assert not scoped["groups"]
+    assert "READY-exec.md (executor-reported): verifier `false` exited 1" in scoped["nodes"][0]["problems"]
+
+
+@pytest.mark.parametrize("selection", [("M1.2",), ()], ids=["childless-milestone", "all-claims"])
+def test_only_the_outstanding_leaf_offer_can_be_published(tmp_path, capsys, selection):
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    git(repo, "checkout", "-q", "dev")
+    chunk = "roadmap/phases/M1.json"
+    graph = json.loads((repo / chunk).read_text())
+    graph["nodes"].append(node("M1.2", typ="milestone", status="In Progress"))
+    commit_file(repo, chunk, json.dumps(graph), "Add a childless milestone")
+    registry = "roadmap/registry.yaml"
+    claims = yaml.safe_load((repo / registry).read_text())
+    new_claim = claim("M1.2")
+    claims["entries"].append(new_claim)
+    commit_file(repo, registry, yaml.safe_dump(claims), "Claim M1.2")
+    branch_with(repo, new_claim["codename"], path="src/M1.2.py")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    git(repo, "rebase", "-q", "dev")
+    _ready(repo, FAILED)
+    _gate(repo, _review(repo, verdict="pass"))
+    git(repo, "checkout", "-q", "dev")
+    options = ["--repo-root", str(repo), "--json"]
+    cli.run(["review", "status", *selection, *options])
+    card, = json.loads(capsys.readouterr().out)["groups"]
+    assert [item["material"]["node"] for item in card["request"]["items"]] == ["M1.2"]
+    assert cli.run([*card["argv"][1:], "--quote", "I approve", "--session", "turn 1"]) == 0
+    receipt, = committed_decisions(repo, "dev")["entries"]
+    assert receipt["node"] == "M1.2" and receipt["approval"]["request_digest"] == card["request_digest"]
 
 
 def test_status_lists_missing_verifier_evidence(tmp_path: Path, capsys) -> None:

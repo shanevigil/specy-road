@@ -31,7 +31,6 @@ from specy_road.review_override import OPERATOR, commit_ledger_entry, free_decis
 from specy_road.review_policy_pin import policy_source
 from specy_road.review_target import full_sha, is_milestone, review_target_nodes
 from specy_road.repo_ops import current_branch
-from specy_road.roadmap_index import RoadmapIndex
 from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
 
@@ -382,9 +381,8 @@ def cmd_approve_implementation(ns: argparse.Namespace) -> int:
         return 0
     root = resolve_repo_root(ns)
     nodes = review_target_nodes(root)
-    by_id = RoadmapIndex(nodes).by_id
     for node_id in ns.node_ids:
-        if by_id.get(node_id, {}).get("type") == "milestone" or is_milestone(nodes, node_id):
+        if is_milestone(nodes, node_id):
             print(f"error: {node_id} is a milestone. To close the earned milestone immediately, run "
                   + shlex.join(["specy-road", "finish-this-task", "--delegated-close", node_id]), file=sys.stderr)
             return 1

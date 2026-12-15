@@ -72,7 +72,7 @@ from specy_road.review_override import (
     APPROVE,
     _coordinator_problem,
     publish_settlement, leaf_member, outcome_group, publish_leaf_group, outcome_receipt,
-    blocks_to_settle, require_outstanding_offers,
+    blocks_to_settle, has_outstanding_offer, require_outstanding_offers,
     recorder,
     role_refusal,
     integration_preflight,
@@ -398,7 +398,7 @@ def open_outcome_groups(root, selected, disposition=APPROVE):
             member = leaf_member(root, nid, ref, oid, disposition)
             if member[2].policy_pin:
                 pins.append(nid)
-            if not member[2].passed:
+            if has_outstanding_offer(member):
                 members.append(member)
         except (ValueError, ReviewTargetError) as exc:
             errors.append(f"{nid}: {exc}")
