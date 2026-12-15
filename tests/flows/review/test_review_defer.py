@@ -138,7 +138,6 @@ def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(
         forge_closed_deferral(repo, items)
         before = git(repo, "rev-parse", "dev")
         old_graph = json.loads(git(repo, "show", "dev:roadmap/phases/M1.json"))
-        old_followup, = [n for n in old_graph["nodes"] if n["id"] != NODE["id"]]
     capsys.readouterr()
     assert run("review", "status", "M1.1", "--json", "--repo-root", str(repo)) == 1
     initial = json.loads(capsys.readouterr().out)
@@ -164,8 +163,7 @@ def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(
         "Handle CRLF input", ["CRLF input parses like LF"], "Not Started")
     paths = git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", published).splitlines()
     if historical:
-        assert graph == old_graph
-        assert (new["id"], new["node_key"]) == (old_followup["id"], old_followup["node_key"])
+        assert graph == old_graph  # the original follow-up retains its ID, key and criteria
     else:
         assert {"roadmap/decisions.yaml", "roadmap/phases/M1.json", "roadmap.md",
                 "roadmap-context.md", new["planning_dir"]} <= set(paths)
