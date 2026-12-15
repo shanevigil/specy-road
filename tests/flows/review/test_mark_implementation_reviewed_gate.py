@@ -543,6 +543,10 @@ def test_a_refused_registry_commit_keeps_the_decision_and_says_how_to_finish(
     git(leaf, "worktree", "add", "-q", str(integration), "dev")
     with (leaf / ".git/info/exclude").open("a") as excludes:
         excludes.write("\nwork/\n")
+    if signed_off:
+        registry = "roadmap/registry.yaml"
+        commit_file(leaf, registry, (leaf / registry).read_text() + "# registered here\n",
+                    "chore(rm-thing): register as in-progress")
     _record(leaf, "opus")
     if not signed_off:
         record = review_path(leaf, "M1.1", "opus")

@@ -840,11 +840,19 @@ def _require_current_member(root: Path, node: dict, branch: str, member: dict, g
     approval = member["approval"]
     claimed, _, registration = committed_claim(root, "HEAD", branch=branch)
     registration = _receipt_registration(root, "HEAD", claimed, approval, registration)
+    expected_registration = approval.get("registration_commit")
+    if registration != expected_registration:
+        # A manual integration claim can predate the conventional registration on the reviewed branch.
+        _, _, authoritative = committed_claim(root, approval["observed_oid"], claimed, branch)
+        if authoritative is None:
+            candidate = approval["effect"]["candidate"]
+            _, _, on_branch = committed_claim(root, candidate, claimed, branch)
+            expected_registration = _receipt_registration(root, candidate, claimed, approval, on_branch)
     entries = committed_decisions(root, gate.integration_oid)["entries"]
     if approval["action"] == "leaf-signoff" and (gate.accepted or not gate.passed):
         raise ValueError("sign-off requires the current gate to pass on independent agent evidence")
     if (claimed["id"] != member["node"] or claimed["node_key"] != approval["node_key"]
-            or registration != approval.get("registration_commit") or member not in entries
+            or registration != expected_registration or member not in entries
             or decision_publication_commit(root, gate.integration_oid, member) != oid
             or not outcome_applies(root, member, entries, node, gate, gate.integration_oid)):
         raise ValueError("the published decision does not match the current claim, registration or candidate")
