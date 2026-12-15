@@ -479,7 +479,9 @@ worktree a command runs in. `review packet`, `review record`, `review status`,
 one function, which reads the linked worktree's `.git` file (and the
 `commondir` it points to) instead of running git, so a sandboxed process that
 git refuses to serve still finds the same directory. A worktree's own
-`work/reviews/` is never read. A project nested below the git root (`sr/`)
+`work/reviews/` is never read. Before removing a worktree, the cleanup commands preserve its local
+review files under the coordinating checkout's `work/reviews/<ID>/recovered/<worktree-name>/<relpath>`,
+a subtree that no review gate or list command reads. A project nested below the git root (`sr/`)
 keeps its directory at the same place under the main checkout; a separate
 clone has its own.
 

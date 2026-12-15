@@ -10,8 +10,8 @@ either (:func:`specy_road.cleanup_plan.held_branches`, the rule ``doctor --prune
 reads): no open claim or rollup on its branch, no worker or session on that branch
 or in it. Claims and rollups are read at the integration commit the remote has now,
 the one the merged check reads, never at a remote-tracking ref, which may be stale
-or outside the fetch refspec. Ignored files are deleted with it, so they are
-listed first.
+or outside the fetch refspec. The preview lists local review files for recovery and
+other ignored files for deletion.
 
 Each ``nested_repos`` repository inside the worktree is checked too. A linked
 worktree of the main checkout's copy shares its branches and stash, so only a
@@ -59,6 +59,7 @@ from specy_road.nested_repos import nested_repos
 from specy_road.review_files import reviews_root
 from specy_road.runtime_paths import project_prefix
 from specy_road.orchestration.workers.worker_state import list_records
+from specy_road.worktree_handoffs import discover_handoffs, preserve_handoffs
 from specy_road.worktree_delete_set import cmd, common_dir, deletions, foreign_refusal, walk_foreign
 
 
@@ -78,6 +79,7 @@ class PrunePlan:
     nested: list[tuple[Path, Path, bool]] = field(default_factory=list)   # (main copy, dir, linked worktree)
     foreign: list[Path] = field(default_factory=list)   # other repositories' worktrees or checkouts inside it
     unscanned: list[str] = field(default_factory=list)   # directories the foreign-repository walk could not read
+    handoffs: dict[str, Path] = field(default_factory=dict)
 
 
 def leaf_worktree(root: Path, node_id: str) -> tuple[Path, Path, str]:
@@ -267,6 +269,11 @@ def plan_prune(root: Path, node_id: str) -> PrunePlan:
         plan.refusals.append("cannot read the stash list")
     elif stashes:
         plan.refusals.append(f"stashes that may be this worktree's: {'; '.join(stashes)}")
+    try:
+        plan.handoffs = discover_handoffs(main, wt)
+    except OSError as exc:
+        plan.refusals.append(str(exc))
+    plan.ignored = [path for path in plan.ignored if path not in plan.handoffs]
     return plan
 
 
@@ -285,6 +292,9 @@ def remove(plan: PrunePlan) -> str | None:
     steps, problems = deletions(plan.nested, plan.main, plan.worktree)   # the list plan_prune walked
     if problems:
         return "; ".join(problems)
+    failure = preserve_handoffs(plan.main, plan.worktree, plan.handoffs)
+    if failure:
+        return failure
     for step in steps:
         if step.owner:
             argv = ["worktree", "remove", "--force", str(step.path)]
