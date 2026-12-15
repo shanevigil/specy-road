@@ -273,7 +273,7 @@ def policy_changed(tmp_path: Path) -> Path:
     (escalated, "escalated", "specy-road prompt M1.1 --role rca"),
     (budget_spent, "fix_round_budget_spent", None),   # the budget's own `next`
     (executor_blocked, "executor_blocked", "A1: cannot without weakening a test"),
-    (policy_changed, "policy_pin", "specy-road review accept-policy M1.1"),
+    (policy_changed, "policy_pin", "specy-road decisions accept-policy M1.1"),
 ])
 def test_a_claimed_leaf_held_by_its_review_names_the_records_next_step(
         tmp_path: Path, capsys, build, kind: str, next_has: str | None) -> None:
@@ -396,7 +396,7 @@ def test_gui_decisions_stay_pending_until_the_coordinator_processes_them(tmp_pat
     assert {k: (g["kind"], g["node"]) for k, g in got.items()} == {
         "D1": ("answer", "M1.1"), "D3": ("approve-over-block", "M1.1")}
     assert "`D1: A: ship A`" in got["D1"]["next"][0]
-    assert got["D3"]["next"] == ["specy-road mark-implementation-reviewed --yes on feature/rm-thing",
+    assert got["D3"]["next"] == ["specy-road finish-this-task --delegated-mark-for-closure on feature/rm-thing",
                                  "specy-road finish-this-task"]
     text = gst.render_text(gst.build_report(lay.run, "M1.1", None, NOW))
     assert "Decided in the GUI, not yet processed:\n  D1 [answer] node M1.1: A: ship A" in text

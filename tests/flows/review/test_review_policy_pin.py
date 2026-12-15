@@ -19,6 +19,7 @@ from tests.review_delegate_helpers import delegate_repo, set_steps, verdict_step
 from tests.support.review import NODE, commit_file, make_review_repo, review_text, git
 from tests.support.extracted.review_gate import TWO_FAMILIES
 
+from specy_road import cli
 from specy_road.bundled_scripts import finish_task, mark_implementation_reviewed, review_cli
 from specy_road.operator_decision import canonical_digest
 from specy_road.orchestration.records.decisions import committed_decisions
@@ -90,9 +91,7 @@ def _repo(tmp_path: Path, orchestration: str = TWO_FAMILIES, *, pin: str | None 
 
 
 def _accept(repo: Path, monkeypatch, *, tty: bool, typed: str = "accept") -> int:
-    monkeypatch.setattr("sys.stdin.isatty", lambda: tty)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": typed)
-    return exit_fn(review_cli.main, ["review", "accept-policy", "M1.1", "--repo-root", str(repo)])
+    return _run_review(monkeypatch, ["review", "accept-policy", "M1.1", "--repo-root", str(repo)], tty=tty, typed=typed)
 
 
 def _tree(repo: Path) -> tuple[str, str, str]:
@@ -278,7 +277,7 @@ def test_cr1_change_refuses_mark_reviewed_and_finish_writing_nothing(tmp_path: P
     assert "The review rules changed after this work started" in err
     assert "specy_road.review_policy_pin" in err
     assert err.index("The review rules changed after this work started") < err.index("roster composer.roles")
-    assert "a human accepts it with `specy-road review accept-policy M1.1` in a terminal" in err
+    assert "a human accepts it with `specy-road decisions accept-policy M1.1` in a terminal" in err
     assert exit_fn(finish_task.main, ["--repo-root", str(repo)]) == 1
     assert "roster composer.roles" in capsys.readouterr().err
     assert _tree(repo) == before
@@ -530,7 +529,7 @@ def _run_review(monkeypatch, argv: list[str], *, tty: bool, typed: str = "",
         return typed
 
     monkeypatch.setattr("builtins.input", _typed)
-    return exit_fn(review_cli.main, argv)
+    return cli.run(argv)
 
 
 _OTHER = "22222222-2222-5222-8222-222222222222"
@@ -664,7 +663,7 @@ def test_all_open_names_a_missing_branch_and_accepts_readable_changes(
     assert "skipped M1.6:" in out
     absent = "registered branch 'feature/rm-absent' is neither a local branch nor "
     assert absent in out and "origin/feature/rm-absent." in out
-    retry = "`specy-road review accept-policy M1.6` in a clone that has the branch"
+    retry = "`specy-road decisions accept-policy M1.6` in a clone that has the branch"
     assert f"run `git fetch`, or {retry}" in out
     for line in out.splitlines():
         if "M1.6" in line:
@@ -689,9 +688,11 @@ def test_all_open_with_nothing_to_write(tmp_path: Path, monkeypatch, capsys, cas
     repo, skipped = _nothing_to_write(tmp_path, case)
     prompts: list[str] = []
     argv = ["review", "accept-policy", "--all-open", "--repo-root", str(repo)]
+    monkeypatch.setenv("SPECY_ROAD_SILENCE_DEPRECATIONS", "1" if skipped else "0")
     code = _run_review(monkeypatch, argv, tty=True, prompts=prompts)
     out, err = capsys.readouterr()
-    assert prompts == [] and err == ""
+    notice = "warning: `specy-road review accept-policy` is deprecated; use `specy-road decisions accept-policy`.\n"
+    assert prompts == [] and err == ("" if skipped else notice)
     for nid in ("M1.1", "M1.2"):
         assert not (reviews_dir(repo, nid) / ACCEPTANCE_NAME).exists()
     if skipped:
@@ -776,7 +777,7 @@ def test_selected_legacy_receipts_publish_together_and_replay(tmp_path, monkeypa
     for nid in ("M1.1", "M1.2"):
         seed_legacy_receipt(repo, nid, pins[nid], policy_digest(repo, before)[0])
     assert pin_problem(repo, NODE, "feature/rm-thing")
-    args = ["review", "accept-policy", "M1.2", "M1.1", "--repo-root", str(repo)]
+    args = ["decisions" if quoted else "review", "accept-policy", "M1.2", "M1.1", "--repo-root", str(repo)]
     words = "  Accept both displayed policy changes.  "
     if quoted:
         assert _run_review(monkeypatch, [*args, "--expect", "0" * 64], tty=True) == 1
@@ -892,9 +893,9 @@ def test_policy_selection_fetches_before_reporting_an_unchanged_pin(tmp_path, mo
     output = capsys.readouterr().out
     assert before in output and "Keep a second reviewer available." in output
     assert all(label in output for label in ("Context:", "What changed:", "Reason:", "Effect:", "Alternative:"))
-    command, = [line for line in output.splitlines() if line.startswith("specy-road review accept-policy ")]
+    command, = [line for line in output.splitlines() if line.startswith("specy-road decisions accept-policy ")]
     digest = re.search(r"Request digest: ([0-9a-f]{64})", output)[1]
-    assert shlex.split(command) == ["specy-road", *args, digest]
+    assert shlex.split(command) == ["specy-road", "decisions", *args[1:], digest]
     assert git(remote, "rev-parse", "dev") == before
     candidate = git(repo, "rev-parse", "feature/rm-thing")
     commit_file(repo, "src/next.py", "changed = True", "Advance candidate")
@@ -969,6 +970,9 @@ def test_direct_group_settles_only_the_displayed_candidates(tmp_path, monkeypatc
     repo = _repo(tmp_path)
     _add_claimed_leaf(repo, "M1.2", "other", _OTHER)
     before = git(repo, "rev-parse", "dev")
+    feature = tmp_path / "other claim"
+    git(repo, "checkout", "-q", "dev")
+    git(repo, "worktree", "add", "-q", str(feature), "feature/rm-other")
     status = ["review", "status", "M1.2", "M1.1", "--json", "--repo-root", str(repo)]
     assert exit_fn(review_cli.main, status) == 0
     group, = json.loads(capsys.readouterr().out)["groups"]
@@ -980,12 +984,12 @@ def test_direct_group_settles_only_the_displayed_candidates(tmp_path, monkeypatc
 
     def confirm(prompt):
         if change_after_input:
-            commit_file(repo, "src/other.py", "new candidate", "revise second leaf")
+            commit_file(feature, "src/other.py", "new candidate", "revise second leaf")
         return "accept both"
 
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", confirm)
-    result = exit_fn(review_cli.main, direct)
+    result = cli.run(direct)
     if change_after_input:
         assert result == 1 and git(repo, "rev-parse", "dev") == before
         assert not committed_decisions(repo, "dev")["entries"]

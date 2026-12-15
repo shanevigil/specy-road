@@ -89,6 +89,16 @@
   "nargs": null,
   "metavar": null
  },
+ "specy-road decisions accept-policy --ref": {
+  "action": "_StoreAction",
+  "type": null,
+  "choices": null,
+  "required": false,
+  "default": null,
+  "dest": "ref",
+  "nargs": null,
+  "metavar": null
+ },
  "specy-road decisions add --model": {
   "action": "_AppendAction",
   "type": null,

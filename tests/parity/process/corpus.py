@@ -178,7 +178,7 @@ def corpus_env() -> dict[str, str]:
     a pipe, a child's buffered lines used to land after the git output it started.
     """
     git_dir = str(Path(shutil.which("git") or "/usr/bin/git").parent)
-    return cli_env(PATH=git_dir, PYTHONUNBUFFERED="1")
+    return cli_env(PATH=git_dir, PYTHONUNBUFFERED="1", SPECY_ROAD_SILENCE_DEPRECATIONS="1")
 
 
 def build(case: Case, tmp: Path) -> tuple[dict[str, Path], list[tuple[Path, list[str]]]]:

@@ -240,11 +240,8 @@
       "request_digest": "487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f",
       "argv": [
         "specy-road",
-        "review",
-        "operator-decision",
+        "approve-implementation",
         "M1.3",
-        "--decision",
-        "approve",
         "--repo-root",
         "/project",
         "--expect",
@@ -260,7 +257,7 @@
         "Reason: Reason not recorded.",
         "Effect: record approve. Gate after settlement: met.",
         "Alternative: keep reviewing. Cancel before publication to leave the ledger unchanged.",
-        "specy-road review operator-decision M1.3 --decision approve --repo-root /project --expect 487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f"
+        "specy-road approve-implementation M1.3 --repo-root /project --expect 487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f"
       ],
       "member_digests": {
         "M1.3": "487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f"

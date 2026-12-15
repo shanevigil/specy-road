@@ -385,7 +385,7 @@ def test_finish_across_reviewed_roadmap_merge(
     git(project, "commit", "-qm", "add integration follow-up")
     git(project, "switch", "-q", "feature/rm-thing")
     _record_evidence(project, tmp_path, evidence, reviewed)
-    mark = ("mark-implementation-reviewed", "--yes", "--allow-missing-summary")
+    mark = ("finish-this-task", "--delegated-mark-for-closure", "--allow-missing-summary")
     if stamp_first:
         _run(project, *mark)
         refusal = _cli(project, "finish-this-task")

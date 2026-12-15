@@ -210,10 +210,13 @@ class Leaf:
         assert retry.returncode == 1 and git(self.repo, "rev-parse", "dev") == published
 
     def mark(self) -> None:
-        """Stamp the published operator decision through the executor command."""
-        result = run_cli(["mark-implementation-reviewed", "--yes", "--allow-missing-summary",
+        """Stamp the earned gate without changing the published decisions."""
+        integration = git(self.repo, "rev-parse", "dev")
+        result = run_cli(["finish-this-task", "--delegated-mark-for-closure", "--allow-missing-summary",
                           "--repo-root", str(self.repo)], cwd=self.repo)
         assert result.returncode == 0, result.stdout + result.stderr
+        assert "gate met under the review policy; no person approved" in result.stdout.splitlines()
+        assert git(self.repo, "rev-parse", "dev") == integration
 
     def merge_integration(self) -> None:
         git(self.repo, "merge", "--no-ff", "--no-edit", "refs/heads/dev")
@@ -227,7 +230,7 @@ class Leaf:
 
 def assert_outcome(gate: GateResult, row: dict[str, Any]) -> None:
     want = row["expect"]
-    got = {"passed": gate.passed, "approvals": gate.approval_count, "problems": len(gate.problems()),
+    got = {"settlements": len(gate.settlements), "passed": gate.passed, "approvals": gate.approval_count, "problems": len(gate.problems()),
            "required": gate.required, "distinct_families": gate.distinct_families, "carry": gate.bookkeeping_carry}
     assert {k: got[k] for k in want} == want, gate.problems()
     for sentence in row.get("says") or {}:

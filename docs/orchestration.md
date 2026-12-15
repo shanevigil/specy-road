@@ -10,7 +10,7 @@ Use the [terminology glossary](terminology.md) when describing agent findings or
 **Must know without reading on:**
 - The executor never reviews its own leaf, and the coordinator's own session is never a reviewer; every review record attests this and the gate checks it. People decide whether to accept a leaf through an operator decision. A historical human record contributes zero passing reviews.
 - A review is a file under `work/reviews/<NODE_ID>/` bound to one commit; any later commit (other than one touching only `roadmap/registry.yaml`) makes it stale.
-- Order: `specy-road review packet <NODE_ID>` → `specy-road review record <NODE_ID> --model <roster id> --verdict pass|block --file notes.md` → `specy-road mark-implementation-reviewed` (`--yes` never creates a review). The packet header and `review status` report a trial merge (`git merge-tree`, nothing checked out) of the integration branch into the leaf's branch: a conflict on any path outside `work/`, `roadmap/`, `planning/`, `roadmap.md` and `roadmap-context.md` means the executor merges and resolves before reviewers run, and `mark-implementation-reviewed` and `finish-this-task` refuse, before any bookkeeping commit, until it is resolved. The integration ref is the remote-tracking one as last fetched, else the local branch.
+- Order: `specy-road review packet <NODE_ID>` → `specy-road review record <NODE_ID> --model <roster id> --verdict pass|block --file notes.md` → `specy-road finish-this-task --delegated-mark-for-closure`. The packet header and `review status` report a trial merge (`git merge-tree`, nothing checked out) of the integration branch into the leaf's branch: a conflict on any path outside `work/`, `roadmap/`, `planning/`, `roadmap.md` and `roadmap-context.md` means the executor merges and resolves before reviewers run, and `finish-this-task --delegated-mark-for-closure` and `finish-this-task` refuse, before any bookkeeping commit, until it is resolved. The integration ref is the remote-tracking one as last fetched, else the local branch.
 - The policy is `roadmap/orchestration.yaml` as read from the integration branch; a feature branch cannot lower its own bar.
 
 **Read further for:**
@@ -38,7 +38,7 @@ executor     write READY-<agent>.md            → work/reviews/<ID>/READY-<agen
 coordinator  specy-road review packet <ID>     → work/reviews/<ID>/PACKET.md
 reviewer(s)  read PACKET.md, write notes       → specy-road review record <ID> …
 coordinator  specy-road review status <ID>     → gate met?
-coordinator  specy-road mark-implementation-reviewed
+coordinator  specy-road finish-this-task --delegated-mark-for-closure
 coordinator  specy-road finish-this-task
 ```
 
@@ -338,21 +338,22 @@ specy-road grind-session --on-complete merge --implement-mode hook \
     specy-road prompt "$ID" --role reviewer --model <reviewer-id> --channel paste &&
     reviewer-cli "$(cat work/prompt-"$ID"-reviewer-<reviewer-id>.md)" &&
     specy-road review status "$ID" &&
-    specy-road mark-implementation-reviewed --yes'
+    specy-road finish-this-task --delegated-mark-for-closure'
 ```
 
 The reviewer prompt has the reviewer file its own `review record`. A block, or no record,
-leaves the gate unmet, so `--yes` refuses, the hook fails and the loop stops (exit `4`).
+leaves the gate unmet, so the delegated mark refuses, the hook fails and the loop stops (exit `4`).
+
+The pre-finish script above belongs to the coordinator. It waits for the reviewer process to return before marking. Never put either delegated switch in a worker assignment or reviewer prompt as an action for that agent.
 
 The implement hook runs with `SPECY_ROAD_ORCHESTRATION_ROLE=executor` and the pre-finish hook with
 `reviewer`; `finish-this-task` runs in the loop's own process, with whatever role the loop was started
-with. `mark-implementation-reviewed --yes` stamps a gate already met by the evidence under any role, but an operator
-decision (`review operator-decision`) from the pre-finish hook refuses: only the coordinator records one.
+with. `finish-this-task --delegated-mark-for-closure` stamps a gate already met by the evidence when run by an eligible coordinator or person, but an operator
+decision (`approve-implementation`) from the pre-finish hook refuses: only the coordinator records one.
 
 ### Person-only commands
 
-`review defer`, direct terminal confirmation with `review accept-policy`, `decisions close` on a `human:` criterion, and the operator
-decision of `mark-implementation-reviewed` without `--yes` are a
+`decisions accept-deferral`, direct terminal confirmation with `decisions accept-policy`, `decisions close` on a `human:` criterion, and direct confirmation with `approve-implementation` are a
 person's own. Each needs an interactive terminal, and each refuses, writing nothing, even at one, when
 `SPECY_ROAD_ORCHESTRATION_ROLE` is set (to any value), `SPECY_ROAD_WORKER_ID` is set (a readable
 record or not), or any harness marker (`CLAUDECODE=1`, `CODEX_THREAD_ID`, `CURSOR_AGENT=1`) is
@@ -366,7 +367,7 @@ is a cooperative check, not authentication.
 From an IDE agent, use **step mode** ([grind-session.md](grind-session.md#driving-the-loop-from-an-ide-agent-step-mode)):
 the agent session is the coordinator; it runs `grind-session --step pickup`, hands the prompt to a
 fresh executor sub-agent, has a **different** fresh sub-agent of a rostered reviewer model read
-`PACKET.md` and file `review record`, runs `mark-implementation-reviewed --yes` (its shell is not a
+`PACKET.md` and file `review record`, runs `finish-this-task --delegated-mark-for-closure` (its shell is not a
 TTY), then `grind-session --step finish`. Anything that modifies files runs before the review, since a
 later commit makes it stale. Under the default human-only roster the agent cannot close the gate; it stops and asks the operator to decide in a terminal.
 
@@ -578,7 +579,7 @@ scaffold `AGENTS.md` repeats these rules):
 
 ## Upgrading from 0.2.x
 
-- With the review gate on, `finish-this-task` rechecks the current commit, including leaves stamped before upgrade. Legacy human records remain readable and contribute zero votes. A solo operator can use `mark-implementation-reviewed` to publish a decision and stamp the leaf. Under signed policy, configure an eligible agent signer or explicitly change the policy. An unpublished decision stays pending until it is published or reconfirmed.
+- With the review gate on, `finish-this-task` rechecks the current commit, including leaves stamped before upgrade. Legacy human records remain readable and contribute zero votes. A solo operator can use `approve-implementation` to publish a decision and stamp the leaf. Under signed policy, configure an eligible agent signer or explicitly change the policy. An unpublished decision stays pending until it is published or reconfirmed.
 - `roadmap/orchestration.yaml` is optional; `specy-road validate
   --generate-orchestration` writes the commented starter to change the policy.
 - `work/reviews/` must be gitignored, as new scaffolds do (`specy-road

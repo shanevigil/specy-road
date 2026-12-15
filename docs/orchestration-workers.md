@@ -273,7 +273,9 @@ The worker's job is the executor's as before: implement, commit, write
 stop. A `completion` event says it stopped and whether READY exists; it is
 not evidence that the review gate passed. From there the review path is unchanged:
 `review packet`, reviewer prompts, `review record`, `review status`,
-`mark-implementation-reviewed`, `finish-this-task`.
+`finish-this-task --delegated-mark-for-closure`, `finish-this-task`.
+Workers and reviewers never run either finish command or either delegated switch.
+A worker assignment grants no authority to approve, mark or close.
 
 **Backgrounded tests.** A `completion` with exit 0 and READY missing, after a final reply saying a test or verifier run is still going in the background ("I'll be notified when it finishes"), is a lost turn: a headless turn ends when the agent replies, and nothing resumes the session when the background job finishes. The executor prompt tells the executor to run the verifier and tests in the foreground for this reason. To recover, `worker message W --text` telling the executor to rerun them in the foreground, wait for them to finish, and then complete its steps. Claude Code launches set `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` in the harness environment, executors (with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) and reviewers alike (`review delegate` and the default reviewer command, bare or explicit): otherwise `claude -p` stays open up to 10 minutes of idle after its reply for background work it started (harness-facts).
 

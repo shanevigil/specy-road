@@ -5,8 +5,8 @@ M11.58): rules stated in chat, such as which executor takes docs-only leaves,
 kept where a later session, an account switch or another agent can read them.
 Whether a model is available or paused is never a preference; that stays in the
 roster's ``available`` / ``paused_until`` fields. A standing operator rule
-(``kind: standing-rule``, M22.51) quotes the operator in ``why_now``; ``review
-operator-decision --rule`` accepts a leaf with limits under it. It is neither an
+(``kind: standing-rule``, M22.51) quotes the operator in ``why_now``; ``decisions
+apply-rule`` accepts a leaf with limits under it. It is neither an
 open question nor a routing preference.
 
 ``decisions add --local`` writes this clone's gitignored overlay, ``roadmap/decisions.local.yaml``
@@ -587,7 +587,7 @@ def close_entry(root: Path, decision_id: str, answer: str, *, sheet_text: str | 
                 ledger_only: bool = False, local: bool = False, decided_by: str | None = None,
                 channel: str | None = None) -> dict[str, Any]:
     """Close an open entry; no planning-sheet line is needed (M22.69). ``sheet_text`` and
-    ``ledger_only`` are no longer read: ``review defer`` and the PM GUI still pass them.
+    ``ledger_only`` are no longer read: ``decisions accept-deferral`` and the PM GUI still pass them.
     ``decided_by`` and ``channel`` are recorded when given."""
     path = decisions_path(root, local)
     doc = read_decisions(path)

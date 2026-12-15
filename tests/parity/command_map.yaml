@@ -10,6 +10,30 @@
 #   new: the invocation after it ("specy-road doctor --prune"); empty for a removal
 #   allowed: the difference this row allows, in one line
 rows:
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road approve-implementation
+    allowed: "Hidden deprecated alias retains the passing-leaf and milestone menus; the canonical command refuses those targets."
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road finish-this-task --delegated-mark-for-closure
+    allowed: "The explicit delegated switch stamps the claimed leaf without prompting."
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road finish-this-task --delegated-close
+    allowed: "Close an earned milestone immediately."
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road finish-this-task --recorded-batch
+    allowed: "Retry the published group with its full commit ID."
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road finish-this-task --allow-missing-summary
+    allowed: "Allow the missing summary on delegated leaf and batch marks."
+  - old: specy-road review accept-policy
+    new: specy-road decisions accept-policy
+    allowed: "Hidden deprecated alias for accepting the displayed policy."
+  - old: specy-road review defer
+    new: specy-road decisions accept-deferral
+    allowed: "Hidden deprecated alias for accepting the displayed deferral."
+  - old: ""
+    new: specy-road decisions apply-rule
+    allowed: "Apply a standing rule with its evidence and limits."
   - old: specy-road review accept-policy
     new: specy-road review accept-policy --quote --session
     allowed: Record the operator’s words and session for the displayed policy digest.
@@ -36,7 +60,7 @@ rows:
     allowed: "M22.35: upgrade --help says the mirror leaves gitignored files out"
   - old: ""
     new: specy-road review operator-decision
-    allowed: "Publish compatible leaf decisions for one or more IDs; --session is required for quote/rule, --expect for recorder-attested quotes"
+    allowed: "Hidden deprecated alias retains direct and quoted decisions, personal limits and standing rules; --session is required for quote/rule, --expect for recorder-attested quotes"
   - old: specy-road review
     new: specy-road review
     allowed: "Describe grouped status and publication on integration for operator-decision, accept-policy and defer"

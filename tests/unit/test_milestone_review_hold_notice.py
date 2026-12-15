@@ -24,7 +24,7 @@ from tests.support.extracted.review_cli import ONE_AI
 
 WAYS_OUT = [
     "  1. Request an agent review: specy-road review packet M2; each reviewer: specy-road review record M2 --model <id> "
-    "--verdict pass|block --file <notes.md>; then specy-road mark-implementation-reviewed M2",
+    "--verdict pass|block --file <notes.md>; then immediately close the earned milestone: specy-road finish-this-task --delegated-close M2",
     "  2. Record it Complete: specy-road edit-node M2 --set status=Complete",
     "  3. Turn the hold off: set policy.milestone_full_review: false in roadmap/orchestration.yaml",
 ]

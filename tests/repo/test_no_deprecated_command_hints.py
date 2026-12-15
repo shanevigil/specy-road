@@ -51,7 +51,7 @@ REPO = Path(__file__).resolve().parents[2]
 PACKAGE = REPO / "specy_road"
 
 
-OLDS = deprecated_invocations()
+OLDS = [*deprecated_invocations(), "review operator-decision"]
 _END = r"(?![\w-])"
 
 

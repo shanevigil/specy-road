@@ -10,7 +10,7 @@
 - New project: `specy-road init project` (it also writes `roadmap.md` and `roadmap-context.md`) prints the next steps: set `integration_branch` / `remote` in `roadmap/git-workflow.yaml`, commit the scaffold, then `specy-road validate`.
 - After `pip install -U specy-road`: `specy-road upgrade --prune` (refreshes `schemas/`, `model-profiles/`, missing load-order docs and the stubs, prints one report of what changed, then runs `validate`; `--dry-run` first); never `init project --force` for that.
 - Add `--repo-root /path/to/consumer/repo` to every command run from outside the consumer repo.
-- Dev loop: `specy-road do-next-available-task` → implement → `review packet` + `mark-implementation-reviewed` → `specy-road finish-this-task --on-complete merge` (or `--on-complete pr`).
+- Dev loop: `specy-road do-next-available-task` → implement → `review packet` + `finish-this-task --delegated-mark-for-closure` → `specy-road finish-this-task --on-complete merge` (or `--on-complete pr`).
 
 **Read further for:**
 - prerequisites, PyPI, pipx and uv tool, TestPyPI RCs, `uv pip`, source checkout → "Requirements", "Install", "Install a release candidate (TestPyPI)", "Install from source (toolkit contributors)"
@@ -297,7 +297,7 @@ the release after 0.3.1.
 **`upgrade --only schemas` — `schemas/`.** `init project` copies the JSON schemas in
 once, so a repo scaffolded against an older version can reject output the
 current CLI legitimately produces (for example `type: gate` nodes, or the
-`implementation_review` fields that `mark-implementation-reviewed` writes).
+`implementation_review` fields that `finish-this-task --delegated-mark-for-closure` writes).
 `specy-road validate` warns when it notices this. A schema new in this version
 is reported as such, because it is an untracked file to add. The command
 touches `schemas/` and nothing else.
@@ -410,9 +410,10 @@ specy-road do-next-available-task
 $EDITOR work/implementation-summary-<NODE_ID>.md
 
 # Agent reviewers read the packet and file verdicts (docs/orchestration.md).
-# Under the unsigned solo default, the operator can type accept to publish a decision before finish.
+# Run the delegated mark as coordinator or person once the gate passes.
+# For an outstanding offer, a person runs specy-road approve-implementation in the claimed checkout.
 specy-road review packet <NODE_ID>
-specy-road mark-implementation-reviewed
+specy-road finish-this-task --delegated-mark-for-closure
 
 # Coordinating from a chat: hand a claimed leaf to a session on another
 # harness and read its events back next turn (docs/orchestration-workers.md).

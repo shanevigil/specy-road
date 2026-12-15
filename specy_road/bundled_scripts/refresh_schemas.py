@@ -4,7 +4,7 @@
 ``init project`` copies the JSON schemas into the consumer repo and never
 touches them again, so a repo scaffolded before a schema grew (``type: gate``,
 ``implementation_review``) rejects output that the current ``add-node``,
-``set-gate-status``, and ``mark-implementation-reviewed`` legitimately produce.
+``set-gate-status``, and ``finish-this-task --delegated-mark-for-closure`` legitimately produce.
 The only command that looked like a fix was ``init project --force``, which
 overwrites *every* template file — including ``roadmap/manifest.json`` and the
 phase chunks — and would destroy the roadmap it was meant to repair.

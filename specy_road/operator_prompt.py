@@ -196,7 +196,7 @@ def _display(root, offer, ids, override):
             continue
         print(reason.partition("; run git fetch")[0] + ".")
         nid = reason.split()[1].rstrip(":")
-        print(f"  run `git fetch`, or `specy-road review accept-policy {nid}` in a clone that has the branch")
+        print(f"  run `git fetch`, or `specy-road decisions accept-policy {nid}` in a clone that has the branch")
     if offer.approvals:
         print(_asked_because())
     for lines, names in sorted(offer.groups.items(), key=lambda pair: min(pair[1])):
@@ -228,7 +228,7 @@ def _policy_card(root, offer, ids, override):
                       count.replace(" approvals.", " passing reviews."), gate, *outstanding,
                       "Alternative: leave the pin in place. Press Enter to cancel."])
     lines.append(f"Request digest: {offer.digest}")
-    command = ["specy-road", "review", "accept-policy", *(sorted(set(ids)) or ["--all-open"])]
+    command = ["specy-road", "decisions", "accept-policy", *(sorted(set(ids)) or ["--all-open"])]
     if override:
         command += ["--ref", override]
     command.extend(["--repo-root", str(root.resolve()), "--expect", offer.digest])

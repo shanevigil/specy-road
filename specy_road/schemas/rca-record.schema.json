@@ -65,7 +65,7 @@
     "deferred_findings": {
       "type": "array",
       "minItems": 1,
-      "description": "recommended_action.type defer_findings only: blocking findings proposed for a follow-up leaf. A finding qualifies only when its input_class matches no input class an earlier RCA record or applied deferral of the leaf named (lower-cased, whitespace collapsed) and it is not a correctness finding on an acceptance id an earlier round marked pass; a human applies the list with `specy-road review defer`.",
+      "description": "recommended_action.type defer_findings only: blocking findings proposed for a follow-up leaf. A finding qualifies only when its input_class matches no input class an earlier RCA record or applied deferral of the leaf named (lower-cased, whitespace collapsed) and it is not a correctness finding on an acceptance id an earlier round marked pass; a human applies the list with `specy-road decisions accept-deferral`.",
       "items": {
         "type": "object",
         "required": ["finding", "reviewer", "commit", "category", "acceptance_id", "input_class",

@@ -169,7 +169,7 @@ def _review_reasons(nid: str, rs) -> list[dict[str, Any]]:
                     "next": ["Surface this question to the owner through roadmap/decisions.yaml"]})
     if rs.gate.policy_pin:
         out.append({"kind": "policy_pin", "reason": rs.gate.policy_pin,
-                    "next": [f"specy-road review accept-policy {nid}"]})
+                    "next": [f"specy-road decisions accept-policy {nid}"]})
     return out
 
 
@@ -322,7 +322,7 @@ def ledger(root: Path, scope_nodes: set[str], missing: list[dict], criteria: dic
 
 def _approval_processed(root: Path, node: dict) -> bool:
     """The leaf is Complete, or the registry on its own branch has ``implementation_review: approved`` (the tree
-    ``mark-implementation-reviewed --yes`` commits to, so the approval drops out before the leaf lands)."""
+    ``finish-this-task --delegated-mark-for-closure`` commits to, so the approval drops out before the leaf lands)."""
     if (node.get("status") or "").lower() == "complete":
         return True
     reg = read_registry_at_ref(root, f"feature/rm-{node.get('codename')}", _SHOW_TIMEOUT_S) or {}
@@ -352,7 +352,7 @@ def gui_pending(root: Path, index: RoadmapIndex) -> list[dict[str, Any]]:
             if _approval_processed(root, node):
                 continue
             branch = f"feature/rm-{node.get('codename')}"
-            nxt = [f"specy-road mark-implementation-reviewed --yes on {branch}", "specy-road finish-this-task"]
+            nxt = [f"specy-road finish-this-task --delegated-mark-for-closure on {branch}", "specy-road finish-this-task"]
             out.append({**item, "kind": "approve-over-block", "next": nxt})
             continue
         rel = node.get("planning_dir")

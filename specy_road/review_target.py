@@ -1,7 +1,7 @@
 """Resolve what a review is about: node, branch, commit under review, and base.
 
 Shared by ``review packet``, ``prompt``, ``review status``, ``review record``
-and the ``mark-implementation-reviewed`` gate so all of them
+and the ``finish-this-task --delegated-mark-for-closure`` gate so all of them
 agree on which commit a review binds to.
 
 The commit under review is the tip of the node's registered feature branch —
@@ -40,6 +40,14 @@ class ReviewTargetError(SpecyError):
     """The node, branch, or commit to review cannot be resolved."""
 
     __init__ = inherited_init
+
+
+def review_target_nodes(root: Path) -> list[dict]:
+    """Read the selected checkout's graph or report its missing manifest to the caller."""
+    try:
+        return load_roadmap(root)["nodes"]
+    except FileNotFoundError as exc:
+        raise ReviewTargetError(str(exc)) from exc
 
 
 @dataclass
@@ -134,7 +142,7 @@ def _changed_by(repo_root: Path, sha: str) -> list[str]:
     return (out or "").split()
 
 
-#: mark-implementation-reviewed's commit: chore(rm-<codename>): ...
+#: finish-this-task --delegated-mark-for-closure's commit: chore(rm-<codename>): ...
 MARK_SUBJECT = "mark implementation reviewed"
 
 
@@ -142,7 +150,7 @@ def _is_mark_stamp(repo_root: Path, sha: str, registry: str, codename: str) -> b
     """Whether ``sha`` is ``codename``'s own mark stamp.
 
     One parent, only the registry changed, and exactly the subject
-    ``mark-implementation-reviewed`` writes.
+    ``finish-this-task --delegated-mark-for-closure`` writes.
     """
     header = git_text(["log", "-1", "--format=%s%n%P", sha], repo_root) or ""
     subject, _, parents = header.partition("\n")
@@ -213,7 +221,7 @@ def reviewed_commit(
     """The newest commit on ``ref`` that changed more than ``roadmap/registry.yaml``.
 
     Claim bookkeeping — the registration commit, and the commit
-    ``mark-implementation-reviewed`` itself writes — touches only the registry.
+    ``finish-this-task --delegated-mark-for-closure`` itself writes — touches only the registry.
     Skipping those keeps a review bound to the implementation it read, so the
     gate's own commit does not turn every review stale. Falls back to the tip
     when nothing past ``base`` changed real files.
@@ -222,7 +230,7 @@ def reviewed_commit(
     are removed. For a codename in a standalone registry without a graph,
     the trailing run of that leaf's own mark stamps is dropped first and the
     rule applies to what is left, so the target is the
-    same before and after ``mark-implementation-reviewed`` even when nothing
+    same before and after ``finish-this-task --delegated-mark-for-closure`` even when nothing
     past registration changed real files (a leaf whose code lives only in
     sibling repositories). Dropping stamps down to ``base`` returns ``base``.
     """
@@ -412,9 +420,11 @@ def milestone_status(t: ReviewTarget, state: str) -> tuple[str, list[str]]:
     if state not in ("approved", "blocked", "escalated"):
         state = "awaiting_full_review"
     if state == "approved":
-        return state, [f"milestone full review met: specy-road mark-implementation-reviewed {t.node_id} sets it Complete"]
+        return state, [f"milestone full review met: specy-road finish-this-task --delegated-close {t.node_id} "
+                       "immediately closes the earned milestone"]
     return state, [f"milestone full review pending (policy.milestone_full_review): specy-road review packet {t.node_id}; "
-                   f"meeting the review policy releases the rollup with specy-road mark-implementation-reviewed {t.node_id}"]
+                   "once the review policy is met, immediately close the earned milestone with "
+                   f"specy-road finish-this-task --delegated-close {t.node_id}"]
 
 
 def milestone_packet_lines(t: ReviewTarget) -> list[str]:
@@ -423,8 +433,8 @@ def milestone_packet_lines(t: ReviewTarget) -> list[str]:
         return []
     ids = ", ".join(f"`{i}`" for i in t.leaf_ids) or "none"
     return [f"- **Milestone full review:** the combined change of its leaves ({ids}) from the first leaf's branch "
-            f"point to the integration tip (`policy.milestone_full_review`); once the review policy is met, close it with "
-            f"`specy-road mark-implementation-reviewed {t.node_id}`"]
+            f"point to the integration tip (`policy.milestone_full_review`); once the review policy is met, immediately close it with "
+            f"`specy-road finish-this-task --delegated-close {t.node_id}`"]
 
 
 def milestone_open_problem(t: ReviewTarget) -> str | None:
@@ -447,7 +457,7 @@ def milestone_packet_or_exit(t: ReviewTarget) -> None:
 
 
 def milestone_close_problem(repo_root: Path, t: ReviewTarget) -> str | None:
-    """Why ``mark-implementation-reviewed <MILESTONE_ID>`` must not write: open leaves, or the wrong checkout.
+    """Why ``finish-this-task --delegated-close <MILESTONE_ID>`` must not write: open leaves, or the wrong checkout.
 
     Closure commits to the checked-out branch, so that must be the integration
     branch with ``HEAD`` at the commit whose gate passed; a local branch behind

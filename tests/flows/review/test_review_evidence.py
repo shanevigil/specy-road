@@ -11,16 +11,20 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
+
+from specy_road import cli
+from specy_road.orchestration.records.decisions import committed_decisions
+from tests.support.extracted.grind_status import branch_with, claim, node
 
 from tests.support.review import commit_file, make_review_repo, review_text, git
 
-from specy_road.bundled_scripts import mark_implementation_reviewed, review_cli
+from specy_road.bundled_scripts import review_cli
 from specy_road.bundled_scripts import review_packet as rp
 from specy_road.orchestration_config import parse_orchestration_text
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate
 from specy_road.review_target import resolve_target
-from tests.support.same.exit_a673d831c5ea import exit_fn
 from tests.support.same.run_651387813ee4 import run
 
 ONE_AI = """version: 1
@@ -61,6 +65,42 @@ def test_status_lists_a_failing_verifier(tmp_path: Path, capsys) -> None:
     st = _status(repo, capsys)
     assert "READY-exec.md (executor-reported): verifier `false` exited 1" in st["problems"]
     assert not any("pytest" in p for p in st["problems"])
+
+    _gate(repo, _review(repo, verdict="pass"))
+    git(repo, "checkout", "-q", "dev")
+    options = ["--repo-root", str(repo), "--json"]
+    assert cli.run(["review", "status", "M1.1", *options]) == 1
+    scoped = json.loads(capsys.readouterr().out)
+    assert not scoped["groups"]
+    assert "READY-exec.md (executor-reported): verifier `false` exited 1" in scoped["nodes"][0]["problems"]
+
+
+@pytest.mark.parametrize("selection", [("M1.2",), ()], ids=["childless-milestone", "all-claims"])
+def test_only_the_outstanding_leaf_offer_can_be_published(tmp_path, capsys, selection):
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    git(repo, "checkout", "-q", "dev")
+    chunk = "roadmap/phases/M1.json"
+    graph = json.loads((repo / chunk).read_text())
+    graph["nodes"].append(node("M1.2", typ="milestone", status="In Progress"))
+    commit_file(repo, chunk, json.dumps(graph), "Add a childless milestone")
+    registry = "roadmap/registry.yaml"
+    claims = yaml.safe_load((repo / registry).read_text())
+    new_claim = claim("M1.2")
+    claims["entries"].append(new_claim)
+    commit_file(repo, registry, yaml.safe_dump(claims), "Claim M1.2")
+    branch_with(repo, new_claim["codename"], path="src/M1.2.py")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    git(repo, "rebase", "-q", "dev")
+    _ready(repo, FAILED)
+    _gate(repo, _review(repo, verdict="pass"))
+    git(repo, "checkout", "-q", "dev")
+    options = ["--repo-root", str(repo), "--json"]
+    cli.run(["review", "status", *selection, *options])
+    card, = json.loads(capsys.readouterr().out)["groups"]
+    assert [item["material"]["node"] for item in card["request"]["items"]] == ["M1.2"]
+    assert cli.run([*card["argv"][1:], "--quote", "I approve", "--session", "turn 1"]) == 0
+    receipt, = committed_decisions(repo, "dev")["entries"]
+    assert receipt["node"] == "M1.2" and receipt["approval"]["request_digest"] == card["request_digest"]
 
 
 def test_status_lists_missing_verifier_evidence(tmp_path: Path, capsys) -> None:
@@ -190,8 +230,8 @@ def test_review_record_refuses_an_approval_without_a_rerun(
     notes.write_text(_review(repo, verdict=verdict, command_evidence=[execution]))
     assert run(*args) == 0
     assert _status(repo, capsys)["policy_met"]
-    assert exit_fn(mark_implementation_reviewed.main,
-                   ["--yes", "--allow-missing-summary", "--repo-root", str(repo)]) == 0
+    assert cli.run(["finish-this-task", "--delegated-mark-for-closure",
+                    "--allow-missing-summary", "--repo-root", str(repo)]) == 0
 
 
 def test_validate_checks_the_reruns_key_type() -> None:
@@ -467,7 +507,7 @@ def test_one_block_has_the_same_digest_for_mark_status_and_pm(tmp_path, monkeypa
     args = ["--allow-missing-summary", "--repo-root", str(project.leaf), "--expect", digest]
     assert exit_fn(mark_implementation_reviewed.main, args) == 0
     command, = (line for line in capsys.readouterr().out.splitlines()
-                if line.startswith("specy-road mark-implementation-reviewed "))
+                if line.startswith("specy-road approve-implementation "))
     words = shlex.split(command)
     assert words[words.index("--expect") + 1] == digest
 

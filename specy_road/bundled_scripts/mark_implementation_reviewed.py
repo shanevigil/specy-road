@@ -23,7 +23,7 @@ import sys
 from contextlib import contextmanager, redirect_stderr
 from pathlib import Path
 
-from specy_road.cli import run as run_command
+from specy_road.cli import run as run_command, warn_renamed
 from specy_road.cli_entry import run_reporting
 from specy_road.clock import utc_now_iso
 from specy_road.errors import SpecyError
@@ -53,7 +53,7 @@ from specy_road.review_override import (
 )
 from specy_road.review_tally import tally_trailers
 from specy_road.review_target import (
-    full_sha, is_mark_stamp, is_milestone, milestone_close_problem, resolve_target_or_exit,
+    full_sha, is_mark_stamp, is_milestone, milestone_close_problem, resolve_target_or_exit, review_target_nodes,
 )
 from specy_road import safe_write
 from specy_road.review_files import HUMAN, project_of, review_path, reviews_dir
@@ -64,6 +64,16 @@ from specy_road.generated_files import GENERATED_COMMITTED, unstageable_generate
 from specy_road.registry_yaml import registry_path, write_registry
 from specy_road.runtime_paths import add_repo_root_arg, project_prefix, resolve_repo_root
 from specy_road.repo_ops import assert_working_tree_clean, current_branch
+
+
+DELEGATED_SUCCESS = "gate met under the review policy; no person approved"
+DELEGATED_HELP = (
+    "Uses the review policy the person set. It records no decision by a person; a chat reply is never a "
+    "delegation. Record a chat approval with approve-implementation --quote. Workers and reviewers never "
+    "run this switch."
+)
+LEAF_MARK = "finish-this-task --delegated-mark-for-closure"
+OLD_MARK = "mark-implementation-reviewed"
 
 
 def _summary_path(root: Path, node_id: str) -> Path:
@@ -140,8 +150,8 @@ def _load_summary_text(
         file=sys.stderr,
     )
     print(
-        "  Create this file (see docs/dev-workflow.md) or use "
-        "--allow-missing-summary for emergencies.",
+        "  Create this file (see docs/dev-workflow.md) or use --allow-missing-summary for emergencies."
+        if args.operation != "approve-implementation" else "  Create the implementation summary before approval.",
         file=sys.stderr,
     )
     raise SystemExit(1)
@@ -165,8 +175,10 @@ def _accept_stamp(args: argparse.Namespace, walkthrough: str | None) -> bool:
         return _run_interactive_menu(walkthrough)
     if args.yes:
         return True
+    remedy = (f"finish-this-task --delegated-close {shlex.quote(args.node_id)} to close the earned milestone immediately"
+              if args.node_id else f"{LEAF_MARK} to stamp the passing gate without the interactive menu")
     print(
-        "error: not a TTY — pass --yes to stamp the passing gate without the interactive menu.",
+        f"error: not a TTY — run specy-road {remedy}.",
         file=sys.stderr,
     )
     raise SystemExit(1)
@@ -228,7 +240,7 @@ def _show_decision(root: Path, node: dict, gate: GateResult, branch: str) -> Non
                 for entry, why in reviewer_reasons(root, node, gate, branch) if why is None]
     print("Eligible agent reviewers:", ", ".join(eligible) or "none")
     print(*settle_lines(root, gate, blocks_to_settle(root, gate, gate.commit)), sep="\n")
-    print(shlex.join(["specy-road", "mark-implementation-reviewed", "--repo-root", str(root.resolve()),
+    print(shlex.join(["specy-road", "approve-implementation", "--repo-root", str(root.resolve()),
                       "--expect", gate.settlement_digest]))
 
 
@@ -253,11 +265,11 @@ def _read_reason(root: Path, node: dict, gate: GateResult, walkthrough: str | No
 
 
 def _record_over_block(
-    root: Path, node: dict, gate: GateResult, ref: str, reason: str, branch: str, provenance: list
+    root: Path, node: dict, gate: GateResult, ref: str, reason: str, branch: str, provenance: list, operation: str
 ) -> GateResult:
     """Publish the settlement on integration and return the independently evaluated gate."""
     rec = record_over_block(root, node, gate, ref, reason, branch,
-                            session=f"mark-implementation-reviewed {utc_now_iso()}", provenance=provenance)
+                            session=f"{operation} {utc_now_iso()}", provenance=provenance)
     landed = rec.landed
     if landed.error or landed.entry is None:
         remedy = shlex.join(["specy-road", "review", "status", node["id"], "--repo-root", str(root.resolve())])
@@ -288,7 +300,7 @@ def _leaf_lock(root: Path, node_id: str):
 
 def _decide_leaf(
     root: Path, node: dict, gate: GateResult, branch: str, expect: str | None, walkthrough: str | None,
-    provenance: list,
+    provenance: list, operation: str,
 ) -> tuple[GateResult | None, str | None]:
     """Return the re-evaluated gate or the outstanding reason a decision cannot settle it."""
     with _leaf_lock(root, node["id"]):
@@ -308,7 +320,7 @@ def _decide_leaf(
         raise SystemExit(0)
     with _leaf_lock(root, node["id"]):
         assert_working_tree_clean(root, except_work=True)
-        return _record_over_block(root, node, gate, ref, reason, branch, provenance), None
+        return _record_over_block(root, node, gate, ref, reason, branch, provenance, operation), None
 
 
 def _refuse_unmet(args: argparse.Namespace, node: dict, gate: GateResult, block_branch: str | None,
@@ -322,13 +334,16 @@ def _refuse_unmet(args: argparse.Namespace, node: dict, gate: GateResult, block_
         "--verdict pass|block --file <notes.md>",
         file=sys.stderr,
     )
-    if args.yes:
-        print("  --yes only stamps a gate satisfied by agent reviews or a published decision.", file=sys.stderr)
+    if args.operation == "delegated" and args.node_id:
+        print("  --delegated-close closes a milestone only after its full review gate is met.", file=sys.stderr)
+    elif args.yes:
+        switch = "--yes" if args.operation == OLD_MARK else "--delegated-mark-for-closure"
+        print(f"  {switch} only stamps a gate satisfied by agent reviews or a published decision.", file=sys.stderr)
     if block_branch:
         print(f"  Inspect the current decision and its command with specy-road review status {node['id']}. "
-              f"For a direct decision run mark-implementation-reviewed in the {block_branch} checkout. "
+              f"For a direct decision run specy-road approve-implementation in the {block_branch} checkout. "
               f"To record the displayed offer, set DIGEST, QUOTE and LOCATOR and run: "
-              f'specy-road review operator-decision {shlex.quote(node["id"])} --decision approve '
+              f'specy-road approve-implementation {shlex.quote(node["id"])} '
               '--expect "$DIGEST" --quote "$QUOTE" --session "$LOCATOR"',
               file=sys.stderr)
     if withheld:
@@ -359,6 +374,8 @@ def _gate_or_decision(
     )
     _print_gate(gate)
     if gate.passed:
+        if args.operation == "approve-implementation":
+            raise SpecyError(f"the gate already passes; run specy-road {LEAF_MARK} in the claimed checkout.", 1)
         if args.expect is not None and not any(d.get("request_digest") == args.expect for d in gate.settlements):
             print("error: the request digest differs; inspect the current gate", file=sys.stderr)
             raise SystemExit(1)
@@ -372,8 +389,10 @@ def _gate_or_decision(
         print(f"error: an operator decision here is a person's own: {agent}", file=sys.stderr)
         interactive = False
     withheld = None
+    if args.operation == "approve-implementation" and not sys.stdin.isatty():
+        withheld = "a direct decision requires a person's interactive terminal"
     if interactive and branch:
-        decided, withheld = _decide_leaf(root, node, gate, branch, args.expect, walkthrough, provenance or [])
+        decided, withheld = _decide_leaf(root, node, gate, branch, args.expect, walkthrough, provenance or [], args.operation)
         if decided is not None:
             return decided
     _refuse_unmet(args, node, gate, branch, withheld)
@@ -419,15 +438,24 @@ def _close_milestone(root: Path, args: argparse.Namespace, node_id: str) -> None
     """Pass the milestone's gate at the integration tip, then commit its Complete status."""
     from specy_road.roadmap_load import compute_rollup_status, load_roadmap
 
-    nodes = load_roadmap(root)["nodes"]
+    if args.operation == OLD_MARK:
+        _require_enabled_gate(root)  # legacy no-op precedes even target resolution
+        nodes = load_roadmap(root)["nodes"]
+    else:
+        nodes = review_target_nodes(root)
     node = next((n for n in nodes if n.get("id") == node_id), None)
     if node is None:
         print(f"error: unknown node id: {node_id}", file=sys.stderr)
         raise SystemExit(1)
     if not is_milestone(nodes, node_id):
+        if args.operation == "delegated":
+            raise SpecyError(f"{node_id} is a leaf; run specy-road {LEAF_MARK} without an ID in its claimed "
+                            "checkout, followed by specy-road finish-this-task.", 1)
         print(f"error: {node_id} is not a milestone (no leaf children); a leaf is marked reviewed from its "
               "feature branch, without a node id.", file=sys.stderr)
         raise SystemExit(1)
+    if args.operation == "delegated":
+        _require_enabled_gate(root)
     leaf_rollup = compute_rollup_status(nodes).get(node_id)
     if leaf_rollup != "Complete":
         print(f"error: {node_id} still has unfinished leaves ({leaf_rollup}); its full review "
@@ -474,21 +502,106 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _mark(argv: list[str] | None) -> None:
-    args = build_parser().parse_args(argv if argv is not None else sys.argv[1:])
+    parser = build_parser()
+    arguments = sys.argv[1:] if argv is None else argv
+    try:
+        args = parser.parse_args(arguments)
+    except SystemExit:
+        _warn_mark(argparse.Namespace(node_id=None, yes="--yes" in arguments,
+                                      recorded_batch="" if "--recorded-batch" in arguments else None))
+        raise
+    args.operation = OLD_MARK
+    _warn_mark(args)
     if args.sign_key is not None and args.recorded_batch is None:
         print("error: mark --sign-key is deprecated. File an eligible agent’s signed evidence with "
               "specy-road review record --sign-key PATH.", file=sys.stderr)
         raise SystemExit(1)
     if args.expect is not None and (args.yes or args.node_id):
         build_parser().error("--expect applies to a direct leaf decision only")
-    root = resolve_repo_root(args)
     if args.recorded_batch is not None:
         if (not args.yes or args.node_id or args.expect is not None or args.sign_key is not None
                 or not re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", args.recorded_batch)):
-            build_parser().error("--recorded-batch requires --yes and a full commit OID, without a node or --expect")
-        _stamp_recorded_batch(root, args)
-        return
+            parser.error("--recorded-batch requires --yes and a full commit OID, without a node or --expect")
+    _run_mark(args)
 
+
+def _warn_mark(args: argparse.Namespace) -> None:
+    """Identify the legacy act without printing any supplied free text."""
+    old = OLD_MARK
+    milestone = args.node_id if args.node_id and re.fullmatch(r"M[0-9]+(?:\.[0-9]+)*", args.node_id) else "MILESTONE_ID"
+    if args.node_id:
+        old += " " + milestone
+    if args.yes:
+        old += " --yes"
+    if args.recorded_batch is not None:
+        warn_renamed(old + " --recorded-batch FULL_OID", LEAF_MARK + " --recorded-batch FULL_OID")
+    elif args.node_id:
+        warn_renamed(old, f"finish-this-task --delegated-close {milestone}",
+                     detail="" if args.yes else "The replacement closes immediately; quitting the old menu writes nothing.")
+    elif args.yes:
+        warn_renamed(old, LEAF_MARK)
+    else:
+        warn_renamed(old, "review status", detail="Use approve-implementation for a person's decision or "
+                     f"{LEAF_MARK} for an earned mark; quitting the old menu writes nothing.")
+
+
+def approve_claimed(args: argparse.Namespace) -> None:
+    """Show the claimed leaf's offer, publish its confirmation and attempt its stamp."""
+    args.operation = "approve-implementation"
+    args.yes = args.allow_missing_summary = False
+    args.node_id = args.recorded_batch = None
+    _run_mark(args)
+
+
+def add_delegated_args(parser: argparse.ArgumentParser) -> None:
+    """Add the mutually exclusive, non-landing finish operations."""
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--delegated-mark-for-closure", action="store_true",
+                       help="Mark the claimed leaf or a recorded batch for closure. " + DELEGATED_HELP)
+    modes.add_argument("--delegated-close", metavar="MILESTONE_ID",
+                       help="Close an earned milestone immediately. " + DELEGATED_HELP)
+    parser.add_argument("--recorded-batch", metavar="FULL_OID",
+                        help="With --delegated-mark-for-closure, stamp the published group.")
+    parser.add_argument("--allow-missing-summary", action="store_true",
+                        help="Allow delegated leaf or batch marking without an implementation summary (warns).")
+    parser.add_argument("node_id", nargs="?", help=argparse.SUPPRESS)
+
+
+def dispatch_finish_review(args: argparse.Namespace, argv: list[str]) -> bool:
+    """Handle delegated operations before ordinary finish acquires its landing lock."""
+    if not (args.delegated_mark_for_closure or args.delegated_close is not None or args.node_id is not None
+            or args.recorded_batch is not None or args.allow_missing_summary):
+        return False
+    # Parsing the delegated grammar alone rejects explicitly supplied finish options,
+    # including values equal to ordinary finish defaults and accepted option abbreviations.
+    parser = argparse.ArgumentParser(prog="specy-road finish-this-task")
+    add_delegated_args(parser)
+    add_repo_root_arg(parser)
+    parser.parse_args(argv)
+    if args.recorded_batch is not None and (
+        not args.delegated_mark_for_closure or args.node_id
+        or not re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", args.recorded_batch)
+    ):
+        parser.error("--recorded-batch requires --delegated-mark-for-closure and a full commit OID, without a node")
+    if args.allow_missing_summary and not args.delegated_mark_for_closure:
+        parser.error("--allow-missing-summary requires --delegated-mark-for-closure")
+    if args.node_id is not None:
+        if is_milestone(review_target_nodes(resolve_repo_root(args)), args.node_id):
+            raise SpecyError(f"specy-road finish-this-task --delegated-close {shlex.quote(args.node_id)} "
+                            "immediately closes the earned milestone.", 1)
+        parser.error("mark a leaf without a positional ID in its claimed checkout")
+    if args.delegated_close is not None and not args.delegated_close.strip():
+        parser.error("--delegated-close requires a milestone ID")
+    args.operation = "delegated"
+    args.yes = True
+    args.expect = None
+    args.node_id = args.delegated_close
+    _run_mark(args)
+    return True
+
+
+def _require_enabled_gate(root: Path) -> None:
+    """Report the disabled-gate no-op before performing a review operation."""
     if not review_required(root):
         print(
             "require_implementation_review_before_finish is not enabled in roadmap/git-workflow.yaml, "
@@ -501,10 +614,20 @@ def _mark(argv: list[str] | None) -> None:
         )
         raise SystemExit(0)
 
-    if args.node_id:
-        _close_milestone(root, args, args.node_id)
+
+def _run_mark(args: argparse.Namespace) -> None:
+    root = resolve_repo_root(args)
+    if args.recorded_batch is not None:
+        _stamp_recorded_batch(root, args)
         return
 
+    if args.node_id:
+        _close_milestone(root, args, args.node_id)
+        if args.operation == "delegated":
+            print(DELEGATED_SUCCESS)
+        return
+
+    _require_enabled_gate(root)
     branch = current_branch(root)
     if not branch.startswith("feature/rm-"):
         print(
@@ -537,6 +660,8 @@ def _mark(argv: list[str] | None) -> None:
 
     with _leaf_lock(root, node_id):
         _stamp_leaf(root, node_id, branch)
+    if args.operation == "delegated":
+        print(DELEGATED_SUCCESS)
 
 
 def _published_members(root: Path, oid: str) -> list[dict]:
@@ -636,8 +761,10 @@ def _stamp_recorded_batch(root: Path, args: argparse.Namespace) -> None:
         else:
             sys.stderr.write(diagnostics.getvalue())
         print(f"{entry['node']}: {status}")
+        if args.operation == "delegated" and not status.startswith("pending:"):
+            print(DELEGATED_SUCCESS)
     if pending:
-        command = ["specy-road", "mark-implementation-reviewed", "--yes", "--recorded-batch", oid,
+        command = ["specy-road", "finish-this-task", "--delegated-mark-for-closure", "--recorded-batch", oid,
                    "--repo-root", str(root.resolve())]
         if args.allow_missing_summary:
             command.append("--allow-missing-summary")
@@ -699,7 +826,7 @@ def _stamp_leaf(root: Path, node_id: str, branch: str, *, member: dict | None = 
         rel = registry_path(root).relative_to(root).as_posix()
         print(f"error: the operator decision is recorded ({'; '.join(gate.accepted)}), but the registry commit "
               f"failed. To finish: restore {rel} (`git restore --staged --worktree {rel}`), then re-run "
-              "`specy-road mark-implementation-reviewed --yes`.", file=sys.stderr)
+              f"`specy-road {LEAF_MARK}`.", file=sys.stderr)
         raise SystemExit(1) from None
 
     return "stamped"

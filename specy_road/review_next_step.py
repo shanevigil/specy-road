@@ -41,7 +41,7 @@ class Facts:
     blocked: bool                 # a counted review blocks at the commit under review
     rca: str                      # NO_RCA | NON_DEFER | DEFER_UNAPPLIED | DEFER_APPLIED
     record: ReviewFile | None     # the covering RCA record
-    refused: str | None           # why `review defer` would refuse the covering record (DEFER_UNAPPLIED)
+    refused: str | None           # why `decisions accept-deferral` would refuse the covering record (DEFER_UNAPPLIED)
     analyst: str | None           # an available rostered reviewer that neither implemented nor reviewed it
     executor: str | None          # the latest READY's agent, when an available rostered executor
     reviewer: str | None          # an available reviewer that blocked the latest round
@@ -104,10 +104,10 @@ STATES: list[State] = [
                               "that neither implemented nor reviewed the leaf can write one",
                            "make an independent reviewer available, or stop the loop by hand")),
     State("spent_defer_unapplied", lambda f: f.rca == DEFER_UNAPPLIED and f.refused is None,
-          lambda f: Step("command", f"specy-road review defer {f.node_id} --rca {shlex.quote(str(f.record.path))}",
+          lambda f: Step("command", f"specy-road decisions accept-deferral {f.node_id} --rca {shlex.quote(str(f.record.path))}",
                          _rca_why(f))),
     State("spent_defer_refused", lambda f: f.rca == DEFER_UNAPPLIED,
-          lambda f: _human(f, f"{_rca_why(f)}; `review defer` would refuse it: {' '.join(f.refused.split())}",
+          lambda f: _human(f, f"{_rca_why(f)}; `decisions accept-deferral` would refuse it: {' '.join(f.refused.split())}",
                            "decide what the leaf does with these findings")),
     State("spent_defer_applied", lambda f: f.rca == DEFER_APPLIED and f.executor is not None,
           lambda f: _executor(f, f"{f.record.path.name} is applied; {_SPENT}, so the blocks it did not defer are "

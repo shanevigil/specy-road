@@ -166,6 +166,8 @@ def test_executor_prompt_has_precondition_boundary_rules_and_brief(tmp_path: Pat
     headless = ("In a headless turn (`worker delegate`, `worker message`, a grind) no person can answer a question "
                 "tool: open questions go in the implementation summary under a heading marking them unanswered, "
                 "and the summary never says a person was asked.")
+    assert "Delegated workers and reviewers never run `finish-this-task`, including either delegated switch." in text
+    assert "A worker assignment grants no authority to approve, mark or close." in text
     assert text.count(headless) == 1   # executor_preamble, so every executor prompt carries it once
 
 

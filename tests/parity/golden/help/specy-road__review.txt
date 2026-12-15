@@ -2,13 +2,13 @@ $ specy-road review --help
 exit: 0
 --- stdout ---
 usage: specy-road review [-h]
-                         {status,packet,record,list,check-pre-existing,red-green,delegate,usage,defer,accept-policy,operator-decision}
+                         {status,packet,record,list,check-pre-existing,red-green,delegate,usage}
                          ...
 
 positional arguments:
-  {status,packet,record,list,check-pre-existing,red-green,delegate,usage,defer,accept-policy,operator-decision}
+  {status,packet,record,list,check-pre-existing,red-green,delegate,usage}
     status              Report hand-offs, review records (verdict, commit, family), and whether
-                        review policy is met; reads only
+                        review policy is met; display grouped operator commands without writing
     packet              Write work/reviews/<NODE_ID>/PACKET.md, the verification packet reviewers
                         read
     record              Validate a reviewer's notes and file them as a review record
@@ -18,12 +18,6 @@ positional arguments:
     red-green           Run the tests a leaf adds or changes at its merge base and at head
     delegate            Run a rostered reviewer on its harness and wait for its record
     usage               Tokens and cost per delegated reviewer run, and their total
-    defer               Human-only: apply an RCA's defer_findings record (follow-up leaf, decision
-                        entry, gate marker)
-    accept-policy       Human-only: accept a review policy change made on the integration branch
-                        since the leaf was claimed
-    operator-decision   Coordinator: publish the operator's decision for the commit under review,
-                        or accept with limits under a standing rule
 
 options:
   -h, --help            show this help message and exit

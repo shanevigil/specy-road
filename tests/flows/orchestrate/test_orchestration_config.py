@@ -230,7 +230,7 @@ def test_hand_filed_policy_in_validate_and_plan(tmp_path: Path, key: str | None)
     expected = ("notice: roadmap/orchestration.yaml uses policy.count_human_filed_reviews, read until "
                 "the release after 0.3.1; rename it policy.count_unsigned_hand_filed_evidence once every "
                 "checkout runs this specy-road (a committed rename is a review-policy change: claimed "
-                "leaves need review accept-policy).")
+                "leaves need decisions accept-policy).")
     assert notices == ([expected] if key == "count_human_filed_reviews" else [])
     assert "None" not in checked.stdout.splitlines()
     plan = run_cli(["orchestrate", "plan", "--json"], cwd=tmp_path)
@@ -268,7 +268,7 @@ def milestone_close_outcome(root: Path) -> tuple:
     info = json.loads(run_cli(["review", "status", "M2", "--json"], cwd=root).stdout)["nodes"][0]
     person = next((row for row in info["reviewer_eligibility"] if row["model"] == "human"), None)
 
-    mark = run_cli(["mark-implementation-reviewed", "M2", "--yes"], cwd=root)
+    mark = run_cli(["finish-this-task", "--delegated-close", "M2"], cwd=root)
     status = next(n["status"] for n in load_roadmap(root)["nodes"] if n["id"] == "M2")
     files = sorted(p.name for p in (root / "work/reviews/M2").glob("*"))
     assert (mark.returncode, status, files) == (1, "Not Started", [])

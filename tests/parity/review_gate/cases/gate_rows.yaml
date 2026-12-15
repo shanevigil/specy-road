@@ -2,7 +2,7 @@
 #
 # Each row builds the claimed leaf of tests.support.review.make_review_repo (M1.1 on feature/rm-thing,
 # acceptance A1 and A2, touch zone src), runs its steps in order, then evaluates the gate the way
-# finish-this-task, mark-implementation-reviewed, `handoff status` and `review list` do:
+# finish-this-task, approve-implementation, `handoff status` and `review list` do:
 # resolve_target(repo, "M1.1", "HEAD"), then evaluate_gate(..., branch=<the registry branch>).
 # `expect` holds `passed`, the approval count and the number of problems; `says` asserts a problem sentence
 # only where a test at pickup asserts it (the value names that test).
@@ -288,12 +288,17 @@ rows:
     policy: {reviewers_required: 2}
     steps: [{operator: {}}, {commit: {path: src/moved.py}}, {replay_moved_decision: {}}]
     expect: {passed: false, approvals: 0, problems: 1, required: 2}
+  - id: delegated-mark-earned-from-agent-review
+    branch: shortfall_settled
+    roster: agent
+    steps: [{review: {model: opus}}, {mark: {}}]
+    expect: {passed: true, approvals: 1, problems: 0, settlements: 0}
   - id: operator-decision-carries-across-the-registry-stamp
     branch: shortfall_settled
     roster: team
     policy: {reviewers_required: 2}
     steps: [{operator: {}}, {mark: {}}, {merge_integration: {}}]
-    expect: {passed: true, approvals: 0, problems: 0, required: 2}
+    expect: {passed: true, approvals: 0, problems: 0, required: 2, settlements: 1}
   - id: published-operator-decision-under-signed-reviews
     branch: shortfall_settled
     roster: human

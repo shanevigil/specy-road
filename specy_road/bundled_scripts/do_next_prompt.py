@@ -293,13 +293,13 @@ def finish_instruction_lines(
                 "`blocked_on` naming the criterion instead of making that change. Reviewers read "
                 f"`specy-road review packet {node_id}` and file verdicts with "
                 "`specy-road review record` (from `work/review-record.template.md`); "
-                "then the developer runs "
-                "`specy-road mark-implementation-reviewed` and "
+                "then, when the gate passes, the coordinator or a person runs "
+                "`specy-road finish-this-task --delegated-mark-for-closure` and "
                 "`specy-road finish-this-task`."
             ),
             (
                 "**Do not** review your own work, and do not run "
-                "`mark-implementation-reviewed` or `finish-this-task` yourself — "
+                "`finish-this-task` yourself, including either delegated switch — "
                 "the review gate needs a recorded review of your final commit."
             ),
         ]

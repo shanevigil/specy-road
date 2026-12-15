@@ -25,6 +25,7 @@ from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate
 from specy_road.review_override import block_item, shortfall_text
+from specy_road import cli
 from specy_road.review_policy_pin import pinned_message
 from tests.support.same.head_efa27b25c0a5 import head as head_fn
 from tests.support.extracted.review_override import ROSTER, STRONG, rebind
@@ -385,19 +386,22 @@ def _coordinator_repo(tmp_path: Path) -> Path:
 
 
 def _coordinate(repo: Path, rule: str = "R1", rcas=("sol", "gem"), aligns=("sonnet", "grok"),
-                limits=tuple(LIMITS)) -> int:
+                limits=tuple(LIMITS), canonical=False) -> int:
     args = ["--rule", rule]
     args += [x for m in rcas for x in ("--rca", _evidence(repo, "rca", m))]
     args += [x for m in aligns for x in ("--alignment", _evidence(repo, "alignment", m))]
     args += [x for lim in limits for x in ("--limit", lim)]
+    if canonical:
+        return cli.run(["decisions", "apply-rule", "M1.1", *args, "--session", "chat-7", "--repo-root", str(repo)])
     return _decide(repo, *args, quote=None, decision="accept-with-limits")
 
 
 @pytest.mark.slow
-def test_the_coordinator_form_accepts_with_limits_under_a_standing_rule(tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize("canonical", [False, True])
+def test_the_coordinator_form_accepts_with_limits_under_a_standing_rule(tmp_path: Path, capsys, canonical) -> None:
     repo = _coordinator_repo(tmp_path)
     head = head_fn(repo)
-    assert _coordinate(repo) == 0
+    assert _coordinate(repo, canonical=canonical) == 0
     entry = next(e for e in _ledger(repo) if e["kind"] == "decision")
     assert entry["decided_by"] == "coordinator"
     for part in ("under rule R1 by coordinator", f"for commit {head},", block_item("opus", head, FINDINGS),
@@ -842,7 +846,7 @@ def test_not_interactive_never_approves_over_the_block(tmp_path: Path, monkeypat
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     assert _mark(lay.run, *(["--yes"] if yes else [])) == 1
     err = capsys.readouterr().err
-    assert "the review gate is not met" in err and "mark-implementation-reviewed in the feature/rm-thing checkout" in err
+    assert "the review gate is not met" in err and "approve-implementation in the feature/rm-thing checkout" in err
     assert "specy-road review status M1.1" in err
     assert '--expect "$DIGEST" --quote "$QUOTE" --session "$LOCATOR"' in err
     assert lay.snapshot() == before
@@ -940,7 +944,7 @@ def test_a_refused_registry_commit_keeps_the_decision_and_says_how_to_finish(tmp
     reg = yaml.safe_load((lay.run / "roadmap" / "registry.yaml").read_text())["entries"][0]
     assert reg["implementation_review"] == "approved"
     assert "operator decision is recorded" in err and "registry commit failed" in err
-    assert "restore roadmap/registry.yaml" in err and "mark-implementation-reviewed --yes" in err
+    assert "restore roadmap/registry.yaml" in err and "finish-this-task --delegated-mark-for-closure" in err
 
 
 def test_a_milestone_full_review_block_is_unchanged(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -958,3 +962,38 @@ def test_a_milestone_full_review_block_is_unchanged(tmp_path: Path, monkeypatch,
     captured = capsys.readouterr()
     assert seen == [] and "opus blocks this commit" in captured.out
     assert "review operator-decision" not in captured.err and "--expect" not in captured.out
+
+
+@pytest.mark.parametrize("ids", [("M1.1",), ("M1.1", "M1.2")])
+@pytest.mark.parametrize("quoted", [False, True])
+def test_personal_limits_preserve_the_displayed_selection(tmp_path, capsys, monkeypatch, ids, quoted):
+    from tests.support.extracted.grind_status import branch_with, claim, commit, make_repo, node
+
+    repo = make_repo(tmp_path, [node(i, status="In Progress") for i in ids], entries=tuple(map(claim, ids)))
+    git(repo, "config", "user.name", "Test")
+    git(repo, "config", "user.email", "test@example.com")
+    shutil.copytree(REPO / "specy_road/templates/project/schemas", repo / "schemas")
+    commit_file(repo, "roadmap/orchestration.yaml", ROSTER, "policy")
+    commit(repo, "schemas")
+    for leaf in ids:
+        branch_with(repo, claim(leaf)["codename"], path=f"src/{leaf}.py")
+    root = ["--repo-root", str(repo)]
+    before = head_fn(repo)
+    cli.run(["review", "status", *ids, "--decision", "accept-with-limits", "--json", *root])
+    card, = json.loads(capsys.readouterr().out)["groups"]
+    assert not card.get("argv") and card["request_digest"] in " ".join(card["lines"])
+    binding = ["--expect", card["request_digest"], *root]
+    words = "Accept this limit"
+    quote = ["--quote", words, "--session", "turn 7"] if quoted else []
+    monkeypatch.setattr("sys.stdin.isatty", lambda: not quoted)
+    monkeypatch.setattr("builtins.input", lambda _: "accept " + words)
+    legacy = ["review", "operator-decision", *ids, "--decision", "accept-with-limits", *binding, *quote]
+    result = cli.run(["approve-implementation", *ids, "--with-limits", *binding, *quote])
+    if not quoted or len(ids) > 1:
+        assert result == 2 and "review status" in capsys.readouterr().err and head_fn(repo) == before
+    else:
+        assert result == 0
+    assert cli.run(legacy) == 0 and git(repo, "rev-parse", "dev^") == before
+    assert {entry["node"] for entry in _ledger(repo)} == set(ids)
+    assert all(entry["approval"]["quote"] == words for entry in _ledger(repo))
+    assert cli.run(legacy) == 0 and git(repo, "rev-parse", "dev^") == before

@@ -108,18 +108,18 @@ def applicable_record(root: Path, node_id: str, rca_arg: str) -> tuple[Any, str 
     return rca, None
 
 
-def _not_a_person(root: Path) -> str | None:
+def _not_a_person(root: Path, command: str) -> str | None:
     """Why this run is not a person at their own interactive terminal, else ``None``."""
     if not sys.stdin.isatty():
-        return ("review defer is human-only: run it yourself in an interactive terminal. An "
+        return (f"{command} is human-only: run it yourself in an interactive terminal. An "
                 "agent or unattended run may not apply a deferral, and there is no --yes.")
     why = direct_person_refusal(root)
-    return f"review defer is human-only: {why}; nothing was written" if why else None
+    return f"{command} is human-only: {why}; nothing was written" if why else None
 
 
 def cmd_review_defer(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
-    if why := _not_a_person(root):
+    if why := _not_a_person(root, ns.command):
         return _fail(why)
     try:
         return _confirm(root, ns)
@@ -198,7 +198,7 @@ def _deferral_card(root, approval, rca, ev, ref):
         lines.append(f"Alternative: {KEEP_EFFECT}. Press Enter to cancel.")
     digest = approval["request_digest"]
     lines.append(f"Destination: {ref}\nRequest: {digest}")
-    command = ["specy-road", "review", "defer", node_id, "--rca", rca.path.name,
+    command = ["specy-road", "decisions", "accept-deferral", node_id, "--rca", rca.path.name,
                "--repo-root", str(root.resolve()), "--expect", digest]
     return {"request": approval["request"], "request_digest": digest, "argv": command,
             "lines": [*lines, shlex.join(command)]}
@@ -244,7 +244,7 @@ def _confirm(root: Path, ns: argparse.Namespace) -> int:
         return 0
 
     def write(project):
-        if why := _not_a_person(root):
+        if why := _not_a_person(root, ns.command):
             raise ValueError(why)
         if recorder(root) != who:
             raise ValueError("caller identity changed during confirmation")
@@ -293,11 +293,11 @@ def _record(root: Path, node_id: str, rca: Any, ids: dict,
     return closed
 
 
-def add_parser(rsub: Any) -> None:
-    sp = rsub.add_parser("defer", help="Human-only: apply an RCA's defer_findings record "
-                                       "(publish the decision and follow-ups on integration)")
+def add_parser(rsub: Any, *, name: str = "defer") -> None:
+    about = "Human-only: apply an RCA's defer_findings record (publish the decision and follow-ups on integration)"
+    sp = rsub.add_parser(name, **({"help": about} if name != "defer" else {}))
     sp.add_argument("node_id")
     sp.add_argument("--rca", required=True, help="The RCA-<round>.md record to apply")
     sp.add_argument("--expect", help="Require the displayed deferral request digest")
     add_repo_root_arg(sp)
-    sp.set_defaults(func=cmd_review_defer)
+    sp.set_defaults(func=cmd_review_defer, command="review defer" if name == "defer" else "decisions accept-deferral")

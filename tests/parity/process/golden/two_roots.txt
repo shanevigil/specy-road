@@ -63,4 +63,4 @@ error: the review gate is not met, so the implementation cannot be marked review
   Reviewers read: specy-road review packet M1.1
   Record each review: specy-road review record M1.1 --model <id> --verdict pass|block --file <notes.md>
   --yes only stamps a gate satisfied by agent reviews or a published decision.
-  Inspect the current decision and its command with specy-road review status M1.1. For a direct decision run mark-implementation-reviewed in the feature/rm-thing checkout. To record the displayed offer, set DIGEST, QUOTE and LOCATOR and run: specy-road review operator-decision M1.1 --decision approve --expect "$DIGEST" --quote "$QUOTE" --session "$LOCATOR"
+  Inspect the current decision and its command with specy-road review status M1.1. For a direct decision run specy-road approve-implementation in the feature/rm-thing checkout. To record the displayed offer, set DIGEST, QUOTE and LOCATOR and run: specy-road approve-implementation M1.1 --expect "$DIGEST" --quote "$QUOTE" --session "$LOCATOR"

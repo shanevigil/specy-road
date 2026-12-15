@@ -1,7 +1,8 @@
 $ specy-road mark-implementation-reviewed --help
 exit: 0
 --- stdout ---
-usage: specy-road mark-implementation-reviewed [-h] [--yes] [--sign-key PATH] [--expect HASH]
+usage: specy-road mark-implementation-reviewed [-h] [--yes] [--sign-key PATH]
+                                               [--recorded-batch FULL_OID] [--expect HASH]
                                                [--allow-missing-summary] [--repo-root DIR]
                                                [node_id]
 
@@ -19,6 +20,9 @@ options:
   --yes                 Never prompt: stamp only when agent reviews or published decisions already
                         satisfy roadmap/orchestration.yaml.
   --sign-key PATH       Deprecated. Sign an agent review with review record --sign-key PATH.
+  --recorded-batch FULL_OID
+                        With --yes, stamp each checked-out claim in this published leaf decision
+                        group.
   --expect HASH         Require this exact leaf decision offer.
   --allow-missing-summary
                         Allow stamping when the implementation summary file is missing (loud
@@ -27,3 +31,4 @@ options:
                         .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git
                         root, else the current directory).
 --- stderr ---
+warning: `specy-road mark-implementation-reviewed` is deprecated; use `specy-road review status`. Use approve-implementation for a person's decision or finish-this-task --delegated-mark-for-closure for an earned mark; quitting the old menu writes nothing.

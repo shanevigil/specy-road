@@ -124,3 +124,22 @@ uv tool list               # each uv tool with its version
 `pip show` reports only the environment of the `pip` you run; run it with each environment's own `pip` (for example `.venv/bin/pip show specy-road`). To find which launcher actually runs, and where a symlinked one points, see [which install is running](install-and-usage.md#which-install-is-running).
 
 **uv tool from a local wheel.** `uv tool install <path to a .whl>` records that file's path in uv's receipt for the tool, so `uv tool upgrade specy-road` reads the wheel from that path again and fails once the file is gone. Keep the wheel where it was, or reinstall from the index (`uv tool install --force specy-road`).
+
+## Review and decision command names
+
+Inspect the exact selection with `specy-road review status ID [ID ...]`. For an outstanding offer on a claimed leaf, a person runs `specy-road approve-implementation` in that checkout to publish their decision and attempt its stamp. On integration, explicit IDs publish only. A coordinator can record a chat approval with `specy-road approve-implementation ID [ID ...] --expect HASH --quote WORDS --session LOCATOR`. Display the changes, consequences and scope first, including that the exact words enter the shared ledger.
+
+| Deprecated spelling | Current command |
+| --- | --- |
+| `mark-implementation-reviewed` | `approve-implementation` for a person's decision. The old passing-leaf menu also offers an earned stamp or cancellation. |
+| `mark-implementation-reviewed --yes` | `finish-this-task --delegated-mark-for-closure` in the claimed checkout. A published group adds `--recorded-batch FULL_OID`. |
+| `mark-implementation-reviewed MILESTONE_ID [--yes]` | `finish-this-task --delegated-close MILESTONE_ID` immediately closes an earned milestone. The old spelling without the switch keeps its menu. |
+| `review operator-decision ID [ID ...] --decision approve` | `approve-implementation ID [ID ...]` for ordinary terminal or quoted approval. |
+| `review accept-policy`, `review defer` | `decisions accept-policy`, `decisions accept-deferral` |
+| `review operator-decision ID --decision accept-with-limits --rule RULE` | `decisions apply-rule ID --rule RULE` with the same session, limits and evidence. |
+
+For a personal decision with limits, display `review status ID --decision accept-with-limits` and record one quoted leaf with `approve-implementation ID --with-limits --expect HASH --quote WORDS --session LOCATOR`. Direct singleton, direct group and quoted group limited decisions continue on the old spelling throughout its lifetime. If it is removed, those forms end. Separate singleton publications do not reproduce one atomic group publication. Ordinary groups and eligible standing rules have the canonical forms above.
+
+Set `SPECY_ROAD_SILENCE_DEPRECATIONS=1` to silence the notices. These aliases remain callable through at least the later of two subsequent minor releases and 12 months. Until a removal date is committed and published, retain silent aliases after the notice period. Stored receipts, signatures, dispositions and session locators remain readable.
+
+Workers and reviewers never run either delegated switch. Delegation assigns work and grants no authority to approve, mark or close. A coordinator or person can mark an earned leaf. The leaf's executor does not. Plain `finish-this-task` subsequently lands the marked leaf.

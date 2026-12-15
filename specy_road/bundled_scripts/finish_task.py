@@ -178,6 +178,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--migrate-open-questions", action="store_true",
                    help="Publish legacy leaf questions and restore the leaf ledger, then exit.")
+    from specy_road.bundled_scripts.mark_implementation_reviewed import add_delegated_args
+
+    add_delegated_args(p)
     _add_landing_args(p)
     add_repo_root_arg(p)
     p.add_argument(
@@ -387,13 +390,9 @@ def impl_review_or_exit(root: Path, entry: dict, node: dict) -> None:
         "error: implementation review is required before finish-this-task.",
         file=sys.stderr,
     )
-    print(
-        "  Run: specy-road mark-implementation-reviewed "
-        "(after work/implementation-summary-"
-        f"{node_id}.md is written and a review is recorded — "
-        f"see specy-road review status {node_id}).",
-        file=sys.stderr,
-    )
+    from specy_road.review_gate import review_gate_handoff
+
+    print(review_gate_handoff(node_id), file=sys.stderr)
     raise SystemExit(1)
 
 
@@ -867,6 +866,10 @@ def migrate_open_questions(root: Path) -> None:
 def _finish(argv: list[str] | None) -> None:
     arguments = argv if argv is not None else sys.argv[1:]
     args = parse_finish_args(arguments)
+    from specy_road.bundled_scripts.mark_implementation_reviewed import dispatch_finish_review
+
+    if dispatch_finish_review(args, arguments):
+        return
     args.retry_command = shlex.join(["specy-road", "finish-this-task", *arguments])
     root = resolve_repo_root(args)
     with pickup_finish_lock(root, operation="finish-this-task"):

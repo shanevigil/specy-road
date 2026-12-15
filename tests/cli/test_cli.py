@@ -139,6 +139,7 @@ def test_specy_road_root_help_exits_zero() -> None:
     )
     assert r.returncode == 0
     assert "validate" in r.stdout
+    assert "approve-implementation" in r.stdout and "mark-implementation-reviewed" not in r.stdout
 
 
 def test_specy_road_init_requires_subcommand() -> None:
@@ -225,3 +226,16 @@ def test_specy_road_mark_implementation_reviewed_help() -> None:
     r.check_returncode()
     assert "--yes" in r.stdout
     assert "--allow-missing-summary" in r.stdout
+
+
+def test_explicit_review_target_requires_a_roadmap(tmp_path: Path) -> None:
+    for command in (
+        ["approve-implementation", "M1.1"],
+        ["finish-this-task", "--delegated-close", "M1"],
+        ["finish-this-task", "--delegated-mark-for-closure", "M1"],
+    ):
+        result = run_cli([*command, "--repo-root", str(tmp_path)], cwd=tmp_path)
+        assert result.returncode == 1
+        assert result.stderr.startswith("error: no roadmap manifest:")
+        assert "Traceback" not in result.stderr
+        assert not list(tmp_path.iterdir())

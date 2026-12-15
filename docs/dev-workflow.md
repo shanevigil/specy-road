@@ -7,7 +7,7 @@
 
 **Must know without reading on:**
 - Run every command from the repo root on a clean tree. `specy-road do-next-available-task` syncs the integration branch, commits and pushes `roadmap/registry.yaml` there, then creates `feature/rm-<codename>` (`--interactive` to pick by number, `--under <NODE_ID>` to scope); undo with `specy-road abort-task-pickup`.
-- Finish in this order: write `work/implementation-summary-<NODE_ID>.md`; reviewers use `specy-road review packet <NODE_ID>` and `specy-road review record`; then `specy-road mark-implementation-reviewed` (`--yes` never creates a review); then `specy-road finish-this-task` (`--push` optional; `--on-complete pr|merge|auto`).
+- Finish in this order: write `work/implementation-summary-<NODE_ID>.md`; reviewers use `specy-road review packet <NODE_ID>` and `specy-road review record`; then `specy-road finish-this-task --delegated-mark-for-closure`; then `specy-road finish-this-task` (`--push` optional; `--on-complete pr|merge|auto`).
 - Pickup is leaf-only, in outline order after `status: Blocked` and MR-rejected; `execution_milestone` is advisory and only a `type: gate` dependency holds work back (opt-in `--prefer-agentic` reorders by it, never gates).
 - Never hand-edit `roadmap/registry.yaml` — the one exception is the documented manual claim path below (`/specyrd-claim`: add your own row on the integration branch, validate, commit, push) — and never fill a missing `shared/` contract yourself: that is a planning gap — stop and flag it to the PM.
 
@@ -39,7 +39,7 @@ Canonical model: **execute leaves, contextualize with ancestors, roll up progres
 specy-road do-next-available-task   # sync, brief, register leaf claim on base, push base, branch, prompt
 specy-road abort-task-pickup        # undo pickup: deregister on base, push base, delete local feature/rm-*, clean work/
 
-specy-road mark-implementation-reviewed  # review gate; reviews via review packet / review record / review status (orchestration.md)
+specy-road finish-this-task --delegated-mark-for-closure  # review gate; reviews via review packet / review record / review status (orchestration.md)
 specy-road worker delegate <NODE_ID> --model <roster id>   # after pickup: run the leaf on another harness; `worker sync` reads back (orchestration-workers.md)
 specy-road finish-this-task         # complete, validate, export, digest, commit, PR hint (--push optional)
 specy-road validate                 # validate merged roadmap graph + registry
@@ -208,7 +208,7 @@ Run from the feature branch when implementation is complete.
 If **`roadmap/git-workflow.yaml`** sets **`require_implementation_review_before_finish: true`** (default in new `specy-road init project` scaffolds), use this order:
 
 1. **Write** `work/implementation-summary-<NODE_ID>.md` (Summary, Changes, Verification, optional **## Walkthrough**) and commit it on the feature branch: it is what reviewers judge. **`finish-this-task`** archives a committed summary to **`work/done/implementation-summary-<NODE_ID>.md`** in its bookkeeping commit (brief and prompt are still removed). Use `work/implementation-summary.template.md` as a starting point.
-2. **Review** — reviewers read **`specy-road review packet <NODE_ID>`** and file verdicts with **`specy-road review record`** (see [orchestration.md](orchestration.md)). The packet inlines at most **`--max-diff-lines`** lines of diff (default 1500): past the cap it keeps the first changed files whole, lists every remaining path with its `+`/`-` line counts, and writes the full diff to **`work/reviews/<NODE_ID>/DIFF.patch`**, which it names so a reviewer opens it only when the summary is not enough. `--max-diff-lines 0` means no cap and no `DIFF.patch`; a packet under the cap is unchanged. Then the developer runs **`specy-road mark-implementation-reviewed`** on the feature branch. It prints the summary (only its path under `--yes`) and the review policy status, and commits **`implementation_review: approved`** in `roadmap/registry.yaml` once the recorded reviews satisfy `roadmap/orchestration.yaml` at the current commit. Under the unsigned solo default, a person can type **accept** in the interactive menu to publish a decision and stamp the gate before finish. **`--yes` never creates a review**: it stamps a passing gate. Emergency without a summary file: `--allow-missing-summary` (loud warning). If the integration branch moved on and a trial merge of it into your branch conflicts on code (anything outside `work/`, `roadmap/`, `planning/`, `roadmap.md`, `roadmap-context.md`), the packet and `review status` name the files (they report a bookkeeping-only conflict too, labelled as not blocking): `git merge` the integration branch and resolve **before** reviewers run, because `mark-implementation-reviewed` and `finish-this-task` refuse until you do, and the merge commit makes earlier reviews stale.
+2. **Review** — reviewers read **`specy-road review packet <NODE_ID>`** and file verdicts with **`specy-road review record`** (see [orchestration.md](orchestration.md)). The packet inlines at most **`--max-diff-lines`** lines of diff (default 1500): past the cap it keeps the first changed files whole, lists every remaining path with its `+`/`-` line counts, and writes the full diff to **`work/reviews/<NODE_ID>/DIFF.patch`**, which it names so a reviewer opens it only when the summary is not enough. `--max-diff-lines 0` means no cap and no `DIFF.patch`; a packet under the cap is unchanged. Then the coordinator or a person runs **`specy-road finish-this-task --delegated-mark-for-closure`** on the feature branch. It prints the summary path and the review policy status, and commits **`implementation_review: approved`** in `roadmap/registry.yaml` once the recorded reviews satisfy `roadmap/orchestration.yaml` at the current commit. Under the unsigned solo default, a person can run `approve-implementation` in the claimed checkout and type **accept** to publish a decision and stamp the gate before finish. Emergency without a summary file: `--allow-missing-summary` (loud warning). If the integration branch moved on and a trial merge of it into your branch conflicts on code (anything outside `work/`, `roadmap/`, `planning/`, `roadmap.md`, `roadmap-context.md`), the packet and `review status` name the files (they report a bookkeeping-only conflict too, labelled as not blocking): `git merge` the integration branch and resolve **before** reviewers run, because `finish-this-task --delegated-mark-for-closure` and `finish-this-task` refuse until you do, and the merge commit makes earlier reviews stale.
 
    If finish reports conflicting roadmap edits, merge the exact integration ref it prints into the feature branch. Keep the independent records and sheets from both parents and regenerate the roadmap views. Run finish again. If the gate identifies a substantive change, obtain evidence for the new candidate.
 
@@ -219,9 +219,8 @@ If that flag is **false** or omitted, skip step 2 and run `finish-this-task` whe
 **Terminal:**
 
 ```bash
-specy-road mark-implementation-reviewed
-# optional: specy-road mark-implementation-reviewed --yes   # only when reviews are already recorded
-#          specy-road mark-implementation-reviewed --allow-missing-summary   # emergency only
+specy-road finish-this-task --delegated-mark-for-closure
+#          specy-road finish-this-task --delegated-mark-for-closure --allow-missing-summary   # emergency only
 
 specy-road finish-this-task
 # optional: specy-road finish-this-task --push
@@ -241,7 +240,7 @@ specy-road finish-this-task
 
 `finish-this-task` will:
 
-1. Read the current branch name to find the codename and registry entry (the registry `branch` must match `HEAD`). It refuses while a trial merge of the integration branch conflicts on a non-bookkeeping path, so nothing is written. The node's planning sheet must not still be the scaffold (**`--allow-scaffold-planning`** opts out; see *A scaffold sheet still has to be written* above). If the implementation-review gate is on, the registry must already show **`implementation_review: approved`** (see `mark-implementation-reviewed` above).
+1. Read the current branch name to find the codename and registry entry (the registry `branch` must match `HEAD`). It refuses while a trial merge of the integration branch conflicts on a non-bookkeeping path, so nothing is written. The node's planning sheet must not still be the scaffold (**`--allow-scaffold-planning`** opts out; see *A scaffold sheet still has to be written* above). If the implementation-review gate is on, the registry must already show **`implementation_review: approved`** (see `finish-this-task --delegated-mark-for-closure` above).
 2. Resolve **`on_complete`** (`pr`, `merge`, or `auto`): CLI **`--on-complete`** wins, then **`work/.on-complete-<NODE_ID>.yaml`** from **`do-next-available-task`**, then **`SPECY_ROAD_ON_COMPLETE`**, then **`roadmap/git-workflow.yaml`**, else **`pr`**. See [git-workflow.md](git-workflow.md) (PR and MR are the same idea on different forges).
 3. Update the node `status` to `Complete` in the roadmap chunk file.
 4. Remove the registry entry.

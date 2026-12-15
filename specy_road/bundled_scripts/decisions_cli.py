@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
 from functools import partial
 from pathlib import Path
 
 from specy_road.bundled_scripts.finish_task import TERMINAL
 from specy_road.cli_args import add_json_arg, add_model_arg
-from specy_road.operator_decision import criterion_material, human_criteria
+from specy_road.operator_decision import criterion_material, human_criteria, integration
 from specy_road.orchestration import (
     LESSONS_REL, LOCAL, PREFERENCE, ROLES, SHARED, STANDING_RULE,
     active_preferences, add_entry, add_lesson, add_preference, close_entry, close_shared_criterion,
@@ -28,7 +29,8 @@ from specy_road.orchestration import (
 from specy_road.review_caller import direct_person_refusal
 from specy_road.review_override import OPERATOR, commit_ledger_entry, free_decision_id, recorder, role_refusal
 from specy_road.review_policy_pin import policy_source
-from specy_road.review_target import full_sha
+from specy_road.review_target import full_sha, is_milestone, review_target_nodes
+from specy_road.repo_ops import current_branch
 from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
 
@@ -356,12 +358,78 @@ def _close_target(root: Path, ns: argparse.Namespace, target: dict, *, local: bo
     return 0
 
 
+def cmd_approve_implementation(ns: argparse.Namespace) -> int:
+    """Publish a person's selected decision or settle the outstanding claimed leaf."""
+    from specy_road.bundled_scripts.review_cli import cmd_operator_decision
+
+    if ns.decision == "accept-with-limits" and (len(ns.node_ids) != 1 or ns.quote is None):
+        target = ns.node_ids[0] if ns.node_ids else "NODE_ID"
+        root = str(resolve_repo_root(ns).resolve())
+        status = shlex.join(["specy-road", "review", "status", target, "--decision", ns.decision, "--repo-root", root])
+        record = shlex.join(["specy-road", "approve-implementation", target, "--with-limits", "--expect", "HASH",
+                             "--quote", "WORDS", "--session", "LOCATOR", "--repo-root", root])
+        print(f"error: --with-limits requires one explicit quoted leaf. Display its own digest: {status}. "
+              f"Record its confirming words and session locator: {record}", file=sys.stderr)
+        return 2
+    if not ns.node_ids:
+        if ns.quote is not None or ns.session is not None:
+            print("error: a chat decision requires explicit leaf IDs", file=sys.stderr)
+            return 2
+        from specy_road.bundled_scripts.mark_implementation_reviewed import approve_claimed
+
+        approve_claimed(ns)
+        return 0
+    root = resolve_repo_root(ns)
+    nodes = review_target_nodes(root)
+    for node_id in ns.node_ids:
+        if is_milestone(nodes, node_id):
+            print(f"error: {node_id} is a milestone. To close the earned milestone immediately, run "
+                  + shlex.join(["specy-road", "finish-this-task", "--delegated-close", node_id]), file=sys.stderr)
+            return 1
+    ref, why = policy_source(root)
+    if not ref or integration(ref)[1] != current_branch(root):
+        print(f"error: {why or 'publish explicit leaf decisions from the integration checkout'}", file=sys.stderr)
+        return 1
+    return cmd_operator_decision(ns)
+
+
+def add_approval_commands(sub, dsub) -> None:
+    """Expose the personal approval, standing-rule, policy and deferral commands."""
+    from specy_road.bundled_scripts.review_cli import add_accept_policy_parser, add_rule_evidence, cmd_operator_decision
+    from specy_road.review_defer_cli import add_parser as add_deferral_parser
+
+    add_accept_policy_parser(dsub)
+    add_deferral_parser(dsub, name="accept-deferral")
+    rule = dsub.add_parser("apply-rule", help="Apply one existing standing rule to one eligible leaf")
+    rule.add_argument("node_ids", metavar="NODE_ID", nargs=1)
+    rule.add_argument("--rule", required=True, metavar="ID", help="Open standing-rule decision")
+    rule.add_argument("--session", required=True, metavar="LOCATOR", help="Session applying the rule")
+    add_rule_evidence(rule)
+    add_repo_root_arg(rule)
+    rule.set_defaults(func=cmd_operator_decision, decision="accept-with-limits", quote=None, expect=None)
+
+    approval = sub.add_parser("approve-implementation", description="Confirm an outstanding implementation offer. "
+                              "Without IDs, decide and attempt the stamp in the claimed checkout. With explicit IDs, "
+                              "publish the displayed selection on integration.")
+    approval.add_argument("node_ids", nargs="*", metavar="NODE_ID")
+    approval.add_argument("--expect", metavar="HASH", help="Require this displayed digest; required for chat")
+    approval.add_argument("--quote", metavar="WORDS", help="quote the words that confirm the displayed offer")
+    approval.add_argument("--session", metavar="LOCATOR", help="Locator for the quoted confirmation")
+    approval.add_argument("--with-limits", action="store_const", dest="decision", const="accept-with-limits",
+                          default="approve", help="One quoted leaf only. Display its terms with "
+                          "review status NODE_ID --decision accept-with-limits")
+    add_repo_root_arg(approval)
+    approval.set_defaults(func=cmd_approve_implementation, rule=None, rca=[], alignment=[], limit=[])
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="specy-road")
     sub = p.add_subparsers(dest="cmd", required=True)
     dec = sub.add_parser("decisions", help="Shared decisions published on integration; "
                                            "--kind lesson: review lessons in constraints/review-lessons.md")
     dsub = dec.add_subparsers(dest="decisions_cmd", required=True)
+
+    add_approval_commands(sub, dsub)
 
     add = dsub.add_parser("add", help="Publish an open question on integration, record a routing preference, or "
                                       "append a review lesson")

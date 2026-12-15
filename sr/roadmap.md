@@ -133,7 +133,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.57` | Keep claims and settlements valid across scheduling edits | task | Agentic-led | Complete |
 | `M16.8.58` | Reserve review for agents and approval for people throughout the toolkit | task | Agentic-led | Complete |
 | `M16.8.59` | File agent verdicts as pass or block and preserve historical evidence | task | Agentic-led | Complete |
-| `M16.8.61` | Apply the maintainer's chosen command and argument names | task | Agentic-led | Not Started |
+| `M16.8.61` | Apply the maintainer's chosen command and argument names | task | Agentic-led | Complete |
 | `M16.8.62` | Gate: naming experiment complete and command mapping recorded | gate | Human-led | Complete |
 | `M16.8.63` | Finish lands a reviewed fix on the same leaf after a failed landing | task | Agentic-led | Complete |
 | `M16.8.64` | Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass | task | Agentic-led | Complete |

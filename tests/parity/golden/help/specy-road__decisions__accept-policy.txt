@@ -1,0 +1,23 @@
+$ specy-road decisions accept-policy --help
+exit: 0
+--- stdout ---
+usage: specy-road decisions accept-policy [-h] [--expect EXPECT] [--quote QUOTE]
+                                          [--session SESSION] [--all-open] [--ref REF]
+                                          [--repo-root DIR]
+                                          [node_id ...]
+
+positional arguments:
+  node_id            Selected leaves; omit with --all-open
+
+options:
+  -h, --help         show this help message and exit
+  --expect EXPECT    Require this full displayed request digest
+  --quote QUOTE      Record the operator’s exact words after the offer
+  --session SESSION  Locator for the quoted reply
+  --all-open         Every open claim whose pinned policy differs: print each distinct change
+                     once, confirm once and publish the selected entries in one commit
+  --ref REF          Branch or commit under review (default: the node's registered branch)
+  --repo-root DIR    Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
+                     .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git
+                     root, else the current directory).
+--- stderr ---

@@ -191,7 +191,8 @@ def executor_preamble(node_id: str, model: str, zones: list[str], family_lock: s
         f"(the main checkout's {f'`{prefix}work/reviews/{node_id}`, ' if prefix else ''}directory, from any "
         "worktree). A check you made fail without the fix on purpose is not a verifier: pass it as "
         "`--red-green '<cmd>=<exit>'`.",
-        "5. Stop.",
+        "5. Stop. Delegated workers and reviewers never run `finish-this-task`, including either delegated switch. "
+        "A worker assignment grants no authority to approve, mark or close.",
         "",
         "You may not: update roadmap status, mark review done, merge, push, start another leaf, weaken a verifier, "
         "delete or loosen a failing test, add an exemption, broaden an ignore file, edit acceptance text, "
@@ -247,7 +248,7 @@ def reviewer_preamble(node_id: str, model: str, ref: str | None = None, *, resum
         f"{f' --ref {ref}' if ref else ''}{SIGN_KEY_ARG if signed else ''}`.",
         *([SIGNED_LINE] if signed else []),
         "`pass` may not carry a failing item or required changes. Do not edit code, and do not run "
-        "`mark-implementation-reviewed` or `finish-this-task`.",
+        "`finish-this-task`, including either delegated switch. Workers and reviewers never run these switches.",
         "",
         "You edit no tracked file, so start no `specy-road session` (AGENTS.md's rule is for editors). If you "
         "started one anyway, run `specy-road session end` before you stop: a claim left behind lasts hours and "
@@ -292,7 +293,7 @@ def coordinator_preamble(node_id: str) -> list[str]:
         "",
         f"You coordinate leaf `{node_id}`: pick it up, assemble `specy-road review packet {node_id}`, dispatch "
         "one fresh executor and the reviewers the policy needs, poll `specy-road review status`, and close the gate "
-        "with `specy-road mark-implementation-reviewed --yes` once recorded reviews satisfy "
+        "with `specy-road finish-this-task --delegated-mark-for-closure` once recorded reviews satisfy "
         "`roadmap/orchestration.yaml`; then `specy-road finish-this-task`.",
         "",
         "Never review a fix you wrote, never use this session as a reviewer, and stop on any touch-zone breach "

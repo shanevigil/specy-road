@@ -242,7 +242,12 @@ def _drive(tmp: Path, mode: str, reviewers: tuple[str, ...] = ("rev-b", "rev-c")
     loop = Loop(tmp, mode)
     _set_up(loop)
     _author(loop)
-    loop.cli("pickup", "do-next-available-task", "--under", LEAF)
+    pickup = loop.cli("pickup", "do-next-available-task", "--under", LEAF)
+    status = pickup.stdout.index(f"specy-road review status {LEAF}")
+    mark = pickup.stdout.index("finish-this-task --delegated-mark-for-closure", status)
+    executor = pickup.stdout.index("The leaf's executor does not.", mark)
+    decision = pickup.stdout.index(f"approve-implementation {LEAF}", executor)
+    assert '--expect <digest> --quote "<their words>" --session <locator>' in pickup.stdout[decision:]
     _implement_and_review(loop, reviewers)
     return loop
 
@@ -251,7 +256,7 @@ def _drive(tmp: Path, mode: str, reviewers: tuple[str, ...] = ("rev-b", "rev-c")
 @pytest.mark.parametrize("mode", ["merge", "pr"])
 def test_leaf_loop_matches_golden(tmp_path: Path, mode: str) -> None:
     loop = _drive(tmp_path, mode)
-    loop.cli("gate check", "mark-implementation-reviewed", "--yes")
+    loop.cli("gate check", "finish-this-task", "--delegated-mark-for-closure")
     loop.cli("finish", "finish-this-task")
     assert not (tmp_path / "hosting-calls.log").exists(), (
         tmp_path / "hosting-calls.log"
@@ -270,5 +275,5 @@ def test_leaf_loop_matches_golden(tmp_path: Path, mode: str) -> None:
 def test_leaf_loop_gate_refuses_one_review_short(tmp_path: Path) -> None:
     """The loop exercises the gate: with one of the two reviews missing, the gate check fails."""
     loop = _drive(tmp_path, "merge", reviewers=("rev-b",))
-    loop.cli("gate check", "mark-implementation-reviewed", "--yes", expect=1)
+    loop.cli("gate check", "finish-this-task", "--delegated-mark-for-closure", expect=1)
     assert loop.steps[-1]["registry"]["main"][0]["implementation_review"] == "pending"

@@ -1,0 +1,24 @@
+$ specy-road approve-implementation --help
+exit: 0
+--- stdout ---
+usage: specy-road approve-implementation [-h] [--expect HASH] [--quote WORDS] [--session LOCATOR]
+                                         [--with-limits] [--repo-root DIR]
+                                         [NODE_ID ...]
+
+Confirm an outstanding implementation offer. Without IDs, decide and attempt the stamp in the
+claimed checkout. With explicit IDs, publish the displayed selection on integration.
+
+positional arguments:
+  NODE_ID
+
+options:
+  -h, --help         show this help message and exit
+  --expect HASH      Require this displayed digest; required for chat
+  --quote WORDS      quote the words that confirm the displayed offer
+  --session LOCATOR  Locator for the quoted confirmation
+  --with-limits      One quoted leaf only. Display its terms with review status NODE_ID --decision
+                     accept-with-limits
+  --repo-root DIR    Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
+                     .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git
+                     root, else the current directory).
+--- stderr ---

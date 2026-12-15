@@ -10,7 +10,9 @@ Use these terms in conversation, prompts, commands and the PM UI. A person can f
 | Verdict | Agent | Pass or block. Only eligible passing reviews contribute to the positive count. “Verified” can describe a test or CI result. | `agent approval`, `agent approvals`, `agent approves`, `agent approved`, `my verdict is verified` |
 | Approve or decline | Person | Request a recorded decision on a specific change. State what answering will record. | |
 | Take a look | Person | Invite informal input. The invitation creates no decision. | |
-| Decide, accept, close | Person | Choose an outcome, accept a change or close an open decision, as the workflow allows. | |
+| Decide, accept, close a decision | Person | Choose an outcome, accept a change or close an open decision, as the workflow allows. | |
+| Close a milestone | Agent | Apply the review policy at the integration tip and mark the milestone Complete once its gate is met. | |
+| Stamp | Workflow (registry) | Record in a claimed leaf’s registry entry that its review gate is met by eligible agent reviews under the review policy or by a person’s published decision. The stamp records the gate result. A person’s approval has its own decision receipt. Plain `finish-this-task` lands the work afterwards. For a milestone, the corresponding act is closing it with `--delegated-close`. | `approved for a stamp no person made`, `stamped = landed` |
 | Operator, maintainer | Person | The operator directs work and decides exceptions. The maintainer owns project policy. | |
 | Coordinator, executor, planner | Workflow roles | The coordinator arranges work and records decisions. The executor implements the leaf. The planner prepares the plan. See [orchestration](orchestration.md). | |
 | Node, leaf, milestone, gate | Roadmap | A node is a graph entry. A leaf has no children. A milestone groups work. A gate node records a decision to proceed. See the [PM glossary](pm-workflow.md#pm-glossary-graph-type-values) and [roadmap authoring](roadmap-authoring.md). | |
@@ -20,7 +22,7 @@ For informal input, ask “Would you take a look at the diff?” For a recorded 
 
 ### Clarify the intended action
 
-“Review”, “approve”, “sign-off”, “check”, “OK”, “LGTM”, “accept”, “verify”, “gate” and “looks good” can all be ambiguous. Quote the person's words and wait for their answer. For example, ask “By ‘looks good,’ do you want me to record your approval of this change?”
+“Review”, “approve”, “sign-off”, “check”, “OK”, “LGTM”, “accept”, “verify”, “gate”, “looks good”, “stamp”, “handle it”, “your call” and “I delegate this” can all be ambiguous. Quote the person's words, clarify the intended action and wait for their answer. None of those phrases confirms a displayed offer or delegates a mark. For example, ask “By ‘looks good,’ do you want me to record your approval of this change?”
 
 An explicit `--verdict pass`, `--verdict block`, legacy `--verdict approve` or corresponding `verdict:` field identifies an agent verdict. New records store `pass` or `block`. In an identified reviewer session, with the eligible roster ID in `MODEL` and the review notes for M1.2 in `notes.md`, file a passing verdict with:
 
@@ -35,8 +37,10 @@ The gate counts eligible passing reviews. Its output says `distinct-family revie
 If a person says “I approve the change to M1.2 at this commit”, explain that their exact words enter the shared ledger. With the digest displayed by `specy-road review status M1.2` in `DIGEST` and the session locator in `LOCATOR`, the coordinator can run:
 
 ```bash
-specy-road review operator-decision M1.2 --decision approve \
+specy-road approve-implementation M1.2 \
   --quote 'I approve the change to M1.2 at this commit' --session "$LOCATOR" --expect "$DIGEST"
 ```
 
 Report the decision as recorded only after the command succeeds, subject to its identity, evidence and commit checks. Operator settlement accepts `approve` or `accept-with-limits`. A decline leaves the review shortfall open. For an ordinary open decision, record a decline with `specy-road decisions close <ID> --answer '<exact words>'`. A criterion-bound `human:` answer still requires the terminal or PM UI.
+
+The deprecated command synonyms include **mark-implementation-reviewed**, **review operator-decision**, **review accept-policy** and **review defer**. Their case-specific replacements are listed in [Upgrading](upgrading.md#review-and-decision-command-names).
