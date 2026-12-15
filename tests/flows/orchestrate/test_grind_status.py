@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -396,8 +397,9 @@ def test_gui_decisions_stay_pending_until_the_coordinator_processes_them(tmp_pat
     assert {k: (g["kind"], g["node"]) for k, g in got.items()} == {
         "D1": ("answer", "M1.1"), "D3": ("approve-over-block", "M1.1")}
     assert "`D1: A: ship A`" in got["D1"]["next"][0]
-    assert got["D3"]["next"] == ["specy-road finish-this-task --delegated-mark-for-closure on feature/rm-thing",
-                                 "specy-road finish-this-task"]
+    assert [shlex.split(cmd) for cmd in got["D3"]["next"]] == [
+        ["specy-road", "approve-implementation", "M1.1", "--repo-root", str(lay.run)],
+        ["specy-road", "finish-this-task", "--repo-root", str(lay.leaf)]]
     text = gst.render_text(gst.build_report(lay.run, "M1.1", None, NOW))
     assert "Decided in the GUI, not yet processed:\n  D1 [answer] node M1.1: A: ship A" in text
     sheet = (lay.run / NODE["planning_dir"]).read_text() + "\n## Decisions and notes\n\n- D1: A: ship A\n"
@@ -413,7 +415,7 @@ def test_gui_decisions_stay_pending_until_the_coordinator_processes_them(tmp_pat
 
 
 @pytest.mark.slow
-def test_another_clone_lists_the_approval_without_a_marker(tmp_path: Path, monkeypatch) -> None:
+def test_another_clone_lists_the_approval_without_a_marker(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.delenv(ROLE_ENV, raising=False)   # the manual coordinator
     lay = layout(tmp_path, monkeypatch)
     block(lay)
@@ -421,7 +423,18 @@ def test_another_clone_lists_the_approval_without_a_marker(tmp_path: Path, monke
     assert approve(c, leaf_offer(c)).status_code == 200
     other = tmp_path / "other"
     git(tmp_path, "clone", "-q", "-b", "dev", str(lay.bare), str(other))
-    assert pending(other)["D1"]["next"] == pending(lay.run)["D1"]["next"]
+    retry, unavailable = pending(other)["D1"]["next"]
+    assert shlex.split(retry) == ["specy-road", "approve-implementation", "M1.1", "--repo-root", str(other)]
+    assert "feature/rm-thing could not be found" in unavailable
+    from specy_road import cli
+    capsys.readouterr()
+    cli.run(["review", "status", "M1.1", "--repo-root", str(other), "--json"])
+    status = json.loads(capsys.readouterr().out)
+    receipt, = status["implementation_decisions"]
+    assert "review evidence is not readable here" in " ".join(status["offer_errors"])
+    assert not status["groups"] and receipt["id"] == "D1"
+    assert receipt["publication"] == git(other, "rev-parse", "HEAD")
+    assert receipt["stamp_status"] == "pending" and receipt["offer"]["action"] == "leaf-outcome"
     d = reviews_dir(other, "M1.1")
     d.mkdir(parents=True)
     (d / "REVIEW-opus.md").write_bytes((reviews_dir(lay.run, "M1.1") / "REVIEW-opus.md").read_bytes())

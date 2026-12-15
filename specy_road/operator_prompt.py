@@ -405,64 +405,176 @@ def quoted_receipts(root: Path, node_id: str) -> list[dict]:
 
 
 def compatible_groups(members):
-    """Collect items which authorize the same effect with the same input."""
-    from specy_road.orchestration_config import has_agent_reviewers
-
+    """Collect the canonical members for one effect, disposition and input requirement."""
     groups = {}
     for member in sorted(members, key=lambda m: m[0]["item_key"]):
-        approval, _, gate = member
+        approval = member[0]
         item = approval["request"]["items"][0]
-        words = approval["action"] == "leaf-outcome" and (
-            bool(gate.blocks) or has_agent_reviewers(gate.config, gate.node_id)
-            or item["material"]["tier"] not in ("plain", "behavioural"))
-        key = approval["action"], approval["effect"]["disposition"], words
+        key = approval["action"], item["effect"]["disposition"], item["material"].get("words_required", False)
         groups.setdefault(key, []).append(member)
     return list(groups.values())
 
 
-def approve_selection(root, ns):
-    """Account for each selected ID, including independent refusals and receipt retries."""
-    import sys
-    from specy_road.bundled_scripts.mark_implementation_reviewed import stamp_published_group
-    from specy_road.bundled_scripts.review_cli import _operator_group
-    from specy_road.errors import SpecyError
-    from specy_road.review_override import leaf_member, require_outstanding_offers
+def implementation_member(root, node, milestone, ref, tip, disposition, *, replay=None, locked=False):
+    """Build the evidence at the authoritative commit for one open target."""
+    from specy_road.milestone_review_hold import milestone_member
+    from specy_road.review_override import leaf_member
 
-    ref = integration_destination(root)
-    tip = full_sha(root, ref)
+    if milestone:
+        return milestone_member(root, node, ref, tip, disposition, locked=locked)
+    return leaf_member(root, node["id"], ref, tip, disposition, replay)
+
+
+def implementation_receipts(root, tip, node_id):
+    """Audit the receipt independently of local evidence and availability of the registered checkout."""
+    from specy_road.operator_decision import request_item
+    from specy_road.review_target import receipt_authority
+
+    entries = committed_decisions(root, tip)["entries"]
+    receipts = []
+    for entry in entries:
+        approval = entry.get("approval", {})
+        if entry.get("node") != node_id or approval.get("action") not in (
+                "leaf-outcome", "leaf-signoff", "milestone-outcome"):
+            continue
+        first = next(e["approval"] for e in entries if e.get("approval", {}).get("request_digest")
+                     == approval["request_digest"] and "request" in e["approval"])
+        receipts.append({"id": entry["id"], "channel": entry["channel"], "decided_by": entry["decided_by"],
+                         **approval, "request": first["request"], "offer": request_item(entries, approval),
+                         "publication": decision_publication_commit(root, tip, entry),
+                         "authority": receipt_authority(entry)})
+    if receipts:
+        _receipt_status(root, tip, node_id, receipts)
+    return receipts
+
+
+def _receipt_status(root, tip, nid, receipts):
+    """Report current authored closure or stamp proof separately from the published authority."""
+    from specy_road.operator_decision import implementation_targets, selected_target
+    from specy_road.review_target import current_stamp
+
+    nodes, parents = implementation_targets(root, tip)
+    node, milestone = selected_target(nodes, parents, nid)
+    for receipt in receipts:
+        if milestone or node.get("status") == "Complete":
+            receipt["closure_status"] = node.get("status")
+        else:
+            branch = receipt["claim_branch"]
+            ref = policy_source(root)[0]
+            try:
+                branch = default_ref(root, {"branch": branch}, integration(ref)[0] or "origin")
+            except ReviewTargetError:
+                receipt["stamp_status"] = "checkout unavailable"
+                continue
+            stamped = current_stamp(root, node, branch, receipt["effect"]["candidate"])
+            receipt["stamp_status"] = "already stamped" if stamped else "pending"
+
+
+@dataclass
+class ApprovalSelection:
+    members: list
+    recovered: dict
+    done: list[str]
+    errors: list[str]
+
+
+def _select_item(root, ns, ref, tip, target, enabled, result):
+    from specy_road.review_override import require_outstanding_offers
+    from specy_road.review_target import current_stamp
+
+    node, milestone = target
+    nid = node["id"]
+    if node.get("status") == "Complete":
+        receipts = implementation_receipts(root, tip, nid)
+        matching = [r for r in receipts if r["node_key"] == node.get("node_key") and r["publication"]
+                    and (not ns.expect or r["request_digest"] == ns.expect)]
+        info = f", {matching[-1]['authority']} @ {matching[-1]['publication']}" if matching else ""
+        result.done.append(f"{nid}: authored Complete{info}")
+        return
+    if not milestone and not enabled:
+        result.done.append(f"{nid}: review not required")
+        return
+    member = implementation_member(root, node, milestone, ref, tip, ns.decision)
+    if not milestone:
+        receipt = applicable_leaf_receipt(root, tip, node, member[2], ns.expect)
+        if receipt:
+            result.recovered.setdefault(receipt, []).append(nid)
+            return
+        branch = member[0]["claim_branch"]
+        if current_stamp(root, node, branch, member[2].commit):
+            from specy_road.bundled_scripts.mark_implementation_reviewed import DELEGATED_SUCCESS
+            authority = f"; {DELEGATED_SUCCESS}" if member[2].approvals and member[2].passed else ""
+            result.done.append(f"{nid}: already stamped{authority}")
+            return
+    require_outstanding_offers([member])
+    result.members.append(member)
+
+
+def _selection(root, ns, ref, tip):
+    from specy_road.operator_decision import implementation_targets, selected_target
+    from specy_road.errors import SpecyError
+
+    nodes, parents = implementation_targets(root, tip)
     enabled = committed_yaml(root, tip, "roadmap/git-workflow.yaml").get("require_implementation_review_before_finish")
-    members, recoveries = [], {}
-    failed = False
-    for nid in ns.node_ids:
+    result = ApprovalSelection([], {}, [], [])
+    ids = set()
+    for identifier in ns.node_ids:
         try:
-            node, _, _ = committed_claim(root, tip, {"id": nid})
-            if node.get("status") == "Complete":
-                print(f"{nid}: authored Complete")
-                continue
-            if not enabled:
-                print(f"{nid}: review not required")
-                continue
-            member = leaf_member(root, nid, ref, tip, ns.decision, ns.expect)
-            receipt = applicable_leaf_receipt(root, tip, node, member[2], ns.expect)
-            if receipt:
-                recoveries.setdefault(receipt, []).append(nid)
-                continue
-            require_outstanding_offers([member])
-            members.append(member)
-        except (ReviewTargetError, ValueError) as exc:
-            print(f"{nid}: {exc}", file=sys.stderr)
-            failed = True
-    groups = compatible_groups(members)
-    if ns.expect and (failed or len(groups) + len(recoveries) != 1):
-        print(f"{', '.join(ns.node_ids)}: digest requires one exact group", file=sys.stderr)
+            target = selected_target(nodes, parents, identifier)
+            nid = target[0]["id"]
+            if nid in ids:
+                raise SpecyError(f"duplicate selection: {identifier} selects {nid} again", 2)
+            ids.add(nid)
+            _select_item(root, ns, ref, tip, target, enabled, result)
+        except (ReviewTargetError, ValueError, OSError) as exc:
+            result.errors.append(f"{identifier}: {exc}")
+    return result, ids
+
+
+def _exact_selection(root, tip, digest, ids, result, groups):
+    """Bind a replay to every original member, including completed milestones."""
+    if result.errors:
+        return False
+    entries = committed_decisions(root, tip)["entries"]
+    prior = next((a["request"] for e in entries if (a := e.get("approval", {})).get("request_digest") == digest
+                  and "request" in a), None)
+    if prior:
+        return not groups and {i["material"]["node"] for i in prior["items"]} == ids
+    return len(groups) == 1 and not result.done and not result.recovered
+
+
+def approve_selection(root, ns, confirm, stamp):
+    """Account for every selected ID before and after prompting for independent groups."""
+    import sys
+    from specy_road.errors import SpecyError
+    from specy_road.roadmap_chunk_utils import discover_manifest_path
+
+    try:
+        discover_manifest_path(root)
+    except FileNotFoundError as exc:
+        raise ValueError(str(exc)) from exc
+    try:
+        ref = integration_destination(root)
+    except ValueError as exc:
+        raise ValueError(f"{', '.join(ns.node_ids)}: {exc}") from exc
+    tip = full_sha(root, ref)
+    result, ids = _selection(root, ns, ref, tip)
+    groups = compatible_groups(result.members)
+    for error in result.errors:
+        print(error, file=sys.stderr)
+    for line in result.done:
+        print(line)
+    if ns.expect and not _exact_selection(root, tip, ns.expect, ids, result, groups):
+        print(f"{', '.join(ns.node_ids)}: the request digest differs; inspect review status", file=sys.stderr)
         return 1
-    for oid, ids in recoveries.items():
+    failed = bool(result.errors)
+    for oid, selected in result.recovered.items():
         try:
-            stamp_published_group(root, oid, ids)
+            stamp(root, oid, selected)
         except SpecyError as exc:
             print(exc, file=sys.stderr)
             failed = True
-    prompting_failed = confirm_selection_groups(root, ns, groups, _operator_group)
+    prompting_failed = confirm_selection_groups(root, ns, groups, confirm)
     return int(failed or prompting_failed)
 
 
@@ -508,6 +620,219 @@ def applicable_leaf_receipt(root, tip, node, gate, expected):
             continue
         if not gate.passed or (gate.accepted and approval["action"] == "leaf-signoff"):
             continue
+        if gate.accepted and not any(row["id"] == entry["id"] for row in gate.settlements):
+            continue
         if outcome_applies(root, entry, entries, node, gate, tip):
             return decision_publication_commit(root, tip, entry)
     return None
+
+
+def publish_implementation_group(root, ns, ref, expected, channel, who):
+    """Reconstruct all selected members at the publication tip while the caller holds their locks."""
+
+    from specy_road.operator_decision import implementation_targets, selected_target
+    from specy_road.review_caller import direct_person_refusal
+    from specy_road.review_override import outcome_group, outcome_receipt, require_outstanding_offers
+
+    def write(project):
+        tip = full_sha(project, "HEAD")
+
+        why = direct_person_refusal(root) if channel == "terminal" else role_refusal()
+        if why or recorder(root) != who:
+            raise ValueError(why or "recorder identity changed during confirmation")
+        nodes, parents = implementation_targets(root, tip)
+        members = [implementation_member(root, *selected_target(nodes, parents, nid), ref, tip, ns.decision,
+                                         replay=expected, locked=True) for nid in ns.node_ids]
+        group = outcome_group(root, members, ns.decision)
+        if group["request_digest"] != expected:
+            raise ValueError("the decision material changed; inspect the current decision offer")
+        if channel == "terminal" and confirmation_accounts(root, members, display=False) != ns.accounts:
+            raise ValueError("the displayed executor account changed; inspect the current decision offer")
+        if prior := outcome_receipt(root, tip, group):
+            return prior.entry
+        if ns.cmd == "approve-implementation":
+            require_outstanding_offers(members)
+        return _append_implementation_group(project, root, ns, members, group, who, channel)
+
+    result = commit_ledger_entry(root, ref, write, lambda e: f"Publish {e['id']} implementation decision group")
+    if result.entry and not result.error:
+        result.commit = decision_publication_commit(root, result.commit, result.entry)
+    return result
+
+
+def _append_implementation_group(project, root, ns, members, group, who, channel):
+    import argparse
+    from specy_road.review_target import receipt_authority
+    from specy_road.review_override import _entry, _answer
+    from specy_road.review_caller import observed_session
+
+    path = decisions_path(project)
+    doc = read_decisions(path)
+    local = read_decisions(decisions_path(root, True))
+    batch = []
+    for approval, settles, _ in sorted(members, key=lambda member: member[0]["item_key"]):
+        item = approval.pop("request")["items"][0]
+        member_ns = argparse.Namespace(**{**vars(ns), "node_id": item["material"]["node"]})
+        sha = approval["effect"]["candidate"]
+        entry = _entry(project, member_ns, sha, _answer(member_ns, sha, who, settles, []), channel, root)
+        entry["id"] = next_decision_id({"entries": doc["entries"] + (local.get("entries") or [])})
+        approval.update(observed_session())
+        approval.update(request_digest=group["request_digest"], recorder=who, quote=ns.quote, locator=ns.session)
+        if provenance := getattr(ns, "accounts", {}).get(entry["node"]):
+            approval["provenance"] = provenance
+        entry["approval"] = approval
+        if approval["action"] != "leaf-outcome":
+            entry["answer"] = receipt_authority(entry) + f". Recorded by {who}: {ns.quote}"
+            entry["options"][0]["effect"] = entry["answer"]
+            entry["why_now"] = "The person confirmed the displayed implementation offer."
+        doc["entries"].append(entry)
+        batch.append(entry)
+    batch[0]["approval"]["request"] = group["request"]
+    write_decisions(path, doc)
+    if batch[0]["approval"]["action"] == "milestone-outcome":
+        from specy_road.finish_ancestor_rollup import milestone_files
+        from specy_road.orchestration.records.decision_publication import DecisionProposal
+        return DecisionProposal(batch[0], milestone_files(project, group["request"]["items"]))
+    return batch[0]
+
+
+def selected_offers(root, selected, disposition, ref, tip):
+    """Inspect the same committed graph and gate that the publisher will recheck."""
+    from specy_road.operator_decision import implementation_targets, selected_target
+    from specy_road.review_override import has_outstanding_offer, as_if_decided, outcome_group
+    from specy_road.review_target import current_stamp
+
+    claims = committed_yaml(root, tip, "roadmap/registry.yaml").get("entries") or []
+    ids = [claim["node_id"] for claim in claims]
+    nodes, parents = implementation_targets(root, tip)
+    enabled = committed_yaml(root, tip, "roadmap/git-workflow.yaml").get("require_implementation_review_before_finish")
+    members, pins, errors = [], [], []
+    for identifier in sorted(set(ids if selected is None else selected)):
+        try:
+            node, milestone = selected_target(nodes, parents, identifier)
+            if node.get("status") == "Complete" or (not enabled and not milestone):
+                continue
+            member = implementation_member(root, node, milestone, ref, tip, disposition)
+            approval, _, gate = member
+            if gate.policy_pin:
+                pins.append(node["id"])
+            if not milestone and current_stamp(root, node, approval["claim_branch"], gate.commit):
+                continue
+            if has_outstanding_offer(member):
+                members.append(member)
+            elif not gate.passed:
+                errors.append(f"{identifier}: " + "; ".join(as_if_decided(gate).problems()))
+        except (ValueError, ReviewTargetError, OSError) as exc:
+            errors.append(f"{identifier}: {exc}")
+    groups = [outcome_group(root, group, disposition, status=True) for group in compatible_groups(members)]
+    return ids, groups, errors, pins
+
+
+def confirmation_accounts(root, members, *, display=True):
+    """Show the selected leaf's local account in its registered checkout, and identify its bytes."""
+    from specy_road import safe_write
+    from specy_road.git_subprocess import run_bytes
+    from specy_road.nested_repos import checked_out_in
+    from specy_road.orchestration import project_root_from_worktree
+    from specy_road.runtime_paths import project_prefix
+    import hashlib
+
+    result = {}
+    for approval, _, _ in members:
+        item = approval["request"]["items"][0]
+        if item["action"] == "milestone-outcome":
+            continue
+        nid = item["material"]["node"]
+        commit = item["effect"]["candidate"]
+        base = item.get("registration_commit") or item["material"]["project"]
+        diff = run_bytes(["diff", "--no-ext-diff", "--no-textconv", base, commit, "--"], root)
+        if not diff.ok:
+            raise ValueError(f"{nid}: cannot read the committed change: {diff.message}")
+        if display:
+            print(diff.out.decode("utf-8", errors="backslashreplace"))
+        try:
+            holder = checked_out_in(root, item["claim_branch"], unique=True)
+        except ValueError:
+            continue
+        if holder is not None:
+            project = project_root_from_worktree(holder)
+            if project_prefix(project) != project_prefix(root):
+                continue
+            rel = f"work/implementation-summary-{nid}.md"
+            path = safe_write.check(project, project / rel)
+            if path.is_file():
+                raw = path.read_bytes()
+                committed = run_bytes(["show", f"{commit}:./{rel}"], project)
+                label = (f"executor’s committed account at {commit}" if committed.ok and committed.out == raw
+                         else "executor’s local account, uncommitted")
+                if display:
+                    print(f"{label} ({path}):\n" + raw.decode("utf-8"))
+                result[nid] = [{"source_class": label, "byte_digest": hashlib.sha256(raw).hexdigest()}]
+    return result
+
+
+def validate_implementation_quote(group, quote):
+    """Reject a decline or a reply that supplies no required settlement words."""
+    words = " ".join(quote.casefold().split()).strip(" .!?")
+    if words in {"", "q", "n", "no", "cancel", "decline", "i decline", "ok", "lgtm", "looks good"}:
+        raise ValueError("the quote must confirm the displayed offer; clarify the person's intended decision")
+    item = group["request"]["items"][0]
+    if item["material"].get("words_required") and words in {"accept", "approve", "approved", "y", "yes"}:
+        raise ValueError("the displayed settlement requires the person's own words")
+
+
+def confirm_implementation(group, ref, who, *, end_on_eof):
+    """Read one response after displaying the exact compatible group."""
+    print(*group["lines"], sep="\n")
+    print(f"Your words will be published on {ref}, recorded by {who}.")
+    item = group["request"]["items"][0]
+    signoff = item["action"] == "leaf-signoff" or item["effect"]["disposition"] in ("signoff", "disabled")
+    try:
+        reply = (_affirmative_key() if signoff else input("Type accept followed by your words, or q to cancel: ")).strip()
+    except EOFError:
+        if end_on_eof:
+            raise
+        return None
+    if not reply or reply.casefold() in {"q", "decline", "n", "no"}:
+        return None
+    if signoff:
+        if reply.casefold() in {"y", "yes"}:
+            return reply
+        raise ValueError("expected y to sign off or q to cancel")
+    verb, _, words = reply.partition(" ")
+    if verb != "accept" or (item["material"].get("words_required") and not words.strip()):
+        raise ValueError("expected accept followed by your own words for this settlement")
+    return words.strip() or verb
+
+
+def _affirmative_key():
+    """Read one key on a terminal, restoring terminal settings even at EOF."""
+    import io
+    import os
+    import sys
+
+    prompt = "Sign off? [y/q] "
+    try:
+        fd = sys.stdin.fileno()
+    except io.UnsupportedOperation:
+        return input(prompt)
+    if not os.isatty(fd):
+        return input(prompt)
+    if os.name == "nt":
+        import msvcrt
+        print(prompt, end="", flush=True)
+        return msvcrt.getwch()
+    import termios
+    import tty
+
+    before = termios.tcgetattr(fd)
+    try:
+        tty.setcbreak(fd, termios.TCSANOW)
+        print(prompt, end="", flush=True)
+        key = sys.stdin.read(1)
+        if key in ("", "\x04"):
+            raise EOFError
+        return key
+    finally:
+        termios.tcsetattr(fd, termios.TCSANOW, before)
+        print()

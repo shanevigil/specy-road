@@ -129,6 +129,9 @@ def _outcome_publication(root: Path, entry: dict, entries: list[dict], node: dic
         return None
     try:
         current, _, registration = committed_claim(root, oid, node, approval.get("claim_branch") or "")
+        if not registration and approval["action"] == "leaf-signoff":
+            from specy_road.operator_decision import claim_introduction
+            registration = claim_introduction(root, oid, current, approval["claim_branch"])
         observed = approval["observed_oid"]
         digest, _ = policy_digest(root, observed, recorded=material["policy_digest"])
         current_digest, _ = policy_digest(root, oid)
@@ -386,6 +389,9 @@ def settlement_approval(root: Path, ns: argparse.Namespace, gate: GateResult, ex
     from specy_road.review_gate import reviewer_reasons
     from specy_road.operator_decision import settlement_claim
 
+    from specy_road.orchestration_config import has_agent_reviewers
+    from specy_road.operator_decision import claim_introduction
+
     oid, sha = gate.integration_oid, gate.commit
     node, claim, registration = settlement_claim(root, oid, ns.source_ref, expected_node, branch, sha)
     effect = {"candidate": sha, "disposition": ns.decision, "limits": sorted(ns.limit),
@@ -402,6 +408,13 @@ def settlement_approval(root: Path, ns: argparse.Namespace, gate: GateResult, ex
                 "signed": gate.config["policy"].get("signed_reviews", False),
                 "verifier": gate.verifier_problems, "strong": [list(item) for item in gate.strong_unmet],
                 "policy_pin": gate.policy_pin, "would_pass": as_if_decided(gate).passed}
+    if not ns.rule:
+        material["words_required"] = action != "leaf-signoff" and (
+            bool(blocks) or has_agent_reviewers(gate.config, node["id"])
+            or material["tier"] not in ("plain", "behavioural"))
+        material["evidence"] = counted_evidence(root, gate)
+    if action == "leaf-signoff" and not registration:
+        registration = claim_introduction(root, oid, node, branch)
     provenance = {"provenance": ns.provenance} if getattr(ns, "provenance", None) else {}
     provenance.update(observed_session())
     quote = ns.quote
@@ -832,10 +845,22 @@ def leaf_member(root, nid, ref, oid, disposition, replay_digest=None):
     return approval, settle_lines(root, gate, blocks), gate
 
 
+def counted_evidence(root, gate):
+    """Bind the exact counted record bytes, including corrections at the same candidate."""
+    evidence = []
+    for counted in gate.approvals + gate.blocks:
+        record = counted.review
+        path = record.on_disk or record.path
+        evidence.append({"model": counted.model, "path": path.name,
+                         "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+    return sorted(evidence, key=lambda row: (row["model"], row["path"]))
+
+
 def has_outstanding_offer(member) -> bool:
     """A person can decide an unmet gate only when the decision can settle something."""
     _, settles, gate = member
-    return member[0]["action"] == "leaf-signoff" or (not gate.passed and bool(settles) and as_if_decided(gate).passed)
+    return member[0]["action"] in ("leaf-signoff", "milestone-outcome") or (
+        not gate.passed and bool(settles) and as_if_decided(gate).passed)
 
 
 def require_outstanding_offers(members) -> None:
@@ -851,21 +876,19 @@ def outcome_group(root, members, disposition, *, status=False):
     """Express the selected compatible leaves in canonical key order, including singletons."""
     import shlex
     from specy_road.operator_decision import canonical_digest
-    from specy_road.nested_repos import checked_out_in
-    from specy_road.runtime_paths import git_root, recorded_project_root
+    from specy_road.milestone_review_hold import milestone_card_lines
 
     items = sorted((a["request"]["items"][0] for a, _, _ in members), key=lambda i: i["item_key"])
     request = {"version": 1, "items": items, "skips": []}
     digest = canonical_digest(request)
     ids = [item["material"]["node"] for item in items]
-    branch = integration(items[0]["source_ref"])[1]
-    holder = checked_out_in(root, branch)
     destination = root.resolve()
-    if holder is not None:
-        destination = recorded_project_root(holder) or holder / destination.relative_to(git_root(root))
     argv = ["specy-road", "approve-implementation", *ids, "--repo-root", str(destination), "--expect", digest]
     lines = []
     for item in items:
+        if item["action"] == "milestone-outcome":
+            lines.extend(milestone_card_lines(root, item))
+            continue
         material, effect = item["material"], item["effect"]
         commit = effect["candidate"]
         summary = committed_blob(*committed_project_tree(root, commit),
@@ -889,8 +912,10 @@ def outcome_group(root, members, disposition, *, status=False):
         lines += [f"Effect: record {disposition}. Gate after settlement: "
                   f"{'met' if material['would_pass'] else 'pending'}.",
                   "Alternative: keep reviewing. Cancel before publication to leave the ledger unchanged."]
-    if status and holder is None:
-        lines.append(f"Run the publication command after checking out {branch} in {destination}.")
+        if effect["need"] > effect["have"]:
+            lines.append(shortfall_text(effect["need"], effect["have"]))
+        required = "accept followed by your words" if material.get("words_required") else "accept"
+        lines.append(f"Confirm with {required}, or q to cancel.")
     card = {"request": request, "request_digest": digest, "lines": lines}
     if disposition == ACCEPT_WITH_LIMITS:
         target = ids[0]
@@ -919,46 +944,3 @@ def outcome_receipt(root, oid, group):
             raise ValueError("cannot establish the publication commit for this decision")
         return Landed(where=entry["approval"]["source_ref"], entry=entry, commit=commit)
     return None
-
-
-def publish_leaf_group(root, ns, ref, expected, channel, who):
-    """Reconstruct all selected members at the publication tip while the caller holds their locks."""
-
-    from specy_road.review_caller import direct_person_refusal
-
-    def write(project):
-        tip = full_sha(project, "HEAD")
-
-        why = direct_person_refusal(root) if channel == "terminal" else role_refusal()
-        if why or recorder(root) != who:
-            raise ValueError(why or "recorder identity changed during confirmation")
-        members = [leaf_member(root, nid, ref, tip, ns.decision, expected) for nid in ns.node_ids]
-        group = outcome_group(root, members, ns.decision)
-        if group["request_digest"] != expected:
-            raise ValueError("the decision material changed; inspect the current decision offer")
-        if prior := outcome_receipt(root, tip, group):
-            return prior.entry
-        if ns.cmd == "approve-implementation":
-            require_outstanding_offers(members)
-        path = decisions_path(project)
-        doc = read_decisions(path)
-        local = read_decisions(decisions_path(root, True))
-        batch = []
-        for approval, settles, _ in sorted(members, key=lambda member: member[0]["item_key"]):
-            item = approval.pop("request")["items"][0]
-            member_ns = argparse.Namespace(**{**vars(ns), "node_id": item["material"]["node"]})
-            sha = approval["effect"]["candidate"]
-            entry = _entry(project, member_ns, sha, _answer(member_ns, sha, who, settles, []), channel, root)
-            entry["id"] = next_decision_id({"entries": doc["entries"] + (local.get("entries") or [])})
-            approval.update(request_digest=expected, recorder=who, quote=ns.quote, locator=ns.session)
-            entry["approval"] = approval
-            doc["entries"].append(entry)
-            batch.append(entry)
-        batch[0]["approval"]["request"] = group["request"]
-        write_decisions(path, doc)
-        return batch[0]
-
-    result = commit_ledger_entry(root, ref, write, lambda e: f"Publish {e['id']} leaf decision group")
-    if result.entry:
-        result.commit = decision_publication_commit(root, result.commit, result.entry)
-    return result

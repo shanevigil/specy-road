@@ -12,6 +12,7 @@ recommendation and next step printed is the record's own text.
 from __future__ import annotations
 
 import json
+import shlex
 import sys
 import time
 from datetime import datetime, timedelta
@@ -31,7 +32,6 @@ from specy_road.history_index import events, history_index
 from specy_road.milestone_session import milestone_session_path, read_milestone_session
 from specy_road.milestone_subtree import leaf_ids_under_parent, subtree_node_ids
 from specy_road.node_kinds import is_gate
-from specy_road.registry_remote_overlay_merge import read_registry_at_ref
 from specy_road.review_override import PM_GUI, integration, over_block_offer
 from specy_road.review_policy_pin import policy_source
 from specy_road.review_target import ReviewTargetError
@@ -54,7 +54,6 @@ NO_RECENT = "none at the recent pace (no completions in 7 days)"
 ASSUMPTION = "held and waiting leaves are assumed to clear at the past pace"
 SEPARATOR = "-" * 72
 OFFER_KEYS = ("commit", "can_approve_over_block", "settles")   # over_block_offer's, on each evaluated claimed leaf
-_SHOW_TIMEOUT_S = 10.0
 
 
 class StatusError(Exception):
@@ -320,14 +319,12 @@ def ledger(root: Path, scope_nodes: set[str], missing: list[dict], criteria: dic
     return inside, outside
 
 
-def _approval_processed(root: Path, node: dict) -> bool:
-    """The leaf is Complete, or the registry on its own branch has ``implementation_review: approved`` (the tree
-    ``finish-this-task --delegated-mark-for-closure`` commits to, so the approval drops out before the leaf lands)."""
-    if (node.get("status") or "").lower() == "complete":
-        return True
-    reg = read_registry_at_ref(root, f"feature/rm-{node.get('codename')}", _SHOW_TIMEOUT_S) or {}
-    return any(isinstance(e, dict) and e.get("node_id") == node["id"] and e.get("implementation_review") == "approved"
-               for e in reg.get("entries") or [])
+def _approval_processed(root: Path, node: dict, approval: dict) -> bool:
+    """An authored completion or proven registry stamp clears the pending PM handoff."""
+    from specy_road.review_target import current_stamp
+
+    return node.get("status") == "Complete" or current_stamp(
+        root, node, approval["claim_branch"], approval["effect"]["candidate"])
 
 
 def gui_pending(root: Path, index: RoadmapIndex) -> list[dict[str, Any]]:
@@ -349,10 +346,18 @@ def gui_pending(root: Path, index: RoadmapIndex) -> list[dict[str, Any]]:
         node = index.by_id.get(nid) or {"id": nid}
         item = {"id": e["id"], "node": nid, "answer": answer}
         if e.get("approval", {}).get("action") == "leaf-outcome":
-            if _approval_processed(root, node):
+            if _approval_processed(root, node, e["approval"]):
                 continue
-            branch = f"feature/rm-{node.get('codename')}"
-            nxt = [f"specy-road finish-this-task --delegated-mark-for-closure on {branch}", "specy-road finish-this-task"]
+            from specy_road.nested_repos import checked_out_in
+            from specy_road.orchestration import project_root_from_worktree
+            branch = e["approval"]["claim_branch"]
+            holder = checked_out_in(root, branch)
+            nxt = [shlex.join(["specy-road", "approve-implementation", nid, "--repo-root", str(root.resolve())])]
+            if holder is not None:
+                nxt.append(shlex.join(["specy-road", "finish-this-task", "--repo-root",
+                                       str(project_root_from_worktree(holder))]))
+            else:
+                nxt.append(f"registered checkout for {branch} could not be found")
             out.append({**item, "kind": "approve-over-block", "next": nxt})
             continue
         rel = node.get("planning_dir")
@@ -399,7 +404,7 @@ def build_report(root: Path, until: str | None, under: str | None, now: datetime
     buckets = classify(root, index, plan, reg, scope["leaves"])
     tot = totals(buckets)
     missing: list[dict] = []
-    groups, offer_errors, criteria = _scoped_offers(root, scope["leaves"])
+    groups, offer_errors, criteria = _scoped_offers(root, [*scope["leaves"], *sorted(set(scope["nodes"]) - index.leaf_ids)])
     inside, outside = ledger(root, scope["nodes"], missing, criteria)
     held = [{"node": h["id"], **r, "options": NO_OPTIONS} for h in buckets["held"] for r in h["reasons"]]
     ok, branch = git_ok(["symbolic-ref", "-q", "--short", "HEAD"], root)

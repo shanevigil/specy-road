@@ -367,3 +367,38 @@ def criterion_material(project: Path, entry: dict, oid: str) -> dict:
             "claim_branch": claim.get("branch"),
             "registration_commit": registration,
             "criterion_text": text, "question": entry}
+
+
+def claim_introduction(root: Path, oid: str, node: dict, branch: str) -> str | None:
+    """Find the start of the current manual claim when no pickup subject identifies it."""
+    rel = "roadmap/registry.yaml"
+    history = git_text(["log", "--first-parent", "--format=%H", oid, "--", rel], root)
+    first = None
+    for revision in (history or "").splitlines():
+        rows = committed_yaml(root, revision, rel).get("entries") or []
+        if not any(row.get("node_id") == node["id"] and row.get("branch") == branch for row in rows):
+            break
+        first = revision
+    return first
+
+
+def implementation_targets(root: Path, oid: str) -> tuple[list[dict], set[str]]:
+    """Load node identities and parents from the integration tree used to build the offer."""
+    from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
+
+    nodes = load_roadmap_nodes_at_ref(*committed_project_tree(root, oid))
+    if nodes is None:
+        raise ValueError(f"cannot read the roadmap at {oid}")
+    return nodes, {node["parent_id"] for node in nodes if node.get("parent_id")}
+
+
+def selected_target(nodes: list[dict], parents: set[str], identifier: str) -> tuple[dict, bool]:
+    """Classify a display ID or stable key without reading the invoking branch's roadmap."""
+    found = [node for node in nodes if identifier in (node["id"], node.get("node_key"))]
+    if len(found) != 1:
+        raise ValueError(f"unknown or ambiguous roadmap ID {identifier}")
+    node = found[0]
+    milestone = node["id"] in parents
+    if node.get("type") not in (("phase", "milestone") if milestone else ("milestone", "task")):
+        raise ValueError(f"{identifier}: unsupported implementation target ({node.get('type')})")
+    return node, milestone

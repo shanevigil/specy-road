@@ -72,8 +72,8 @@ from specy_road.review_override import (
     ACCEPT_WITH_LIMITS,
     APPROVE,
     _coordinator_problem,
-    publish_settlement, leaf_member, outcome_group, publish_leaf_group, outcome_receipt,
-    blocks_to_settle, has_outstanding_offer, require_outstanding_offers,
+    publish_settlement, leaf_member, outcome_group, outcome_receipt,
+    blocks_to_settle,
     recorder,
     role_refusal,
     integration_preflight,
@@ -384,7 +384,6 @@ def _status_or_error(root: Path, nid: str, ref: str | None) -> tuple[dict, Revie
 
 def open_outcome_groups(root, selected, disposition=APPROVE):
     """Read scoped active claims without creating handoff directories or fetching refs."""
-    from specy_road.operator_decision import committed_yaml
     from specy_road.review_target import full_sha
     from specy_road.review_policy_pin import policy_source
 
@@ -392,20 +391,8 @@ def open_outcome_groups(root, selected, disposition=APPROVE):
     oid = full_sha(root, ref) if ref else None
     if not oid:
         return [], [], []
-    ids = [c["node_id"] for c in committed_yaml(root, oid, "roadmap/registry.yaml").get("entries") or []]
-    members, errors, pins = [], [], []
-    for nid in sorted(set(ids) if selected is None else set(ids).intersection(selected)):
-        try:
-            member = leaf_member(root, nid, ref, oid, disposition)
-            if member[2].policy_pin:
-                pins.append(nid)
-            if has_outstanding_offer(member):
-                members.append(member)
-        except (ValueError, ReviewTargetError) as exc:
-            errors.append(f"{nid}: {exc}")
-    from specy_road.operator_prompt import compatible_groups
-
-    groups = [outcome_group(root, group, disposition, status=True) for group in compatible_groups(members)]
+    from specy_road.operator_prompt import selected_offers
+    ids, groups, errors, pins = selected_offers(root, selected, disposition, ref, oid)
     if pins:
         from specy_road.operator_prompt import policy_status
         try:
@@ -420,6 +407,20 @@ def open_outcome_groups(root, selected, disposition=APPROVE):
     except (ValueError, ReviewTargetError) as exc:
         errors.append(str(exc))
     return ids, groups, errors
+
+
+def _status_history(root, single, errors):
+    from specy_road.operator_prompt import implementation_receipts
+    from specy_road.review_policy_pin import policy_source
+    from specy_road.review_target import full_sha
+
+    ref, _ = policy_source(root)
+    if ref and (tip := full_sha(root, ref)):
+        try:
+            return implementation_receipts(root, tip, single)
+        except ValueError as exc:
+            errors.append(str(exc))
+    return []
 
 
 def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
@@ -437,6 +438,7 @@ def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
     review = reports[0][1] if single else None
     sessions = list_sessions(root)
     workers = list_records(root, active_only=True)
+    history = _status_history(root, single, errors) if records and single else []
     if ns.json:
         payload = {"sessions": [s.to_dict() for s in sessions], "workers": [w.to_dict() for w in workers],
                    "nodes": out, "orphaned_claims": orphaned_claims(root)}
@@ -446,6 +448,7 @@ def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
             from specy_road.operator_prompt import quoted_receipts
             try:
                 payload["quoted_decisions"] = quoted_receipts(root, single)
+                payload["implementation_decisions"] = history
             except ValueError as exc:
                 errors.append(str(exc))
             payload["records"] = review_list_payload(root, single, ns.ref, state=review)
@@ -455,6 +458,7 @@ def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
         if records and single and out[0]["state"] != "error":
             seen = {line.strip() for line in lines}
             lines += [line for line in _review_list_lines(root, single, review) if line.strip() not in seen]
+        lines.extend(f"{single}: {receipt['authority']} @ {receipt['publication']}" for receipt in history)
         for group in groups:
             lines.extend(group["lines"])
         print("\n".join([*lines, *errors]))
@@ -706,7 +710,9 @@ def cmd_operator_decision(ns: argparse.Namespace) -> int:
             if ns.cmd == "approve-implementation":
                 from specy_road.operator_prompt import approve_selection
 
-                return approve_selection(root, ns)
+                from specy_road.bundled_scripts.mark_implementation_reviewed import stamp_published_group
+
+                return approve_selection(root, ns, _operator_group, stamp_published_group)
             return _operator_group(root, ns)
         except (ValueError, ReviewTargetError, review_lock.ReviewRunBusy, safe_write.SafeWriteError) as exc:
             return _fail(str(exc))
@@ -742,8 +748,37 @@ def _standing_rule_decision(root, ns):
     return 0
 
 
+def _check_local_selection(root, members):
+    nodes = load_roadmap(root)["nodes"]
+    for approval, _, _ in members:
+        nid = approval["request"]["items"][0]["material"]["node"]
+        if any(node.get("parent_id") == nid for node in nodes):
+            raise ValueError(f"{nid} has children: an operator decision requires a leaf")
+        local = resolve_target(root, nid, nodes=nodes)
+        if (local.entry or {}).get("branch") != approval["claim_branch"]:
+            raise ValueError(f"{nid}: local claim differs from integration")
+
+
+def _confirm_group(root, ns, members, group, ref, who, *, grouped):
+    from specy_road.operator_prompt import confirm_implementation, confirmation_accounts
+    from specy_road.clock import utc_now_iso
+
+    if ns.quote is None:
+        ns.accounts = confirmation_accounts(root, members)
+        ns.quote = confirm_implementation(group, ref, who, end_on_eof=grouped)
+        if ns.quote is None:
+            print(f"{', '.join(ns.node_ids)}: cancelled")
+            return False
+        ns.session = f"{ns.cmd} {utc_now_iso()}"
+    elif ns.cmd == "approve-implementation":
+        from specy_road.operator_prompt import validate_implementation_quote
+        validate_implementation_quote(group, ns.quote)
+    return True
+
+
 def _operator_group(root, ns, prepared=None):
     from specy_road.review_target import full_sha
+    from specy_road.operator_prompt import publish_implementation_group
 
     direct = ns.quote is None
     if direct and (not sys.stdin.isatty() or review_caller.direct_person_refusal(root)):
@@ -755,64 +790,38 @@ def _operator_group(root, ns, prepared=None):
     oid = full_sha(root, ref)
     who = recorder(root)
     members = prepared or [leaf_member(root, nid, ref, oid, ns.decision, ns.expect) for nid in ns.node_ids]
+    if prepared is None:
+        _check_local_selection(root, members)
     group = outcome_group(root, members, ns.decision)
     if ns.expect is not None and ns.expect != group["request_digest"]:
+        print(*group["lines"], sep="\n")
         return _fail("the request digest differs; inspect the current decision offer")
     if prior := outcome_receipt(root, oid, group):
         return _report_group(root, prior, group, ns.cmd)
-    if ns.cmd == "approve-implementation":
-        require_outstanding_offers(members)
-    if direct:
-        ns.quote = _confirm_group(group, ref, who, members, end_on_eof=prepared is not None)
-        if ns.quote is None:
-            print(f"{', '.join(ns.node_ids)}: cancelled")
-            return 0
-        ns.session = "interactive terminal"
+    if not _confirm_group(root, ns, members, group, ref, who, grouped=prepared is not None):
+        return 0
     with contextlib.ExitStack() as locks:
         for nid in sorted(ns.node_ids):
             locks.enter_context(review_lock.review_run_lock(reviews_dir(root, nid), wait=review_lock.FILING_WAIT))
-        result = publish_leaf_group(root, ns, ref, group["request_digest"],
+        result = publish_implementation_group(root, ns, ref, group["request_digest"],
                                     "terminal" if direct else "coordinator-transcription", who)
     if result.error:
         return _fail(result.error)
     return _report_group(root, result, group, ns.cmd)
 
 
-def _confirm_group(group, ref, who, members, *, end_on_eof):
-    """Read the person's response once, after presenting the full publication scope."""
-    print(*group["lines"], sep="\n")
-    print(f"Your words will be published on {ref}, recorded by {who}.")
-    try:
-        signoff = all(m[0]["action"] == "leaf-signoff" for m in members)
-        prompt = "Sign off? [y/q] " if signoff else "Type accept followed by your words, or q to cancel: "
-        reply = input(prompt).strip()
-    except EOFError:
-        if end_on_eof:
-            raise
-        return None
-    if not reply or reply.casefold() in {"q", "decline", "n", "no"}:
-        return None
-    if signoff:
-        if reply.casefold() in {"y", "yes"}:
-            return reply
-        raise ValueError("expected y to sign off or q to cancel")
-    verb, _, words = reply.partition(" ")
-    if verb != "accept":
-        raise ValueError("expected accept or q")
-    from specy_road.orchestration_config import has_agent_reviewers
-
-    for approval, _, gate in members:
-        item = approval["request"]["items"][0]
-        if not words.strip() and (gate.blocks or has_agent_reviewers(gate.config, gate.node_id)
-                                  or item["material"]["tier"] not in ("plain", "behavioural")):
-            raise ValueError(f"{gate.node_id}: this settlement requires your words")
-    return words.strip() or verb
-
-
 def _report_group(root, result, group, command):
+    from specy_road.review_target import receipt_authority
+
     ids = ", ".join(i["material"]["node"] for i in group["request"]["items"])
     print(f"[ok] decision {result.entry['id']} published on {result.where} at {result.commit} | "
-          f"{ids} | request {group['request_digest']} | stamps pending")
+          f"{ids} | request {group['request_digest']}")
+    if result.entry["approval"]["action"] == "milestone-outcome":
+        from specy_road.orchestration import committed_decisions
+        for entry in committed_decisions(root, result.commit)["entries"]:
+            if entry.get("approval", {}).get("request_digest") == group["request_digest"]:
+                print(f"{entry['node']}: {receipt_authority(entry)}; authored Complete")
+        return 0
     if command == "approve-implementation":
         from specy_road.bundled_scripts.mark_implementation_reviewed import stamp_published_group
 
