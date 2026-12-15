@@ -63,10 +63,11 @@ from specy_road.finish_ancestor_rollup import complete_reviewed_milestone
 from specy_road.generated_files import GENERATED_COMMITTED, unstageable_generated_files
 from specy_road.registry_yaml import registry_path, write_registry
 from specy_road.runtime_paths import add_repo_root_arg, project_prefix, resolve_repo_root
+from specy_road.repo_lock import RepoLockTimeout, pickup_finish_lock
 from specy_road.repo_ops import assert_working_tree_clean, current_branch
 
 
-DELEGATED_SUCCESS = "gate met under the review policy; no person approved"
+DELEGATED_SUCCESS = "gate met by agent reviews under the review policy (no person approved)"
 DELEGATED_HELP = (
     "Uses the review policy the person set. It records no decision by a person; a chat reply is never a "
     "delegation. Record a chat approval with approve-implementation --quote. Workers and reviewers never "
@@ -191,18 +192,23 @@ def _commit_registry_approved(root: Path, codename: str, reg: dict, trailers: li
             e["implementation_review"] = "approved"
             e["implementation_review_at"] = now
             break
-    write_registry(registry_path(root), reg)
-    print(f"[ok] registry: implementation_review -> approved ({now})\n")
-
-    rel = str(registry_path(root).relative_to(root))
-    git_run(root, "add", rel)
+    path = registry_path(root)
+    before = path.read_bytes()
+    rel = str(path.relative_to(root))
     message = f"chore(rm-{codename}): mark implementation reviewed"
     if trailers:
         message += "\n\n" + "\n".join(trailers)
-    git_run(root, "commit", "-m", message, "--", rel)   # only the registry, whatever else is staged
+    write_registry(path, reg)
+    try:
+        # A path-limited commit stages the tracked file in Git's temporary index.
+        git_run(root, "commit", "--only", "-m", message, "--", rel)
+    except (subprocess.CalledProcessError, OSError):
+        safe_write.write(root, path, before)
+        raise
+    print(f"[ok] registry: implementation_review -> approved ({now})")
     print("[ok] committed registry update")
-    print()
-    print("Next: specy-road finish-this-task")
+    print("Next: " + shlex.join(["specy-road", "finish-this-task", "--repo-root", str(root.resolve())]))
+
 
 
 def _print_gate(gate: GateResult) -> None:
@@ -547,10 +553,18 @@ def _warn_mark(args: argparse.Namespace) -> None:
 
 def approve_claimed(args: argparse.Namespace) -> None:
     """Show the claimed leaf's offer, publish its confirmation and attempt its stamp."""
-    args.operation = "approve-implementation"
-    args.yes = args.allow_missing_summary = False
-    args.node_id = args.recorded_batch = None
-    _run_mark(args)
+    from specy_road.bundled_scripts.review_cli import cmd_operator_decision
+
+    root = resolve_repo_root(args)
+    ref, why = policy_source(root)
+    if not ref:
+        raise SpecyError(why or "cannot resolve integration; inspect review status", 1)
+    try:
+        node, _, _ = committed_claim(root, ref, branch=current_branch(root))
+    except ValueError as exc:
+        raise SpecyError(f"{exc}; inspect claims with specy-road review status", 1) from None
+    args.node_ids = [node["id"]]
+    raise SystemExit(cmd_operator_decision(args))
 
 
 def add_delegated_args(parser: argparse.ArgumentParser) -> None:
@@ -699,7 +713,8 @@ def _published_members(root: Path, oid: str) -> list[dict]:
 def _verify_group(root: Path, oid: str, ref: str, members: list[dict]) -> None:
     """Check every member before resolving or writing any worktree."""
     approvals = [member.get("approval", {}) for member in members]
-    if (any(a.get("action") != "leaf-outcome" or not a.get("claim_branch") for a in approvals)
+    if (len({a.get("action") for a in approvals}) != 1
+            or any(a.get("action") not in {"leaf-outcome", "leaf-signoff"} or not a.get("claim_branch") for a in approvals)
             or len({a.get("request_digest") for a in approvals}) != 1
             or len({a.get("claim_branch") for a in approvals}) != len(members)):
         raise ValueError(f"{oid} did not introduce exactly one typed leaf-outcome group")
@@ -740,7 +755,13 @@ def _stamp_member(root: Path, args: argparse.Namespace, entry: dict, oid: str) -
         return _stamp_leaf(project, node_id, branch, member=entry, publication=oid)
 
 
-def _stamp_recorded_batch(root: Path, args: argparse.Namespace) -> None:
+def stamp_published_group(root: Path, oid: str, selected: list[str]) -> None:
+    """Attempt every registered stamp after a person's publication locks have been released."""
+    args = argparse.Namespace(recorded_batch=oid, operation="approve-implementation", allow_missing_summary=False)
+    _stamp_recorded_batch(root, args, selected)
+
+
+def _stamp_recorded_batch(root: Path, args: argparse.Namespace, selected: list[str] | None = None) -> None:
     """Complete independent stamp attempts and report the durable retry command on partial success."""
     oid = args.recorded_batch.lower()
     try:
@@ -748,21 +769,32 @@ def _stamp_recorded_batch(root: Path, args: argparse.Namespace) -> None:
     except ValueError as exc:
         raise SpecyError(str(exc), 1) from None
     pending = False
+    if selected is not None:
+        members = [entry for entry in members if entry["node"] in selected]
     for entry in members:
         diagnostics = io.StringIO()
         try:
             with redirect_stderr(diagnostics):
-                status = _stamp_member(root, args, entry, oid)
+                with pickup_finish_lock(root, operation="stamp published decision", timeout=0):
+                    if entry not in _published_members(root, oid):
+                        raise ValueError("the published group no longer contains this decision")
+                    status = _stamp_member(root, args, entry, oid)
         except (ValueError, SpecyError, OSError, subprocess.CalledProcessError, SystemExit) as exc:
             detail = diagnostics.getvalue().strip()
-            reason = detail if isinstance(exc, SystemExit) else "\n".join(filter(None, (detail, str(exc))))
-            status = f"pending: {reason}"
+            reason = detail if isinstance(exc, SystemExit) and not isinstance(exc, RepoLockTimeout) else "\n".join(filter(None, (detail, str(exc))))
+            branch = entry["approval"]["claim_branch"]
+            checkout = checked_out_in(root, branch, unique=True)
+            where = str(checkout) if checkout else "checkout could not be found"
+            retry = shlex.join(["specy-road", "approve-implementation", entry["node"], "--repo-root",
+                                str(root.resolve())])
+            status = f"pending: {reason} ({branch}, {where}); decision {entry['id']} @ {oid}\n{retry}"
             pending = True
         else:
             sys.stderr.write(diagnostics.getvalue())
         print(f"{entry['node']}: {status}")
         if args.operation == "delegated" and not status.startswith("pending:"):
-            print(DELEGATED_SUCCESS)
+            print(f"approved (person decision {entry['id']})" if entry["decided_by"] == "operator"
+                  else f"approved by coordinator under standing rule {entry['approval']['rule_id']}")
     if pending:
         command = ["specy-road", "finish-this-task", "--delegated-mark-for-closure", "--recorded-batch", oid,
                    "--repo-root", str(root.resolve())]
@@ -788,6 +820,8 @@ def _require_current_member(root: Path, node: dict, branch: str, member: dict, g
     approval = member["approval"]
     claimed, _, registration = committed_claim(root, "HEAD", branch=branch)
     entries = committed_decisions(root, gate.integration_oid)["entries"]
+    if approval["action"] == "leaf-signoff" and (gate.accepted or not gate.passed):
+        raise ValueError("sign-off requires the current gate to pass on independent agent evidence")
     if (claimed["id"] != member["node"] or claimed["node_key"] != approval["node_key"]
             or registration != approval.get("registration_commit") or member not in entries
             or decision_publication_commit(root, gate.integration_oid, member) != oid
@@ -817,18 +851,8 @@ def _stamp_leaf(root: Path, node_id: str, branch: str, *, member: dict | None = 
     assert_working_tree_clean(root, except_work=True)
     if member and entry.get("implementation_review") == "approved":
         return _verified_stamp(root, current.node, branch, member["approval"]["effect"]["candidate"], entry)
-    try:
-        trailers = commit_trailers(gate) + tally_trailers(root, gate)
-        _commit_registry_approved(root, codename, reg, trailers)
-    except subprocess.CalledProcessError:
-        if not gate.accepted:
-            raise
-        rel = registry_path(root).relative_to(root).as_posix()
-        print(f"error: the operator decision is recorded ({'; '.join(gate.accepted)}), but the registry commit "
-              f"failed. To finish: restore {rel} (`git restore --staged --worktree {rel}`), then re-run "
-              f"`specy-road {LEAF_MARK}`.", file=sys.stderr)
-        raise SystemExit(1) from None
-
+    trailers = commit_trailers(gate) + tally_trailers(root, gate)
+    _commit_registry_approved(root, codename, reg, trailers)
     return "stamped"
 
 

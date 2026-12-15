@@ -118,7 +118,7 @@
       "additionalProperties": false,
       "required": ["action", "item_key", "node_key", "source_ref", "material", "effect"],
       "properties": {
-        "action": {"enum": ["leaf-outcome", "policy-acceptance", "defer-findings", "criterion-answer"]},
+        "action": {"enum": ["leaf-outcome", "leaf-signoff", "policy-acceptance", "defer-findings", "criterion-answer"]},
         "item_key": {"$ref": "#/$defs/text"},
         "node_key": {"$ref": "#/$defs/text"},
         "source_ref": {"$ref": "#/$defs/text"},
@@ -129,7 +129,7 @@
       },
       "allOf": [
         {
-          "if": {"required": ["action"], "properties": {"action": {"const": "leaf-outcome"}}},
+          "if": {"required": ["action"], "properties": {"action": {"enum": ["leaf-outcome", "leaf-signoff"]}}},
           "then": {
             "properties": {
               "material": {
@@ -320,7 +320,7 @@
         "locator"
       ],
       "properties": {
-        "action": {"enum": ["leaf-outcome", "policy-acceptance", "defer-findings", "criterion-answer"]},
+        "action": {"enum": ["leaf-outcome", "leaf-signoff", "policy-acceptance", "defer-findings", "criterion-answer"]},
         "item_key": {"$ref": "#/$defs/text"},
         "node_key": {"$ref": "#/$defs/text"},
         "source_ref": {"$ref": "#/$defs/text"},
@@ -352,6 +352,16 @@
         }
       },
       "allOf": [
+        {
+          "if": {"required": ["action"], "properties": {"action": {"const": "leaf-signoff"}}},
+          "then": {
+            "required": ["claim_branch", "registration_commit"],
+            "properties": {"effect": {"allOf": [
+              {"$ref": "#/$defs/leaf-outcome"},
+              {"properties": {"disposition": {"const": "approve"}, "blocks": {"maxItems": 0}, "limits": {"maxItems": 0}}}
+            ]}}
+          }
+        },
         {
           "if": {"required": ["action"], "properties": {"action": {"const": "leaf-outcome"}}},
           "then": {"properties": {"effect": {"$ref": "#/$defs/leaf-outcome"}}}
@@ -476,6 +486,14 @@
             "properties": {"status": {"const": "closed"}},
             "required": ["channel", "decided_by"],
             "oneOf": [
+              {
+                "properties": {
+                  "approval": {"properties": {"action": {"const": "leaf-signoff"}}},
+                  "kind": {"const": "decision"},
+                  "decided_by": {"const": "operator"},
+                  "channel": {"enum": ["terminal", "coordinator-transcription"]}
+                }
+              },
               {
                 "properties": {
                   "approval": {"properties": {"action": {"const": "leaf-outcome"}}},

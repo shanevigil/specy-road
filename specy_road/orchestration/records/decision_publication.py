@@ -63,7 +63,7 @@ def integration_preflight(root: Path, *, coordinator: bool = True) -> tuple[str 
         status = git_text(["status", "--porcelain", "--untracked-files=no"], holder)
         if status is None or status:
             return ref, (f"{ib} is checked out in {holder} with uncommitted changes (or an unreadable "
-                         "status); commit or stash them there first")
+                         f"status): {status or 'status unreadable'}; commit or stash them there first")
     return ref, None
 
 
@@ -174,7 +174,9 @@ def _publish_ledger(root: Path, ref: str, tip: str, out: Landed) -> bool:
             return False
         out.error = f"git push {remote} to {destination} was refused: {text}"
         if git_code(["fetch", "--", remote, f"{destination}:{ref}"], root)[0]:
-            out.error += "; destination unreadable; check publication before retrying"
+            digest = out.entry.get("approval", {}).get("request_digest")
+            out.error = (f"publication unknown: {out.commit}, request {digest}; destination unreadable. "
+                         f"Retry review status {out.entry['node']} when {remote} is reachable.")
             return False
     else:
         out.error = move_ref(root, destination, tip, out.commit, checked_out_in(root, ib),
@@ -215,7 +217,7 @@ def commit_ledger_entry(root: Path, ref: str, write: Callable[[Path], dict[str, 
             _publish_with_retries(root, ref, write, message, out)
     except ValueError as exc:
         out.error = str(exc)
-    if out.error:
+    if out.error and not out.error.startswith("publication unknown:"):
         out.entry = out.commit = None
     return out
 

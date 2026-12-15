@@ -994,8 +994,7 @@ def test_direct_group_settles_only_the_displayed_candidates(tmp_path, monkeypatc
         assert result == 1 and git(repo, "rev-parse", "dev") == before
         assert not committed_decisions(repo, "dev")["entries"]
     else:
-        assert result == 1 and git(repo, "rev-parse", "dev^") == before
-        assert "M1.1: pending" in capsys.readouterr().out
+        assert (result, git(repo, "rev-parse", "dev^"), "M1.1: pending" in capsys.readouterr().out) == (1, before, True)
         entries = committed_decisions(repo, "dev")["entries"]
         assert {entry["node"] for entry in entries} == {"M1.1", "M1.2"}
         assert all(e["approval"]["request_digest"] == group["request_digest"] for e in entries)

@@ -379,7 +379,8 @@ def settle_lines(root: Path, gate: GateResult, blocks: list[tuple[str, ReviewFil
 
 
 def settlement_approval(root: Path, ns: argparse.Namespace, gate: GateResult, expected_node: dict,
-                        branch: str | None, blocks: list, who: str, cited: list | None) -> dict:
+                        branch: str | None, blocks: list, who: str, cited: list | None, *,
+                        action: str = "leaf-outcome") -> dict:
     """Reconstruct the offer from its integration object and the evidence in the reviewing clone."""
     from specy_road.review_caller import observed_session
     from specy_road.review_gate import reviewer_reasons
@@ -412,7 +413,7 @@ def settlement_approval(root: Path, ns: argparse.Namespace, gate: GateResult, ex
         provenance.update(rule_id=ns.rule, rule_oid=oid)
         material["rule"] = rule
     return build_approval(
-        action="leaf-outcome", node_key=node["node_key"], claim_branch=claim.get("branch"),
+        action=action, node_key=node["node_key"], claim_branch=claim.get("branch"),
         registration_commit=registration, source_ref=ns.source_ref, observed_oid=oid, item_key=node["node_key"],
         material=material, effect=effect, recorder=who, quote=quote, locator=ns.session, **provenance)
 
@@ -811,30 +812,30 @@ def leaf_member(root, nid, ref, oid, disposition, replay_digest=None):
     """Build one offer from the registered branch and its committed integration contract."""
     from specy_road.review_gate import evaluate_gate
     from specy_road.review_target import default_ref, reviewed_commit
-    from specy_road.registry_yaml import read_registry, registry_path
-    from specy_road.roadmap_graph import load_roadmap
+    from specy_road.review_files import reviews_dir
 
     node, claim, _ = committed_claim(root, oid, {"id": nid})
-    local = read_registry(registry_path(root)).get("entries") or []
-    if any(c.get("node_id") == nid and c.get("branch") != claim.get("branch") for c in local):
-        raise ValueError(f"{nid}: local claim differs from integration")
-    if any(n.get("parent_id") == nid for n in load_roadmap(root)["nodes"]):
-        raise ValueError(f"{nid} has children: an operator decision requires a leaf")
+    if not claim.get("branch"):
+        raise ValueError(f"{nid}: no registered claim on integration")
+    committed_claim(root, oid, node, claim["branch"])
     target = default_ref(root, claim or {"node_id": nid}, integration(ref)[0] or "origin")
+    if not reviews_dir(root, nid).is_dir() and target != claim["branch"]:
+        raise ValueError(f"{nid}: review evidence is not readable here; retry in the clone holding {claim['branch']}")
     candidate = reviewed_commit(root, target, git_text(["merge-base", oid, target], root), node=node)
     gate = evaluate_gate(root, node, candidate, branch=claim["branch"], integration_oid=oid,
                          replay_digest=replay_digest)
     ns = argparse.Namespace(node_id=nid, decision=disposition, source_ref=ref, rule=None,
                             quote="pending confirmation", session="terminal", limit=[])
     blocks = blocks_to_settle(root, gate, candidate)
-    approval = settlement_approval(root, ns, gate, node, claim["branch"], blocks, "", [])
+    action = "leaf-signoff" if gate.passed and not gate.accepted and disposition == APPROVE else "leaf-outcome"
+    approval = settlement_approval(root, ns, gate, node, claim["branch"], blocks, "", [], action=action)
     return approval, settle_lines(root, gate, blocks), gate
 
 
 def has_outstanding_offer(member) -> bool:
     """A person can decide an unmet gate only when the decision can settle something."""
     _, settles, gate = member
-    return not gate.passed and bool(settles)
+    return member[0]["action"] == "leaf-signoff" or (not gate.passed and bool(settles) and as_if_decided(gate).passed)
 
 
 def require_outstanding_offers(members) -> None:
@@ -843,7 +844,7 @@ def require_outstanding_offers(members) -> None:
         if not has_outstanding_offer(member):
             approval, _, _ = member
             nid = approval["request"]["items"][0]["material"]["node"]
-            raise ValueError(f"{nid} has no outstanding approval offer; inspect it with specy-road review status {nid}")
+            raise ValueError(f"{nid}: " + "; ".join(as_if_decided(member[2]).problems() or ["no outstanding approval offer"]))
 
 
 def outcome_group(root, members, disposition, *, status=False):
@@ -882,6 +883,9 @@ def outcome_group(root, members, disposition, *, status=False):
                   f"Reason: {reason or 'Reason not recorded.'}"]
         lines.extend(f"{block['reviewer']} @ {block['commit']}: {', '.join(block['findings'])}"
                      for block in effect["blocks"])
+        if item["action"] == "leaf-signoff":
+            lines += ["Gate already met. Your sign-off will be recorded.", "Confirm with y, or q to cancel."]
+            continue
         lines += [f"Effect: record {disposition}. Gate after settlement: "
                   f"{'met' if material['would_pass'] else 'pending'}.",
                   "Alternative: keep reviewing. Cancel before publication to leave the ledger unchanged."]

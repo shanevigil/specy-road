@@ -402,3 +402,112 @@ def quoted_receipts(root: Path, node_id: str) -> list[dict]:
              "attestation": "recorder-attested; independent message unavailable"}
             for entry in entries if entry.get("channel") == "coordinator-transcription"
             and entry["node"] == node_id]
+
+
+def compatible_groups(members):
+    """Collect items which authorize the same effect with the same input."""
+    from specy_road.orchestration_config import has_agent_reviewers
+
+    groups = {}
+    for member in sorted(members, key=lambda m: m[0]["item_key"]):
+        approval, _, gate = member
+        item = approval["request"]["items"][0]
+        words = approval["action"] == "leaf-outcome" and (
+            bool(gate.blocks) or has_agent_reviewers(gate.config, gate.node_id)
+            or item["material"]["tier"] not in ("plain", "behavioural"))
+        key = approval["action"], approval["effect"]["disposition"], words
+        groups.setdefault(key, []).append(member)
+    return list(groups.values())
+
+
+def approve_selection(root, ns):
+    """Account for each selected ID, including independent refusals and receipt retries."""
+    import sys
+    from specy_road.bundled_scripts.mark_implementation_reviewed import stamp_published_group
+    from specy_road.bundled_scripts.review_cli import _operator_group
+    from specy_road.errors import SpecyError
+    from specy_road.review_override import leaf_member, require_outstanding_offers
+
+    ref = integration_destination(root)
+    tip = full_sha(root, ref)
+    enabled = committed_yaml(root, tip, "roadmap/git-workflow.yaml").get("require_implementation_review_before_finish")
+    members, recoveries = [], {}
+    failed = False
+    for nid in ns.node_ids:
+        try:
+            node, _, _ = committed_claim(root, tip, {"id": nid})
+            if node.get("status") == "Complete":
+                print(f"{nid}: authored Complete")
+                continue
+            if not enabled:
+                print(f"{nid}: review not required")
+                continue
+            member = leaf_member(root, nid, ref, tip, ns.decision, ns.expect)
+            receipt = applicable_leaf_receipt(root, tip, node, member[2], ns.expect)
+            if receipt:
+                recoveries.setdefault(receipt, []).append(nid)
+                continue
+            require_outstanding_offers([member])
+            members.append(member)
+        except (ReviewTargetError, ValueError) as exc:
+            print(f"{nid}: {exc}", file=sys.stderr)
+            failed = True
+    groups = compatible_groups(members)
+    if ns.expect and (failed or len(groups) + len(recoveries) != 1):
+        print(f"{', '.join(ns.node_ids)}: digest requires one exact group", file=sys.stderr)
+        return 1
+    for oid, ids in recoveries.items():
+        try:
+            stamp_published_group(root, oid, ids)
+        except SpecyError as exc:
+            print(exc, file=sys.stderr)
+            failed = True
+    prompting_failed = confirm_selection_groups(root, ns, groups, _operator_group)
+    return int(failed or prompting_failed)
+
+
+def confirm_selection_groups(root, ns, groups, confirm):
+    """Continue after a group refusal, recording which offers were unseen at EOF."""
+    import sys
+    from specy_road.errors import SpecyError
+    from specy_road.review_lock import ReviewRunBusy
+
+    failed = False
+    eof = False
+    for group in groups:
+        ids = [member[2].node_id for member in group]
+        if eof:
+            print(f"{', '.join(ids)}: not confirmed")
+            failed = True
+            continue
+        subset = copy.copy(ns)
+        subset.node_ids = ids
+        try:
+            if confirm(root, subset, group):
+                print(f"{', '.join(ids)}: refused", file=sys.stderr)
+                failed = True
+        except EOFError:
+            print(f"{', '.join(ids)}: cancelled")
+            eof = True
+        except (ReviewTargetError, ValueError, SpecyError, ReviewRunBusy) as exc:
+            print(f"{', '.join(ids)}: {exc}", file=sys.stderr)
+            failed = True
+    return int(failed)
+
+
+def applicable_leaf_receipt(root, tip, node, gate, expected):
+    """Recover the published authority for the current claim and independently passing gate."""
+    from specy_road.review_override import outcome_applies
+
+    entries = committed_decisions(root, tip)["entries"]
+    for entry in reversed(entries):
+        approval = entry.get("approval", {})
+        if entry.get("node") != node["id"] or approval.get("action") not in ("leaf-outcome", "leaf-signoff"):
+            continue
+        if expected and approval["request_digest"] != expected:
+            continue
+        if not gate.passed or (gate.accepted and approval["action"] == "leaf-signoff"):
+            continue
+        if outcome_applies(root, entry, entries, node, gate, tip):
+            return decision_publication_commit(root, tip, entry)
+    return None

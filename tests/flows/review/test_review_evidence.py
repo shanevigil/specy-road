@@ -98,7 +98,8 @@ def test_only_the_outstanding_leaf_offer_can_be_published(tmp_path, capsys, sele
     cli.run(["review", "status", *selection, *options])
     card, = json.loads(capsys.readouterr().out)["groups"]
     assert [item["material"]["node"] for item in card["request"]["items"]] == ["M1.2"]
-    assert cli.run([*card["argv"][1:], "--quote", "I approve", "--session", "turn 1"]) == 0
+    assert cli.run([*card["argv"][1:], "--quote", "I approve", "--session", "turn 1"]) == 1
+    assert "M1.2: pending" in capsys.readouterr().out
     receipt, = committed_decisions(repo, "dev")["entries"]
     assert receipt["node"] == "M1.2" and receipt["approval"]["request_digest"] == card["request_digest"]
 

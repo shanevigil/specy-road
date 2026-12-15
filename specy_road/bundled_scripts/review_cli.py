@@ -403,7 +403,9 @@ def open_outcome_groups(root, selected, disposition=APPROVE):
                 members.append(member)
         except (ValueError, ReviewTargetError) as exc:
             errors.append(f"{nid}: {exc}")
-    groups = [outcome_group(root, members, disposition, status=True)] if members else []
+    from specy_road.operator_prompt import compatible_groups
+
+    groups = [outcome_group(root, group, disposition, status=True) for group in compatible_groups(members)]
     if pins:
         from specy_road.operator_prompt import policy_status
         try:
@@ -686,7 +688,8 @@ def _form_problem(ns: argparse.Namespace) -> str | None:
 
 def cmd_operator_decision(ns: argparse.Namespace) -> int:
     if why := role_refusal():   # before anything is read or written
-        return _fail(why)
+        return _fail(f"{why}; a coordinator can record the displayed offer with "
+                     "approve-implementation ID --expect HASH --quote WORDS --session LOCATOR")
     root = resolve_repo_root(ns)
     if why := _form_problem(ns):
         return _fail(why)
@@ -700,6 +703,10 @@ def cmd_operator_decision(ns: argparse.Namespace) -> int:
         return _fail("a quoted decision requires --expect; inspect the offer: " + shlex.join(remedy))
     if not ns.rule:
         try:
+            if ns.cmd == "approve-implementation":
+                from specy_road.operator_prompt import approve_selection
+
+                return approve_selection(root, ns)
             return _operator_group(root, ns)
         except (ValueError, ReviewTargetError, review_lock.ReviewRunBusy, safe_write.SafeWriteError) as exc:
             return _fail(str(exc))
@@ -735,29 +742,30 @@ def _standing_rule_decision(root, ns):
     return 0
 
 
-def _operator_group(root, ns):
+def _operator_group(root, ns, prepared=None):
     from specy_road.review_target import full_sha
 
     direct = ns.quote is None
     if direct and (not sys.stdin.isatty() or review_caller.direct_person_refusal(root)):
-        return _fail("direct confirmation requires a person's own interactive terminal")
+        return _fail("direct confirmation requires a person's own interactive terminal; a coordinator can record "
+                     "approve-implementation ID --expect HASH --quote WORDS --session LOCATOR")
     ref, why = integration_preflight(root)
     if why:
         return _fail(why)
     oid = full_sha(root, ref)
     who = recorder(root)
-    members = [leaf_member(root, nid, ref, oid, ns.decision, ns.expect) for nid in ns.node_ids]
+    members = prepared or [leaf_member(root, nid, ref, oid, ns.decision, ns.expect) for nid in ns.node_ids]
     group = outcome_group(root, members, ns.decision)
     if ns.expect is not None and ns.expect != group["request_digest"]:
         return _fail("the request digest differs; inspect the current decision offer")
     if prior := outcome_receipt(root, oid, group):
-        return _report_group(root, prior, group)
+        return _report_group(root, prior, group, ns.cmd)
     if ns.cmd == "approve-implementation":
         require_outstanding_offers(members)
     if direct:
-        ns.quote = _confirm_group(group, ref, who)
+        ns.quote = _confirm_group(group, ref, who, members, end_on_eof=prepared is not None)
         if ns.quote is None:
-            print("Cancelled. Nothing recorded.")
+            print(f"{', '.join(ns.node_ids)}: cancelled")
             return 0
         ns.session = "interactive terminal"
     with contextlib.ExitStack() as locks:
@@ -767,29 +775,49 @@ def _operator_group(root, ns):
                                     "terminal" if direct else "coordinator-transcription", who)
     if result.error:
         return _fail(result.error)
-    return _report_group(root, result, group)
+    return _report_group(root, result, group, ns.cmd)
 
 
-def _confirm_group(group, ref, who):
+def _confirm_group(group, ref, who, members, *, end_on_eof):
     """Read the person's response once, after presenting the full publication scope."""
     print(*group["lines"], sep="\n")
     print(f"Your words will be published on {ref}, recorded by {who}.")
     try:
-        reply = input("Type accept followed by your words for the shared ledger, or q to cancel: ").strip()
+        signoff = all(m[0]["action"] == "leaf-signoff" for m in members)
+        prompt = "Sign off? [y/q] " if signoff else "Type accept followed by your words, or q to cancel: "
+        reply = input(prompt).strip()
     except EOFError:
+        if end_on_eof:
+            raise
         return None
-    if not reply or reply == "q":
+    if not reply or reply.casefold() in {"q", "decline", "n", "no"}:
         return None
+    if signoff:
+        if reply.casefold() in {"y", "yes"}:
+            return reply
+        raise ValueError("expected y to sign off or q to cancel")
     verb, _, words = reply.partition(" ")
     if verb != "accept":
         raise ValueError("expected accept or q")
+    from specy_road.orchestration_config import has_agent_reviewers
+
+    for approval, _, gate in members:
+        item = approval["request"]["items"][0]
+        if not words.strip() and (gate.blocks or has_agent_reviewers(gate.config, gate.node_id)
+                                  or item["material"]["tier"] not in ("plain", "behavioural")):
+            raise ValueError(f"{gate.node_id}: this settlement requires your words")
     return words.strip() or verb
 
 
-def _report_group(root, result, group):
+def _report_group(root, result, group, command):
     ids = ", ".join(i["material"]["node"] for i in group["request"]["items"])
     print(f"[ok] decision {result.entry['id']} published on {result.where} at {result.commit} | "
           f"{ids} | request {group['request_digest']} | stamps pending")
+    if command == "approve-implementation":
+        from specy_road.bundled_scripts.mark_implementation_reviewed import stamp_published_group
+
+        stamp_published_group(root, result.commit, [i["material"]["node"] for i in group["request"]["items"]])
+        return 0
     print(shlex.join(["specy-road", "finish-this-task", "--delegated-mark-for-closure", "--recorded-batch",
                       result.commit, "--repo-root", str(root.resolve())]))
     return 0
