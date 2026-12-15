@@ -220,3 +220,31 @@ def test_approval_reconciles_a_lost_push_acknowledgement(
         assert entry["id"] in text and "publication unknown" not in text
     else:
         assert "publication unknown" in text and "review status" in text
+
+
+@pytest.mark.parametrize("relative_path", ["roadmap/phases/M2.json", "roadmap.md"])
+def test_feature_approval_preserves_conflicting_integration_edits(tmp_path, capsys, relative_path):
+    import json
+
+    from specy_road import cli
+    from tests.support.extracted.milestone_full_review import POLICY_OFF
+    from tests.support.milestone import make_milestone_repo
+
+    repo = make_milestone_repo(tmp_path, orchestration=POLICY_OFF)
+    assert cli.run(["export", "--repo-root", str(repo)]) == 0
+    git(repo, "add", "--", "roadmap.md")
+    git(repo, "commit", "-qm", "Record roadmap export", "--", "roadmap.md")
+    tip = git(repo, "rev-parse", "dev")
+    feature = tmp_path / "feature"
+    git(repo, "worktree", "add", "-qb", "feature/proposer", str(feature), "dev")
+    capsys.readouterr()
+    cli.run(["review", "status", "M2", "--json", "--repo-root", str(feature)])
+    group, = json.loads(capsys.readouterr().out)["groups"]
+    changed = repo / relative_path
+    changed.write_bytes(changed.read_bytes() + b"\n")
+    before = changed.read_bytes()
+    assert cli.run([*group["argv"][1:], "--quote", "I approve this closure", "--session", "meeting"]) == 1
+    output = capsys.readouterr()
+    assert str(repo) in output.err + output.out and relative_path in output.err + output.out
+    assert git(repo, "rev-parse", "dev") == tip
+    assert changed.read_bytes() == before
