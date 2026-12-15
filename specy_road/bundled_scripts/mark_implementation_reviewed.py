@@ -520,14 +520,15 @@ def _mark(argv: list[str] | None) -> None:
 def _warn_mark(args: argparse.Namespace) -> None:
     """Identify the legacy act without printing any supplied free text."""
     old = OLD_MARK
+    milestone = args.node_id if args.node_id and re.fullmatch(r"M[0-9]+(?:\.[0-9]+)*", args.node_id) else "MILESTONE_ID"
     if args.node_id:
-        old += " MILESTONE_ID"
+        old += " " + milestone
     if args.yes:
         old += " --yes"
     if args.recorded_batch is not None:
         warn_renamed(old + " --recorded-batch FULL_OID", LEAF_MARK + " --recorded-batch FULL_OID")
     elif args.node_id:
-        warn_renamed(old, "finish-this-task --delegated-close MILESTONE_ID",
+        warn_renamed(old, f"finish-this-task --delegated-close {milestone}",
                      detail="" if args.yes else "The replacement closes immediately; quitting the old menu writes nothing.")
     elif args.yes:
         warn_renamed(old, LEAF_MARK)
