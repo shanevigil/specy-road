@@ -436,6 +436,7 @@ def test_one_process_sees_reviews_profile_commits_and_working_tree_drift(tmp_pat
     (None, ONE_AI, "pass", "signoff", False),
     ("plain", ONE_AI, "pass", "signoff", False),
     ("plain", POLICY_OFF, None, "disabled", False),
+    pytest.param("plain", None, None, "disabled", False, id="global-review-off-no-orchestration"),
 ])
 def test_confirm_milestone_group_from_feature(tmp_path, monkeypatch, capsys, tier, config, evidence, kind, words):
     from specy_road.orchestration.records.decisions import committed_decisions
@@ -444,6 +445,14 @@ def test_confirm_milestone_group_from_feature(tmp_path, monkeypatch, capsys, tie
     if config == POLICY_OFF:
         assert "M2" in held_milestones(root, load_roadmap(root)["nodes"])
         commit_file(root, "roadmap/orchestration.yaml", POLICY_OFF, "Disable milestone review")
+    global_review_off = config is None and kind == "disabled"
+    if global_review_off:
+        workflow = "roadmap/git-workflow.yaml"
+        policy = yaml.safe_load((root / workflow).read_text())
+        policy["require_implementation_review_before_finish"] = False
+        commit_file(root, workflow, yaml.safe_dump(policy), "Disable implementation review")
+        assert not (root / "roadmap/orchestration.yaml").exists()
+        assert not list(reviews_dir(root, "M2").glob("REVIEW-*"))
     nodes = load_json_chunk(chunk_path(root))
     for n in nodes:
         path = root / n["planning_dir"]
@@ -482,7 +491,10 @@ def test_confirm_milestone_group_from_feature(tmp_path, monkeypatch, capsys, tie
     assert _statuses(root)["M2"] == "Complete" and git(root, "rev-parse", "dev^") == tip
     assert git(feature, "rev-parse", "HEAD") == tip
     if kind == "disabled":
-        assert not item["material"]["milestone_full_review"]
+        assert item["material"]["milestone_full_review"] is global_review_off
+        assert item["material"]["review_required"] is (not global_review_off)
+        assert entry["approval"]["quote"] == "y"
+        assert "full review disabled" in capsys.readouterr().out
         assert item["material"]["evidence"] == item["material"]["approvals"] == []
     if kind != "settlement":
         assert item["effect"]["blocks"] == [] and item["effect"]["shortfall"] == 0
