@@ -545,6 +545,8 @@ def test_person_signoff_leaves_human_criterion_and_later_block_open(tmp_path, ca
     assert cli.run(["review", "status", "M1.1", "--json", "--repo-root", str(repo)]) == 1
     shown = json.loads(capsys.readouterr().out)
     assert not shown["nodes"][0]["policy_met"]
+    offers = [item for group in shown["groups"] for item in group["request"]["items"]]
+    assert any(item["action"] == "leaf-outcome" and item["effect"]["blocks"] for item in offers)
     assert any("opus" in problem and "block" in problem for problem in shown["nodes"][0]["problems"])
     assert committed_decisions(repo, "dev")["entries"] == [receipt]
 

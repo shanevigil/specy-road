@@ -502,7 +502,7 @@ def _select_item(root, ns, ref, tip, target, enabled, result, member=None):
             result.recovered.setdefault(receipt, []).append(nid)
             return
         branch = member[0]["claim_branch"]
-        if current_stamp(root, node, branch, member[2].commit):
+        if member[2].passed and current_stamp(root, node, branch, member[2].commit):
             from specy_road.review_target import AGENT_GATE_AUTHORITY
             authority = f"; {AGENT_GATE_AUTHORITY}" if member[2].approvals and member[2].passed else ""
             result.done.append(f"{nid}: already stamped{authority}")
@@ -724,7 +724,7 @@ def selected_offers(root, selected, disposition, ref, tip):
             approval, _, gate = member
             if gate.policy_pin:
                 pins.append(node["id"])
-            if not milestone and (current_stamp(root, node, approval["claim_branch"], gate.commit)
+            if not milestone and gate.passed and (current_stamp(root, node, approval["claim_branch"], gate.commit)
                                   or applicable_leaf_receipt(root, tip, node, gate, None)):
                 continue
             if has_outstanding_offer(member):
