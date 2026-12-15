@@ -283,6 +283,8 @@ def _render(st: dict[str, Any]) -> list[str]:
         return [f"{st['node_id']}: {st['state']} — {st['error']}"]
     where = f"{st['ref']} @ {(st['commit'] or '?')[:12]}" if st["ref"] else "no commit under review"
     lines = [f"{st['node_id']}: {st['state']} — {where}"]
+    if authority := st.get("gate_authority"):
+        lines.append(f"  {authority}")
     for r in st["ready"]:
         mark = "ok" if not r["errors"] else "INVALID: " + "; ".join(r["errors"])
         lines.append(f"  {r['file']} ({mark})")
@@ -409,15 +411,19 @@ def open_outcome_groups(root, selected, disposition=APPROVE):
     return ids, groups, errors
 
 
-def _status_history(root, single, errors):
+def _status_history(root, row, review, errors):
+    """Attribute the current gate and report receipts independently of local review records."""
     from specy_road.operator_prompt import implementation_receipts
     from specy_road.review_policy_pin import policy_source
-    from specy_road.review_target import full_sha
+    from specy_road.review_target import AGENT_GATE_AUTHORITY, full_sha
 
     ref, _ = policy_source(root)
     if ref and (tip := full_sha(root, ref)):
         try:
-            return implementation_receipts(root, tip, single)
+            history = implementation_receipts(root, tip, row["node_id"])
+            if not history and review and review.gate.passed and review.gate.approvals and not review.gate.accepted:
+                row["gate_authority"] = AGENT_GATE_AUTHORITY
+            return history
         except ValueError as exc:
             errors.append(str(exc))
     return []
@@ -438,7 +444,7 @@ def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
     review = reports[0][1] if single else None
     sessions = list_sessions(root)
     workers = list_records(root, active_only=True)
-    history = _status_history(root, single, errors) if single else []
+    history = [receipt for row, state in reports for receipt in _status_history(root, row, state, errors)]
     if ns.json:
         payload = {"sessions": [s.to_dict() for s in sessions], "workers": [w.to_dict() for w in workers],
                    "nodes": out, "orphaned_claims": orphaned_claims(root)}
@@ -459,7 +465,7 @@ def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
         if records and single and out[0]["state"] != "error":
             seen = {line.strip() for line in lines}
             lines += [line for line in _review_list_lines(root, single, review) if line.strip() not in seen]
-        lines.extend(f"{single}: {receipt['authority']} @ {receipt['publication']}; "
+        lines.extend(f"{receipt['offer']['material']['node']}: {receipt['authority']} @ {receipt['publication']}; "
                      f"{receipt.get('stamp_status') or receipt.get('closure_status')}" for receipt in history)
         for group in groups:
             lines.extend(group["lines"])
