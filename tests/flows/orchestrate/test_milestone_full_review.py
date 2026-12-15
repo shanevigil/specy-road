@@ -207,7 +207,7 @@ def test_approval_through_mark_implementation_reviewed_releases_the_rollup(tmp_p
     _review(root)
     assert cli.run(argv) == 0
     out = capsys.readouterr().out
-    assert ("gate met under the review policy; no person approved" in out.splitlines()) == (command[0] == "finish-this-task")
+    assert ("gate met by agent reviews under the review policy (no person approved)" in out.splitlines()) == (command[0] == "finish-this-task")
     assert _statuses(root)["M2"] == "Complete"
     assert git(root, "status", "--porcelain") == ""
     body = git(root, "log", "-1", "--format=%B")
@@ -240,10 +240,12 @@ def test_milestone_menu_and_wrong_delegated_targets(tmp_path: Path, monkeypatch,
     _review(root)
     tip = git(root, "rev-parse", "HEAD")
     args = ["--repo-root", str(root)]
-    for command in (["finish-this-task", "M2"], ["finish-this-task", "--delegated-mark-for-closure", "M2"],
-                    ["approve-implementation", "M2"], ["approve-implementation", "M2.1", "M2"]):
+    for command in (["finish-this-task", "M2"], ["finish-this-task", "--delegated-mark-for-closure", "M2"]):
         assert cli.run([*command, *args]) == 1
         assert "finish-this-task --delegated-close M2" in capsys.readouterr().err
+    for selection in (["M2"], ["M2.1", "M2"]):
+        assert cli.run(["approve-implementation", *selection, *args]) == 1
+        assert "approve-implementation" in capsys.readouterr().err
     assert cli.run(["finish-this-task", "--delegated-close", "M2.1", *args]) == 1
     assert "finish-this-task --delegated-mark-for-closure" in capsys.readouterr().err
     assert cli.run(["finish-this-task", "--delegated-close", "M2", "--allow-missing-summary", *args]) == 2
@@ -419,3 +421,104 @@ def test_one_process_sees_reviews_profile_commits_and_working_tree_drift(tmp_pat
     _review(root, model="r0", node="M4", commit=tip)
     assert _effective_rollup(root, "M4") == "In Progress"
     assert "not met" in held_milestones(root, load_roadmap(root)["nodes"])["M4"]
+
+
+@pytest.mark.parametrize(("tier", "config", "evidence", "kind", "words"), [
+    ("plain", None, None, "settlement", False),
+    ("behavioural", None, None, "settlement", False),
+    ("plain", ONE_AI, None, "settlement", True),
+    ("plain", ONE_AI, "block", "settlement", True),
+    ("trust", ONE_AI, "block", "settlement", True),
+    ("trust boundary", None, None, "settlement", True),
+    ("unknown", ONE_AI, "block", "settlement", True),
+    (None, None, None, "settlement", True),
+    ("trust boundary", ONE_AI, "pass", "signoff", False),
+    (None, ONE_AI, "pass", "signoff", False),
+    ("plain", ONE_AI, "pass", "signoff", False),
+    ("plain", POLICY_OFF, None, "disabled", False),
+])
+def test_confirm_milestone_group_from_feature(tmp_path, monkeypatch, capsys, tier, config, evidence, kind, words):
+    from specy_road.orchestration.records.decisions import committed_decisions
+
+    root = make_milestone_repo(tmp_path, orchestration=config)
+    nodes = load_json_chunk(chunk_path(root))
+    for n in nodes:
+        path = root / n["planning_dir"]
+        if n["id"] != "M2.2" or tier is not None:
+            label = "trust" if n["id"] == "M2" else (tier if n["id"] == "M2.2" else "plain")
+            path.write_text(path.read_text() + f"\n## Tier\n\n{label}\n")
+    git(root, "add", "--", "planning")
+    git(root, "commit", "-qm", "set reviewed tiers")
+    tip = git(root, "rev-parse", "dev")
+    if evidence:
+        _review(root, verdict=evidence)
+    feature = tmp_path / "other checkout"
+    git(root, "worktree", "add", "-qb", "other", str(feature))
+    # The uncommitted sheet is not the tier represented by the offer.
+    (feature / nodes[1]["planning_dir"]).write_text("## Tier\ntrust boundary\n")
+    args = ["M2", "--repo-root", str(feature)]
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    if words:
+        monkeypatch.setattr("builtins.input", lambda _: "accept")
+        assert cli.run(["approve-implementation", *args]) == 1
+        assert git(root, "rev-parse", "dev") == tip and _statuses(root)["M2"] != "Complete"
+        assert not committed_decisions(root, tip)["entries"]
+        assert "words" in capsys.readouterr().err
+    response = "accept I accept this shortfall" if words else "accept" if kind == "settlement" else "y"
+    monkeypatch.setattr("builtins.input", lambda _: response)
+    assert cli.run(["approve-implementation", *args]) == 0
+    entry, = committed_decisions(root, "dev")["entries"]
+    assert entry["approval"]["action"] == "milestone-outcome"
+    item, = entry["approval"]["request"]["items"]
+    assert item["effect"]["disposition"] == kind
+    assert item["effect"]["candidate"] == tip and item["effect"]["closures"] == ["M2"]
+    tiers = [r["tier"] for r in item["material"]["descendants"]]
+    assert tiers == ["plain", "trust boundary" if tier in ("trust", "trust boundary") else
+                    "unreadable" if tier in (None, "unknown") else tier]
+    assert item["material"]["words_required"] is words
+    assert _statuses(root)["M2"] == "Complete" and git(root, "rev-parse", "dev^") == tip
+    assert git(feature, "rev-parse", "HEAD") == tip
+    if kind == "disabled":
+        assert not item["material"]["milestone_full_review"]
+        assert item["material"]["evidence"] == item["material"]["approvals"] == []
+    if kind != "settlement":
+        assert item["effect"]["blocks"] == [] and item["effect"]["shortfall"] == 0
+    assert "roadmap/decisions.yaml" in git(root, "diff", "--name-only", tip, "dev")
+    published = git(root, "rev-parse", "dev")
+    assert cli.run(["approve-implementation", *args]) == 0
+    assert git(root, "rev-parse", "dev") == published
+
+
+@pytest.mark.parametrize("alter", ["parent advanced", "writer skipped target", "extra node", "extra path"])
+def test_changed_milestone_proposal_refuses_without_publication(tmp_path, monkeypatch, alter):
+    from specy_road import finish_ancestor_rollup
+    from specy_road.orchestration.records.decisions import committed_decisions
+
+    root = make_milestone_repo(tmp_path, orchestration=ONE_AI)
+    _review(root)
+    original = finish_ancestor_rollup.complete_reviewed_milestone
+    tip = git(root, "rev-parse", "dev")
+
+    def bad_writer(project, nid, **options):
+        if alter == "writer skipped target":
+            return []
+        changed = original(project, nid, **options)
+        if alter == "extra node":
+            set_status(project, "M2.1", "In Progress")
+        else:
+            (project / "unexpected").write_text("outside the proposal")
+        return changed
+
+    def confirm(_):
+        nonlocal tip
+        if alter == "parent advanced":
+            tip = commit_file(root, "other.txt", "unrelated", "Advance integration")
+        else:
+            monkeypatch.setattr(finish_ancestor_rollup, "complete_reviewed_milestone", bad_writer)
+        return "y"
+
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", confirm)
+    assert cli.run(["approve-implementation", "M2", "--repo-root", str(root)]) == 1
+    assert git(root, "rev-parse", "dev") == tip and not committed_decisions(root, tip)["entries"]
+    assert _statuses(root)["M2"] == "Not Started" and _statuses(root)["M2.1"] == "Complete"
