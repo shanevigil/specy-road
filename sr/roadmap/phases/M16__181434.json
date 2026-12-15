@@ -132,7 +132,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.68_executor-first-turn-note_92a3eb34-46b2-4e3f-b47a-031787f27c72.md",
       "sibling_order": 61,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Show the executor's first-turn input and include an explicit coordinator note",
       "touch_zones": [
         "specy_road/bundled_scripts/worker_cli.py",
