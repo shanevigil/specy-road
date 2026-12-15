@@ -35,12 +35,12 @@ def test_reviewer_prompt_carries_the_four_probe_rules(tmp_path: Path) -> None:
     assert ("1. Run the tests that import each changed module, not only the executor's selection or the READY's "
             "verifiers") in text
     assert ("2. For each changed public function, try at least one input that the diff's tests do not use, and "
-            "report it, with what it returned, under `commands_rerun`.") in text
+            "report the command and integer exit code as executed in `command_evidence`.") in text
     assert ("3. Fail an acceptance item whose observed behaviour differs from its text, even when the difference "
             "looks minor") in text
-    assert ("If the sandbox prevents a test from running, name the command and its error as not run in the notes; "
-            "on a passing review, include the existing 'not a defect because <reason>' explanation. Do not put the "
-            "command in `commands_rerun`; the absence of that run alone is no block.") in text
+    assert ("If the sandbox prevents a test from running, record the command and refusal reason "
+            "as attempted in `command_evidence`.") in text
+    assert "absence of that run alone is no block" in text
     assert ("4. List every defect your notes or findings describe under `required_changes` (and block), or "
             "explain on that same line why it is not one, starting `not a defect because`.") in text
     executor, _prof, err = role_prompt.build_prompt(repo, "M1.1", role="executor", model="opus")
@@ -404,20 +404,27 @@ NOT_RUN = ("`pytest tests/test_x.py` not run: `OSError: [Errno 30] Read-only fil
            "sandbox is read-only and the executor's READY shows it passing.")
 
 
-@pytest.mark.parametrize(("rerun", "state"), [([], "rerun"), (["pytest tests/flows/review/test_review_record_rules.py"], "recorded")])
-def test_a_not_run_test_does_not_meet_the_rerun_policy(tmp_path: Path, rerun: list[str], state: str) -> None:
+@pytest.mark.parametrize(("evidence", "expected"), [
+    ([], "passed without re-running a command"),
+    ([{"kind": "attempted", "command": "pytest", "reason": "Shell refused"}], "needs a classified execution"),
+    ([{"kind": "executed", "command": "pytest", "exit_code": 7}], "recorded"),
+])
+def test_a_not_run_test_does_not_meet_the_rerun_policy(
+        tmp_path: Path, evidence: list[dict], expected: str) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI + "policy:\n  reviewer_reruns_required: true\n")
     reviews = reviews_dir(repo, "M1.1")
     reviews.mkdir(parents=True, exist_ok=True)
     answer = {**yaml.safe_load(review_text(git(repo, "rev-parse", "HEAD"), model="opus").split("---")[1]),
-              "commands_rerun": rerun, "notes": "## Acceptance\n\n- **A1:** pass\n- **A2:** pass\n\n" + NOT_RUN}
+              "command_evidence": evidence,
+              "notes": "## Acceptance\n\n- **A1:** pass\n- **A2:** pass\n\n" + NOT_RUN}
     before = snapshot(repo, reviews, "opus")
     out = file_review(repo, "M1.1", "opus", reviews, answer=answer, before=before,
                       after=snapshot(repo, reviews, "opus", before))
-    assert out.state == state, out.reason
-    assert review_path(repo, "M1.1", "opus").is_file() == (state == "recorded")
-    if state == "rerun":
-        assert "passed without re-running a command" in out.reason
+    recorded = expected == "recorded"
+    assert out.state == ("recorded" if recorded else "rerun"), out.reason
+    assert review_path(repo, "M1.1", "opus").is_file() == recorded
+    if not recorded:
+        assert expected in out.reason
 
 
 

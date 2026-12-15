@@ -64,6 +64,11 @@ def test_a_codex_reviewer_can_answer_every_required_removal_entry_and_review_rec
     assert target_unplanned_removals(repo, resolve_target(repo, "M1.1")) == [OLD]   # what review record requires
     answer = review_output(head, model="sol", verdict=verdict, a1="pass" if verdict == "pass" else "fail")
     answer["acceptance"] = {**answer["acceptance"], OLD: removal}       # a blocking reviewer answers null
+    answer["command_evidence"] = [
+        {"kind": "inspection", "description": "Read packet"},
+        {"kind": "attempted", "command": "pytest", "reason": "Shell refused"},
+        {"kind": "executed", "command": "pytest -q", "exit_code": 7},
+    ]
     calls = tmp_path / "codex-calls.json"
     spec.write_text(json.dumps({"calls": str(calls), "answer": answer}))
     run = delegate(repo, "M1.1", "sol", sleep=lambda s: None)
@@ -77,6 +82,7 @@ def test_a_codex_reviewer_can_answer_every_required_removal_entry_and_review_rec
     assert run["state"] == "complete" and run["outcome"] == "recorded", run["reason"]
     rec = rf.load_review(rf.review_path(repo, "M1.1", "sol"), ["A1", "A2"])
     assert rec.ok and rec.data["verdict"] == verdict
+    assert rec.data["command_evidence"] == answer["command_evidence"]
     assert rec.data["acceptance"].get(OLD) == removal                                # null dropped, not filed
 
 
