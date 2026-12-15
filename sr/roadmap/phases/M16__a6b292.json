@@ -9,9 +9,7 @@
         "A5: Recovered files cannot become gate evidence. Add one public-CLI regression parameterized over both removal commands. In worktree A, place a review record, a `READY-<model>.md`, and a `PRE-EXISTING.md` under leaf B's ID. Capture B's `specy-road review list` and `specy-road review status` results, then prune A. Assert that all three files survive byte-for-byte under B's `recovered/<worktree-name>/`, that none appears at B's gate-read paths, and that B's listed records, READY selection, and gate outcome match the baseline."
       ],
       "codename": "prune-keeps-reviews",
-      "dependencies": [
-        "d935966b-b820-4602-b161-e4beea8788e5"
-      ],
+      "dependencies": [],
       "execution_milestone": "Agentic-led",
       "id": "M16.8.73",
       "node_key": "a6b292b8-e3c9-4b58-9ab5-c505c16566f5",
@@ -44,9 +42,7 @@
         "A5: The environment cannot lower the bar. For an admitted claim requiring two reviewers, file one passing review and point only the environment override at a line requiring one. `review status ID --json` still reports the trusted two-review requirement. Mark refuses to stamp, and finish cannot land the implementation. An unreadable trusted source in the alternate-line pickup check likewise produces a refusal with the existing ref-recovery guidance."
       ],
       "codename": "alt-line-policy-pickup",
-      "dependencies": [
-        "d935966b-b820-4602-b161-e4beea8788e5"
-      ],
+      "dependencies": [],
       "execution_milestone": "Agentic-led",
       "id": "M16.8.74",
       "node_key": "5c738047-1a60-4060-a511-4713db1e0711",

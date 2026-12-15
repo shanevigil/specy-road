@@ -359,9 +359,7 @@
         "A5: A genuine orphan can be cleaned up selectively. List workers from A and B together. Remove one worker's claim on only one of its two existing owning refs and keep its leaf unfinished. While the refs disagree, the worker stays held. Once both registries show the claim absent, list and sync identify the worker and the actual agreeing refs, and bulk termination ends only that worker. Exercise `Complete` independently with the claim still present and every existing owning ref showing `Complete`. Retain coverage for a missing worktree, a closed chore and the exclusion of running workers."
       ],
       "codename": "worker-own-refs",
-      "dependencies": [
-        "d935966b-b820-4602-b161-e4beea8788e5"
-      ],
+      "dependencies": [],
       "execution_milestone": "Agentic-led",
       "id": "M16.8.72",
       "node_key": "0ccb82c1-e5a7-426f-8459-82db3c493254",
