@@ -29,6 +29,7 @@ from tests.support.extracted.review_defer import (
     BUDGET,
     ROSTER4,
     Tty,
+    forge_closed_deferral,
     item as item_fn,
     record,
     review,
@@ -123,18 +124,33 @@ def test_defer_refuses_a_run_without_a_person_at_a_terminal(tmp_path: Path, caps
 
 
 @pytest.mark.slow
-def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(tmp_path: Path, capsys,
-                                                                              human) -> None:
+@pytest.mark.parametrize("historical", [False, True], ids=["fresh", "rc6"])
+def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(
+        tmp_path: Path, capsys, request, historical: bool) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER4 + BUDGET)
     block_round(repo, 1)
     two_fail_round(repo, 2, correctness=False)   # opus: boundary 'CRLF input still warns', A1 fails
     review(repo, "sonnet")   # another reviewer blocks the same commit
     head = git(repo, "rev-parse", "HEAD")
-    rca = write_rca(repo, record(2, [item_fn(head[:12])]))
+    items = [item_fn(head[:12])]
+    rca = write_rca(repo, record(2, items))
+    if historical:
+        forge_closed_deferral(repo, items)
+        before = git(repo, "rev-parse", "dev")
+        old_graph = json.loads(git(repo, "show", "dev:roadmap/phases/M1.json"))
     capsys.readouterr()
     assert run("review", "status", "M1.1", "--json", "--repo-root", str(repo)) == 1
-    groups = json.loads(capsys.readouterr().out)["groups"]
+    initial = json.loads(capsys.readouterr().out)
+    node, = initial["nodes"]
+    assert node["commit"] == head
+    opus, = [row for row in node["reviews"] if row["model"] == "opus"]
+    assert (opus["verdict"], opus["counted"]) == ("block", True)
+    groups = initial["groups"]
     offered, = [g for g in groups if g["request"]["items"][0]["action"] == "defer-findings"]
+    if historical:
+        assert cli.run(offered["argv"][1:]) == 1
+        assert git(repo, "rev-parse", "dev") == before
+    request.getfixturevalue("human")
     assert cli.run(offered["argv"][1:]) == 0
     published = git(repo, "rev-parse", "dev")
     graph = json.loads(git(repo, "show", "dev:roadmap/phases/M1.json"))
@@ -146,23 +162,35 @@ def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(tmp
     assert (new["title"], new["acceptance"], new["status"]) == (
         "Handle CRLF input", ["CRLF input parses like LF"], "Not Started")
     paths = git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", published).splitlines()
-    assert {"roadmap/decisions.yaml", "roadmap/phases/M1.json", "roadmap.md",
-            "roadmap-context.md", new["planning_dir"]} <= set(paths)
-    entry = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"][0]
+    if historical:
+        assert graph == old_graph  # the original follow-up retains its ID, key and criteria
+    else:
+        assert {"roadmap/decisions.yaml", "roadmap/phases/M1.json", "roadmap.md",
+                "roadmap-context.md", new["planning_dir"]} <= set(paths)
+    entries = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"]
+    entry, = [row for row in entries if "approval" in row]
+    assert len(entries) == (2 if historical else 1)
+    assert entry["approval"]["action"] == "defer-findings"
     assert (entry["kind"], entry["node"], entry["status"]) == ("decision", "M1.1", "closed")
     assert (entry["channel"], entry["decided_by"]) == ("terminal", "operator")
     assert shlex.split(command) == ["specy-road", "decisions", "accept-deferral", "M1.1", "--rca", rca.name,
                                     "--repo-root", str(repo), "--expect", entry["approval"]["request_digest"]]
     effect = entry["approval"]["effect"]
     finding, = effect["findings"]
-    assert (effect["round"], finding["commit"], finding["followup_key"]) == (2, head, new["node_key"])
-    assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 0
+    assert (effect["round"], finding["commit"]) == (2, head)
+    assert (finding["followup_id"], finding["followup_key"]) == (new["id"], new["node_key"])
+    assert cli.run(offered["argv"][1:]) == 0
     assert git(repo, "rev-parse", "dev") == published
     clone = tmp_path / "second"
     git(tmp_path, "clone", "-q", str(repo), str(clone))
     shutil.copytree(reviews_dir(repo, "M1.1"), reviews_dir(clone, "M1.1"),
                     ignore=shutil.ignore_patterns("DEFERRAL-*"), dirs_exist_ok=True)
-    assert [b.model for b in evaluate_gate(clone, NODE, head).blocks] == ["sonnet"]
+    capsys.readouterr()
+    assert run("review", "status", "M1.1", "--json", "--repo-root", str(clone)) == 1
+    replay, = json.loads(capsys.readouterr().out)["nodes"]
+    assert replay["commit"] == head
+    assert [(r["model"], r["verdict"], r["counted"]) for r in replay["reviews"]] == [
+        ("sonnet", "block", True)]
     gate = evaluate_gate(repo, NODE, head)
     assert [b.model for b in gate.blocks] == ["sonnet"]   # another reviewer's block still counts
     assert any(r.data["model"] == "opus" and why == f"deferred by {entry['id']}" for r, why in gate.ineligible)

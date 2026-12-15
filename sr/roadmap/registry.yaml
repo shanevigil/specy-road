@@ -58,25 +58,3 @@ entries:
     started: '2026-12-15'
     owner: savigil
     implementation_review: pending
-  - codename: deferral-needs-person-receipt
-    node_id: M16.8.76
-    branch: feature/rm-deferral-needs-person-receipt
-    touch_zones:
-      - specy_road/review_defer_rules.py
-      - docs/orchestration-review.md
-      - docs/upgrading.md
-      - tests/support/extracted/review_defer.py
-      - tests/flows/review/test_review_deferral_agreement.py
-      - tests/flows/review/test_review_defer_rounds.py
-      - tests/flows/review/test_review_defer.py
-      - tests/flows/review/test_review_evidence.py
-      - specy_road/finish_modes.py
-      - specy_road/bundled_scripts/finish_task.py
-      - tests/flows/release/test_prerelease_s2.py
-      - tests/flows/finish/test_finish_task_commands.py
-      - .github/workflows/release-publish.yml
-      - tests/repo/test_release_harness.py
-      - sr/work/implementation-summary-M16.8.76.md
-    started: '2026-12-15'
-    owner: savigil
-    implementation_review: pending

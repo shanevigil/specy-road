@@ -420,7 +420,7 @@ def _review_retry(
         for problem in gate.problems():
             print(f"  - {problem}", file=sys.stderr)
         print(f"  File current evidence with `specy-road review record {node['id']} "
-              f"--ref {shlex.quote(branch)} --model MODEL --verdict approve "
+              f"--ref {shlex.quote(branch)} --model MODEL --verdict pass "
               "--file NOTES.md` for each required reviewer.", file=sys.stderr)
         raise SystemExit(1)
 
@@ -439,7 +439,7 @@ def check_finish_candidate(
                   f"integration commit {destination} from {ref} with `git merge {destination}`. "
                   "Resolve those paths, stage them and commit. File current reviews with "
                   f"`specy-road review record {node['id']} --ref {shlex.quote(branch)} "
-                  "--model MODEL --verdict approve --file NOTES.md`, then run "
+                  "--model MODEL --verdict pass --file NOTES.md`, then run "
                   f"`{args.retry_command}`.", file=sys.stderr)
             raise SystemExit(1)
     else:

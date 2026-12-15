@@ -353,7 +353,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.76_deferral-needs-person-receipt_2f82ee4e-dec0-4db3-a379-ebb6a45d4ae0.md",
       "sibling_order": 69,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Require a person-confirmed receipt to defer review blocks",
       "touch_zones": [
         "specy_road/review_defer_rules.py",
