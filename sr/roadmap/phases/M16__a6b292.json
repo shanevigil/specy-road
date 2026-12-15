@@ -351,10 +351,6 @@
       "id": "M16.8.76",
       "node_key": "2f82ee4e-dec0-4db3-a379-ebb6a45d4ae0",
       "parent_id": "M16.8",
-      "planned_test_changes": [
-        "removed-test: tests/flows/review/test_review_defer_rounds.py::test_round2_probe_the_gate_applies_the_correctness_rule_to_a_hand_written_marker",
-        "removed-test: tests/flows/review/test_review_deferral_agreement.py::test_review_defer_and_the_gate_agree"
-      ],
       "planning_dir": "planning/M16.8.76_deferral-needs-person-receipt_2f82ee4e-dec0-4db3-a379-ebb6a45d4ae0.md",
       "sibling_order": 69,
       "status": "Not Started",
