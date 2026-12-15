@@ -831,7 +831,15 @@ def leaf_member(root, nid, ref, oid, disposition, replay_digest=None):
     return approval, settle_lines(root, gate, blocks), gate
 
 
-def outcome_group(root, members, disposition):
+def require_outstanding_offers(members) -> None:
+    """Refuse the whole selection when a leaf has no outstanding decision to record."""
+    for approval, settles, gate in members:
+        if gate.passed or not settles:
+            nid = approval["request"]["items"][0]["material"]["node"]
+            raise ValueError(f"{nid} has no outstanding approval offer; inspect it with specy-road review status {nid}")
+
+
+def outcome_group(root, members, disposition, *, status=False):
     """Express the selected compatible leaves in canonical key order, including singletons."""
     import shlex
     from specy_road.operator_decision import canonical_digest
@@ -870,7 +878,7 @@ def outcome_group(root, members, disposition):
         lines += [f"Effect: record {disposition}. Gate after settlement: "
                   f"{'met' if material['would_pass'] else 'pending'}.",
                   "Alternative: keep reviewing. Cancel before publication to leave the ledger unchanged."]
-    if holder is None:
+    if status and holder is None:
         lines.append(f"Run the publication command after checking out {branch} in {destination}.")
     card = {"request": request, "request_digest": digest, "lines": lines}
     if disposition == ACCEPT_WITH_LIMITS:
@@ -919,6 +927,8 @@ def publish_leaf_group(root, ns, ref, expected, channel, who):
             raise ValueError("the decision material changed; inspect the current decision offer")
         if prior := outcome_receipt(root, tip, group):
             return prior.entry
+        if ns.cmd == "approve-implementation":
+            require_outstanding_offers(members)
         path = decisions_path(project)
         doc = read_decisions(path)
         local = read_decisions(decisions_path(root, True))

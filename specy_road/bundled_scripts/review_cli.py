@@ -72,7 +72,7 @@ from specy_road.review_override import (
     APPROVE,
     _coordinator_problem,
     publish_settlement, leaf_member, outcome_group, publish_leaf_group, outcome_receipt,
-    blocks_to_settle,
+    blocks_to_settle, require_outstanding_offers,
     recorder,
     role_refusal,
     integration_preflight,
@@ -402,7 +402,7 @@ def open_outcome_groups(root, selected, disposition=APPROVE):
                 members.append(member)
         except (ValueError, ReviewTargetError) as exc:
             errors.append(f"{nid}: {exc}")
-    groups = [outcome_group(root, members, disposition)] if members else []
+    groups = [outcome_group(root, members, disposition, status=True)] if members else []
     if pins:
         from specy_road.operator_prompt import policy_status
         try:
@@ -751,6 +751,8 @@ def _operator_group(root, ns):
         return _fail("the request digest differs; inspect the current decision offer")
     if prior := outcome_receipt(root, oid, group):
         return _report_group(root, prior, group)
+    if ns.cmd == "approve-implementation":
+        require_outstanding_offers(members)
     if direct:
         ns.quote = _confirm_group(group, ref, who)
         if ns.quote is None:
