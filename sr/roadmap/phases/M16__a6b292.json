@@ -373,6 +373,30 @@
         "sr/work/implementation-summary-M16.8.76.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: A Codex launch or resume in a worktree whose .git file names a gitdir that cannot be resolved is refused with a message that names that gitdir path, whatever wording the installed git uses (the refusal reads the path from the .git file; git's own error may follow). test_codex_refuses_when_a_linked_git_dir_cannot_be_resolved passes with git 2.43 and with git 2.56.",
+        "A2: test_nested_selection_from_another_claim_and_a_marker_free_clone passes in an environment with no global git identity: the reader clone sets its own user.name and user.email like the test's other clone, and every existing assertion stays.",
+        "A3: The full suite passes in the release container image sr-cishape:2 (Ubuntu 24.04, git 2.56, Python 3.12 from requirements-ci.txt, CI and GITHUB_ACTIONS set) and on the host."
+      ],
+      "codename": "ci-shaped-test-fixes",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.77",
+      "node_key": "277254b1-cf4b-4dcf-86cd-5d083d278847",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.77_ci-shaped-test-fixes_277254b1-cf4b-4dcf-86cd-5d083d278847.md",
+      "sibling_order": 70,
+      "status": "Not Started",
+      "title": "Pass the release container's git version and clean identity",
+      "touch_zones": [
+        "specy_road/orchestration/workers/worker_adapter_codex.py",
+        "tests/flows/worker/test_worker_handoff_writable.py",
+        "tests/flows/review/test_mark_implementation_reviewed_gate.py",
+        "sr/work/implementation-summary-M16.8.77.md"
+      ],
+      "type": "task"
     }
   ]
 }
