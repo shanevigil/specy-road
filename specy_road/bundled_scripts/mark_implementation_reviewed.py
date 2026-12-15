@@ -496,13 +496,6 @@ def main(argv: list[str] | None = None) -> None:
 def _mark(argv: list[str] | None) -> None:
     parser = build_parser()
     arguments = sys.argv[1:] if argv is None else argv
-    if "-h" in arguments or "--help" in arguments:
-        # argparse exits while rendering help. Identify any accompanying legacy
-        # switch before that exit, without interpreting free text as a command.
-        help_args = argparse.Namespace(node_id=None, yes="--yes" in arguments,
-                                       recorded_batch="" if "--recorded-batch" in arguments else None)
-        _warn_mark(help_args)
-        parser.parse_args(arguments)
     try:
         args = parser.parse_args(arguments)
     except SystemExit:
