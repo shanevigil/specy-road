@@ -118,4 +118,5 @@ entries:
       - tests/parity/golden/help/specy-road__decisions__accept-deferral.txt
     started: '2026-12-14'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-15T07:33:01+00:00'
