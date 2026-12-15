@@ -478,7 +478,7 @@ class ApprovalSelection:
     errors: list[str]
 
 
-def _select_item(root, ns, ref, tip, target, enabled, result):
+def _select_item(root, ns, ref, tip, target, enabled, result, member=None):
     from specy_road.review_override import require_outstanding_offers
     from specy_road.review_target import current_stamp
 
@@ -494,7 +494,8 @@ def _select_item(root, ns, ref, tip, target, enabled, result):
     if not milestone and not enabled:
         result.done.append(f"{nid}: review not required")
         return
-    member = implementation_member(root, node, milestone, ref, tip, ns.decision)
+    if member is None:
+        member = implementation_member(root, node, milestone, ref, tip, ns.decision)
     if not milestone:
         receipt = applicable_leaf_receipt(root, tip, node, member[2], ns.expect)
         if receipt:
@@ -502,8 +503,8 @@ def _select_item(root, ns, ref, tip, target, enabled, result):
             return
         branch = member[0]["claim_branch"]
         if current_stamp(root, node, branch, member[2].commit):
-            from specy_road.bundled_scripts.mark_implementation_reviewed import DELEGATED_SUCCESS
-            authority = f"; {DELEGATED_SUCCESS}" if member[2].approvals and member[2].passed else ""
+            from specy_road.review_target import AGENT_GATE_AUTHORITY
+            authority = f"; {AGENT_GATE_AUTHORITY}" if member[2].approvals and member[2].passed else ""
             result.done.append(f"{nid}: already stamped{authority}")
             return
     require_outstanding_offers([member])
@@ -632,7 +633,7 @@ def publish_implementation_group(root, ns, ref, expected, channel, who):
 
     from specy_road.operator_decision import implementation_targets, selected_target
     from specy_road.review_caller import direct_person_refusal
-    from specy_road.review_override import outcome_group, outcome_receipt, require_outstanding_offers
+    from specy_road.review_override import outcome_group, outcome_receipt
 
     def write(project):
         tip = full_sha(project, "HEAD")
@@ -641,8 +642,9 @@ def publish_implementation_group(root, ns, ref, expected, channel, who):
         if why or recorder(root) != who:
             raise ValueError(why or "recorder identity changed during confirmation")
         nodes, parents = implementation_targets(root, tip)
-        members = [implementation_member(root, *selected_target(nodes, parents, nid), ref, tip, ns.decision,
-                                         replay=expected, locked=True) for nid in ns.node_ids]
+        targets = [selected_target(nodes, parents, nid) for nid in ns.node_ids]
+        members = [implementation_member(root, *target, ref, tip, ns.decision, replay=expected, locked=True)
+                   for target in targets]
         group = outcome_group(root, members, ns.decision)
         if group["request_digest"] != expected:
             raise ValueError("the decision material changed; inspect the current decision offer")
@@ -651,7 +653,13 @@ def publish_implementation_group(root, ns, ref, expected, channel, who):
         if prior := outcome_receipt(root, tip, group):
             return prior.entry
         if ns.cmd == "approve-implementation":
-            require_outstanding_offers(members)
+            workflow = committed_yaml(root, tip, "roadmap/git-workflow.yaml")
+            selection = ApprovalSelection([], {}, [], [])
+            for target, member in zip(targets, members, strict=True):
+                _select_item(root, ns, ref, tip, target, workflow.get("require_implementation_review_before_finish"),
+                             selection, member)
+            if selection.done or selection.recovered:
+                raise ValueError("the selected implementation's eligibility changed; inspect the current decision offer")
         return _append_implementation_group(project, root, ns, members, group, who, channel)
 
     result = commit_ledger_entry(root, ref, write, lambda e: f"Publish {e['id']} implementation decision group")
