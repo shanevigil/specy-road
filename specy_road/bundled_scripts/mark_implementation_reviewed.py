@@ -21,11 +21,12 @@ import shlex
 import subprocess
 import sys
 from contextlib import contextmanager, redirect_stderr, suppress
+from datetime import timedelta
 from pathlib import Path
 
 from specy_road.cli import run as run_command, warn_renamed
 from specy_road.cli_entry import run_reporting
-from specy_road.clock import utc_now_iso
+from specy_road.clock import utc_now, utc_now_iso
 from specy_road.errors import SpecyError
 from specy_road.worktree_delete_set import common_dir
 from specy_road.git_changed_paths import ordinary_blob_paths
@@ -186,11 +187,14 @@ def _accept_stamp(args: argparse.Namespace, walkthrough: str | None) -> bool:
 
 
 def _commit_registry_approved(root: Path, codename: str, reg: dict, trailers: list[str]) -> None:
-    now = utc_now_iso()
+    now = utc_now().replace(microsecond=0)
     for e in reg.get("entries", []):
         if e.get("codename") == codename:
+            # A fresh stamp needs a registry diff even if both marks fall in the same second.
+            if e.get("implementation_review_at") == now.isoformat():
+                now += timedelta(seconds=1)
             e["implementation_review"] = "approved"
-            e["implementation_review_at"] = now
+            e["implementation_review_at"] = now.isoformat()
             break
     path = registry_path(root)
     before = path.read_bytes()
@@ -205,7 +209,7 @@ def _commit_registry_approved(root: Path, codename: str, reg: dict, trailers: li
     except (subprocess.CalledProcessError, OSError):
         safe_write.write(root, path, before)
         raise
-    print(f"[ok] registry: implementation_review -> approved ({now})")
+    print(f"[ok] registry: implementation_review -> approved ({now.isoformat()})")
     print("[ok] committed registry update")
     print("Next: " + shlex.join(["specy-road", "finish-this-task", "--repo-root", str(root.resolve())]))
 
@@ -878,10 +882,10 @@ def _stamp_leaf(root: Path, node_id: str, branch: str, args: argparse.Namespace,
         _require_current_member(root, current.node, branch, member, gate, publication)
     # work/ changes stay where they are: the registry commit names its one path.
     assert_working_tree_clean(root, except_work=True)
-    if entry.get("implementation_review") == "approved":
-        if current_stamp(root, current.node, branch, current.commit):
-            return "already stamped"
-        raise ValueError("the approved registry row has no matching mark commit after the reviewed candidate")
+    # A verified receipt can carry across a merge after its original stamp.
+    candidate = member["approval"]["effect"]["candidate"] if member else current.commit
+    if entry.get("implementation_review") == "approved" and current_stamp(root, current.node, branch, candidate):
+        return "already stamped"
     if member:
         summary = safe_write.check(root, _summary_path(root, node_id))
         _load_summary_text(root, args, summary)
