@@ -1,2 +1,19 @@
 version: 1
-entries: []
+entries:
+  - codename: worker-own-refs
+    node_id: M16.8.72
+    branch: feature/rm-worker-own-refs
+    touch_zones:
+      - specy_road/orchestration/workers/worker_state.py
+      - specy_road/orchestration/workers/worker_ops.py
+      - specy_road/orchestration/workers/worker_orphans.py
+      - specy_road/schemas/worker-record.schema.json
+      - docs/orchestration-workers.md
+      - specy_road/templates/specyrd/commands/specyrd-orchestrate.md
+      - tests/flows/worker/test_worker_orphans.py
+      - tests/parity/workers/golden/
+      - tests/parity/orchestration_state/golden/
+      - sr/work/implementation-summary-M16.8.72.md
+    started: '2026-12-15'
+    owner: savigil
+    implementation_review: pending
