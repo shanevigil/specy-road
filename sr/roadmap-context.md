@@ -435,6 +435,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
+- `M16.8.61` on `feature/rm-command-names` since 2026-12-14
 - `M16.8.69` on `feature/rm-review-command-execution-evidence` since 2026-12-14
 
 ## Quality by area
