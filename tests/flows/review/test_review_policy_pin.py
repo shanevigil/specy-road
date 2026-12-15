@@ -927,7 +927,7 @@ def test_leaf_group_partial_stamps_and_replays_from_integration(tmp_path, monkey
     assert not (repo / "work/reviews").exists()
     assert {i["material"]["node"] for i in group["request"]["items"]} == {"M1.1", "M1.2"}
     command = [*group["argv"][1:], "--quote", "I accept these two shortfalls", "--session", "conversation"]
-    assert _run_review(monkeypatch, command, tty=False) == 0
+    assert _run_review(monkeypatch, command, tty=False) == 1
     publication = git(repo, "rev-parse", "HEAD")
     assert git(repo, "rev-parse", "HEAD^") == before
     assert {e["node"] for e in committed_decisions(repo, publication)["entries"]} == {"M1.1", "M1.2"}
@@ -994,7 +994,8 @@ def test_direct_group_settles_only_the_displayed_candidates(tmp_path, monkeypatc
         assert result == 1 and git(repo, "rev-parse", "dev") == before
         assert not committed_decisions(repo, "dev")["entries"]
     else:
-        assert result == 0 and git(repo, "rev-parse", "dev^") == before
+        assert result == 1 and git(repo, "rev-parse", "dev^") == before
+        assert "M1.1: pending" in capsys.readouterr().out
         entries = committed_decisions(repo, "dev")["entries"]
         assert {entry["node"] for entry in entries} == {"M1.1", "M1.2"}
         assert all(e["approval"]["request_digest"] == group["request_digest"] for e in entries)
