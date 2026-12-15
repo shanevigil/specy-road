@@ -17,7 +17,8 @@ entries:
       - sr/work/implementation-summary-M16.8.68.md
     started: '2026-12-14'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-15T02:27:32+00:00'
   - codename: sibling-heads-come-from-the-reviewed-checkout
     node_id: M16.8.65
     branch: feature/rm-sibling-heads-come-from-the-reviewed-checkout
