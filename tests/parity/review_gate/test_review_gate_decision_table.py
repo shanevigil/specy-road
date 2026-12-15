@@ -183,13 +183,21 @@ class Leaf:
         ledger = yaml.safe_load(git(self.repo, "show", "dev:roadmap/decisions.yaml"))
         assert ledger["entries"][-1]["approval"]["action"] == "defer-findings"
 
-    def operator(self, quote: str = "approved") -> None:
+    def operator(self, quote: str = "approved", historical: bool = False) -> None:
         """The coordinator records the operator's ``approve`` for the commit at HEAD (role unset)."""
         with pytest.MonkeyPatch.context() as mp, pytest.raises(SystemExit) as e:
             mp.delenv(ROLE_ENV, raising=False)
             status = run_cli(["review", "status", NODE_ID, "--json", "--repo-root", str(self.repo)],
                              cwd=self.repo)
-            digest = json.loads(status.stdout)["groups"][0]["request_digest"]
+            groups = json.loads(status.stdout)["groups"]
+            if historical:
+                from specy_road.review_override import leaf_member, outcome_group
+
+                assert not groups
+                member = leaf_member(self.repo, NODE_ID, "refs/heads/dev", git(self.repo, "rev-parse", "dev"), "approve")
+                digest = outcome_group(self.repo, [member], "approve")["request_digest"]
+            else:
+                digest = groups[0]["request_digest"]
             review_cli.main(["review", "operator-decision", NODE_ID, "--decision", "approve", "--quote", quote,
                              "--expect", digest, "--session", "table",
                              "--repo-root", str(self.repo)])
@@ -209,13 +217,15 @@ class Leaf:
                          "--expect", receipt["request_digest"]], cwd=self.repo)
         assert retry.returncode == 1 and git(self.repo, "rev-parse", "dev") == published
 
-    def mark(self) -> None:
+    def mark(self, decision: str | None = None) -> None:
         """Stamp the earned gate without changing the published decisions."""
         integration = git(self.repo, "rev-parse", "dev")
         result = run_cli(["finish-this-task", "--delegated-mark-for-closure", "--allow-missing-summary",
                           "--repo-root", str(self.repo)], cwd=self.repo)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "gate met under the review policy; no person approved" in result.stdout.splitlines()
+        authority = (f"approved (person decision {decision})" if decision else
+                     "gate met by agent reviews under the review policy (no person approved)")
+        assert authority in result.stdout
         assert git(self.repo, "rev-parse", "dev") == integration
 
     def merge_integration(self) -> None:

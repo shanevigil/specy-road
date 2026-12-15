@@ -207,6 +207,37 @@ def is_mark_stamp(root: Path, sha: str, node: dict) -> bool:
     return blob.ok and blob.out == dump_registry_text(before).encode("utf-8")
 
 
+def current_stamp(root: Path, node: dict, branch: str, candidate: str) -> bool:
+    """Prove the current registry row was introduced by this claim's recognized stamp."""
+    from specy_road.registry_remote_overlay_merge import PER_SHOW_TIMEOUT_S, read_registry_at_ref
+
+    row = _stamp_row(read_registry_at_ref(root, branch, PER_SHOW_TIMEOUT_S), node)
+    if not row or row.get("implementation_review") != "approved":
+        return False
+    revisions = git_text(["log", "--first-parent", "--format=%H", f"{candidate}..{branch}",
+                          "--", REGISTRY_REL.as_posix()], root)
+    return any(is_mark_stamp(root, sha, node) and
+               _stamp_row(read_registry_at_ref(root, sha, PER_SHOW_TIMEOUT_S), node) == row
+               for sha in (revisions or "").splitlines())
+
+
+def receipt_authority(entry: dict) -> str:
+    """Describe the authority and effect recorded in this implementation receipt."""
+    approval = entry["approval"]
+    effect = approval["effect"]
+    if entry.get("decided_by") == "coordinator" or "rule_id" in approval:
+        return f"approved by coordinator under standing rule {approval['rule_id']} (decision {entry['id']})"
+    if approval["action"] == "leaf-signoff" or effect["disposition"] in ("signoff", "disabled"):
+        disabled = "; full review disabled" if effect["disposition"] == "disabled" else ""
+        return f"a person signed off (decision {entry['id']}{disabled})"
+    from specy_road.review_override import shortfall_text
+
+    settled = [f"{block['reviewer']}: {', '.join(block['findings'])}" for block in effect.get("blocks", [])]
+    if effect.get("need", 0) > effect.get("have", 0):
+        settled.append(shortfall_text(effect["need"], effect["have"]))
+    return f"approved (person decision {entry['id']}); settled: {', '.join(settled)}"
+
+
 def _claimed_candidate(root: Path, node: dict, tip: str, base: str | None) -> str | None:
     """Keep the merge itself visible and strip only genuine, trailing stamps."""
     while tip and tip != base and is_mark_stamp(root, tip, node):
