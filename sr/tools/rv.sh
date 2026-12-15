@@ -71,7 +71,8 @@ cd "sr/work/.worktrees/$WT/sr" || exit 2
 review_once "${R1:-cursor-grok-4.6-high}" "$LOG/$ID-r1.log"
 cd "$ROOT"
 V=$(grep -m1 '^verdict' "sr/work/reviews/$ID/REVIEW-${R1:-cursor-grok-4.6-high}.md" 2>/dev/null | awk '{print $2}')
-if [ "$V" != "approve" ]; then echo "$ID: ${R1:-cursor-grok-4.6-high} ${V:-no-record}"; exit 5; fi
+# Era C17.68 (operator 2026-12-14 "yes, fix all four checks and restart"): since M16.8.59 reviewers file verdict "pass"; "approve" stays valid for older records.
+if [ "$V" != "approve" ] && [ "$V" != "pass" ]; then echo "$ID: ${R1:-cursor-grok-4.6-high} ${V:-no-record}"; exit 5; fi
 # A leaf Grok wrote: a Grok review does not count for it, so the second family is Claude (maintainer 2026-11-08).
 if compgen -G "sr/work/reviews/$ID/READY-grok*" >/dev/null || compgen -G "sr/work/reviews/$ID/READY-cursor-grok*" >/dev/null; then R2=$(cat "$ROOT/sr/work/orchestrator-2026-11-04/claude-reviewer.txt" 2>/dev/null || echo claude-opus-5-5-review); fi   # file: maintainer 2026-11-20
 cd "sr/work/.worktrees/$WT/sr" || exit 2
