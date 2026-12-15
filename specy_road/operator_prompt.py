@@ -716,7 +716,8 @@ def selected_offers(root, selected, disposition, ref, tip):
             approval, _, gate = member
             if gate.policy_pin:
                 pins.append(node["id"])
-            if not milestone and current_stamp(root, node, approval["claim_branch"], gate.commit):
+            if not milestone and (current_stamp(root, node, approval["claim_branch"], gate.commit)
+                                  or applicable_leaf_receipt(root, tip, node, gate, None)):
                 continue
             if has_outstanding_offer(member):
                 members.append(member)

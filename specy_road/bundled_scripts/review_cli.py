@@ -438,17 +438,18 @@ def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
     review = reports[0][1] if single else None
     sessions = list_sessions(root)
     workers = list_records(root, active_only=True)
-    history = _status_history(root, single, errors) if records and single else []
+    history = _status_history(root, single, errors) if single else []
     if ns.json:
         payload = {"sessions": [s.to_dict() for s in sessions], "workers": [w.to_dict() for w in workers],
                    "nodes": out, "orphaned_claims": orphaned_claims(root)}
         if records:
             payload.update(groups=groups, offer_errors=errors)
+        if single:
+            payload["implementation_decisions"] = history
         if records and single:
             from specy_road.operator_prompt import quoted_receipts
             try:
                 payload["quoted_decisions"] = quoted_receipts(root, single)
-                payload["implementation_decisions"] = history
             except ValueError as exc:
                 errors.append(str(exc))
             payload["records"] = review_list_payload(root, single, ns.ref, state=review)
@@ -458,7 +459,8 @@ def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
         if records and single and out[0]["state"] != "error":
             seen = {line.strip() for line in lines}
             lines += [line for line in _review_list_lines(root, single, review) if line.strip() not in seen]
-        lines.extend(f"{single}: {receipt['authority']} @ {receipt['publication']}" for receipt in history)
+        lines.extend(f"{single}: {receipt['authority']} @ {receipt['publication']}; "
+                     f"{receipt.get('stamp_status') or receipt.get('closure_status')}" for receipt in history)
         for group in groups:
             lines.extend(group["lines"])
         print("\n".join([*lines, *errors]))
