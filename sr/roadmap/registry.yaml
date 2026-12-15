@@ -75,6 +75,7 @@ entries:
       - specy_road/bundled_scripts/decisions_cli.py
       - tests/flows/review/test_review_policy_pin.py
       - tests/flows/review/test_review_evidence.py
+      - tests/gui/test_gui_app_grind_status.py
       - sr/work/implementation-summary-M16.8.71.md
     started: '2026-12-15'
     owner: savigil
