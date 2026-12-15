@@ -1,46 +1,5 @@
 version: 1
 entries:
-  - codename: executor-first-turn-note
-    node_id: M16.8.68
-    branch: feature/rm-executor-first-turn-note
-    touch_zones:
-      - specy_road/bundled_scripts/worker_cli.py
-      - specy_road/bundled_scripts/worker_cli_delegate.py
-      - specy_road/bundled_scripts/role_prompt.py
-      - specy_road/orchestration/workers/worker_ops.py
-      - specy_road/orchestration/role_prompt_rework.py
-      - docs/orchestration-workers.md
-      - tests/flows/worker/test_worker_cli.py
-      - tests/flows/worker/test_worker_reconcile_contract.py
-      - tests/parity/golden/help/specy-road__worker__delegate.txt
-      - tests/parity/workers/golden/
-      - sr/work/implementation-summary-M16.8.68.md
-    started: '2026-12-14'
-    owner: savigil
-    implementation_review: pending
-  - codename: sibling-heads-come-from-the-reviewed-checkout
-    node_id: M16.8.65
-    branch: feature/rm-sibling-heads-come-from-the-reviewed-checkout
-    touch_zones:
-      - specy_road/sibling_repos.py
-      - specy_road/review_delegate.py
-      - specy_road/review_record_write.py
-      - specy_road/review_rejected.py
-      - specy_road/review_answer.py
-      - specy_road/review_files.py
-      - specy_road/schemas/review-record.schema.json
-      - specy_road/review_override.py
-      - specy_road/review_gate.py
-      - specy_road/review_run_status.py
-      - specy_road/bundled_scripts/review_cli.py
-      - tests/flows/review/test_sibling_repo_approvals.py
-      - tests/flows/review/test_review_delegate.py
-      - tests/flows/review/test_review_record_write.py
-      - docs/orchestration-review.md
-      - docs/git-workflow.md
-    started: '2026-12-14'
-    owner: savigil
-    implementation_review: pending
   - codename: review-command-execution-evidence
     node_id: M16.8.69
     branch: feature/rm-review-command-execution-evidence

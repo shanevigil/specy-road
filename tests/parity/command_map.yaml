@@ -241,3 +241,6 @@ rows:
   - old: specy-road review record --human-filed
     new: specy-road review record --filed-by-hand
     allowed: "Keep --human-filed as a hidden deprecated alias for --filed-by-hand."
+  - old: specy-road worker delegate
+    new: specy-road worker delegate --note
+    allowed: "M16.8.68 A2 and A3: include an explicit coordinator note in the executor's first turn on delegation or rework."

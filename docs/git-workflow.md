@@ -361,7 +361,9 @@ nested_repos:
 
 Validation warns about unconfigured independent repositories up to two directories below the project root. A directly ignored reference clone still warns. An ignored containing directory suppresses the warning for repositories beneath it, and a final Git ignore negation that makes the directory visible restores the warning.
 
-READY and REVIEW record the HEADs of all eligible independent repositories, including their linked worktrees and repositories beneath ignored directories. While any exist, `review status` refuses to carry a passing review across a bookkeeping commit. Linked worktrees of the project itself are excluded. An older review that explicitly recorded one becomes stale when its recorded paths are compared. File a fresh review and preserve the historical or signed record.
+READY records the HEADs of independent repositories in the executor's checkout. REVIEW records them in the reviewer's checkout. At the reviewed commit, the gate checks only repositories covered by the leaf’s committed `touch_zones`. An unrelated personal clone may stay dirty throughout review, mark and local landing. Configure project-owned repositories in `roadmap/git-workflow.yaml` under `nested_repos` to provision them in leaf worktrees.
+
+At a later candidate commit, any independent repository visible in the evaluating checkout prevents a bookkeeping or `fix_of` carry, even outside the zones. A previously recorded sibling that has disappeared also prevents carry. Linked worktrees of the project itself are excluded from sibling discovery.
 
 An object entry also takes **`land`** and **`base`**, for a repository that holds local-only commits or must not be pushed without approval:
 

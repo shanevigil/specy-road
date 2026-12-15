@@ -1,11 +1,13 @@
 $ specy-road delegate
 exit: 0
 --- stdout ---
-{"argv": ["delegate", "M1.1", "--model", "opus"], "exit": 0, "out": "w-0001: delegated \u2014 M1.1 on claude-code/opus in <REPO>\nPoll with `specy-road worker sync`.\n", "err": ""}
-{"argv": ["delegate", "M1.1", "--model", "opus"], "exit": 0, "out": "w-0001: already active \u2014 M1.1 on claude-code/opus in <REPO>\nPoll with `specy-road worker sync`.\n", "err": ""}
+{"argv": ["delegate", "M1.1", "--model", "opus"], "exit": 0, "out": "w-0001: delegated \u2014 M1.1 on claude-code/opus in <REPO>\nFirst-turn input: <REPO>/work/.workers/launch-inputs/<HASH>.md (SHA-256 <HASH>)\nPoll with `specy-road worker sync`.\n", "err": ""}
+{"argv": ["delegate", "M1.1", "--model", "opus"], "exit": 0, "out": "w-0001: already active \u2014 M1.1 on claude-code/opus in <REPO>\nFirst-turn input: <REPO>/work/.workers/launch-inputs/<HASH>.md (SHA-256 <HASH>)\nPoll with `specy-road worker sync`.\n", "err": ""}
 === .lock
 <present>
 === FLAG
+<present>
+=== launch-inputs/<HASH>.md
 <present>
 === w-0001.events.jsonl
 {"at": "<MASKED>", "authority": "system", "epoch": 0, "seq": 1, "source": "broker", "summary": "delegated M1.1 to claude-code/opus (attempt 1)", "type": "started", "worker_id": "w-0001"}

@@ -106,16 +106,22 @@ def _review_lines(root: Path, r: ReviewFile, tip: str | None, rca: RcaDoc | None
             *(f"- {c}" for c in changes), ""]
 
 
-def rework_lines(root: Path, node_id: str, t: ReviewTarget) -> list[str]:
+def coordinator_note_lines(note: str | None) -> list[str]:
+    """The explicitly supplied note for this launch, with its text and line endings intact."""
+    return ["## Coordinator note", "", note, ""] if note is not None else []
+
+
+def rework_lines(root: Path, node_id: str, t: ReviewTarget, note: str | None = None) -> list[str]:
     """The ``## Rework`` section of ``node_id``'s executor prompt; ``[]`` when there is nothing to rework from.
     A record file that cannot be read yields a section that names it (``worker delegate --rework`` refuses)."""
+    note_lines = coordinator_note_lines(note)
     try:
         check_inputs(root, node_id)
     except RcaNotCarried as e:
-        return ["## Rework", "", f"**The rework records could not be read:** {e}.", ""]
+        return ["## Rework", "", f"**The rework records could not be read:** {e}.", "", *note_lines]
     blocks, prev = blocking_reviews(root, node_id), stopped_worker(root, node_id)
     if not blocks and prev is None:
-        return []
+        return note_lines
     branch = (t.entry or {}).get("branch") or "the leaf's branch"
     lines = ["## Rework", "",
              f"`{node_id}` was already worked on. Build on the commits already on `{branch}`: do not reset, "
@@ -127,6 +133,7 @@ def rework_lines(root: Path, node_id: str, t: ReviewTarget) -> list[str]:
     except RcaNotCarried as e:
         rca, lines = None, lines + [f"**Root-cause analysis not carried:** {e}. Read it before you start.", ""]
     lines += rca_lines(rca) if rca is not None else []
+    lines += note_lines
     for r in blocks:
         lines += _review_lines(root, r, t.commit, rca)
     lines += CLASS_AUDIT_LINES if blocks else []

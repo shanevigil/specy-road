@@ -235,7 +235,10 @@ def review_state(root: Path, node_id: str, ref: str | None = None) -> ReviewStat
 
 def node_status(root: Path, node_id: str, ref: str | None = None) -> dict[str, Any]:
     """The review-status fields for one node: state, files, gate and merge."""
-    rs = review_state(root, node_id, ref)
+    return _node_status(root, node_id, review_state(root, node_id, ref))
+
+
+def _node_status(root: Path, node_id: str, rs: ReviewState) -> dict[str, Any]:
     t, gate, files, ready, loop, budget = rs.target, rs.gate, rs.files, rs.ready, rs.loop, rs.budget
     state, hints, escalated, blocked_lines = rs.state, rs.hints, rs.escalated, rs.executor_blocked
     branch = (t.entry or {}).get("branch")
@@ -368,14 +371,15 @@ def _unclaimed(root: Path, nid: str) -> dict[str, Any]:
     }
 
 
-def _status_or_error(root: Path, nid: str, ref: str | None = None) -> dict[str, Any]:
+def _status_or_error(root: Path, nid: str, ref: str | None) -> tuple[dict, ReviewState | None]:
     try:
-        return node_status(root, nid, ref)
+        review = review_state(root, nid, ref)
+        return _node_status(root, nid, review), review
     except ReviewTargetError as e:
         msg = str(e)
         if msg.startswith("no registry claim"):
-            return _unclaimed(root, nid)
-        return {"node_id": nid, "state": "error", "error": msg}
+            return _unclaimed(root, nid), None
+        return {"node_id": nid, "state": "error", "error": msg}, None
 
 
 def open_outcome_groups(root, selected, disposition=APPROVE):
@@ -426,7 +430,9 @@ def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
     claims, groups, errors = open_outcome_groups(root, selected or None, ns.decision) if records and not ns.ref else ([], [], [])
     node_ids = selected or sorted(set(node_ids_with_reviews(root)).union(claims))
     single = selected[0] if len(selected) == 1 else None
-    out = [_status_or_error(root, nid, ns.ref) for nid in node_ids]
+    reports = [_status_or_error(root, nid, ns.ref) for nid in node_ids]
+    out = [row for row, _ in reports]
+    review = reports[0][1] if single else None
     sessions = list_sessions(root)
     workers = list_records(root, active_only=True)
     if ns.json:
@@ -440,13 +446,13 @@ def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
                 payload["quoted_decisions"] = quoted_receipts(root, single)
             except ValueError as exc:
                 errors.append(str(exc))
-            payload["records"] = review_list_payload(root, single, ns.ref)
+            payload["records"] = review_list_payload(root, single, ns.ref, state=review)
         print(json.dumps(payload, indent=2))
     else:
         lines = _handoff_lines(root, out, sessions, workers)
-        if records and single:
+        if records and single and out[0]["state"] != "error":
             seen = {line.strip() for line in lines}
-            lines += [line for line in _review_list_lines(root, single, ns.ref) if line.strip() not in seen]
+            lines += [line for line in _review_list_lines(root, single, review) if line.strip() not in seen]
         for group in groups:
             lines.extend(group["lines"])
         print("\n".join([*lines, *errors]))
@@ -528,16 +534,16 @@ def cmd_review_record_locked(ns: argparse.Namespace) -> int:
         return _fail(str(e))
 
 
-def _print_review_list_text(root: Path, node_id: str, t: ReviewTarget | None) -> int:
+def _print_review_list_text(root: Path, node_id: str, t: ReviewTarget | None, gate: GateResult | None) -> int:
     reviews = list_reviews(root, node_id)
     if not reviews:
         print(f"No review records for {node_id}.")
     for r in reviews:
         d = r.data
-        stale = t is not None and r.ok and not same_commit(root, d.get("commit"), t.commit)
+        reason = gate and gate.stale_reason(r.path)
         print(f"{r.path.name}: {r.verdict} by {d.get('model')} ({d.get('family')}) "
               f"at {str(d.get('commit') or '?')[:12]}{' [signed]' if d.get('signature') else ''}"
-              + ("" if r.ok else f" — invalid: {'; '.join(r.errors)}") + (" — stale: not the commit under review" if stale else ""))
+              + ("" if r.ok else f" — invalid: {'; '.join(r.errors)}") + (f" — stale: {reason}" if reason else ""))
     if t:
         print_refused_list(root, node_id, t.commit)
     for line in unreadable_rejected_lines(reviews_dir(root, node_id)):
@@ -546,12 +552,10 @@ def _print_review_list_text(root: Path, node_id: str, t: ReviewTarget | None) ->
     print(round_span(root, node_id, pinned_config(root)[0])["line"])
     loop = loop_state(root, node_id)
     _print_rcas(loop)
-    gate = None
     if t is None:
         print("gate: not evaluated — no registry claim names the commit under review; "
               "pass --ref <branch or commit>")
     else:
-        gate = evaluate_gate(root, t.node, t.commit, branch=(t.entry or {}).get("branch"))
         print(f"gate at {t.ref} @ {(gate.commit or '?')[:12]}: {gate.summary()}")
         for p in gate.problems():
             print(f"  - {p}")
@@ -573,16 +577,13 @@ def _review_target(root: Path, node_id: str, ref: str | None) -> ReviewTarget | 
         return None
 
 
-def _review_list_lines(root: Path, node_id: str, ref: str | None) -> list[str]:
+def _review_list_lines(root: Path, node_id: str, state: ReviewState | None) -> list[str]:
     """What ``review list`` printed for ``node_id``; none when the target does not resolve (it
     exited 1)."""
-    try:
-        t = _review_target(root, node_id, ref)
-    except ReviewTargetError:
-        return []
+    t = state.target if state else None
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        _print_review_list_text(root, node_id, t)
+        _print_review_list_text(root, node_id, t, state.gate if state else None)
     return buf.getvalue().splitlines()
 
 
@@ -601,7 +602,8 @@ def cmd_review_list(ns: argparse.Namespace) -> int:
         t = _review_target(root, ns.node_id, ns.ref)
     except ReviewTargetError as e:
         return _fail(str(e))
-    return _print_review_list_text(root, ns.node_id, t)
+    gate = evaluate_gate(root, t.node, t.commit, branch=(t.entry or {}).get("branch")) if t else None
+    return _print_review_list_text(root, ns.node_id, t, gate)
 
 
 def _usage_error(ns: argparse.Namespace) -> str | None:

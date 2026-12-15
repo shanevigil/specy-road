@@ -27,7 +27,7 @@ from specy_road.review_record_rules import check_record
 from specy_road.reviewer_run_failure import gate_policy_summary
 from specy_road.review_signing import NOTES_KEY, SigningError, notes_digest, sign, verify
 from specy_road.review_target import ReviewTargetError, milestone_open_problem, resolve_target, same_commit
-from specy_road.sibling_repos import sibling_heads_field
+from specy_road.sibling_repos import review_sibling_fields, sibling_problem
 from specy_road.toolkit_version import stamp_review_toolkit_version
 
 REJECTED_PREFIX = "REJECTED-"
@@ -220,10 +220,10 @@ def _review_record_validate(ns: Any, root: Path, t: Any, gate: Any, entry: dict,
     return rec
 
 
-def _review_record_signed_data(ns: Any, root: Path, rec: dict, gate: Any, entry: dict, trace: ReviewRecordTrace,
+def _review_record_signed_data(ns: Any, rec: dict, gate: Any, entry: dict, trace: ReviewRecordTrace,
                                fail: Any) -> dict | int:
     # The body's hash rides in the front matter, so a signature covers the notes too.
-    data = {**rec["data"], "commit": gate.commit, NOTES_KEY: notes_digest(rec["body"]), **sibling_heads_field(root)}
+    data = {**rec["data"], "commit": gate.commit, NOTES_KEY: notes_digest(rec["body"])}
     if ns.launch_mode:   # before signing: the signature covers it
         data["launch_mode"] = ns.launch_mode
     if attestation := filed_by_hand(ns):
@@ -282,7 +282,14 @@ def run_review_record(ns: Any, root: Path, fail: Any, relabel: Any) -> int:
     rec = _review_record_validate(ns, root, t, gate, entry, trace, fail)
     if isinstance(rec, int):
         return rec
-    data = _review_record_signed_data(ns, root, rec, gate, entry, trace, fail)
+    try:
+        rec["data"].update(review_sibling_fields(root, getattr(ns, "evidence_cwd", None) or root))
+    except ValueError as exc:
+        return trace.refuse(str(exc), fail)
+    if rec["data"]["verdict"] == "pass":
+        if why := sibling_problem(root, gate.sibling_zones(root), rec["data"], project_of(trace.reviews)):
+            return trace.refuse(why, fail)
+    data = _review_record_signed_data(ns, rec, gate, entry, trace, fail)
     if isinstance(data, int):
         return data
     return _review_record_finish(root, ns, t, gate, entry, rec, data, trace, relabel)

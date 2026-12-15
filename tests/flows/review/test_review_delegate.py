@@ -11,12 +11,13 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tests.helpers import script_subprocess_env
 from tests.review_delegate_helpers import (CAPACITY, delegate_repo, delegate_roster, fake_calls, fake_prompts, launches,
                                            set_steps, verdict_step)
 from tests.support.review import NODE, commit_file, make_review_repo, review_output, git
-from tests.support.cli import run_main, run_module
+from tests.support.cli import run_cli, run_main, run_module
 
 from specy_road.bundled_scripts import review_cli, role_prompt
 from specy_road.bundled_scripts.review_packet import build_packet
@@ -70,6 +71,102 @@ def test_success_builds_the_prompt_launches_and_records_the_session(
     assert Path(run["log"]).is_file()
     st = _status(repo, capsys)
     assert st["review_runs"][0]["state"] == "complete" and st["review_runs"][0]["current"]
+
+
+@pytest.fixture
+def linked_delegate(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """A coordinator on dev and a reviewer in a linked leaf, configured for local landing."""
+    roster = delegate_roster("{fake} {prompt} {session_flag}").replace(
+        "version: 1", "version: 1\npolicy: {reviewers_required: 1}")
+    main, spec = delegate_repo(tmp_path, roster)
+    git(main, "switch", "dev")
+    workflow = main / "roadmap/git-workflow.yaml"
+    commit_file(main, "roadmap/git-workflow.yaml", workflow.read_text() + "on_complete: merge\nland: local\n",
+                "land locally")
+    commit_file(main, ".gitignore", "app/\nwork/\n.specyrd/cache/\n", "ignore personal repositories and work")
+    leaf = tmp_path / "leaf"
+    git(main, "worktree", "add", "-q", str(leaf), "feature/rm-thing")
+    git(leaf, "merge", "--no-edit", "dev")
+    (leaf / "work").mkdir(exist_ok=True)
+    (leaf / "work/implementation-summary-M1.1.md").write_text("Updated src/a.py.\n")
+    git(main, "clone", "-q", ".", "app")
+    return main, leaf, spec
+
+
+def _review_status(checkout: Path, *extra: str) -> dict:
+    result = run_cli(["review", "status", "M1.1", "--json", *extra], cwd=checkout)
+    return json.loads(result.stdout)["nodes"][0]
+
+
+def _mark_delegated(main: Path, leaf: Path, reviewed: str) -> None:
+    for checkout in (main, leaf):
+        node = _review_status(checkout)
+        assert node["policy_met"] and node["commit"] == reviewed, node
+    marked = run_cli(["mark-implementation-reviewed", "--yes"], cwd=leaf)
+    assert marked.returncode == 0, marked.stderr + marked.stdout
+    assert _review_status(main)["commit"] == reviewed
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_delegate_binds_the_leaf_copy_of_a_covered_repository(linked_delegate, missing: bool) -> None:
+    main, leaf, spec = linked_delegate
+    chunk = "roadmap/phases/M1.json"
+    nodes = json.loads((leaf / chunk).read_text())
+    nodes["nodes"][0]["touch_zones"].append("app/src.py")
+    commit_file(leaf, chunk, json.dumps(nodes), "add app to the reviewed node")
+    reviewed = commit_file(leaf, "src/a.py", "print('reviewed')\n", "implement the claimed change")
+    app_head = git(main / "app", "rev-parse", "HEAD")
+    if not missing:
+        git(leaf, "clone", "-q", str(main / "app"), "app")
+        git(main / "app", "-c", "user.name=T", "-c", "user.email=t@example.com", "commit",
+            "--allow-empty", "-qm", "main-only change")
+    set_steps(main, spec, verdict_step(leaf))
+    rc = _delegate(main, "--worktree", str(leaf))
+    if missing:
+        assert rc == 1
+        assert "app" in load_run(main, "M1.1", "opus")["reason"]
+        assert not review_path(main, "M1.1", "opus").exists()
+        return
+    assert rc == 0
+    record = rf.load_review(review_path(main, "M1.1", "opus"))
+    assert record.data["sibling_heads"] == {"app": app_head}
+    (main / "app" / "personal-notes").write_text("local changes\n")
+    _mark_delegated(main, leaf, reviewed)
+    git(main, "worktree", "remove", "--force", str(leaf))
+    removed = _review_status(main, "--ref", reviewed)
+    assert not removed["policy_met"] and "app" in removed["policy"] and "re-review" in removed["policy"]
+    git(main, "worktree", "add", "-b", "replacement", str(leaf), reviewed)
+    git(leaf, "clone", "-q", str(main / "app"), "app")
+    git(leaf / "app", "checkout", "-q", "--detach", app_head)
+    assert git(leaf / "app", "status", "--porcelain") == ""
+    for checkout in (main, leaf):
+        reused = _review_status(checkout, "--ref", reviewed)
+        assert not reused["policy_met"]
+        assert "app" in reused["policy"] and "branch" in reused["policy"] and "re-review" in reused["policy"]
+
+
+def test_delegate_lands_with_a_dirty_personal_clone_in_main(linked_delegate) -> None:
+    main, leaf, spec = linked_delegate
+    reviewed = commit_file(leaf, "src/a.py", "print('reviewed')\n", "implement the claimed change")
+    (main / "app/personal-notes").write_text("keep me\n")
+    set_steps(main, spec, verdict_step(leaf))
+    assert _delegate(main, "--worktree", str(leaf)) == 0
+    _mark_delegated(main, leaf, reviewed)
+    finished = run_cli(["finish-this-task"], cwd=leaf, env=script_subprocess_env())
+    assert finished.returncode == 0, finished.stderr + finished.stdout
+    assert git(main, "merge-base", "--is-ancestor", reviewed, "dev") == ""
+    assert json.loads((main / "roadmap/phases/M1.json").read_text())["nodes"][0]["status"] == "Complete"
+    assert yaml.safe_load((main / "roadmap/registry.yaml").read_text())["entries"] == []
+    assert (main / "app/personal-notes").read_text() == "keep me\n"
+    if leaf.exists():
+        git(main, "worktree", "remove", "--force", str(leaf))
+    assert _review_status(main, "--ref", reviewed)["policy_met"]
+    (main / "app").rename(main / "renamed")
+    assert _review_status(main, "--ref", reviewed)["policy_met"]
+    (main / "renamed").rename(main.parent / "personal")
+    assert _review_status(main, "--ref", reviewed)["policy_met"]
+    git(main, "clone", "-q", str(main.parent / "personal"), "app")
+    assert _review_status(main, "--ref", reviewed)["policy_met"]
 
 
 def test_a_capacity_error_is_retried_with_backoff_and_resumes_the_session(tmp_path: Path) -> None:

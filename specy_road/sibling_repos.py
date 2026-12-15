@@ -11,10 +11,15 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass
+from os import fsencode
 from pathlib import Path
+from typing import Any
+from urllib.parse import quote_from_bytes
 
-from specy_road.git_subprocess import git_code, git_root, git_text, is_worktree_root
-from specy_road.nested_repos import in_nested, nested_prefixes
+from specy_road.git_subprocess import (
+    current_branch_name, git_code, git_out, git_path, git_root, git_text, is_worktree_root,
+)
+from specy_road.nested_repos import covers, in_nested, nested_prefixes
 from specy_road.runtime_paths import project_prefix
 
 #: Directories never searched: git's own, specy-road's runtime state (worktrees live there), dependencies.
@@ -27,6 +32,7 @@ class Sibling:
     path: str          # project-relative, posix
     head: str | None   # ``None`` when the repository has no commit yet
     dirty: bool
+    status_readable: bool = True
 
 
 def literal_pathspec(path: str) -> str:
@@ -90,7 +96,7 @@ def _independent_siblings(project_root: Path, candidates: list[tuple[str, Path]]
             continue
         status = git_text(["status", "--porcelain"], checkout)
         head = git_text(["rev-parse", "HEAD"], checkout)
-        found.append(Sibling(rel, head, bool(status) or status is None))
+        found.append(Sibling(rel, head, bool(status) or status is None, status is not None))
     return found
 
 
@@ -102,6 +108,102 @@ def sibling_heads(project_root: Path) -> dict[str, str]:
 def sibling_heads_field(project_root: Path) -> dict[str, dict[str, str]]:
     """``{"sibling_heads": ...}`` to merge into a READY or review record, or ``{}`` when there are none."""
     return {"sibling_heads": heads} if (heads := sibling_heads(project_root)) else {}
+
+
+def _linked_id(admin: Path | None, common: Path) -> str | None:
+    """Name a registered linked directory with a portable, path-free identifier."""
+    if admin is not None and admin.parent == common / "worktrees":
+        return quote_from_bytes(fsencode(admin.name), safe="")
+    return None
+
+
+def review_sibling_fields(root: Path, cwd: Path) -> dict[str, Any]:
+    """Measure the reviewer's project and identify its checkout in this repository."""
+    from specy_road.worktree_delete_set import common_dir
+
+    top = git_root(cwd)
+    common = common_dir(root)
+    admin = git_path(["rev-parse", "--absolute-git-dir"], cwd)
+    if top is None or common is None or admin is None or common_dir(cwd) != common:
+        raise ValueError("cannot identify the reviewer's checkout in this Git repository")
+    binding = {"kind": "main"}
+    if admin != common:
+        ident = _linked_id(admin, common)
+        if ident is None:
+            raise ValueError("cannot identify the linked reviewer's Git worktree")
+        binding = {"kind": "linked", "id": ident}
+        if branch := current_branch_name(top, is_worktree=True):
+            binding["branch"] = branch
+    return {"sibling_checkout": binding, **sibling_heads_field(top / project_prefix(root))}
+
+
+def _bound_project(root: Path, main: Path, binding: dict) -> tuple[Path | None, str]:
+    """Resolve a filed checkout and check its reciprocal Git metadata and branch."""
+    from specy_road.worktree_delete_set import common_dir
+
+    if not binding:
+        return None, "historical record lacks checkout provenance"
+    common = common_dir(root)
+    if binding["kind"] == "main":
+        if common and git_path(["rev-parse", "--absolute-git-dir"], main) == common:
+            return main, ""
+        return None, "bound main checkout is unavailable"
+    ident = binding["id"]
+    missing = f"bound worktree {ident!r} is unavailable"
+    if common is None:
+        return None, missing
+    listing = git_out(["worktree", "list", "--porcelain", "-z"], root) or ""
+    for record in listing.split("\0\0"):
+        first = record.partition("\0")[0]
+        if not first.startswith("worktree "):
+            continue
+        top = Path(first.removeprefix("worktree "))
+        admin = git_path(["rev-parse", "--absolute-git-dir"], top)
+        if _linked_id(admin, common) != ident:
+            continue
+        if not is_worktree_root(top) or common_dir(top) != common:
+            return None, missing
+        if not is_worktree_root(top, binding.get("branch")):
+            return None, f"bound worktree {ident!r} has a branch mismatch (expected {binding['branch']!r})"
+        return top / project_prefix(root), ""
+    return None, missing
+
+
+def _sibling_change(path: str, sibling: Sibling | None, recorded: dict[str, str]) -> str:
+    """Describe the first missing or changed piece of evidence for a covered repository."""
+    if sibling is None:
+        return "repository is missing from the bound checkout"
+    if not sibling.head:
+        return "cannot read Git HEAD"
+    if path not in recorded:
+        return "recorded HEAD is missing"
+    if sibling.head != recorded[path]:
+        return f"HEAD changed from {recorded[path]} to {sibling.head}"
+    if not sibling.status_readable:
+        return "cannot read Git status"
+    return "repository has uncommitted changes" if sibling.dirty else ""
+
+
+def sibling_problem(root: Path, zones: list[str], data: dict, main: Path) -> str | None:
+    """Explain unverifiable covered siblings at the exact reviewed commit, if any."""
+    if not zones:
+        return None
+    bound, unavailable = _bound_project(root, main, data.get("sibling_checkout", {}))
+    recorded = data.get("sibling_heads", {})
+    measured = {s.path: s for s in sibling_repos(bound)} if bound else {}
+    paths = measured.keys() | recorded.keys()
+    if main != bound:
+        paths.update(s.path for s in sibling_repos(main))
+    if bound is None and root != main:
+        paths.update(s.path for s in sibling_repos(root))
+    prefix = project_prefix(root)
+    for path in sorted(paths):
+        if covers(zones, path, prefix):
+            cause = unavailable or _sibling_change(path, measured.get(path), recorded)
+            if cause:
+                return (f"sibling {path}: {cause}; re-review in a checkout containing {path}. "
+                        "Check the leaf's touch_zones and nested_repos in roadmap/git-workflow.yaml")
+    return None
 
 
 def warn_unconfigured_sibling_repos(root: Path) -> list[str]:
