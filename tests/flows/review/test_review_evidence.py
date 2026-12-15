@@ -486,7 +486,16 @@ def test_deferred_dispute_clears_after_spent_budget(tmp_path, capsys, human):
     before = _status(repo, capsys)
     assert before["state"] == "fix_round_budget_spent" and before["criterion_disputes"]
     forge_closed_deferral(repo, [item(head)])
-    assert _status(repo, capsys)["criterion_disputes"] == before["criterion_disputes"]
+    entry, = committed_decisions(repo, git(repo, "rev-parse", "dev"))["entries"]
+    assert (entry["kind"], entry["status"]) == ("decision", "closed")
+    assert {"channel", "decided_by", "approval"}.isdisjoint(entry)
+    capsys.readouterr()
+    assert cli.run(["review", "status", "M1.1", "--json", "--repo-root", str(repo)]) == 1
+    status, = json.loads(capsys.readouterr().out)["nodes"]
+    assert status["commit"] == head
+    opus, = [r for r in status["reviews"] if r["model"] == "opus"]
+    assert (opus["verdict"], opus["counted"]) == ("block", True)
+    assert status["criterion_disputes"] == before["criterion_disputes"]
     assert cli.run(["decisions", "accept-deferral", "M1.1", "--rca", "RCA-2.md",
                     "--repo-root", str(repo)]) == 0
     assert _status(repo, capsys)["criterion_disputes"] == []
