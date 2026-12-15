@@ -147,6 +147,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.72` Judge held workers against their own integration refs `worker-own-refs` — task — **Not Started**
     - `M16.8.73` Preserve leaf-local review files before pruning a worktree `prune-keeps-reviews` — task — **Not Started**
     - `M16.8.74` Refuse alternate-line pickup when its review rules differ from the trusted policy `alt-line-policy-pickup` — task — **Not Started**
+    - `M16.8.75` Let finish wait for the landing push and recover the checked commit `landing-push-recovery` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
