@@ -267,11 +267,5 @@
       }
     }
   ],
-  "offer_errors": [
-    "M1.2: no registered claim on integration",
-    "M1.4: no registered claim on integration",
-    "M1.5: no registered claim on integration",
-    "M1.6: no registered claim on integration",
-    "M1.7: no registered claim on integration"
-  ]
+  "offer_errors": []
 }

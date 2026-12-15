@@ -384,7 +384,7 @@ def _status_or_error(root: Path, nid: str, ref: str | None) -> tuple[dict, Revie
         return {"node_id": nid, "state": "error", "error": msg}, None
 
 
-def open_outcome_groups(root, selected, disposition=APPROVE):
+def open_outcome_groups(root, selected, disposition=APPROVE, *, grind_scope=False):
     """Read scoped active claims without creating handoff directories or fetching refs."""
     from specy_road.review_target import full_sha
     from specy_road.review_policy_pin import policy_source
@@ -394,7 +394,7 @@ def open_outcome_groups(root, selected, disposition=APPROVE):
     if not oid:
         return [], [], []
     from specy_road.operator_prompt import selected_offers
-    ids, groups, errors, pins = selected_offers(root, selected, disposition, ref, oid)
+    ids, groups, errors, pins = selected_offers(root, selected, disposition, ref, oid, grind_scope=grind_scope)
     if pins:
         from specy_road.operator_prompt import policy_status
         try:

@@ -810,7 +810,7 @@ def _append_implementation_group(project, root, ns, members, group, who, channel
     return batch[0]
 
 
-def selected_offers(root, selected, disposition, ref, tip):
+def selected_offers(root, selected, disposition, ref, tip, *, grind_scope=False):
     """Inspect the same committed graph and gate that the publisher will recheck."""
     from specy_road.operator_decision import implementation_targets, selected_target
     from specy_road.review_override import has_outstanding_offer, as_if_decided, outcome_group
@@ -819,6 +819,14 @@ def selected_offers(root, selected, disposition, ref, tip):
     claims = committed_yaml(root, tip, "roadmap/registry.yaml").get("entries") or []
     ids = [claim["node_id"] for claim in claims]
     nodes, parents = implementation_targets(root, tip)
+    if grind_scope:
+        from specy_road.review_target import leaf_descendants
+
+        # Planning buckets already account for unclaimed work and milestones awaiting descendants.
+        scoped_parents = parents.intersection(selected)
+        landed = {nid for nid in scoped_parents if all(leaf.get("status") == "Complete"
+                  for leaf in leaf_descendants(nodes, nid))}
+        selected = set(selected).intersection(ids) | landed
     enabled = committed_yaml(root, tip, "roadmap/git-workflow.yaml").get("require_implementation_review_before_finish")
     members, pins, errors = [], [], []
     for identifier in sorted(set(ids if selected is None else selected)):

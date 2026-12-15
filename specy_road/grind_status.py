@@ -284,7 +284,7 @@ _LEDGER_FIELDS = ("node", "summary", "why_now", "options", "recommendation", "re
 
 def _scoped_offers(root: Path, leaves: list[str]) -> tuple[list, list, dict]:
     """Bind the browser's single-item actions to the material in scoped confirmation cards."""
-    _, groups, offer_errors = open_outcome_groups(root, leaves)
+    _, groups, offer_errors = open_outcome_groups(root, leaves, grind_scope=True)
     criteria = {}
     for group in groups:
         request = group["request"]
