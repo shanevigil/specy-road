@@ -176,25 +176,28 @@ def milestone_member(root: Path, node: dict, ref: str, tip: str, disposition: st
     from specy_road.operator_decision import build_approval, committed_root_commit, committed_yaml
     from specy_road.orchestration.records.decision_publication import preview_ledger_entry
     from specy_road.review_override import _block_effect, blocks_to_settle, settle_lines
-    from specy_road.review_policy_pin import policy_digest
+    from specy_road.review_policy_pin import policy_digest, project_config
     from specy_road.review_target import milestone_review_base
     from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
 
     if disposition != "approve":
         raise ValueError("--with-limits requires a single leaf settlement")
     nid = node["id"]
+    descendant_rows, closure_ids = [], []
+    base = None
+
     def preview(tree, project):
+        nonlocal base
         nodes = load_roadmap_nodes_at_ref(project, tip) or []
         descendant_rows.extend(_milestone_descendants(project, nodes, nid, tip))
         with contextlib.redirect_stdout(io.StringIO()):
             closure_ids.extend(checked_milestone_closure(project, nid)[0])
-        bases.append(milestone_review_base(project, nodes, nid, tip))
-    descendant_rows, closure_ids, bases = [], [], []
+        base = milestone_review_base(project, nodes, nid, tip)
+
     preview_ledger_entry(root, tip, preview, locked=locked)
-    base = bases[0]
     if not base:
         raise ValueError(f"{nid}: cannot determine the base of the combined milestone change")
-    config, error = effective_config(root, tip)
+    config, error = project_config(root, tip)
     if error:
         raise ValueError(f"{nid}: {error}")
     review_on = bool(committed_yaml(root, tip, "roadmap/git-workflow.yaml").get("require_implementation_review_before_finish"))

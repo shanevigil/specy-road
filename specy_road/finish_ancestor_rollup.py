@@ -246,8 +246,11 @@ def milestone_files(project: Path, items: list[dict]) -> set[Path]:
         effect, nid = item["effect"], item["material"]["node"]
         if effect["candidate"] != tip:
             raise ValueError(f"{nid}: integration advanced from the reviewed milestone parent")
+        remaining = set(effect["closures"]) - closed
+        if not remaining:
+            continue  # An earlier selected milestone already authored this target and its ancestors.
         closures, blobs = checked_milestone_closure(project, nid)
-        if set(closures) != set(effect["closures"]) - closed:
+        if set(closures) != remaining:
             raise ValueError(f"{nid}: authorized ancestor closures changed")
         closed.update(closures)
         changed.update(blobs)
