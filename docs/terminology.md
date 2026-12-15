@@ -30,7 +30,7 @@ An explicit `--verdict pass`, `--verdict block`, legacy `--verdict approve` or c
 specy-road review record M1.2 --model "$MODEL" --verdict pass --file notes.md
 ```
 
-The gate counts eligible passing reviews. Its output says `distinct-family reviews` when distinct families are required and `reviews` otherwise. A person may also settle a named shortfall for a specific commit.
+The gate counts eligible passing reviews. Its output says `distinct-family reviews` when distinct families are required and `reviews` otherwise. A person may also settle a named shortfall for a specific commit. A `leaf-signoff` records the person’s confirmation of a gate already met by agent reviews. A `leaf-outcome` identifies the findings or shortfall settled. A `milestone-outcome` records the person’s decision and the authored closures published with it.
 
 ### Record the person's words
 

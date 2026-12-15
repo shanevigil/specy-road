@@ -198,7 +198,7 @@ data. Otherwise earliest and latest are now plus remaining divided by the faster
 rate, (n-1)/(last-first), and the rate over the last 7 days. The output prints the method and its inputs, and
 assumes held and waiting leaves clear at the past pace.
 
-Scoped status includes the operator cards for compatible claimed leaves and one command per group. Relay each group with its command. The person can decide in their terminal or direct a coordinator to record the displayed policy or leaf outcome. Publish a chat reply only after showing the offer and explaining where the exact words will be recorded. The receipt identifies the publication commit.
+Scoped status includes the operator cards for eligible leaves and milestones and one command per compatible group. Relay each group with its command. The person can decide in their terminal or direct a coordinator to record the displayed policy, leaf decision or milestone closure. Publish a chat reply only after showing the offer and explaining where the exact words will be recorded. The receipt identifies the publication commit.
 
 **Decisions.** Open `decision` and `human-action` entries of the merged ledger, those in scope with every
 recorded field (pros and cons are printed as not recorded: the schema has no field for them), the rest one line

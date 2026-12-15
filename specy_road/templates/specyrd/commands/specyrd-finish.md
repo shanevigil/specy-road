@@ -9,7 +9,7 @@ specy-road finish-this-task
 
 Run from the **feature branch** (`feature/rm-<codename>`) once implementation is complete.
 
-If **`require_implementation_review_before_finish`** is **true** in `roadmap/git-workflow.yaml`, the coordinator or a person marks an earned leaf with **`specy-road finish-this-task --delegated-mark-for-closure`** (or `/specyrd-mark-reviewed`) **first** — after `work/implementation-summary-<NODE_ID>.md` exists. Agents file their verdicts, or the person can use the command shown by `review status`. For a published batch, run its recorded-batch mark command before finishing the leaf.
+If **`require_implementation_review_before_finish`** is **true** in `roadmap/git-workflow.yaml`, the coordinator or a person marks an earned leaf with **`specy-road finish-this-task --delegated-mark-for-closure`** (or `/specyrd-mark-reviewed`) **first** — after `work/implementation-summary-<NODE_ID>.md` exists. Agents file their verdicts, or the person can use the command shown by `review status`. If a published decision has a pending stamp, resolve the reported cause and run its checkout-qualified retry. Run finish in the registered leaf checkout after the stamp succeeds.
 
 Workers and reviewers never run this command or either delegated switch. The leaf’s executor never marks it.
 
