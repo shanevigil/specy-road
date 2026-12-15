@@ -82,7 +82,7 @@ def print_pickup_footer(
     print(f"Open {prompt_path.relative_to(root)} in your agent to begin.")
     if impl_review_gate:
         print(
-            "When done: write work/implementation-summary-<NODE_ID>.md; reviewers read "
+            f"When done: write work/implementation-summary-{node_id}.md; reviewers read "
             f"specy-road review packet {node_id} and file specy-road review record."
         )
         print(review_gate_handoff(node_id))

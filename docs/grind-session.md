@@ -358,8 +358,8 @@ claims are never ambiguous.
 
 Step mode rejects `--implement-mode hook`, `--implement-cmd`, `--plan` and
 `--delete-merged-branches`. `--max-leaves` and `--max-cycles` do not apply:
-the agent decides when to stop. With the review gate on, the agent files an
-independent review and runs `finish-this-task --delegated-mark-for-closure` between
+the agent decides when to stop. With the review gate on, the coordinator arranges an
+independent review. Once the reviewer files its verdict and the gate passes, the coordinator runs `finish-this-task --delegated-mark-for-closure` between
 implement and finish; see [orchestration.md](orchestration.md#unattended-loops).
 Any step that modifies files runs **before** review, because a later commit
 makes the reviews stale, so `--pre-finish-cmd` here should only check. To wait for a delegated worker between steps, run `specy-road worker sync --wait` instead of a sleep loop: it returns on the worker's next event ([orchestration-workers.md](orchestration-workers.md#the-loop)).
@@ -482,12 +482,12 @@ For an unattended loop to keep cycling:
   blocked.
 - **Implementation review gate.** If `roadmap/git-workflow.yaml` sets
   `require_implementation_review_before_finish: true`, `finish-this-task` requires
-  a recorded review, and `finish-this-task --delegated-mark-for-closure` requires review records that satisfy `roadmap/orchestration.yaml` (the gate trusts
+  an earned stamp, and `finish-this-task --delegated-mark-for-closure` requires eligible review evidence or an applicable published person decision satisfying `roadmap/orchestration.yaml` (the gate trusts
   each record's self-attested `authored_fix` / `is_coordinator` flags and excludes, by model id, any model
   that wrote a READY on the leaf; READY authorship is cooperative attestation too, so run the reviewer as a separate session).
-  For a fully autonomous loop either set the flag to `false`, or have a
-  `--pre-finish-cmd` run an independent reviewer, file its verdict with
-  `specy-road review record`, then run `specy-road finish-this-task --delegated-mark-for-closure` — see [orchestration.md](orchestration.md#unattended-loops).
+  For a fully autonomous loop either set the flag to `false`, or have the coordinator’s
+  `--pre-finish-cmd` launch an independent reviewer who files its verdict with
+  `specy-road review record`. After the reviewer returns, the coordinator script runs `specy-road finish-this-task --delegated-mark-for-closure` — see [orchestration.md](orchestration.md#unattended-loops).
 
 ### Examples
 

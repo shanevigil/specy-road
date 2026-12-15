@@ -43,4 +43,4 @@ specy-road approve-implementation M1.2 \
 
 Report the decision as recorded only after the command succeeds, subject to its identity, evidence and commit checks. Operator settlement accepts `approve` or `accept-with-limits`. A decline leaves the review shortfall open. For an ordinary open decision, record a decline with `specy-road decisions close <ID> --answer '<exact words>'`. A criterion-bound `human:` answer still requires the terminal or PM UI.
 
-The deprecated synonyms and their case-specific replacements are listed in [Upgrading](upgrading.md#review-and-decision-command-names).
+The deprecated command synonyms include **mark-implementation-reviewed**, **review operator-decision**, **review accept-policy** and **review defer**. Their case-specific replacements are listed in [Upgrading](upgrading.md#review-and-decision-command-names).

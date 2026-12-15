@@ -341,6 +341,8 @@ specy-road grind-session --on-complete merge --implement-mode hook \
 The reviewer prompt has the reviewer file its own `review record`. A block, or no record,
 leaves the gate unmet, so the delegated mark refuses, the hook fails and the loop stops (exit `4`).
 
+The pre-finish script above belongs to the coordinator. It waits for the reviewer process to return before marking. Never put either delegated switch in a worker assignment or reviewer prompt as an action for that agent.
+
 The implement hook runs with `SPECY_ROAD_ORCHESTRATION_ROLE=executor` and the pre-finish hook with
 `reviewer`; `finish-this-task` runs in the loop's own process, with whatever role the loop was started
 with. `finish-this-task --delegated-mark-for-closure` stamps a gate already met by the evidence when run by an eligible coordinator or person, but an operator
@@ -348,8 +350,7 @@ decision (`approve-implementation`) from the pre-finish hook refuses: only the c
 
 ### Person-only commands
 
-`decisions accept-deferral`, direct terminal confirmation with `decisions accept-policy`, `decisions close` on a `human:` criterion, and the operator
-direct decision of `approve-implementation` are a
+`decisions accept-deferral`, direct terminal confirmation with `decisions accept-policy`, `decisions close` on a `human:` criterion, and direct confirmation with `approve-implementation` are a
 person's own. Each needs an interactive terminal, and each refuses, writing nothing, even at one, when
 `SPECY_ROAD_ORCHESTRATION_ROLE` is set (to any value), `SPECY_ROAD_WORKER_ID` is set (a readable
 record or not), or any harness marker (`CLAUDECODE=1`, `CODEX_THREAD_ID`, `CURSOR_AGENT=1`) is

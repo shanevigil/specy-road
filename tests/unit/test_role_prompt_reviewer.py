@@ -39,6 +39,7 @@ def test_every_reviewer_channel_lists_every_required_change_once(
         assert run_main(role_prompt, "M1.1", "--model", "opus", "--role", "reviewer", "--channel", channel,
                         "--repo-root", str(repo)) == 0
     text = (repo / "work" / "prompt-M1.1-reviewer-opus.md").read_text(encoding="utf-8")
+    assert "do not run `finish-this-task`, including either delegated switch." in text
     assert text.count(INSTRUCTION) == 1
     assert INSTRUCTION in "\n".join(schema_lines())
     if channel in ("paste", "subagent"):

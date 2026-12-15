@@ -410,7 +410,8 @@ specy-road do-next-available-task
 $EDITOR work/implementation-summary-<NODE_ID>.md
 
 # Agent reviewers read the packet and file verdicts (docs/orchestration.md).
-# Under the unsigned solo default, the operator can type accept to publish a decision before finish.
+# Run the delegated mark as coordinator or person once the gate passes.
+# For an outstanding offer, a person runs specy-road approve-implementation in the claimed checkout.
 specy-road review packet <NODE_ID>
 specy-road finish-this-task --delegated-mark-for-closure
 

@@ -129,6 +129,6 @@ Inspect the exact selection with `specy-road review status ID [ID ...]`. For an 
 
 For a personal decision with limits, display `review status ID --decision accept-with-limits` and record one quoted leaf with `approve-implementation ID --with-limits --expect HASH --quote WORDS --session LOCATOR`. Direct singleton, direct group and quoted group limited decisions continue on the old spelling throughout its lifetime. If it is removed, those forms end. Separate singleton publications do not reproduce one atomic group publication. Ordinary groups and eligible standing rules have the canonical forms above.
 
-These aliases remain callable through at least the later of two subsequent minor releases and 12 months. Until a removal date is committed and published, retain silent aliases after the notice period. Stored receipts, signatures, dispositions and session locators remain readable.
+Set `SPECY_ROAD_SILENCE_DEPRECATIONS=1` to silence the notices. These aliases remain callable through at least the later of two subsequent minor releases and 12 months. Until a removal date is committed and published, retain silent aliases after the notice period. Stored receipts, signatures, dispositions and session locators remain readable.
 
 Workers and reviewers never run either delegated switch. Delegation assigns work and grants no authority to approve, mark or close. A coordinator or person can mark an earned leaf. The leaf's executor does not. Plain `finish-this-task` subsequently lands the marked leaf.

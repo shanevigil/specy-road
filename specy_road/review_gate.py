@@ -702,8 +702,8 @@ def gate_holds_at_head_or_exit(repo_root: Path, node: dict[str, Any]) -> None:
           f"({gate.summary()}).", file=sys.stderr)
     for problem in gate.problems():
         print(f"  - {problem}", file=sys.stderr)
-    print(f"  Obtain fresh evidence for {gate.commit}.", file=sys.stderr)
     print(review_gate_handoff(node["id"]), file=sys.stderr)
+    print(f"  Obtain fresh evidence for {gate.commit}.", file=sys.stderr)
     raise SystemExit(1)
 
 

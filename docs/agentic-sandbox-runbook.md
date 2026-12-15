@@ -323,7 +323,7 @@ In the Notes app, with a real agent on two harnesses (one run each):
 1. `grind-session --plan --json` on the Notes app names the ready wave.
 2. One `grind-session --implement-mode hook --implement-cmd '<harness
    cli>' --pre-finish-cmd '<record a review on another harness>'` cycle:
-   the gate holds without a review, passes with one. `--yes` requires evidence that meets the gate.
+   the gate holds without a review, passes with one. The coordinator’s delegated mark requires evidence that meets the gate.
 
 ## 8. Close-out
 
