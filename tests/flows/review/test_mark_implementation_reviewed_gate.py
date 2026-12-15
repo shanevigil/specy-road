@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import shlex
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -91,7 +93,7 @@ def test_yes_with_recorded_reviews_commits_with_trailers(tmp_path: Path, capsys,
     assert cli.run([*command, "--repo-root", str(repo)]) == 0
     captured = capsys.readouterr()
     out = captured.out
-    assert ("gate met under the review policy; no person approved" in out.splitlines()) == (command[0] == "finish-this-task")
+    assert ("gate met by agent reviews under the review policy (no person approved)" in out.splitlines()) == (command[0] == "finish-this-task")
     assert git(repo, "rev-parse", "dev") == integration
     assert git(repo, "branch", "--show-current") == "feature/rm-thing"
     assert "Summary file: work/implementation-summary-M1.1.md" in out and "Did it." not in out   # nobody reads it
@@ -132,14 +134,26 @@ def test_plain_solo_decision_publishes_and_stamps(tmp_path: Path, monkeypatch, c
     monkeypatch.setattr("builtins.input", lambda _: "q")
     assert cli.run(["mark-implementation-reviewed", *saved]) == 0
     assert "[w] Show Walkthrough" in capsys.readouterr().out
-    assert cli.run(["approve-implementation", *saved]) == 1
-    assert "finish-this-task --delegated-mark-for-closure" in capsys.readouterr().err
+    assert cli.run(["approve-implementation", *saved]) == 0
+    replay = capsys.readouterr().out
+    assert "already stamped" in replay and entry["id"] in replay
     assert git(repo, "rev-parse", "HEAD") == stamp and git(repo, "rev-parse", "dev") == published
     account = (repo / "work/implementation-summary-M1.1.md").read_bytes()
     assert entry["approval"]["provenance"] == [{"source_class": "executor’s local account, uncommitted",
                                                 "byte_digest": hashlib.sha256(account).hexdigest()}]
     assert _review_state(repo) == "approved"
     assert "Reviewed-by: human" not in git(repo, "log", "-1", "--format=%B")
+
+    git(repo, "merge", "-q", "--no-edit", "dev")
+    merge = git(repo, "rev-parse", "HEAD")
+    assert git(repo, "rev-parse", "HEAD^1") == stamp
+    assert git(repo, "rev-parse", "HEAD^2") == published
+    for retry in (["approve-implementation", "M1.1"],
+                  ["finish-this-task", "--delegated-mark-for-closure", "--recorded-batch", published]):
+        assert cli.run([*retry, "--repo-root", str(repo)]) == 0
+        report = capsys.readouterr().out
+        assert "already stamped" in report and entry["id"] in report and published in report
+        assert git(repo, "rev-parse", "HEAD") == merge and git(repo, "rev-parse", "dev") == published
 
 
 @pytest.mark.parametrize("command", [
@@ -192,7 +206,7 @@ def test_recorded_batch_resumes_a_claim_from_another_checkout(tmp_path: Path, mo
     assert cli.run(args) == 1
     pending = capsys.readouterr()
     assert "M1.1: pending" in pending.out
-    assert "gate met under the review policy; no person approved" not in pending.out
+    assert "gate met by agent reviews under the review policy (no person approved)" not in pending.out
     assert f"finish-this-task --delegated-mark-for-closure --recorded-batch {oid}" in pending.err
     summary = repo / "work/implementation-summary-M1.1.md"
     outside = tmp_path / "other-account"
@@ -206,15 +220,15 @@ def test_recorded_batch_resumes_a_claim_from_another_checkout(tmp_path: Path, mo
     captured = capsys.readouterr()
     assert "M1.1: stamped" in captured.out and _review_state(repo) == "approved"
     assert "missing" in captured.err and "--allow-missing-summary" in captured.err
-    success = "gate met under the review policy; no person approved"
-    assert (success in captured.out.splitlines()) == (command[0] == "finish-this-task")
+    success = "approved (person decision D1)"
+    assert success in captured.out
     stamp = git(repo, "rev-parse", "HEAD")
     changed = git(top, "diff-tree", "--no-commit-id", "--name-only", "-r", stamp)
     assert changed == (repo.relative_to(top) / "roadmap/registry.yaml").as_posix()
-    assert cli.run([*args, "--allow-missing-summary"]) == 0
+    assert cli.run(args) == 0
     out = capsys.readouterr().out
     assert "M1.1: already stamped" in out
-    assert (success in out.splitlines()) == (command[0] == "finish-this-task")
+    assert success in out
     assert git(repo, "rev-parse", "HEAD") == stamp and git(coordinator, "rev-parse", "HEAD") == integration_tip
 
 
@@ -226,10 +240,16 @@ def test_passing_leaf_menu_and_canonical_approval(tmp_path: Path, monkeypatch, c
     root = ["--repo-root", str(repo)]
     legacy = ["mark-implementation-reviewed", *root]
     assert cli.run(["approve-implementation", *root]) == 1
-    assert "finish-this-task --delegated-mark-for-closure" in capsys.readouterr().err
+    assert "approve-implementation ID --expect HASH --quote WORDS --session LOCATOR" in capsys.readouterr().err
     assert cli.run(legacy) == 1
     assert "not a TTY" in capsys.readouterr().err
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    with monkeypatch.context() as worker:
+        worker.setenv("SPECY_ROAD_WORKER_ID", "worker")
+        worker.setattr("builtins.input", lambda _: pytest.fail("worker should not see an actionable prompt"))
+        assert cli.run(legacy) == 1
+        assert "finish-this-task --delegated-mark-for-closure" in capsys.readouterr().err
+        assert git(repo, "rev-parse", "HEAD") == tip and git(repo, "rev-parse", "dev") == integration
     assert cli.run([*legacy, "--expect", "0" * 64]) == 1
     assert "request digest differs" in capsys.readouterr().err
     monkeypatch.setattr("builtins.input", lambda _: "q")
@@ -271,7 +291,7 @@ def test_review_disabled_delegated_mark_keeps_legacy_noop(tmp_path: Path, capsys
         assert cli.run([*command, "--repo-root", str(repo)]) == 0
         captured = capsys.readouterr()
         assert "nothing to do" in captured.err
-        assert "gate met under the review policy; no person approved" not in captured.out
+        assert "gate met by agent reviews under the review policy (no person approved)" not in captured.out
     root = ["--repo-root", str(repo)]
     assert cli.run(["mark-implementation-reviewed", "M1.1", "--yes", *root]) == 0
     assert "nothing to do" in capsys.readouterr().err
@@ -349,10 +369,13 @@ def test_finish_reevaluates_a_legacy_stamp(tmp_path: Path, capsys) -> None:
     assert git(repo, "rev-parse", "HEAD^") == before and record.is_file()
 
 
-def test_finish_refuses_work_committed_after_approval(tmp_path: Path, monkeypatch, capsys) -> None:
-    """A fix restarts review: a passing reviewd registry row does not cover later commits."""
+@pytest.mark.parametrize("personal", [False, True], ids=["delegated-mark", "person-signoff"])
+def test_finish_refuses_work_committed_after_approval(tmp_path: Path, monkeypatch, capsys, personal) -> None:
+    """Finishing a new candidate requires fresh review even when the prior registry row is approved."""
     from specy_road.bundled_scripts import finish_task as ft
 
+    same_second = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr("specy_road.clock.utc_now", lambda: same_second)
     repo = _repo(tmp_path, orchestration=ONE_AI)
     _record(repo, "opus")
     assert _run(repo, "--yes") == 0
@@ -364,6 +387,30 @@ def test_finish_refuses_work_committed_after_approval(tmp_path: Path, monkeypatc
         ft.impl_review_or_exit(repo, entry, NODE)
     assert e.value.code == 1
     assert "no longer holds at this commit" in capsys.readouterr().err
+
+    candidate = git(repo, "rev-parse", "HEAD")
+    _record(repo, "opus")
+    mark = ["finish-this-task", "--delegated-mark-for-closure", "--repo-root", str(repo)]
+    if personal:
+        assert cli.run(["review", "status", "M1.1", "--repo-root", str(repo), "--json"]) == 0
+        card, = json.loads(capsys.readouterr().out)["groups"]
+        assert card["request"]["items"][0]["action"] == "leaf-signoff"
+        mark = [*card["argv"][1:], "--quote", "I sign off on the reviewed change", "--session", "turn 2"]
+    assert cli.run(mark) == 0
+    stamp = git(repo, "rev-parse", "HEAD")
+    assert git(repo, "rev-parse", "HEAD^") == candidate
+    assert git(repo, "diff", "--name-only", candidate, stamp) == "roadmap/registry.yaml"
+    assert f"Reviewed-by: opus (anthropic) pass {candidate}" in git(repo, "log", "-1", "--format=%B")
+    integration = git(repo, "rev-parse", "dev")
+    capsys.readouterr()
+    assert cli.run(mark) == 0
+    replay = capsys.readouterr().out
+    assert "already stamped" in replay and git(repo, "rev-parse", "HEAD") == stamp
+    assert git(repo, "rev-parse", "dev") == integration
+    if personal:
+        entry, = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"]
+        assert entry["approval"]["action"] == "leaf-signoff"
+        assert entry["id"] in replay and integration in replay
 
 
 def test_yes_refuses_a_failing_ready_verifier(tmp_path: Path, capsys) -> None:
@@ -522,3 +569,229 @@ def test_the_pre_finish_hook_flow_stamps_an_earned_approval_and_refuses_an_opera
     assert "only the coordinator records an operator decision" in capsys.readouterr().err
     assert (ledger.read_bytes() if ledger.exists() else None) == before
     assert _run(repo, "--yes") == 0 and _review_state(repo) == "approved"
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("signed_off", "failure", "legacy"), [
+    (False, "hook", False), (True, "hook", False), (False, "index-lock", False), (False, "hook", True),
+])
+def test_a_refused_registry_commit_keeps_the_decision_and_says_how_to_finish(
+    tmp_path: Path, monkeypatch, capsys, signed_off, failure, legacy,
+) -> None:
+    leaf = _repo(tmp_path, orchestration=ONE_AI)
+    integration = tmp_path / "integration checkout"
+    git(leaf, "worktree", "add", "-q", str(integration), "dev")
+    with (leaf / ".git/info/exclude").open("a") as excludes:
+        excludes.write("\nwork/\n")
+    if signed_off:
+        registry = "roadmap/registry.yaml"
+        commit_file(leaf, registry, (leaf / registry).read_text() + "# registered here\n",
+                    "chore(rm-thing): register as in-progress")
+    _record(leaf, "opus")
+    if not signed_off:
+        record = review_path(leaf, "M1.1", "opus")
+        text = review_text(git(leaf, "rev-parse", "HEAD"), model="opus", verdict="block", a1="fail")
+        record.write_text(text.replace("correctness: []", "correctness: [A1 regressed]"))
+    registry = leaf / "roadmap/registry.yaml"
+    before, index = registry.read_bytes(), git(leaf, "ls-files", "--stage")
+    head, parent = git(leaf, "rev-parse", "HEAD"), git(integration, "rev-parse", "HEAD")
+    fault = leaf / (".git/hooks/pre-commit" if failure == "hook" else ".git/index.lock")
+    if failure == "hook":
+        fault.write_text("#!/bin/sh\ngit diff --cached --name-only | grep -q registry.yaml && exit 1\nexit 0\n")
+        fault.chmod(0o755)
+    else:
+        fault.write_text("another index writer")
+
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _: "y" if signed_off else "accept false alarm, ship it")
+    command = (["mark-implementation-reviewed", "--repo-root", str(leaf)] if legacy else
+               ["approve-implementation", "M1.1", "--repo-root", str(integration)])
+    assert cli.run(command) == 1
+    pending = capsys.readouterr()
+    publication = git(integration, "rev-parse", "HEAD")
+    assert git(integration, "rev-parse", "HEAD^") == parent
+    entry, = yaml.safe_load((integration / "roadmap/decisions.yaml").read_text())["entries"]
+    assert entry["approval"]["effect"]["candidate"] == head
+    assert entry["approval"]["action"] == ("leaf-signoff" if signed_off else "leaf-outcome")
+    if not signed_off:
+        block, = entry["approval"]["effect"]["blocks"]
+        assert block["reviewer"] == "opus" and "correctness: A1 regressed" in block["findings"]
+    assert "M1.1: pending" in pending.out and entry["id"] in pending.out and publication in pending.out
+    assert "feature/rm-thing" in pending.out and str(leaf) in pending.out
+    assert f"--recorded-batch {publication}" in pending.err and str(leaf) in pending.err
+    retry, = [shlex.split(line)[1:] for line in pending.out.splitlines()
+              if line.startswith("specy-road approve-implementation") and "--expect" not in line]
+    assert registry.read_bytes() == before and git(leaf, "ls-files", "--stage") == index
+    assert not git(leaf, "status", "--porcelain") and git(leaf, "rev-parse", "HEAD") == head
+    if failure == "index-lock":
+        assert fault.read_text() == "another index writer"
+    fault.unlink()
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("a published decision requires no new confirmation"))
+    assert cli.run(retry) == 0
+    stamped = capsys.readouterr().out
+    assert "M1.1: stamped" in stamped and entry["id"] in stamped and publication in stamped
+    assert git(leaf, "diff", "--name-only", head, "HEAD") == "roadmap/registry.yaml"
+    (leaf / "work/implementation-summary-M1.1.md").unlink()
+    assert cli.run(retry) == 0
+    replay = capsys.readouterr().out
+    assert "already stamped" in replay and entry["id"] in replay and publication in replay
+    assert cli.run(["finish-this-task", "--delegated-mark-for-closure", "--repo-root", str(leaf)]) == 0
+    delegated = capsys.readouterr().out
+    actor = "a person signed off" if signed_off else "approved (person decision"
+    assert "already stamped" in delegated and actor in delegated and entry["id"] in delegated
+    assert git(leaf, "rev-parse", "HEAD^") == head and git(integration, "rev-parse", "HEAD") == publication
+
+
+@pytest.mark.parametrize("lifecycle", ["finish-this-task", "abort-task-pickup"])
+def test_pending_stamp_defers_to_the_checkouts_lifecycle(tmp_path, monkeypatch, capsys, lifecycle):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import contextmanager
+    from threading import Event
+
+    from specy_road.bundled_scripts import abort_task_pickup, finish_task
+    from specy_road.repo_lock import pickup_finish_lock
+    from tests.support.review import delegate_layout
+
+    coordinator, leaf, remote = delegate_layout(tmp_path, monkeypatch)
+    workflow = "roadmap/git-workflow.yaml"
+    commit_file(coordinator, workflow, (coordinator / workflow).read_text() +
+                "require_implementation_review_before_finish: true\n", "require review")
+    git(coordinator, "push", "-q", "origin", "dev")
+    git(leaf, "merge", "-q", "--no-edit", "dev")
+    git(leaf, "push", "-q", "origin", "HEAD")
+    head = git(leaf, "rev-parse", "HEAD")
+    command = ["approve-implementation", "M1.1", "--repo-root", str(coordinator)]
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _: "accept the missing review")
+    assert cli.run(command) == 1
+    publication = git(remote, "rev-parse", "dev")
+    assert "M1.1: pending" in capsys.readouterr().out
+    arrived, release = Event(), Event()
+
+    @contextmanager
+    def hold_lifecycle(*args, **kwargs):
+        with pickup_finish_lock(*args, **kwargs):
+            arrived.set()
+            assert release.wait(20)
+            yield
+
+    abort = lifecycle == "abort-task-pickup"
+    monkeypatch.setattr(abort_task_pickup if abort else finish_task, "pickup_finish_lock", hold_lifecycle)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        options = ["--force"] if abort else []
+        running = pool.submit(cli.run, [lifecycle, *options, "--repo-root", str(leaf)])
+        try:
+            assert arrived.wait(10)
+            retry = pool.submit(cli.run, command)
+            assert retry.result(timeout=10) == 1
+            pending = capsys.readouterr().out
+            assert "M1.1: pending" in pending and publication in pending and lifecycle in pending
+            assert "feature/rm-thing" in pending and str(leaf) in pending
+            assert git(leaf, "rev-parse", "HEAD") == head and git(remote, "rev-parse", "dev") == publication
+        finally:
+            release.set()
+        result = running.result(timeout=30)
+    if abort:
+        assert result == 0
+        assert cli.run(command) == 1
+        assert "claim" in capsys.readouterr().err
+    else:
+        assert result != 0
+        summary = leaf / "work/implementation-summary-M1.1.md"
+        summary.parent.mkdir(exist_ok=True)
+        summary.write_text("Completed implementation.\n")
+        assert cli.run(command) == 0 and "M1.1: stamped" in capsys.readouterr().out
+    entries = yaml.safe_load(git(remote, "show", "dev:roadmap/decisions.yaml"))["entries"]
+    assert len(entries) == 1 and entries[0]["approval"]["effect"]["candidate"] == head
+
+
+@pytest.mark.parametrize("change", ["competing-stamp", "busy-publication"])
+def test_direct_signoff_refuses_when_the_stamp_or_lock_changes_during_confirmation(
+    tmp_path, monkeypatch, capsys, change,
+):
+    from contextlib import ExitStack
+
+    from specy_road.repo_lock import pickup_finish_lock
+
+    leaf = _repo(tmp_path, orchestration=ONE_AI)
+    _record(leaf, "opus")
+    integration = tmp_path / "integration"
+    git(leaf, "worktree", "add", "-q", str(integration), "dev")
+    before = git(integration, "rev-parse", "HEAD")
+    with ExitStack() as held:
+        def answer(_prompt):
+            if change == "competing-stamp":
+                assert cli.run(["finish-this-task", "--delegated-mark-for-closure", "--repo-root", str(leaf)]) == 0
+            else:
+                held.enter_context(pickup_finish_lock(leaf, operation="another publication", timeout=0))
+            return "y"
+
+        monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+        monkeypatch.setattr("builtins.input", answer)
+        assert cli.run(["approve-implementation", "M1.1", "--repo-root", str(integration)]) == 1
+    refused = capsys.readouterr()
+    assert "M1.1" in refused.err and git(integration, "rev-parse", "HEAD") == before
+    assert not (integration / "roadmap/decisions.yaml").exists()
+    assert _review_state(leaf) == ("approved" if change == "competing-stamp" else "pending")
+
+
+def test_nested_selection_from_another_claim_and_a_marker_free_clone(tmp_path, monkeypatch, capsys):
+    import json
+    from tests.support.extracted.grind_status import claim, node
+    from tests.support.review import make_layout_finish_repo
+
+    top, leaf = make_layout_finish_repo(tmp_path, "nested")
+    prefix = leaf.relative_to(top)
+    integration = tmp_path / "integration"
+    git(top, "worktree", "add", "-q", str(integration), "dev")
+    project = integration / prefix
+    chunk_path = project / "roadmap/phases/M1.json"
+    chunk = json.loads(chunk_path.read_text())
+    chunk["nodes"].append(node("M1.2", status="In Progress"))
+    commit_file(project, "roadmap/phases/M1.json", json.dumps(chunk), "add second leaf")
+    registry = yaml.safe_load((project / "roadmap/registry.yaml").read_text())
+    second = claim("M1.2")
+    registry["entries"].append(second)
+    commit_file(project, "roadmap/registry.yaml", yaml.safe_dump(registry), "claim second leaf")
+    elsewhere = tmp_path / "other leaf"
+    git(top, "worktree", "add", "-q", "-b", second["branch"], str(elsewhere), "dev")
+    caller = elsewhere / prefix
+    commit_file(caller, "src/M1.2.py", "done = True\n", "implement second leaf")
+    before = git(top, "rev-parse", "dev")
+    summary = leaf / "work/implementation-summary-M1.1.md"
+    summary.parent.mkdir(exist_ok=True)
+    summary.write_text("Implemented the change.\n")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _: "accept the unsigned shortfall")
+    assert cli.run(["approve-implementation", "--repo-root", str(project)]) == 1
+    assert "review status" in capsys.readouterr().err and git(top, "rev-parse", "dev") == before
+    with monkeypatch.context() as cancel:
+        cancel.setattr("builtins.input", lambda _: "q")
+        assert cli.run(["approve-implementation", "--repo-root", str(caller)]) == 0
+        assert "M1.2: cancelled" in capsys.readouterr().out and git(top, "rev-parse", "dev") == before
+    imported = tmp_path / "checkout of remote claim"
+    git(tmp_path, "clone", "-q", "-b", "feature/rm-thing", str(top), str(imported))
+    git(imported, "remote", "set-head", "origin", "dev")
+    git(imported, "config", "user.name", "Reader")
+    git(imported, "config", "user.email", "reader@example.com")
+    with monkeypatch.context() as no_confirmation:
+        no_confirmation.setattr("builtins.input", lambda _: pytest.fail("a remote copy cannot attest zero reviews"))
+        assert cli.run(["approve-implementation", "M1.1", "--repo-root", str(imported / prefix)]) == 1
+        assert "review evidence is not readable here" in capsys.readouterr().err
+    assert cli.run(["approve-implementation", NODE["node_key"], "--repo-root", str(caller)]) == 0
+    assert "M1.1: stamped" in capsys.readouterr().out
+    publication = git(top, "rev-parse", "dev")
+    assert git(top, "rev-parse", "dev^") == before
+    clone = tmp_path / "reader"
+    git(tmp_path, "clone", "-q", "-b", "dev", str(top), str(clone))
+    git(clone, "remote", "set-head", "origin", "dev")
+    reader = clone / prefix
+    assert not (reader / "work/reviews").exists()
+    cli.run(["review", "status", "M1.1", "--json", "--repo-root", str(reader)])
+    data = json.loads(capsys.readouterr().out)
+    assert not data["groups"] and publication in json.dumps(data)
+    assert "review evidence is not readable here" in json.dumps(data)
+    assert cli.run(["approve-implementation", "M1.1", "--repo-root", str(reader)]) == 1
+    reason = capsys.readouterr().err
+    assert "review evidence is not readable here" in reason and "feature/rm-thing" in reason
+    assert git(clone, "rev-parse", "HEAD") == publication

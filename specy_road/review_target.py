@@ -144,6 +144,7 @@ def _changed_by(repo_root: Path, sha: str) -> list[str]:
 
 #: finish-this-task --delegated-mark-for-closure's commit: chore(rm-<codename>): ...
 MARK_SUBJECT = "mark implementation reviewed"
+AGENT_GATE_AUTHORITY = "gate met by agent reviews under the review policy (no person approved)"
 
 
 def _is_mark_stamp(repo_root: Path, sha: str, registry: str, codename: str) -> bool:
@@ -205,6 +206,40 @@ def is_mark_stamp(root: Path, sha: str, node: dict) -> bool:
     original.update(implementation_review="approved", implementation_review_at=when)
     blob = run_bytes(["cat-file", "blob", f"{sha}:{registry}"], root)
     return blob.ok and blob.out == dump_registry_text(before).encode("utf-8")
+
+
+def current_stamp(root: Path, node: dict, branch: str, candidate: str) -> bool:
+    """Prove the current registry row was introduced by this claim's recognized stamp."""
+    from specy_road.registry_remote_overlay_merge import PER_SHOW_TIMEOUT_S, read_registry_at_ref
+
+    row = _stamp_row(read_registry_at_ref(root, branch, PER_SHOW_TIMEOUT_S), node)
+    if not row or row.get("implementation_review") != "approved":
+        return False
+    revisions = git_text(["log", "--first-parent", "--format=%H", f"{candidate}..{branch}",
+                          "--", REGISTRY_REL.as_posix()], root)
+    return any(is_mark_stamp(root, sha, node) and
+               _stamp_row(read_registry_at_ref(root, sha, PER_SHOW_TIMEOUT_S), node) == row
+               for sha in (revisions or "").splitlines())
+
+
+def shortfall_text(need: int, have: int) -> str:
+    """How a decision's answer names the approval shortfall it settles."""
+    return f"approval shortfall: need {need}, have {have}"
+
+
+def receipt_authority(entry: dict) -> str:
+    """Describe the authority and effect recorded in this implementation receipt."""
+    approval = entry["approval"]
+    effect = approval["effect"]
+    if entry.get("decided_by") == "coordinator" or "rule_id" in approval:
+        return f"approved by coordinator under standing rule {approval['rule_id']} (decision {entry['id']})"
+    if approval["action"] == "leaf-signoff" or effect["disposition"] in ("signoff", "disabled"):
+        disabled = "; full review disabled" if effect["disposition"] == "disabled" else ""
+        return f"a person signed off (decision {entry['id']}{disabled})"
+    settled = [f"{block['reviewer']}: {', '.join(block['findings'])}" for block in effect.get("blocks", [])]
+    if effect.get("need", 0) > effect.get("have", 0):
+        settled.append(shortfall_text(effect["need"], effect["have"]))
+    return f"approved (person decision {entry['id']}); settled: {', '.join(settled)}"
 
 
 def _claimed_candidate(root: Path, node: dict, tip: str, base: str | None) -> str | None:

@@ -297,13 +297,13 @@ rows:
     branch: shortfall_settled
     roster: team
     policy: {reviewers_required: 2}
-    steps: [{operator: {}}, {mark: {}}, {merge_integration: {}}]
+    steps: [{operator: {}}, {mark: {decision: D1}}, {merge_integration: {}}]
     expect: {passed: true, approvals: 0, problems: 0, required: 2, settlements: 1}
   - id: published-operator-decision-under-signed-reviews
     branch: shortfall_settled
     roster: human
     policy: {reviewers_required: 1, signed_reviews: true}
-    steps: [{operator: {}}]
+    steps: [{operator: {historical: true}}]
     expect: {passed: false, approvals: 0, problems: 1}
     says: {"need 1 reviews at this commit, have 0": tests/flows/review/test_review_override.py::test_other_gate_failures_still_fail}
 

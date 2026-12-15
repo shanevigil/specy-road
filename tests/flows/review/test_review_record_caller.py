@@ -271,3 +271,113 @@ def test_the_direct_person_check(tmp_path: Path, env, refused) -> None:
     assert why is None if refused is None else refused in why
     if env == {**CLAUDE, **CURSOR}:
         assert caller(repo, env) is None   # hand-filing still treats two markers as unidentified
+
+
+@pytest.mark.skipif(not hasattr(os, "openpty"), reason="requires a POSIX terminal")
+@pytest.mark.parametrize("gate_met", [True, False], ids=["signoff", "settlement"])
+@pytest.mark.parametrize("source", ["person", "pipe", "worker", "harness", "role"])
+def test_direct_approval_requires_a_person_at_a_terminal(tmp_path, monkeypatch, capsys, gate_met, source):
+    from specy_road import cli
+
+    repo = make_review_repo(tmp_path, orchestration=_roster())
+    _env(monkeypatch, CLAUDE)
+    if gate_met:
+        assert _record(repo, OPUS) == 0
+    (repo / "work").mkdir(exist_ok=True)
+    (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nCompleted work.\n")
+    _env(monkeypatch, {})
+    monkeypatch.delenv("SPECY_ROAD_ORCHESTRATION_ROLE", raising=False)
+    monkeypatch.delenv("SPECY_ROAD_WORKER_ID", raising=False)
+    if source == "worker":
+        _worker(repo, monkeypatch, OPUS)
+    if source == "role":
+        monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "coordinator")
+    if source == "harness":
+        _env(monkeypatch, CLAUDE)
+    before = git(repo, "show-ref")
+    if source == "pipe":
+        reader, writer = os.pipe()
+    else:
+        writer, reader = os.openpty()
+    try:
+        os.write(writer, b"y" if gate_met else b"accept I accept the missing review\n")
+        with os.fdopen(reader, "r") as stream:
+            monkeypatch.setattr(sys, "stdin", stream)
+            code = cli.run(["approve-implementation", "M1.1", "--repo-root", str(repo)])
+    finally:
+        os.close(writer)
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    if source == "person":
+        assert code == 0, output
+        assert ("a person signed off" if gate_met else "approved (person decision") in output
+        assert ("leaf-signoff" if gate_met else "leaf-outcome") in git(repo, "show", "dev:roadmap/decisions.yaml")
+        assert "implementation_review: approved" in git(repo, "show", "HEAD:roadmap/registry.yaml")
+    else:
+        assert code == 1, output
+        assert "--quote" in output or "--delegated-mark-for-closure" in output
+        assert git(repo, "show-ref") == before
+
+
+@pytest.mark.parametrize("replies,expected", [
+    (["yes", "q"], 0), (["q", "yes"], 0), (["", "decline"], 0),
+    (["q", "EOF"], 0), (["EOF"], 1), (["yes", "invalid"], 1), (["invalid", "yes"], 1),
+])
+def test_independent_approval_groups_report_each_result(tmp_path, monkeypatch, capsys, replies, expected):
+    from specy_road import cli
+    from tests.support.review import NODE, commit_file
+
+    repo = make_review_repo(tmp_path, orchestration=_roster())
+    _env(monkeypatch, CLAUDE)
+    assert _record(repo, OPUS) == 0
+    _env(monkeypatch, {})
+    git(repo, "checkout", "-q", "dev")
+    rel = "roadmap/phases/M1.json"
+    graph = json.loads((repo / rel).read_text())
+    graph["nodes"].append({**NODE, "id": "M1.2", "node_key": "22222222-2222-5222-8222-222222222222",
+                           "codename": "other", "sibling_order": 2})
+    commit_file(repo, rel, json.dumps(graph), "Add another leaf")
+    registry = yaml.safe_load((repo / "roadmap/registry.yaml").read_text())
+    registry["entries"].append({**registry["entries"][0], "codename": "other", "node_id": "M1.2",
+                                 "branch": "feature/rm-other"})
+    commit_file(repo, "roadmap/registry.yaml", yaml.safe_dump(registry), "chore(rm-other): register as in-progress")
+    for nid, branch in [("M1.1", "thing"), ("M1.2", "other")]:
+        worktree = tmp_path / branch
+        args = ["-b", "feature/rm-other", str(worktree), "dev"] if branch == "other" else [str(worktree), "feature/rm-thing"]
+        git(repo, "worktree", "add", "-q", *args)
+        if branch == "other":
+            commit_file(worktree, "src/other.py", "answer = 42", "Implement other leaf")
+        (worktree / "work").mkdir(exist_ok=True)
+        (worktree / "work" / f"implementation-summary-{nid}.md").write_text("## Summary\nImplemented.\n")
+    capsys.readouterr()
+    cli.run(["review", "status", "M1.1", "M1.2", "--json", "--repo-root", str(repo)])
+    groups = json.loads(capsys.readouterr().out)["groups"]
+    assert len(groups) == 2
+    ids = [g["request"]["items"][0]["material"]["node"] for g in groups]
+    answers = iter(replies)
+
+    def respond(prompt):
+        response = next(answers)
+        if response == "EOF":
+            raise EOFError
+        if response == "yes":
+            return "y" if "Sign off" in prompt else "accept I accept the shortfall"
+        return response
+
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", respond)
+    assert cli.run(["approve-implementation", *ids, "--repo-root", str(repo)]) == expected
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    from specy_road.orchestration.records.decisions import committed_decisions
+    written = [entry["node"] for entry in committed_decisions(repo, "dev")["entries"]]
+    assert written == [nid for nid, reply in zip(ids, replies) if reply == "yes"]
+    for index, nid in enumerate(ids):
+        if index == len(replies):
+            assert f"{nid}: not confirmed" in output
+        elif replies[index] in {"", "q", "decline", "EOF"}:
+            assert f"{nid}: cancelled" in output
+        elif replies[index] == "yes":
+            assert f"{nid}: stamped" in output
+        else:
+            assert nid in output and "expected" in output

@@ -130,7 +130,52 @@ def ledger_errors(doc: Any, schema_text: str) -> list[str]:
                     or "approval" in entry or "migration_source" in entry):
                 return ["duplicate decision id in the ledger"]
         seen[eid] = entry
-    return approval_request_errors(entries)
+    return approval_request_errors(entries) or _implementation_outcome_errors(entries)
+
+
+def _implementation_outcome_errors(entries: list[dict]) -> list[str]:
+    """Verify the confirmation and independent authority recorded by the new action variants."""
+    from specy_road.operator_decision import request_item
+
+    errors = []
+    for entry in entries:
+        approval = entry.get("approval", {})
+        action = approval.get("action")
+        if action not in {"leaf-signoff", "milestone-outcome"}:
+            continue
+        item = request_item(entries, approval)
+        material, effect = item["material"], item["effect"]
+        if material["node"] != entry["node"]:
+            errors.append(f"{entry['id']}: request names another node")
+        if action == "leaf-signoff":
+            if effect["have"] < effect["need"] or not material["would_pass"]:
+                errors.append(f"{entry['id']}: a sign-off requires an independent passing gate")
+        elif why := _milestone_outcome_problem(approval, material, effect):
+            errors.append(f"{entry['id']}: {why}")
+    return errors
+
+
+def _milestone_outcome_problem(approval: dict, material: dict, effect: dict) -> str | None:
+    if approval["observed_oid"] != effect["candidate"] or material["node"] not in effect["closures"]:
+        return "milestone closure must include the target at its reviewed parent"
+    enabled = material["milestone_full_review"] and material["review_required"]
+    disposition = effect["disposition"]
+    if enabled == (disposition == "disabled"):
+        return "milestone disposition disagrees with its effective policy"
+    if disposition == "signoff" and effect["have"] < effect["need"]:
+        return "milestone sign-off requires independent review quorum"
+    if disposition == "settlement":
+        if effect["shortfall"] != max(0, effect["need"] - effect["have"]):
+            return "milestone shortfall differs from the counted quorum"
+        if not effect["shortfall"] and not effect["blocks"]:
+            return "milestone settlement requires a block or a shortfall"
+    elevated = any(leaf["tier"] not in ("plain", "behavioural") for leaf in material["descendants"])
+    words = disposition == "settlement" and (bool(effect["blocks"]) or material["has_agent_reviewers"] or elevated)
+    if words != material["words_required"]:
+        return "confirmation requirement differs from the milestone evidence"
+    if words and approval["quote"].strip().casefold() in {"accept", "approve", "yes", "y"}:
+        return "milestone settlement requires the person's words"
+    return None
 
 
 def committed_decisions(root: Path, ref: str) -> dict:
@@ -140,6 +185,7 @@ def committed_decisions(root: Path, ref: str) -> dict:
     cwd, tree = committed_project_tree(root, ref)
     ledger_path = DECISIONS_REL.as_posix()
     schema_path = _SCHEMA_REL.as_posix()
+    upgrade = "inspect the copied schema; if outdated, run specy-road upgrade --only schemas and publish it on integration"
     try:
         schema = committed_blob(cwd, tree, schema_path)
         if schema is None:
@@ -148,9 +194,9 @@ def committed_decisions(root: Path, ref: str) -> dict:
         doc = yaml.safe_load(ledger) if ledger is not None else {"version": 1, "entries": []}
         errors = ledger_errors(doc, schema)
     except (yaml.YAMLError, SchemaError, ValueError, TypeError, KeyError) as exc:
-        raise ValueError(f"{ref}:{ledger_path} and {schema_path}: {exc}") from exc
+        raise ValueError(f"{ref}:{ledger_path} and {schema_path}: {exc}; {upgrade}") from exc
     if errors:
-        raise ValueError(f"{ref}:{ledger_path}: " + "; ".join(errors))
+        raise ValueError(f"{ref}:{ledger_path}: " + "; ".join([*errors, upgrade]))
     return doc
 
 
@@ -175,10 +221,12 @@ def decision_publication_commit(root: Path, oid: str, entry: dict) -> str | None
             break
         publication = revision
     approval = entry.get("approval", {})
-    if publication and approval.get("action") in ("leaf-outcome", "policy-acceptance"):
+    if publication and approval.get("action") in ("leaf-outcome", "leaf-signoff", "milestone-outcome", "policy-acceptance"):
         from specy_road.history_git import is_first_parent_ancestor
 
         observed = approval.get("observed_oid")
+        if approval["action"] == "milestone-outcome" and observed != git_text(["rev-parse", f"{publication}^1"], root):
+            return None
         if not observed or not is_first_parent_ancestor(root, observed, f"{publication}^1"):
             return None
     return publication

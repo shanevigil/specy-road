@@ -98,7 +98,8 @@ def test_only_the_outstanding_leaf_offer_can_be_published(tmp_path, capsys, sele
     cli.run(["review", "status", *selection, *options])
     card, = json.loads(capsys.readouterr().out)["groups"]
     assert [item["material"]["node"] for item in card["request"]["items"]] == ["M1.2"]
-    assert cli.run([*card["argv"][1:], "--quote", "I approve", "--session", "turn 1"]) == 0
+    assert cli.run([*card["argv"][1:], "--quote", "I approve", "--session", "turn 1"]) == 1
+    assert "M1.2: pending" in capsys.readouterr().out
     receipt, = committed_decisions(repo, "dev")["entries"]
     assert receipt["node"] == "M1.2" and receipt["approval"]["request_digest"] == card["request_digest"]
 
@@ -516,3 +517,47 @@ def test_one_block_has_the_same_digest_for_mark_status_and_pm(tmp_path, monkeypa
     assert response.status_code == 200, response.text
     entry = ledger_at(project, response.json()["integration_commit"])[response.json()["id"]]
     assert entry["approval"]["request_digest"] == digest
+
+
+def test_person_signoff_leaves_human_criterion_and_later_block_open(tmp_path, capsys):
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    git(repo, "checkout", "-q", "dev")
+    path = "roadmap/phases/M1.json"
+    graph = json.loads((repo / path).read_text())
+    graph["nodes"][0]["acceptance"][-1] = "human: approve the final wording"
+    commit_file(repo, path, json.dumps(graph), "Add a criterion for a person")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    git(repo, "rebase", "-q", "dev")
+    (repo / "work").mkdir(exist_ok=True)
+    (repo / "work/implementation-summary-M1.1.md").write_text("## Summary\nImplemented.\n")
+    gate = _gate(repo, _review(repo, verdict="pass", acceptance={"A1": "pass", "A2": "n/a"}))
+    assert gate.passed, gate.problems()
+    cli.run(["review", "status", "M1.1", "--repo-root", str(repo), "--json"])
+    card, = json.loads(capsys.readouterr().out)["groups"]
+    assert cli.run([*card["argv"][1:], "--quote", "I approve this change", "--session", "turn 9"]) == 0
+    receipt, = committed_decisions(repo, "dev")["entries"]
+    assert receipt["approval"]["action"] == "leaf-signoff"
+    assert cli.run(["finish-this-task", "--repo-root", str(repo)]) == 1
+    assert "no person's decision: A2" in capsys.readouterr().err
+    later = _gate(repo, review_text(resolve_target(repo, "M1.1").commit, model="opus", verdict="block",
+                                    acceptance={"A1": "fail", "A2": "n/a"}))
+    assert later.blocks, later.problems()
+    assert cli.run(["review", "status", "M1.1", "--json", "--repo-root", str(repo)]) == 1
+    shown = json.loads(capsys.readouterr().out)
+    assert not shown["nodes"][0]["policy_met"]
+    offers = [item for group in shown["groups"] for item in group["request"]["items"]]
+    assert any(item["action"] == "leaf-outcome" and item["effect"]["blocks"] for item in offers)
+    assert any("opus" in problem and "block" in problem for problem in shown["nodes"][0]["problems"])
+    assert committed_decisions(repo, "dev")["entries"] == [receipt]
+
+
+@pytest.mark.parametrize("quote", ["decline", "looks good", "accept"])
+def test_unconfirmed_transcription_refuses_without_publishing(tmp_path, capsys, quote):
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    opts = ["--repo-root", str(repo)]
+    cli.run(["review", "status", "M1.1", "--json", *opts])
+    group, = json.loads(capsys.readouterr().out)["groups"]
+    before = git(repo, "show-ref")
+    assert cli.run([*group["argv"][1:], "--quote", quote, "--session", "turn 9"]) == 1
+    assert "displayed" in capsys.readouterr().err
+    assert git(repo, "show-ref") == before

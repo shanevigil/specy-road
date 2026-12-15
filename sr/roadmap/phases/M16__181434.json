@@ -271,7 +271,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.71_approve-any-checkout_c8b6f483-9aff-4ad7-94af-96485611cbfb.md",
       "sibling_order": 64,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Approve selected implementations from any project checkout",
       "touch_zones": [
         "specy_road/cli.py",

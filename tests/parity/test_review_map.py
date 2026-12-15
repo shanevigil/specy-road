@@ -190,7 +190,7 @@ def test_new_form_gives_the_old_files_and_output(
 
 
 @pytest.mark.parametrize("already_passing", [False, True])
-def test_explicit_terminal_approval_only_publishes_an_outstanding_leaf(
+def test_explicit_terminal_approval_from_integration(
     tmp_path: Path, monkeypatch, capsys, already_passing: bool
 ) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
@@ -200,16 +200,21 @@ def test_explicit_terminal_approval_only_publishes_an_outstanding_leaf(
     tip = git(repo, "rev-parse", "HEAD")
     candidate = git(repo, "rev-parse", BRANCH)
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    replies = iter([] if already_passing else ["accept the displayed change"])
+    replies = iter(["q"] if already_passing else ["accept the displayed change"])
     monkeypatch.setattr("builtins.input", lambda _: next(replies))
     code = cli.run(["approve-implementation", NODE, "--repo-root", str(repo)])
     if already_passing:
-        assert code == 1 and "no outstanding approval offer" in capsys.readouterr().err
+        assert code == 0
+        assert "Gate already met. Your sign-off will be recorded." in capsys.readouterr().out
         assert git(repo, "rev-parse", "HEAD") == tip
     else:
-        assert code == 0 and git(repo, "rev-parse", "HEAD^") == tip
+        assert code == 1 and git(repo, "rev-parse", "HEAD^") == tip
         assert "the displayed change" in git(repo, "show", "HEAD:roadmap/decisions.yaml")
-        assert "--delegated-mark-for-closure --recorded-batch" in capsys.readouterr().out
+        out, err = capsys.readouterr()
+        assert "pending" in out + err
+        assert NODE in out + err
+        assert "approve-implementation" in out + err
+        assert "--delegated-mark-for-closure --recorded-batch" in out + err
     assert git(repo, "rev-parse", BRANCH) == candidate
     assert git(repo, "diff", tip, "--", "roadmap/registry.yaml") == ""
 

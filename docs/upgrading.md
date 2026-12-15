@@ -127,7 +127,7 @@ uv tool list               # each uv tool with its version
 
 ## Review and decision command names
 
-Inspect the exact selection with `specy-road review status ID [ID ...]`. For an outstanding offer on a claimed leaf, a person runs `specy-road approve-implementation` in that checkout to publish their decision and attempt its stamp. On integration, explicit IDs publish only. A coordinator can record a chat approval with `specy-road approve-implementation ID [ID ...] --expect HASH --quote WORDS --session LOCATOR`. Display the changes, consequences and scope first, including that the exact words enter the shared ledger.
+Inspect the exact selection with `specy-road review status ID [ID ...]`. Run `specy-road upgrade --only schemas` and publish the updated decisions schema on integration before recording a `leaf-signoff` or `milestone-outcome`. A person can then use explicit leaf or milestone IDs from any project checkout. Approval attempts each leaf stamp in its registered checkout. Milestone approval publishes the receipt and displayed authored closures together. A coordinator can record a chat approval with `specy-road approve-implementation ID [ID ...] --expect HASH --quote WORDS --session LOCATOR`. Display the changes, consequences and scope first, including that the exact words enter the shared ledger.
 
 | Deprecated spelling | Current command |
 | --- | --- |

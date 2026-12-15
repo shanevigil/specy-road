@@ -11,8 +11,8 @@ Use these terms in conversation, prompts, commands and the PM UI. A person can f
 | Approve or decline | Person | Request a recorded decision on a specific change. State what answering will record. | |
 | Take a look | Person | Invite informal input. The invitation creates no decision. | |
 | Decide, accept, close a decision | Person | Choose an outcome, accept a change or close an open decision, as the workflow allows. | |
-| Close a milestone | Agent | Apply the review policy at the integration tip and mark the milestone Complete once its gate is met. | |
-| Stamp | Workflow (registry) | Record in a claimed leaf’s registry entry that its review gate is met by eligible agent reviews under the review policy or by a person’s published decision. The stamp records the gate result. A person’s approval has its own decision receipt. Plain `finish-this-task` lands the work afterwards. For a milestone, the corresponding act is closing it with `--delegated-close`. | `approved for a stamp no person made`, `stamped = landed` |
+| Close a milestone | Person or delegated workflow | A person confirms a displayed group with `approve-implementation`. The decision and authored Complete publish in one integration commit. A coordinator can use `finish-this-task --delegated-close` when the full review independently meets policy. | |
+| Stamp | Workflow (registry) | Record in a claimed leaf’s registry entry that its review gate is met by eligible agent reviews under the review policy or by a person’s published decision. The stamp records the gate result. A person’s approval has its own decision receipt. Plain `finish-this-task` lands the work afterwards. Milestone closure records authored Complete on integration. | `approved for a stamp no person made`, `stamped = landed` |
 | Operator, maintainer | Person | The operator directs work and decides exceptions. The maintainer owns project policy. | |
 | Coordinator, executor, planner | Workflow roles | The coordinator arranges work and records decisions. The executor implements the leaf. The planner prepares the plan. See [orchestration](orchestration.md). | |
 | Node, leaf, milestone, gate | Roadmap | A node is a graph entry. A leaf has no children. A milestone groups work. A gate node records a decision to proceed. See the [PM glossary](pm-workflow.md#pm-glossary-graph-type-values) and [roadmap authoring](roadmap-authoring.md). | |
@@ -30,7 +30,7 @@ An explicit `--verdict pass`, `--verdict block`, legacy `--verdict approve` or c
 specy-road review record M1.2 --model "$MODEL" --verdict pass --file notes.md
 ```
 
-The gate counts eligible passing reviews. Its output says `distinct-family reviews` when distinct families are required and `reviews` otherwise. A person may also settle a named shortfall for a specific commit.
+The gate counts eligible passing reviews. Its output says `distinct-family reviews` when distinct families are required and `reviews` otherwise. A person may also settle a named shortfall for a specific commit. A `leaf-signoff` records the person’s confirmation of a gate already met by agent reviews. A `leaf-outcome` identifies the findings or shortfall settled. A `milestone-outcome` records the person’s decision and the authored closures published with it.
 
 ### Record the person's words
 

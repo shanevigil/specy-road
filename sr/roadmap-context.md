@@ -143,7 +143,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.68` Show the executor's first-turn input and include an explicit coordinator note `executor-first-turn-note` — task — **Complete**
     - `M16.8.69` Count executed reviewer commands separately from inspections and refused attempts `review-command-execution-evidence` — task — **Complete**
     - `M16.8.70` Give each delegated worker its own presence ID and retire the correct session `worker-presence-identity` — task — **Complete**
-    - `M16.8.71` Approve selected implementations from any project checkout `approve-any-checkout` — task — **Not Started**
+    - `M16.8.71` Approve selected implementations from any project checkout `approve-any-checkout` — task — **Complete**
     - `M16.8.72` Judge held workers against their own integration refs `worker-own-refs` — task — **Not Started**
     - `M16.8.73` Preserve leaf-local review files before pruning a worktree `prune-keeps-reviews` — task — **Not Started**
     - `M16.8.74` Refuse alternate-line pickup when its review rules differ from the trusted policy `alt-line-policy-pickup` — task — **Not Started**
@@ -432,12 +432,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 - 2026-11-08 `M19.5` (1 node) — `specy-road show-archive M19.5-939470c3-20261108`
 - 2026-11-08 `M19.9` (1 node) — `specy-road show-archive M19.9-bd6783a8-20261108`
 
-## Claimed and in flight
-
-Do not pick these up.
-
-- `M16.8.71` on `feature/rm-approve-any-checkout` since 2026-12-15
-
 ## Quality by area
 
 Review cost of the last 50 completed leaves, per touch-zone area, from the `Review-tally` trailers on their gate commits. Block rate is the share of tallied leaves with at least one blocking round; areas above 50% are **flagged** and listed first. Plan tighter acceptance there.
@@ -445,24 +439,24 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.github` **flagged** | 3 | 0 | 3.00 | 67% | 6 | 0 |
-| `.specyrd` **flagged** | 5 | 0 | 1.80 | 60% | 15 | 0 |
-| `AGENTS.md` **flagged** | 3 | 0 | 3.33 | 100% | 6 | 0 |
-| `CHANGELOG.md` **flagged** | 15 | 0 | 3.20 | 60% | 7 | 2 |
+| `.specyrd` **flagged** | 6 | 0 | 1.83 | 67% | 17 | 0 |
+| `AGENTS.md` **flagged** | 4 | 0 | 3.00 | 100% | 8 | 0 |
+| `CHANGELOG.md` **flagged** | 14 | 0 | 3.29 | 57% | 7 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `constitution` **flagged** | 3 | 0 | 2.00 | 67% | 15 | 0 |
-| `docs` **flagged** | 40 | 0 | 2.27 | 52% | 41 | 1 |
-| `gui` **flagged** | 3 | 0 | 1.67 | 67% | 0 | 0 |
+| `constitution` **flagged** | 4 | 0 | 2.00 | 75% | 17 | 0 |
+| `docs` **flagged** | 41 | 0 | 2.27 | 54% | 43 | 1 |
+| `gui` **flagged** | 4 | 0 | 1.75 | 75% | 2 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
-| `schemas` **flagged** | 6 | 0 | 2.17 | 67% | 21 | 0 |
+| `schemas` **flagged** | 7 | 0 | 2.14 | 71% | 23 | 0 |
 | `scripts` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `suggested_prompts` **flagged** | 14 | 0 | 2.07 | 64% | 23 | 0 |
-| `tests` **flagged** | 46 | 0 | 2.30 | 52% | 42 | 2 |
+| `suggested_prompts` **flagged** | 15 | 0 | 2.07 | 67% | 25 | 0 |
+| `tests` **flagged** | 46 | 0 | 2.30 | 52% | 44 | 2 |
 | `tools` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
-| `work` **flagged** | 7 | 0 | 1.86 | 57% | 0 | 0 |
+| `work` **flagged** | 8 | 0 | 1.88 | 62% | 2 | 0 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
-| `specy_road` | 46 | 0 | 2.17 | 50% | 35 | 2 |
+| `specy_road` | 46 | 0 | 2.17 | 50% | 37 | 2 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

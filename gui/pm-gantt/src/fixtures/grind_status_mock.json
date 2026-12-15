@@ -231,13 +231,14 @@
               "verifier": [],
               "strong": [],
               "policy_pin": null,
-              "would_pass": true
+              "would_pass": true,
+              "words_required": true
             }
           }
         ],
         "skips": []
       },
-      "request_digest": "487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f",
+      "request_digest": "ff5b2e9e131b0a7ce746e390b157c221917bbae5905aafb76a52320e0526925d",
       "argv": [
         "specy-road",
         "approve-implementation",
@@ -245,7 +246,7 @@
         "--repo-root",
         "/project",
         "--expect",
-        "487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f"
+        "ff5b2e9e131b0a7ce746e390b157c221917bbae5905aafb76a52320e0526925d"
       ],
       "lines": [
         "Context: M1.3 Leaf M1.3 (feature/rm-m1-3 @ 60d23182d7119395b6e7b9af0de1bbf1991158f6)",
@@ -257,10 +258,12 @@
         "Reason: Reason not recorded.",
         "Effect: record approve. Gate after settlement: met.",
         "Alternative: keep reviewing. Cancel before publication to leave the ledger unchanged.",
-        "specy-road approve-implementation M1.3 --repo-root /project --expect 487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f"
+        "approval shortfall: need 1, have 0",
+        "Confirm with accept followed by your words, or q to cancel.",
+        "specy-road approve-implementation M1.3 --repo-root /project --expect ff5b2e9e131b0a7ce746e390b157c221917bbae5905aafb76a52320e0526925d"
       ],
       "member_digests": {
-        "M1.3": "487a2fb4a2ad1935001ad470273a310d3bf6c8fe5da5147dc66ea6a00a98c72f"
+        "M1.3": "ff5b2e9e131b0a7ce746e390b157c221917bbae5905aafb76a52320e0526925d"
       }
     }
   ],

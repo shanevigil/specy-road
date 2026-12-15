@@ -17,7 +17,7 @@ from pathlib import Path
 
 from specy_road.bundled_scripts.finish_task import TERMINAL
 from specy_road.cli_args import add_json_arg, add_model_arg
-from specy_road.operator_decision import criterion_material, human_criteria, integration
+from specy_road.operator_decision import criterion_material, human_criteria
 from specy_road.orchestration import (
     LESSONS_REL, LOCAL, PREFERENCE, ROLES, SHARED, STANDING_RULE,
     active_preferences, add_entry, add_lesson, add_preference, close_entry, close_shared_criterion,
@@ -29,8 +29,7 @@ from specy_road.orchestration import (
 from specy_road.review_caller import direct_person_refusal
 from specy_road.review_override import OPERATOR, commit_ledger_entry, free_decision_id, recorder, role_refusal
 from specy_road.review_policy_pin import policy_source
-from specy_road.review_target import full_sha, is_milestone, review_target_nodes
-from specy_road.repo_ops import current_branch
+from specy_road.review_target import full_sha
 from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
 
@@ -379,17 +378,6 @@ def cmd_approve_implementation(ns: argparse.Namespace) -> int:
 
         approve_claimed(ns)
         return 0
-    root = resolve_repo_root(ns)
-    nodes = review_target_nodes(root)
-    for node_id in ns.node_ids:
-        if is_milestone(nodes, node_id):
-            print(f"error: {node_id} is a milestone. To close the earned milestone immediately, run "
-                  + shlex.join(["specy-road", "finish-this-task", "--delegated-close", node_id]), file=sys.stderr)
-            return 1
-    ref, why = policy_source(root)
-    if not ref or integration(ref)[1] != current_branch(root):
-        print(f"error: {why or 'publish explicit leaf decisions from the integration checkout'}", file=sys.stderr)
-        return 1
     return cmd_operator_decision(ns)
 
 

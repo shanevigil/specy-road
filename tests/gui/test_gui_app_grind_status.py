@@ -50,6 +50,9 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         node("M2", typ="phase"), node("M2.1", parent="M2"),
     ]
     root = make_repo(tmp_path, nodes, entries=(claim("M1.3"),), unauthored=("M1.7",))
+    with (root / "roadmap/git-workflow.yaml").open("a") as workflow:
+        workflow.write("require_implementation_review_before_finish: true\n")
+    commit(root, "require review for the pending decision")
     branch_with(root, "m1-3", path="src/M1.3.py")
     branch_with(root, "m1-6", complete="M1.6")
     set_status(root, "M1.1", "Complete")
