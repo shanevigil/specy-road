@@ -569,13 +569,22 @@ def test_excluded_or_unreadable_descendant_in_milestone_offer(tmp_path, capsys, 
     assert git(root, "rev-parse", "dev") == tip and _statuses(root)["M2"] == "Not Started"
 
 
-def test_selected_milestone_authors_displayed_ancestor_in_same_commit(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("selection", "parent_first"), [
+    (("M2.1",), True), (("M2.1", "M2"), True), (("M2.1", "M2"), False),
+])
+def test_selected_milestone_authors_displayed_ancestor_in_same_commit(tmp_path, monkeypatch, selection, parent_first):
     from specy_road.orchestration.records.decisions import committed_decisions
     from specy_road.roadmap_chunk_utils import write_json_chunk
 
     root = make_milestone_repo(tmp_path, orchestration=POLICY_OFF)
     nodes = load_json_chunk(chunk_path(root))
     phase, first, last = nodes
+    if not parent_first:
+        original_sheet = root / phase["planning_dir"]
+        later_key = "50000000-0000-4000-8000-000000000005"
+        phase["planning_dir"] = phase["planning_dir"].replace(phase["node_key"], later_key)
+        phase["node_key"] = later_key
+        original_sheet.rename(root / phase["planning_dir"])
     mid = dict(first, type="milestone", status="In Progress", title="Reviewed milestone")
     a = dict(first, id="M2.1.1", node_key="50000000-0000-4000-8000-000000000004", parent_id=mid["id"])
     b = dict(last, id="M2.1.2", parent_id=mid["id"])
@@ -594,7 +603,29 @@ def test_selected_milestone_authors_displayed_ancestor_in_same_commit(tmp_path, 
     tip = git(root, "rev-parse", "dev")
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _: "y")
-    assert cli.run(["approve-implementation", "M2.1", "--repo-root", str(root)]) == 0
-    entry, = committed_decisions(root, "dev")["entries"]
-    assert entry["approval"]["effect"]["closures"] == ["M2.1", "M2"]
+    assert cli.run(["approve-implementation", *selection, "--repo-root", str(root)]) == 0
+    entries = committed_decisions(root, "dev")["entries"]
+    assert {entry["node"] for entry in entries} == set(selection)
+    assert len({entry["approval"]["request_digest"] for entry in entries}) == 1
+    for entry in entries:
+        expected = ["M2.1", "M2"] if entry["node"] == "M2.1" else ["M2"]
+        assert entry["approval"]["effect"]["closures"] == expected
     assert git(root, "rev-parse", "dev^") == tip and set(_statuses(root).values()) == {"Complete"}
+
+
+def test_earlier_group_publication_stales_later_milestone_in_same_invocation(tmp_path, monkeypatch, capsys):
+    from specy_road.orchestration.records.decisions import committed_decisions
+
+    root = milestone_repo(tmp_path, land=True, held=2, publish=False)
+    commit_file(root, "roadmap/orchestration.yaml", ONE_AI, "chore(rm-m3-1): register as in-progress")
+    tip = git(root, "rev-parse", "dev")
+    _review(root, node="M2")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    answers = iter(["y", "accept I accept the missing review"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert cli.run(["approve-implementation", "M3", "M2", "--repo-root", str(root)]) == 1
+    entries = committed_decisions(root, "dev")["entries"]
+    assert [e["node"] for e in entries] == ["M2"] and git(root, "rev-parse", "dev^") == tip
+    assert _statuses(root)["M2"] == "Complete" and _statuses(root)["M3"] == "Not Started"
+    out = capsys.readouterr()
+    assert "M3" in out.err and ("changed" in out.err or "advanced" in out.err)
