@@ -425,13 +425,15 @@ def _milestone_descendants(root: Path, nodes: list[dict], nid: str, tip: str) ->
     unfinished = [n["id"] for n in leaves if n.get("status") != "Complete"]
     if not leaves or unfinished:
         raise ValueError(f"{nid}: unfinished leaves at {tip}: {', '.join(unfinished) or 'no descendants'}")
-    parents = {n["id"]: n.get("parent_id") for n in nodes}
+    from specy_road.roadmap_index import RoadmapIndex
+
+    by_id = RoadmapIndex(nodes).by_id
     interior = set()
     for leaf in leaves:
-        parent = parents[leaf["id"]]
+        parent = leaf.get("parent_id")
         while parent and parent != nid and parent not in interior:
             interior.add(parent)
-            parent = parents[parent]
+            parent = by_id[parent].get("parent_id")
     for child in sorted(interior):
         if reason := milestone_review_hold(root, nodes, child):
             raise ValueError(f"{nid}: nested milestone {child} is held: {reason}")

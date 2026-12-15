@@ -369,14 +369,14 @@ def criterion_material(project: Path, entry: dict, oid: str) -> dict:
             "criterion_text": text, "question": entry}
 
 
-def claim_introduction(root: Path, oid: str, node: dict, branch: str) -> str | None:
+def claim_introduction(root: Path, oid: str, node_id: str, branch: str) -> str | None:
     """Find the start of the current manual claim when no pickup subject identifies it."""
     rel = "roadmap/registry.yaml"
     history = git_text(["log", "--first-parent", "--format=%H", oid, "--", rel], root)
     first = None
     for revision in (history or "").splitlines():
         rows = committed_yaml(root, revision, rel).get("entries") or []
-        if not any(row.get("node_id") == node["id"] and row.get("branch") == branch for row in rows):
+        if not any(row.get("node_id") == node_id and row.get("branch") == branch for row in rows):
             break
         first = revision
     return first

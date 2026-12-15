@@ -733,7 +733,7 @@ def _receipt_registration(root: Path, oid: str, node: dict, approval: dict, regi
     if registration is None and approval["action"] == "leaf-signoff":
         from specy_road.operator_decision import claim_introduction
 
-        return claim_introduction(root, oid, node, approval["claim_branch"])
+        return claim_introduction(root, oid, node["id"], approval["claim_branch"])
     return registration
 
 

@@ -126,7 +126,7 @@ def _outcome_publication(root: Path, entry: dict, entries: list[dict], node: dic
         current, _, registration = committed_claim(root, oid, node, approval.get("claim_branch") or "")
         if not registration and approval["action"] == "leaf-signoff":
             from specy_road.operator_decision import claim_introduction
-            registration = claim_introduction(root, oid, current, approval["claim_branch"])
+            registration = claim_introduction(root, oid, current["id"], approval["claim_branch"])
         observed = approval["observed_oid"]
         digest, _ = policy_digest(root, observed, recorded=material["policy_digest"])
         current_digest, _ = policy_digest(root, oid)
@@ -409,7 +409,7 @@ def settlement_approval(root: Path, ns: argparse.Namespace, gate: GateResult, ex
             or material["tier"] not in ("plain", "behavioural"))
         material["evidence"] = counted_evidence(root, gate)
     if action == "leaf-signoff" and not registration:
-        registration = claim_introduction(root, oid, node, branch)
+        registration = claim_introduction(root, oid, node["id"], branch)
     provenance = {"provenance": ns.provenance} if getattr(ns, "provenance", None) else {}
     provenance.update(observed_session())
     quote = ns.quote
