@@ -203,14 +203,14 @@ Scoped status includes the operator cards for compatible claimed leaves and one 
 **Decisions.** Open `decision` and `human-action` entries of the merged ledger, those in scope with every
 recorded field (pros and cons are printed as not recorded: the schema has no field for them), the rest one line
 each; then each held leaf with the next step its record names (`set-gate-status`, the RCA prompt, the budget's
-next command, the executor's `blocked_on` lines, `review accept-policy`, `worker reclaim` or `worker status`).
+next command, the executor's `blocked_on` lines, `decisions accept-policy`, `worker reclaim` or `worker status`).
 Nothing is invented: a field a record lacks is listed under `missing`.
 
 **Decided in the GUI, not yet processed** (`decisions.gui_pending`, whatever the scope): closed entries with
 `channel: pm-gui` (the PM GUI's Status window, [pm-gui.md](pm-gui.md)) that no coordinator has acted on, judged
 from local refs and files without a fetch, each with its `next` steps. An approval over a block is listed while the
 leaf is not Complete and the registry on its own branch (`feature/rm-<codename>`) has no `implementation_review:
-approved`; next: `specy-road mark-implementation-reviewed --yes` on that branch, then `finish-this-task`, or, when
+approved`; next: `specy-road finish-this-task --delegated-mark-for-closure` on that branch, then `finish-this-task`, or, when
 this clone has no `OPERATOR-<commit>.yaml` marker, "process it from the clone that ran the GUI". An answer is
 listed while the planning sheet on the local integration branch has no `<ID>: <answer>` line in its decision block
 (a line only on a leaf branch does not count); next: commit that line on the integration branch, then act on it.
@@ -293,7 +293,7 @@ done and only the review gate stopped finish (exit `1`, or `4` from the pre-fini
 hook). A new commit from that run makes earlier READY files and reviews stale.
 To finish without re-implementing, use step mode: `--step pickup` (checks out the
 claim, never implements) if HEAD is not on it, then `grind-session --step finish
---json --on-complete merge --pre-finish-cmd '<review, then mark-implementation-reviewed --yes>'`.
+--json --on-complete merge --pre-finish-cmd '<review, then finish-this-task --delegated-mark-for-closure>'`.
 Then restart the hook loop without `--resume-in-flight`.
 
 ### Asking about one node (`why-blocked`, `list-gates`)
@@ -359,7 +359,7 @@ claims are never ambiguous.
 Step mode rejects `--implement-mode hook`, `--implement-cmd`, `--plan` and
 `--delete-merged-branches`. `--max-leaves` and `--max-cycles` do not apply:
 the agent decides when to stop. With the review gate on, the agent files an
-independent review and runs `mark-implementation-reviewed --yes` between
+independent review and runs `finish-this-task --delegated-mark-for-closure` between
 implement and finish; see [orchestration.md](orchestration.md#unattended-loops).
 Any step that modifies files runs **before** review, because a later commit
 makes the reviews stale, so `--pre-finish-cmd` here should only check. To wait for a delegated worker between steps, run `specy-road worker sync --wait` instead of a sleep loop: it returns on the worker's next event ([orchestration-workers.md](orchestration-workers.md#the-loop)).
@@ -482,13 +482,12 @@ For an unattended loop to keep cycling:
   blocked.
 - **Implementation review gate.** If `roadmap/git-workflow.yaml` sets
   `require_implementation_review_before_finish: true`, `finish-this-task` requires
-  a recorded review, and `mark-implementation-reviewed --yes` requires review records that satisfy `roadmap/orchestration.yaml` (the gate trusts
+  a recorded review, and `finish-this-task --delegated-mark-for-closure` requires review records that satisfy `roadmap/orchestration.yaml` (the gate trusts
   each record's self-attested `authored_fix` / `is_coordinator` flags and excludes, by model id, any model
   that wrote a READY on the leaf; READY authorship is cooperative attestation too, so run the reviewer as a separate session).
   For a fully autonomous loop either set the flag to `false`, or have a
   `--pre-finish-cmd` run an independent reviewer, file its verdict with
-  `specy-road review record`, then run `specy-road mark-implementation-reviewed
-  --yes` — see [orchestration.md](orchestration.md#unattended-loops).
+  `specy-road review record`, then run `specy-road finish-this-task --delegated-mark-for-closure` — see [orchestration.md](orchestration.md#unattended-loops).
 
 ### Examples
 

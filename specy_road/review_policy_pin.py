@@ -8,7 +8,7 @@ Pickup appends ``Review-policy: sha256:<hex> at <commit>`` to its ``chore(rm-<co
 as in-progress`` commit: the digest of the review policy committed at the integration branch HEAD
 the claim is made on (:func:`policy_digest`). The gate and ``finish-this-task`` compare it with the
 policy at the integration branch (:func:`policy_source`) and refuse a change made after the claim
-until a human accepts it with ``specy-road review accept-policy <ID>``
+until a human accepts it with ``specy-road decisions accept-policy <ID>``
 on integration, or the leaf is re-claimed.
 
 Upgrade pickup, review and finish clients together. New receipts exclude scheduling
@@ -25,7 +25,7 @@ protection.
 
 A matching digest passes with no human: the rules that will judge the leaf are the ones it started
 under. A different digest means the review rules changed after the work started, so the gate asks a
-person. ``review accept-policy <ID>`` records an acceptance for that leaf and those two digests
+person. ``decisions accept-policy <ID>`` records an acceptance for that leaf and those two digests
 only. One confirmation publishes all selected changes in one integration ledger commit.
 Missing branches are listed as skips in the displayed request. A batch with only skips exits
 one; unchanged pins alone exit zero. Valid legacy acceptance files can be reconfirmed together.
@@ -39,7 +39,7 @@ policy (every git read, decode, YAML load, shape check, digest and change line, 
 errors such as an impossible unquoted date), ``TypeError``/``AttributeError`` from a wrong shape,
 ``RecursionError`` from deep nesting — becomes :class:`PolicyUnreadable` (the acceptance: the
 invalid-acceptance result). So the gate reports a problem, and pickup, finish,
-``mark-implementation-reviewed`` and ``review accept-policy`` refuse with a message, never a
+``finish-this-task --delegated-mark-for-closure`` and ``decisions accept-policy`` refuse with a message, never a
 traceback, and an unreadable input is never read as absent or empty. Limit: other exception types
 (for example ``MemoryError``) are not caught, and the toolkit's other readers of the same files
 (``effective_config``) keep their own rules.
@@ -288,7 +288,7 @@ def review_required(repo_root: Path) -> bool:
 # left to the commands that report its error.
 
 GATE_KEY = SWITCH
-#: The fix the mismatch message names, also printed by ``mark-implementation-reviewed``.
+#: The fix the mismatch message names, also printed by ``finish-this-task --delegated-mark-for-closure``.
 GATE_FIX = f"set `{GATE_KEY}: true` in {WORKFLOW_REL}"
 
 
@@ -606,7 +606,7 @@ def pin_problem(root: Path, node: dict[str, Any], commit: str, *,
     if invalid:
         return (f"{invalid}; an invalid acceptance never counts: delete "
                 f"work/reviews/{nid}/{ACCEPTANCE_NAME}, and a human re-runs "
-                f"`specy-road review accept-policy {nid}` in a terminal if the policy changed")
+                f"`specy-road decisions accept-policy {nid}` in a terminal if the policy changed")
     try:
         state = _pin_state(root, node, commit, source=source, oid=oid)
     except PolicyUnreadable as e:
@@ -656,6 +656,6 @@ def _policy_refusal(nid: str, ref: str, at: str, lines: list[str]) -> str:
         f"review policy changed on {ref} since {nid} was claimed ({at[:12]}):\n"
         f"    {_asked_because()}\n"
         f"{raw}\n"
-        f"    a human accepts it with `specy-road review accept-policy {nid}` in a terminal, "
+        f"    a human accepts it with `specy-road decisions accept-policy {nid}` in a terminal, "
         "or re-claims the leaf"
     )

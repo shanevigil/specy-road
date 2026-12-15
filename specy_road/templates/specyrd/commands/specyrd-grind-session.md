@@ -52,8 +52,7 @@ Step mode is the in-pane path: this session is the coordinator, and each
    `specy-road review record <ID> --model <id> --verdict pass|block --file <notes>`.
    `review record` refuses `--model human` and unrostered models; the family
    comes from the roster. Then run
-   `specy-road mark-implementation-reviewed --yes` here. This shell is not a
-   TTY, so `--yes` is the only form. It records the gate as met only when the
+   `specy-road finish-this-task --delegated-mark-for-closure` here. This coordinator operation needs no TTY. It records the gate as met only when the
    recorded reviews already satisfy policy, exits 1 otherwise, and never
    creates a review. `work/reviews/` resolves to the main worktree even from a
    linked worktree.

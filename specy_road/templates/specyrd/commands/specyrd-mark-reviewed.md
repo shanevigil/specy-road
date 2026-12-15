@@ -1,22 +1,13 @@
 ---
-description: "Use when a leaf's review records satisfy the policy and the implementation review gate must close before finish-this-task: the operator can decide interactively. --yes stamps a passing gate."
+description: "Use review status to identify an earned mark or close, or display an offer for a person to decide."
 ---
 
-```bash
-cd "$(git rev-parse --show-toplevel)"
-specy-road mark-implementation-reviewed
-```
+Run `specy-road review status ID` first. Agents file pass or block with `review record`. A delegated worker writes the implementation summary and READY handoff and stops. Workers and reviewers never run `finish-this-task`, including either delegated switch.
 
-Run from the **feature branch** (`feature/rm-<codename>`). Applies when **`roadmap/git-workflow.yaml`** sets **`require_implementation_review_before_finish: true`**; **`work/implementation-summary-<NODE_ID>.md`** should exist first (see `work/implementation-summary.template.md`).
-
-- Agent reviewers file records under `work/reviews/<NODE_ID>/` that satisfy `roadmap/orchestration.yaml` at the commit under review (`/specyrd-handoff-status` shows where you stand).
-- For a plain leaf under the unsigned solo default, type `accept` to publish your decision. Your decision contributes zero review votes. The command checks the gate again before stamping the registry.
-- `--yes` never creates a review; it stamps only a passing gate. An agent must not review or mark its own work.
-- From any checkout of this project, `specy-road mark-implementation-reviewed --yes --recorded-batch FULL_OID` stamps the registered leaf worktrees covered by the published decision. Fix any reported pending leaf and retry the same command.
-- Policy and the gate switch are read from the integration branch, so editing them on this branch changes nothing.
-- Emergency without summary file: `--allow-missing-summary` (warning).
-
-Next: `specy-road finish-this-task`
+- On the claimed feature branch, the coordinator or a person marks an earned leaf with `specy-road finish-this-task --delegated-mark-for-closure`. The leaf's executor does not. The claim remains until ordinary `specy-road finish-this-task` lands it. If the summary is missing, delegated marking accepts `--allow-missing-summary` with a warning.
+- On an outstanding offer, a person runs `specy-road approve-implementation` in the claimed checkout to publish their decision and attempt the stamp. On integration, explicit IDs publish only. Show the exact selection, scope, consequences and limits, including that the person's words enter the shared ledger. A coordinator records an explicit chat approval with `specy-road approve-implementation ID [ID ...] --expect HASH --quote WORDS --session LOCATOR`. Personal limits require one quoted leaf and its own limited offer digest (`review status ID --decision accept-with-limits`, then add `--with-limits` to the approval).
+- For a published group, run `specy-road finish-this-task --delegated-mark-for-closure --recorded-batch FULL_OID`. Resolve any pending members and retry the same publication. Finish each stamped leaf separately.
+- At the integration tip, `specy-road finish-this-task --delegated-close MILESTONE_ID` immediately closes an earned milestone. A chat reply never delegates a mark or close.
 
 See `docs/orchestration.md` and `docs/dev-workflow.md` (Finish).
 

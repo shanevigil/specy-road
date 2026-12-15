@@ -1,6 +1,6 @@
 """Decide whether a node's implementation has the reviews its policy requires.
 
-The rule ``mark-implementation-reviewed`` enforces, and ``review status``
+The rule ``finish-this-task --delegated-mark-for-closure`` enforces, and ``review status``
 reports. A review record counts only when all of these hold:
 
 * it validates (schema plus :func:`review_files.review_semantic_errors`,
@@ -673,6 +673,18 @@ def commit_trailers(gate: GateResult) -> list[str]:
     ]
 
 
+def review_gate_handoff(node_id: str) -> str:
+    """Show the gate check and the actions available to each caller."""
+    return (
+        f"Next: check the gate with `specy-road review status {node_id}`.\n"
+        "- Gate met (agent reviews under the review policy): the coordinator or a person runs "
+        "`specy-road finish-this-task --delegated-mark-for-closure`. The leaf's executor does not.\n"
+        f"- Gate not met: a person decides. In their own terminal: `specy-road approve-implementation {node_id}`. "
+        "If they approve in chat, the coordinator records it: "
+        f'`specy-road approve-implementation {node_id} --expect <digest> --quote "<their words>" --session <locator>`.'
+    )
+
+
 def gate_holds_at_head_or_exit(repo_root: Path, node: dict[str, Any]) -> None:
     """Refuse to finish when work landed after the gate was met (``finish-this-task``).
 
@@ -690,9 +702,8 @@ def gate_holds_at_head_or_exit(repo_root: Path, node: dict[str, Any]) -> None:
           f"({gate.summary()}).", file=sys.stderr)
     for problem in gate.problems():
         print(f"  - {problem}", file=sys.stderr)
-    print(f"  Obtain fresh evidence for {gate.commit}, then run specy-road "
-          f"mark-implementation-reviewed again (specy-road review status {node['id']}).",
-          file=sys.stderr)
+    print(f"  Obtain fresh evidence for {gate.commit}.", file=sys.stderr)
+    print(review_gate_handoff(node["id"]), file=sys.stderr)
     raise SystemExit(1)
 
 

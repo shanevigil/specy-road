@@ -126,7 +126,7 @@ BOOKKEEPING_MARK = (
 )
 BOOKKEEPING_NOTE = (
     f"_`{REGISTRY_REL.as_posix()}` is in this diff. Expected there: this node's claim row (pickup) and its "
-    "review gate stamp (`mark-implementation-reviewed`). Any other edit in that file is under review._"
+    "review gate stamp (`finish-this-task --delegated-mark-for-closure`). Any other edit in that file is under review._"
 )
 
 

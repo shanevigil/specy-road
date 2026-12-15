@@ -112,7 +112,7 @@ def hand_filed_key_notice(data: dict[str, Any] | None) -> str | None:
         return ("notice: roadmap/orchestration.yaml uses policy.count_human_filed_reviews, read until "
                 "the release after 0.3.1; rename it policy.count_unsigned_hand_filed_evidence once every "
                 "checkout runs this specy-road (a committed rename is a review-policy change: claimed "
-                "leaves need review accept-policy).")
+                "leaves need decisions accept-policy).")
     return None
 
 
@@ -358,7 +358,7 @@ def family_of(config: dict[str, Any], model_id: str) -> str | None:
     return entry.get("family") if entry else None
 
 
-OPERATOR_ROLE_MESSAGE = "Only agents review. Use mark-implementation-reviewed to decide the leaf."
+OPERATOR_ROLE_MESSAGE = "Only agents review. Use approve-implementation to decide the leaf."
 
 
 def human_identity(model_id: str, family: str | None) -> bool:

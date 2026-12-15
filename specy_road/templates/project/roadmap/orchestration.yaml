@@ -31,7 +31,7 @@ roster:
 # Changing reviewers_required reopens review. Earlier typed receipts are checked at their recorded
 # Git commit. Upgrade pickup, review and finish clients together.
 policy:
-  # Passing review records at the branch HEAD that mark-implementation-reviewed
+  # Passing review records at the branch HEAD that finish-this-task --delegated-mark-for-closure
   # needs. Raise to 2 and set reviewers_distinct_families: true for independent
   # review by two model families.
   reviewers_required: 1

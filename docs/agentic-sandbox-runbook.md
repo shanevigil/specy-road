@@ -107,7 +107,7 @@ has no host to open that PR on.
 3. In a **fresh** session of another harness, record a review:
    `review record <ID> --model <roster id> --verdict pass --file …`.
    `review status` shows the policy met.
-4. `mark-implementation-reviewed --yes` closes the gate; the registry commit
+4. `finish-this-task --delegated-mark-for-closure` closes the gate; the registry commit
    carries a `Reviewed-by:` trailer.
 5. Commit again on the branch: `review status` shows the review stale and
    `finish-this-task` refuses. Re-review, then finish.

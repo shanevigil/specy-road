@@ -390,12 +390,12 @@
         "kind": {
           "type": "string",
           "enum": ["decision", "human-action", "preference", "standing-rule"],
-          "description": "decision and human-action ask a person something about a leaf; preference records a routing rule the human stated for this project's sessions; standing-rule records an operator rule under which the coordinator may accept a leaf with limits (review operator-decision --rule), with the operator's words in why_now; it is never an open question nor applied as routing"
+          "description": "decision and human-action ask a person something about a leaf; preference records a routing rule the human stated for this project's sessions; standing-rule records an operator rule under which the coordinator may accept a leaf with limits (decisions apply-rule), with the operator's words in why_now; it is never an open question nor applied as routing"
         },
         "decided_by": {
           "type": "string",
           "enum": ["operator", "coordinator"],
-          "description": "A closed decision written by review operator-decision: operator (the operator's own words) or coordinator (under a standing rule). The review gate reads only such a decision for the blocks and shortfall its answer names"
+          "description": "A closed decision written by approve-implementation or decisions apply-rule: operator (the operator's own words) or coordinator (under a standing rule). The review gate reads only such a decision for the blocks and shortfall its answer names"
         },
         "channel": {
           "type": "string",

@@ -75,7 +75,7 @@ def _review_commands(node_id: str) -> str:
     return (
         f"specy-road review packet {node_id}; each reviewer: "
         f"specy-road review record {node_id} --model <id> --verdict pass|block --file <notes.md>; "
-        f"then specy-road mark-implementation-reviewed {node_id}"
+        f"then immediately close the earned milestone: specy-road finish-this-task --delegated-close {node_id}"
     )
 
 

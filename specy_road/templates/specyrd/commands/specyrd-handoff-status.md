@@ -1,5 +1,5 @@
 ---
-description: "Use when checking whether a leaf's READY hand-off and review records under work/reviews/ satisfy the review policy, before mark-implementation-reviewed; --json for a polling coordinator."
+description: "Use when checking whether a leaf's READY hand-off and review records under work/reviews/ satisfy the review policy, before finish-this-task --delegated-mark-for-closure; --json for a polling coordinator."
 ---
 
 ```bash

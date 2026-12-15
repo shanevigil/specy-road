@@ -70,7 +70,8 @@ CATALOGUE: tuple[BehaviourChange, ...] = (
         command="mark-implementation-reviewed",
         flags=("--yes",),
         now="`--yes` never creates a review: it records the gate result only when independent review records already "
-        "satisfy the policy, and an agent never marks its own work reviewed",
+        "satisfy the policy, and an agent never marks its own work reviewed. "
+        "Use finish-this-task --delegated-mark-for-closure",
         contradicts=_all_of(r"--yes\b", _MANDATE_CUE),
         current=re.compile(
             r"(?:`--yes`\s+never|\bnever\b[^.!?]{0,100}--yes\b|--yes\b[^.!?]{0,100}\bnever\b|"
@@ -84,7 +85,7 @@ CATALOGUE: tuple[BehaviourChange, ...] = (
             r"has no `--yes`|no `--yes`|"
             r"mark-implementation-reviewed --yes[^.]{0,40}finish-this-task[^.]{0,20}refuse|"
             r"pre-finish-cmd[^.!?]{0,160}mark-implementation-reviewed|"
-            r"independent\s+review\s+and\s+runs[^`]{0,20}`mark-implementation-reviewed\s+--yes`|"
+            r"independent\s+review\s+and\s+runs[^`]{0,20}\x60mark-implementation-reviewed\s+--yes`|"
             r"review record[^.!?]{0,80}mark-implementation-reviewed\s+--yes`)",
             re.IGNORECASE,
         ),
