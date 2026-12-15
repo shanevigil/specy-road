@@ -6,8 +6,6 @@ from tests.support import REPO
 import subprocess
 import sys
 from pathlib import Path
-
-import pytest
 from tests.support.cli import run_cli
 
 DOGFOOD = REPO / "tests" / "fixtures" / "specy_road_dogfood"
@@ -230,12 +228,14 @@ def test_specy_road_mark_implementation_reviewed_help() -> None:
     assert "--allow-missing-summary" in r.stdout
 
 
-@pytest.mark.parametrize("command", [
-    ["approve-implementation", "M1.1"], ["finish-this-task", "--delegated-close", "M1"],
-    ["finish-this-task", "--delegated-mark-for-closure", "M1"],
-])
-def test_explicit_review_target_requires_a_roadmap(tmp_path: Path, command: list[str]) -> None:
-    result = run_cli([*command, "--repo-root", str(tmp_path)], cwd=tmp_path)
-    assert result.returncode == 1
-    assert result.stderr.startswith("error: no roadmap manifest:") and "Traceback" not in result.stderr
-    assert not list(tmp_path.iterdir())
+def test_explicit_review_target_requires_a_roadmap(tmp_path: Path) -> None:
+    for command in (
+        ["approve-implementation", "M1.1"],
+        ["finish-this-task", "--delegated-close", "M1"],
+        ["finish-this-task", "--delegated-mark-for-closure", "M1"],
+    ):
+        result = run_cli([*command, "--repo-root", str(tmp_path)], cwd=tmp_path)
+        assert result.returncode == 1
+        assert result.stderr.startswith("error: no roadmap manifest:")
+        assert "Traceback" not in result.stderr
+        assert not list(tmp_path.iterdir())
