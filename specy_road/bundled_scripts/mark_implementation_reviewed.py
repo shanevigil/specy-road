@@ -54,7 +54,7 @@ from specy_road.review_override import (
 )
 from specy_road.review_tally import tally_trailers
 from specy_road.review_target import (
-    current_stamp, full_sha, is_milestone, milestone_close_problem, receipt_authority, resolve_target_or_exit,
+    AGENT_GATE_AUTHORITY, current_stamp, full_sha, is_milestone, milestone_close_problem, receipt_authority, resolve_target_or_exit,
     review_target_nodes,
 )
 from specy_road import safe_write
@@ -69,7 +69,6 @@ from specy_road.repo_lock import RepoLockTimeout, pickup_finish_lock
 from specy_road.repo_ops import assert_working_tree_clean, current_branch
 
 
-DELEGATED_SUCCESS = "gate met by agent reviews under the review policy (no person approved)"
 DELEGATED_HELP = (
     "Uses the review policy the person set. It records no decision by a person; a chat reply is never a "
     "delegation. Record a chat approval with approve-implementation --quote. Workers and reviewers never "
@@ -643,7 +642,7 @@ def _run_mark(args: argparse.Namespace) -> None:
     if args.node_id:
         _close_milestone(root, args, args.node_id)
         if args.operation == "delegated":
-            print(DELEGATED_SUCCESS)
+            print(AGENT_GATE_AUTHORITY)
         return
 
     _require_enabled_gate(root)
@@ -695,7 +694,7 @@ def _run_mark(args: argparse.Namespace) -> None:
         status = _stamp_leaf(root, node_id, branch, args)
     if args.operation == "delegated":
         print(f"{node_id}: {status}")
-        print(DELEGATED_SUCCESS)
+        print(AGENT_GATE_AUTHORITY)
 
 
 def _published_members(root: Path, oid: str) -> list[dict]:

@@ -231,6 +231,8 @@ def milestone_card_lines(root: Path, item: dict) -> list[str]:
     """Describe the combined change, evidence, authorized closures and confirmation."""
     from specy_road.git_subprocess import git_text
 
+    from specy_road.review_target import AGENT_GATE_AUTHORITY
+
     material, effect = item["material"], item["effect"]
     base, tip = material["base"], effect["candidate"]
     kind = effect["disposition"]
@@ -241,6 +243,8 @@ def milestone_card_lines(root: Path, item: dict) -> list[str]:
              "What changed: " + (git_text(["diff", "--stat", base, tip, "--"], root) or "No changes"),
              f"Passing reviews: {effect['have']}/{effect['need']}.",
              "Review evidence: " + (", ".join(e["path"] for e in material["evidence"]) or "none")]
+    if kind == "signoff":
+        lines.append(AGENT_GATE_AUTHORITY)
     lines.extend(f"{b['reviewer']} @ {b['commit']}: {', '.join(b['findings'])}" for b in effect["blocks"])
     if effect["shortfall"]:
         lines.append(f"Settle unsigned review shortfall: {effect['shortfall']}")

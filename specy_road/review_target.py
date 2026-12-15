@@ -144,6 +144,7 @@ def _changed_by(repo_root: Path, sha: str) -> list[str]:
 
 #: finish-this-task --delegated-mark-for-closure's commit: chore(rm-<codename>): ...
 MARK_SUBJECT = "mark implementation reviewed"
+AGENT_GATE_AUTHORITY = "gate met by agent reviews under the review policy (no person approved)"
 
 
 def _is_mark_stamp(repo_root: Path, sha: str, registry: str, codename: str) -> bool:

@@ -877,6 +877,7 @@ def outcome_group(root, members, disposition, *, status=False):
     import shlex
     from specy_road.operator_decision import canonical_digest
     from specy_road.milestone_review_hold import milestone_card_lines
+    from specy_road.review_target import AGENT_GATE_AUTHORITY
 
     items = sorted((a["request"]["items"][0] for a, _, _ in members), key=lambda i: i["item_key"])
     request = {"version": 1, "items": items, "skips": []}
@@ -907,7 +908,7 @@ def outcome_group(root, members, disposition, *, status=False):
         lines.extend(f"{block['reviewer']} @ {block['commit']}: {', '.join(block['findings'])}"
                      for block in effect["blocks"])
         if item["action"] == "leaf-signoff":
-            lines += ["Gate already met. Your sign-off will be recorded.", "Confirm with y, or q to cancel."]
+            lines += [AGENT_GATE_AUTHORITY, "Gate already met. Your sign-off will be recorded.", "Confirm with y, or q to cancel."]
             continue
         lines += [f"Effect: record {disposition}. Gate after settlement: "
                   f"{'met' if material['would_pass'] else 'pending'}.",
