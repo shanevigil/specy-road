@@ -143,7 +143,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.68` Show the executor's first-turn input and include an explicit coordinator note `executor-first-turn-note` — task — **Complete**
     - `M16.8.69` Count executed reviewer commands separately from inspections and refused attempts `review-command-execution-evidence` — task — **Complete**
     - `M16.8.70` Give each delegated worker its own presence ID and retire the correct session `worker-presence-identity` — task — **Complete**
-    - `M16.8.71` Approve selected implementations from any project checkout `approve-any-checkout` — task — **Not Started**
+    - `M16.8.71` Approve selected implementations from any project checkout `approve-any-checkout` — task — **Complete**
     - `M16.8.72` Judge held workers against their own integration refs `worker-own-refs` — task — **Not Started**
     - `M16.8.73` Preserve leaf-local review files before pruning a worktree `prune-keeps-reviews` — task — **Not Started**
     - `M16.8.74` Refuse alternate-line pickup when its review rules differ from the trusted policy `alt-line-policy-pickup` — task — **Not Started**
@@ -431,12 +431,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 - 2026-11-08 `M18.12` (1 node) — `specy-road show-archive M18.12-fc76ea81-20261108`
 - 2026-11-08 `M19.5` (1 node) — `specy-road show-archive M19.5-939470c3-20261108`
 - 2026-11-08 `M19.9` (1 node) — `specy-road show-archive M19.9-bd6783a8-20261108`
-
-## Claimed and in flight
-
-Do not pick these up.
-
-- `M16.8.71` on `feature/rm-approve-any-checkout` since 2026-12-15
 
 ## Quality by area
 
