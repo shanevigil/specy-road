@@ -928,17 +928,18 @@ def _legacy_notice(name: str, ns: argparse.Namespace | None) -> None:
     if ns is None:
         warn_renamed(old, "approve-implementation")
         return
+    ids = [nid if nid.isprintable() else "NODE_ID" for nid in ns.node_ids]
     old += f" --decision {ns.decision}"
     if ns.rule is not None:
-        warn_renamed(old + " --rule", "decisions apply-rule")
+        warn_renamed(old + " --rule", shlex.join(["decisions", "apply-rule", *ids, "--rule", "RULE", "--session", "LOCATOR"]))
         return
     if ns.quote is not None:
         old += " --quote"
     if ns.decision == ACCEPT_WITH_LIMITS and (ns.quote is None or len(ns.node_ids) != 1):
-        remedy = shlex.join(["review", "status", ns.node_ids[0], "--decision", ACCEPT_WITH_LIMITS])
+        remedy = shlex.join(["review", "status", ids[0], "--decision", ACCEPT_WITH_LIMITS])
         warn_renamed(old, remedy, detail="The canonical form requires one quoted leaf and its own digest.")
         return
-    successor = "approve-implementation"
+    successor = shlex.join(["approve-implementation", *ids])
     if ns.decision == ACCEPT_WITH_LIMITS:
         successor += " --with-limits"
     if ns.quote is not None:
