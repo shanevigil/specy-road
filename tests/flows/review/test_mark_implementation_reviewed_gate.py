@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import shlex
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -141,6 +143,17 @@ def test_plain_solo_decision_publishes_and_stamps(tmp_path: Path, monkeypatch, c
                                                 "byte_digest": hashlib.sha256(account).hexdigest()}]
     assert _review_state(repo) == "approved"
     assert "Reviewed-by: human" not in git(repo, "log", "-1", "--format=%B")
+
+    git(repo, "merge", "-q", "--no-edit", "dev")
+    merge = git(repo, "rev-parse", "HEAD")
+    assert git(repo, "rev-parse", "HEAD^1") == stamp
+    assert git(repo, "rev-parse", "HEAD^2") == published
+    for retry in (["approve-implementation", "M1.1"],
+                  ["finish-this-task", "--delegated-mark-for-closure", "--recorded-batch", published]):
+        assert cli.run([*retry, "--repo-root", str(repo)]) == 0
+        report = capsys.readouterr().out
+        assert "already stamped" in report and entry["id"] in report and published in report
+        assert git(repo, "rev-parse", "HEAD") == merge and git(repo, "rev-parse", "dev") == published
 
 
 @pytest.mark.parametrize("command", [
@@ -356,10 +369,13 @@ def test_finish_reevaluates_a_legacy_stamp(tmp_path: Path, capsys) -> None:
     assert git(repo, "rev-parse", "HEAD^") == before and record.is_file()
 
 
-def test_finish_refuses_work_committed_after_approval(tmp_path: Path, monkeypatch, capsys) -> None:
-    """A fix restarts review: a passing reviewd registry row does not cover later commits."""
+@pytest.mark.parametrize("personal", [False, True], ids=["delegated-mark", "person-signoff"])
+def test_finish_refuses_work_committed_after_approval(tmp_path: Path, monkeypatch, capsys, personal) -> None:
+    """Finishing a new candidate requires fresh review even when the prior registry row is approved."""
     from specy_road.bundled_scripts import finish_task as ft
 
+    same_second = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr("specy_road.clock.utc_now", lambda: same_second)
     repo = _repo(tmp_path, orchestration=ONE_AI)
     _record(repo, "opus")
     assert _run(repo, "--yes") == 0
@@ -371,6 +387,30 @@ def test_finish_refuses_work_committed_after_approval(tmp_path: Path, monkeypatc
         ft.impl_review_or_exit(repo, entry, NODE)
     assert e.value.code == 1
     assert "no longer holds at this commit" in capsys.readouterr().err
+
+    candidate = git(repo, "rev-parse", "HEAD")
+    _record(repo, "opus")
+    mark = ["finish-this-task", "--delegated-mark-for-closure", "--repo-root", str(repo)]
+    if personal:
+        assert cli.run(["review", "status", "M1.1", "--repo-root", str(repo), "--json"]) == 0
+        card, = json.loads(capsys.readouterr().out)["groups"]
+        assert card["request"]["items"][0]["action"] == "leaf-signoff"
+        mark = [*card["argv"][1:], "--quote", "I sign off on the reviewed change", "--session", "turn 2"]
+    assert cli.run(mark) == 0
+    stamp = git(repo, "rev-parse", "HEAD")
+    assert git(repo, "rev-parse", "HEAD^") == candidate
+    assert git(repo, "diff", "--name-only", candidate, stamp) == "roadmap/registry.yaml"
+    assert f"Reviewed-by: opus (anthropic) pass {candidate}" in git(repo, "log", "-1", "--format=%B")
+    integration = git(repo, "rev-parse", "dev")
+    capsys.readouterr()
+    assert cli.run(mark) == 0
+    replay = capsys.readouterr().out
+    assert "already stamped" in replay and git(repo, "rev-parse", "HEAD") == stamp
+    assert git(repo, "rev-parse", "dev") == integration
+    if personal:
+        entry, = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"]
+        assert entry["approval"]["action"] == "leaf-signoff"
+        assert entry["id"] in replay and integration in replay
 
 
 def test_yes_refuses_a_failing_ready_verifier(tmp_path: Path, capsys) -> None:
