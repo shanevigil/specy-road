@@ -835,13 +835,19 @@ def outcome_group(root, members, disposition):
     """Express the selected compatible leaves in canonical key order, including singletons."""
     import shlex
     from specy_road.operator_decision import canonical_digest
+    from specy_road.nested_repos import checked_out_in
+    from specy_road.runtime_paths import git_root, recorded_project_root
 
     items = sorted((a["request"]["items"][0] for a, _, _ in members), key=lambda i: i["item_key"])
     request = {"version": 1, "items": items, "skips": []}
     digest = canonical_digest(request)
     ids = [item["material"]["node"] for item in items]
-    argv = ["specy-road", "review", "operator-decision", *ids, "--decision", disposition,
-            "--repo-root", str(root.resolve()), "--expect", digest]
+    branch = integration(items[0]["source_ref"])[1]
+    holder = checked_out_in(root, branch)
+    destination = root.resolve()
+    if holder is not None:
+        destination = recorded_project_root(holder) or holder / destination.relative_to(git_root(root))
+    argv = ["specy-road", "approve-implementation", *ids, "--repo-root", str(destination), "--expect", digest]
     lines = []
     for item in items:
         material, effect = item["material"], item["effect"]
@@ -864,7 +870,24 @@ def outcome_group(root, members, disposition):
         lines += [f"Effect: record {disposition}. Gate after settlement: "
                   f"{'met' if material['would_pass'] else 'pending'}.",
                   "Alternative: keep reviewing. Cancel before publication to leave the ledger unchanged."]
-    return {"request": request, "request_digest": digest, "argv": argv, "lines": [*lines, shlex.join(argv)]}
+    if holder is None:
+        lines.append(f"Run the publication command after checking out {branch} in {destination}.")
+    card = {"request": request, "request_digest": digest, "lines": lines}
+    if disposition == ACCEPT_WITH_LIMITS:
+        target = ids[0]
+        if len(ids) == 1:
+            lines.append("Supply the person's confirming words and session locator: " + shlex.join([
+                "specy-road", "approve-implementation", target, "--with-limits", "--expect", digest,
+                "--quote", "WORDS", "--session", "LOCATOR", "--repo-root", str(destination)]))
+        else:
+            lines.append("Each limited leaf needs its own displayed digest and quoted confirmation. Start with "
+                         + shlex.join(["specy-road", "review", "status", target, "--decision", disposition,
+                                       "--repo-root", str(root.resolve())]))
+        lines.append(f"Selected offer digest: {digest}")
+    else:
+        card["argv"] = argv
+        lines.append(shlex.join(argv))
+    return card
 
 
 def outcome_receipt(root, oid, group):

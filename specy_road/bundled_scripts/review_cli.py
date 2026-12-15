@@ -45,8 +45,8 @@ from typing import Any
 from specy_road.review_record_rules import criterion_disputes, review_status_problem_lines
 from specy_road.bundled_scripts.finish_task import undecided_human_items
 from specy_road.cli_args import add_json_arg, add_model_arg, add_ref_arg
-from specy_road.cli import ALIASES_REMOVED_IN, warn_deprecated
-from specy_road.cli_entry import run_cli
+from specy_road.cli import ALIASES_REMOVED_IN, warn_deprecated, warn_renamed
+from specy_road.cli_entry import run_cli, run_handler
 from specy_road.orchestration import is_available
 from specy_road.orchestration_pinned import pinned_config
 from specy_road.brief_acceptance import acceptance_ids
@@ -647,8 +647,9 @@ def _policy_confirmation_problem(root, ns):
     return f"a human accepts a review policy change: {agent}" if agent else None
 
 
-def add_accept_policy_parser(rsub: Any) -> None:
-    sp = rsub.add_parser("accept-policy", help="Accept the displayed policy directly or record a quoted decision")
+def add_accept_policy_parser(rsub: Any, *, hidden: bool = False) -> None:
+    about = "Accept the displayed policy directly or record a quoted decision"
+    sp = rsub.add_parser("accept-policy", **({} if hidden else {"help": about}))
     sp.add_argument("node_id", nargs="*", help="Selected leaves; omit with --all-open")
     sp.add_argument("--expect", help="Require this full displayed request digest")
     sp.add_argument("--quote", help="Record the operator’s exact words after the offer")
@@ -691,8 +692,10 @@ def cmd_operator_decision(ns: argparse.Namespace) -> int:
     if len(set(ns.node_ids)) != len(ns.node_ids):
         return _fail("give each leaf only once", 2)
     if ns.quote is not None and not ns.expect:
-        remedy = ["specy-road", "review", "status", *ns.node_ids, "--decision", ns.decision,
-                  "--repo-root", str(root.resolve())]
+        remedy = ["specy-road", "review", "status", *ns.node_ids]
+        if ns.decision == ACCEPT_WITH_LIMITS:
+            remedy.extend(["--decision", ns.decision])
+        remedy.extend(["--repo-root", str(root.resolve())])
         return _fail("a quoted decision requires --expect; inspect the offer: " + shlex.join(remedy))
     if not ns.rule:
         try:
@@ -784,14 +787,13 @@ def _report_group(root, result, group):
     ids = ", ".join(i["material"]["node"] for i in group["request"]["items"])
     print(f"[ok] decision {result.entry['id']} published on {result.where} at {result.commit} | "
           f"{ids} | request {group['request_digest']} | stamps pending")
-    print(shlex.join(["specy-road", "mark-implementation-reviewed", "--yes", "--recorded-batch",
+    print(shlex.join(["specy-road", "finish-this-task", "--delegated-mark-for-closure", "--recorded-batch",
                       result.commit, "--repo-root", str(root.resolve())]))
     return 0
 
 
 def add_operator_decision_parser(rsub: Any) -> None:
-    sp = rsub.add_parser("operator-decision", help="Confirm a leaf decision group directly or record a quoted decision; "
-                                                   "accept one leaf with limits under a standing rule")
+    sp = rsub.add_parser("operator-decision")
     sp.add_argument("node_ids", nargs="+", metavar="NODE_ID")
     sp.add_argument("--expect", metavar="HASH", help="Bind the displayed group; required with --quote")
     sp.add_argument("--decision", required=True, choices=[APPROVE, ACCEPT_WITH_LIMITS])
@@ -799,14 +801,19 @@ def add_operator_decision_parser(rsub: Any) -> None:
     sp.add_argument("--session", help="Session locator; required with --quote or --rule")
     sp.add_argument("--rule", metavar="ID", help="Coordinator form: an open standing-rule entry in "
                                                  "roadmap/decisions.yaml; only --decision accept-with-limits")
+    add_rule_evidence(sp)
+    add_repo_root_arg(sp)
+    sp.set_defaults(func=cmd_operator_decision)
+
+
+def add_rule_evidence(sp: argparse.ArgumentParser) -> None:
+    """Add the citations and limits required to apply a standing rule."""
     sp.add_argument("--rca", action="append", default=[], metavar="MODEL=PATH",
                     help="Coordinator form: a root-cause analysis; give two, of two roster families")
     sp.add_argument("--alignment", action="append", default=[], metavar="MODEL=PATH",
                     help="Coordinator form: an alignment review; give two, of two roster families")
     sp.add_argument("--limit", action="append", default=[], metavar="TEXT",
                     help="Coordinator form: an accepted limit; each counted finding is named in exactly one")
-    add_repo_root_arg(sp)
-    sp.set_defaults(func=cmd_operator_decision)
 
 
 def _add_status_parser(subparsers: Any, about: str, func: Any) -> None:
@@ -816,7 +823,7 @@ def _add_status_parser(subparsers: Any, about: str, func: Any) -> None:
     if func is cmd_review_status:
         st.add_argument("node_id", nargs="*", metavar="NODE_ID", help="Selected nodes (default: all open claims and handoffs)")
         st.add_argument("--decision", choices=[APPROVE, ACCEPT_WITH_LIMITS], default=APPROVE,
-                        help="Disposition for the displayed operator offer")
+                        help="Disposition for the displayed offer; approve-implementation --with-limits records one quoted limited leaf")
     else:
         st.add_argument("node_id", nargs="?", help="One node (default: every node under work/reviews/)")
     add_json_arg(st, help="Machine-readable output for polling")
@@ -845,7 +852,7 @@ def cmd_review_packet(ns: argparse.Namespace) -> int:
     return 0
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(*, legacy: bool = True) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="specy-road")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -884,15 +891,57 @@ def build_parser() -> argparse.ArgumentParser:
         add_repo_root_arg(sp)
         sp.set_defaults(func=fn)
     add_delegate_parser(rsub)
-    add_defer_parser(rsub)
-    add_accept_policy_parser(rsub)
-    add_operator_decision_parser(rsub)
+    rsub.metavar = "{" + ",".join(rsub.choices) + "}"
+    if legacy:
+        add_defer_parser(rsub)
+        add_accept_policy_parser(rsub, hidden=True)
+        add_operator_decision_parser(rsub)
     add_ready_parser(sub)
     return p
 
 
 def main(argv: list[str] | None = None) -> None:
     """Run a review command. A command error is printed once and becomes its exit code."""
-    run_cli(build_parser, argv)
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) >= 2 and args[0] == "review" and args[1] in ("accept-policy", "defer", "operator-decision"):
+        parser = build_parser()
+        try:
+            ns = parser.parse_args(args)
+        except SystemExit:
+            _legacy_notice(args[1], None)
+            raise
+        _legacy_notice(args[1], ns)
+        run_handler(ns)
+    else:
+        run_cli(lambda: build_parser(legacy=False), args)
+
+
+def _legacy_notice(name: str, ns: argparse.Namespace | None) -> None:
+    """Distinguish ordinary, limited and rule decisions without printing a quote or locator."""
+    old = f"review {name}"
+    if name != "operator-decision":
+        successor = "accept-policy" if name == "accept-policy" else "accept-deferral"
+        warn_renamed(old, f"decisions {successor}")
+        return
+    if ns is None:
+        warn_renamed(old, "approve-implementation")
+        return
+    old += f" --decision {ns.decision}"
+    if ns.rule is not None:
+        warn_renamed(old + " --rule", "decisions apply-rule")
+        return
+    if ns.quote is not None:
+        old += " --quote"
+    if ns.decision == ACCEPT_WITH_LIMITS and (ns.quote is None or len(ns.node_ids) != 1):
+        remedy = shlex.join(["review", "status", ns.node_ids[0], "--decision", ACCEPT_WITH_LIMITS])
+        warn_renamed(old, remedy, detail="The canonical form requires one quoted leaf and its own digest.")
+        return
+    successor = "approve-implementation"
+    if ns.decision == ACCEPT_WITH_LIMITS:
+        successor += " --with-limits"
+    if ns.quote is not None:
+        successor += " --expect HASH --quote WORDS --session LOCATOR"
+    warn_renamed(old, successor)
+
 if __name__ == "__main__":
     main()
