@@ -212,3 +212,33 @@ def test_explicit_terminal_approval_only_publishes_an_outstanding_leaf(
         assert "--delegated-mark-for-closure --recorded-batch" in capsys.readouterr().out
     assert git(repo, "rev-parse", BRANCH) == candidate
     assert git(repo, "diff", tip, "--", "roadmap/registry.yaml") == ""
+
+
+@pytest.mark.parametrize(("args", "legacy", "successor"), [
+    (["mark-implementation-reviewed", "--yes", "--recorded-batch", "invalid"],
+     "mark-implementation-reviewed --yes --recorded-batch", "--delegated-mark-for-closure --recorded-batch"),
+    (["mark-implementation-reviewed", "M2", "--yes"], "mark-implementation-reviewed M2 --yes", "--delegated-close M2"),
+    (["review", "defer", "--help"], "review defer", "decisions accept-deferral"),
+    (["review", "operator-decision", NODE, "--decision", "approve", "--quote", "private words", "--session", "turn 9"],
+     "review operator-decision --decision approve --quote", "approve-implementation M1.1 --expect"),
+    (["review", "operator-decision", NODE, "M1.2", "--decision", "accept-with-limits", "--quote", "private words",
+      "--session", "turn 9"], "review operator-decision --decision accept-with-limits --quote",
+     "review status M1.1 --decision accept-with-limits"),
+    (["review", "operator-decision", NODE, "--decision", "accept-with-limits", "--rule", "D1", "--session", "turn 9"],
+     "review operator-decision --decision accept-with-limits --rule", "decisions apply-rule M1.1"),
+])
+def test_alias_notice_names_the_act_and_preserves_the_silenced_result(
+    tmp_path: Path, capsys, monkeypatch, args: list[str], legacy: str, successor: str
+) -> None:
+    monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "executor")
+    monkeypatch.setenv("SPECY_ROAD_SILENCE_DEPRECATIONS", "1")
+    argv = [*args, "--repo-root", str(tmp_path)]
+    code = cli.run(argv)
+    quiet = capsys.readouterr()
+    monkeypatch.delenv("SPECY_ROAD_SILENCE_DEPRECATIONS")
+    assert cli.run(argv) == code
+    shown = capsys.readouterr()
+    notice, = [line for line in shown.err.splitlines(keepends=True) if line.startswith("warning: `specy-road")]
+    assert legacy in notice and successor in notice
+    assert "private words" not in notice and "turn 9" not in notice
+    assert shown.out == quiet.out and shown.err.replace(notice, "", 1) == quiet.err
