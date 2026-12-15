@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import os
+import shlex
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Any, Callable
@@ -78,7 +80,7 @@ def integration_destination(root: Path, *, coordinator: bool = True) -> str:
 @dataclasses.dataclass
 class Landed:
     """A ledger commit on the integration branch: the entry written, the commit and where it went,
-    or why not (``error``: nothing was recorded)."""
+    or why not. An unreadable destination preserves the proposed OID and receipt."""
     where: str
     entry: dict[str, Any] | None = None
     commit: str | None = None
@@ -135,6 +137,52 @@ def preview_ledger_entry(root: Path, oid: str, write: Callable[[Path, Path], str
             raise ValueError(problem)
 
 
+def _check_milestone_tree(tree: Path, project: Path, tip: str, new: str, entry: dict) -> None:
+    """Independently compare the committed chunks to the displayed status-only changes."""
+    from specy_road.generated_files import GENERATED_COMMITTED
+    from specy_road.git_changed_paths import ordinary_blob_paths
+    from specy_road.operator_decision import committed_blob
+    from specy_road.roadmap_chunk_utils import build_node_chunk_map, render_json_chunk
+    from specy_road.roadmap_json import nodes_from_chunk_doc
+
+    items = entry["approval"]["request"]["items"]
+    if any(item["action"] != "milestone-outcome" or item["effect"]["candidate"] != tip for item in items):
+        raise ValueError("milestone group differs from the reviewed parent or action")
+    closures = {nid for item in items for nid in item["effect"]["closures"]}
+    chunks = build_node_chunk_map(project)
+    if closures - chunks.keys():
+        raise ValueError("milestone proposal is missing an authorized closure")
+    expected = {chunks[nid] for nid in closures}
+    allowed = expected | {project / path for path in (*GENERATED_COMMITTED, DECISIONS_REL)}
+    changed = ordinary_blob_paths(tree, tip, new)
+    if changed is None or {tree / rel for rel in changed} - allowed:
+        raise ValueError("milestone proposal changed a path outside the authorized closure")
+    if git_out(["ls-files", "--others", "--exclude-standard"], tree) != "":
+        raise ValueError("milestone writer left unexpected untracked paths")
+    for chunk in expected:
+        rel = chunk.relative_to(project).as_posix()
+        prior = nodes_from_chunk_doc(json.loads(committed_blob(project, tip, rel) or "null"))
+        if not prior:
+            raise ValueError(f"cannot read the parent chunk {rel}")
+        for node in prior:
+            if node.get("id") in closures:
+                node["status"] = "Complete"
+        if committed_blob(project, new, rel) != render_json_chunk(prior):
+            raise ValueError(f"{rel} differs from the authorized authored Complete changes")
+
+
+def _introduced_group(root: Path, tip: str, new: str, existing: list, entry: dict) -> None:
+    """Ensure a new implementation decision introduced exactly its displayed ledger members."""
+    after = committed_decisions(root, new)["entries"]
+    approval = entry["approval"]
+    members = after[len(existing):]
+    items = approval.get("request", {}).get("items", [])
+    if (after[:len(existing)] != existing or not items or len(members) != len(items) or members[0] != entry
+            or any(m.get("approval", {}).get("request_digest") != approval["request_digest"]
+                   or m["approval"]["observed_oid"] != tip for m in members)):
+        raise ValueError("the proposal did not append exactly the confirmed decision group")
+
+
 def _prepare_ledger(root: Path, tip: str, out: Landed, write: Callable, message: Callable,
                     offered_digest: str | None) -> None:
     """Validate and commit one proposed ledger mutation at a detached integration tip."""
@@ -157,6 +205,11 @@ def _prepare_ledger(root: Path, tip: str, out: Landed, write: Callable, message:
             return error
         if entry not in committed_decisions(project, new)["entries"]:
             return "the decision writer produced no matching validated ledger entry"
+        action = entry.get("approval", {}).get("action")
+        if action in {"leaf-signoff", "milestone-outcome"}:
+            _introduced_group(project, tip, new, existing, entry)
+        if action == "milestone-outcome":
+            _check_milestone_tree(tree, project, tip, new, entry)
         out.entry, out.commit = entry, new
         return None
 
@@ -175,8 +228,10 @@ def _publish_ledger(root: Path, ref: str, tip: str, out: Landed) -> bool:
         out.error = f"git push {remote} to {destination} was refused: {text}"
         if git_code(["fetch", "--", remote, f"{destination}:{ref}"], root)[0]:
             digest = out.entry.get("approval", {}).get("request_digest")
+            retry = ["specy-road", "review", "status", out.entry.get("node", ""), "--json",
+                     "--repo-root", str(root.resolve())]
             out.error = (f"publication unknown: {out.commit}, request {digest}; destination unreadable. "
-                         f"Retry review status {out.entry['node']} when {remote} is reachable.")
+                         f"When {remote} is reachable, fetch it and reconcile with {shlex.join(retry)}.")
             return False
     else:
         out.error = move_ref(root, destination, tip, out.commit, checked_out_in(root, ib),
@@ -186,13 +241,38 @@ def _publish_ledger(root: Path, ref: str, tip: str, out: Landed) -> bool:
     observed = full_sha(root, ref)
     if observed and merged_into(root, out.commit, observed):
         try:
-            matches = out.entry in committed_decisions(root, observed)["entries"]
+            matches = _published_proposal_matches(root, tip, out, observed)
         except ValueError as exc:
             out.error = str(exc)
             return False
         out.error = None if matches else f"published entry changed or disappeared at {observed}; inspect integration"
         return False
     return bool(observed and observed != tip and merged_into(root, tip, observed))
+
+
+def _published_proposal_matches(root: Path, parent: str, out: Landed, observed: str) -> bool:
+    """Reconcile every proposed receipt and milestone change against the fetched destination."""
+    from specy_road.git_changed_paths import ordinary_blob_paths
+    from specy_road.runtime_paths import project_prefix
+
+    entries = committed_decisions(root, observed)["entries"]
+    approval = out.entry.get("approval", {})
+    if not approval:
+        return out.entry in entries
+    digest = approval["request_digest"]
+    proposed = committed_decisions(root, out.commit)["entries"]
+    group = [e for e in proposed if e.get("approval", {}).get("request_digest") == digest]
+    if not group or group != [e for e in entries if e.get("approval", {}).get("request_digest") == digest]:
+        return False
+    if approval["action"] == "milestone-outcome":
+        changed = ordinary_blob_paths(root, parent, out.commit)
+        ledger = project_prefix(root) + DECISIONS_REL.as_posix()
+        if changed is None:
+            return False
+        for path in changed:
+            if path != ledger and git_code(["diff", "--quiet", out.commit, observed, "--", f":(top,literal){path}"], root)[0]:
+                return False
+    return True
 
 
 @contextmanager

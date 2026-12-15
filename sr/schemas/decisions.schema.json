@@ -59,6 +59,64 @@
         "limits": {"type": "array", "minItems": 0, "items": {"$ref": "#/$defs/text"}}
       }
     },
+    "milestone-outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidate", "disposition", "closures", "blocks", "need", "have", "shortfall"],
+      "properties": {
+        "candidate": {"$ref": "#/$defs/oid"},
+        "disposition": {"enum": ["signoff", "disabled", "settlement"]},
+        "closures": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+        "need": {"type": "integer", "minimum": 0},
+        "have": {"type": "integer", "minimum": 0},
+        "shortfall": {"type": "integer", "minimum": 0}
+      },
+      "allOf": [
+        {"if": {"properties": {"disposition": {"enum": ["signoff", "disabled"]}}},
+         "then": {"properties": {"blocks": {"maxItems": 0}, "shortfall": {"const": 0}}}},
+        {"if": {"properties": {"disposition": {"const": "disabled"}}},
+         "then": {"properties": {"need": {"const": 0}, "have": {"const": 0}}}}
+      ]
+    },
+    "milestone-material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node", "title", "project", "contract", "base", "descendants", "policy_digest",
+                   "milestone_full_review", "review_required", "has_agent_reviewers", "words_required",
+                   "evidence", "approvals"],
+      "properties": {
+        "node": {"$ref": "#/$defs/text"},
+        "title": {"$ref": "#/$defs/text"},
+        "project": {"$ref": "#/$defs/oid"},
+        "contract": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+        "base": {"$ref": "#/$defs/oid"},
+        "descendants": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["node", "node_key", "status", "tier"],
+            "properties": {
+              "node": {"$ref": "#/$defs/text"}, "node_key": {"$ref": "#/$defs/text"},
+              "status": {"const": "Complete"}, "tier": {"enum": ["plain", "behavioural", "trust boundary", "unreadable"]}
+            }
+          }
+        },
+        "policy_digest": {"$ref": "#/$defs/digest"},
+        "milestone_full_review": {"type": "boolean"},
+        "review_required": {"type": "boolean"},
+        "has_agent_reviewers": {"type": "boolean"},
+        "words_required": {"type": "boolean"},
+        "evidence": {
+          "type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["model", "path", "sha256"],
+            "properties": {
+              "model": {"$ref": "#/$defs/text"}, "path": {"$ref": "#/$defs/text"}, "sha256": {"$ref": "#/$defs/digest"}
+            }
+          }
+        },
+        "approvals": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/text"}}}
+      }
+    },
     "policy-acceptance": {
       "type": "object",
       "additionalProperties": false,
@@ -118,7 +176,7 @@
       "additionalProperties": false,
       "required": ["action", "item_key", "node_key", "source_ref", "material", "effect"],
       "properties": {
-        "action": {"enum": ["leaf-outcome", "leaf-signoff", "policy-acceptance", "defer-findings", "criterion-answer"]},
+        "action": {"enum": ["leaf-outcome", "leaf-signoff", "milestone-outcome", "policy-acceptance", "defer-findings", "criterion-answer"]},
         "item_key": {"$ref": "#/$defs/text"},
         "node_key": {"$ref": "#/$defs/text"},
         "source_ref": {"$ref": "#/$defs/text"},
@@ -128,6 +186,20 @@
         "effect": {"type": "object"}
       },
       "allOf": [
+        {
+          "if": {"properties": {"action": {"const": "milestone-outcome"}}},
+          "then": {
+            "properties": {"material": {"$ref": "#/$defs/milestone-material"}, "effect": {"$ref": "#/$defs/milestone-outcome"}},
+            "not": {"anyOf": [{"required": ["registration_commit"]}, {"required": ["claim_branch"]}]},
+            "allOf": [{
+              "if": {"properties": {"effect": {"properties": {"disposition": {"const": "disabled"}}}}},
+              "then": {"properties": {"material": {
+                "properties": {"evidence": {"maxItems": 0}, "approvals": {"maxItems": 0}, "words_required": {"const": false}},
+                "anyOf": [{"properties": {"milestone_full_review": {"const": false}}}, {"properties": {"review_required": {"const": false}}}]
+              }}}
+            }]
+          }
+        },
         {
           "if": {"required": ["action"], "properties": {"action": {"enum": ["leaf-outcome", "leaf-signoff"]}}},
           "then": {
@@ -185,6 +257,7 @@
                   "would_pass": {"type": "boolean"},
                   "sheet": {"type": ["string", "null"]},
                   "tier": {"type": ["string", "null"]},
+                  "words_required": {"type": "boolean"},
                   "rule": {"type": "object"}
                 }
               }
@@ -320,7 +393,7 @@
         "locator"
       ],
       "properties": {
-        "action": {"enum": ["leaf-outcome", "leaf-signoff", "policy-acceptance", "defer-findings", "criterion-answer"]},
+        "action": {"enum": ["leaf-outcome", "leaf-signoff", "milestone-outcome", "policy-acceptance", "defer-findings", "criterion-answer"]},
         "item_key": {"$ref": "#/$defs/text"},
         "node_key": {"$ref": "#/$defs/text"},
         "source_ref": {"$ref": "#/$defs/text"},
@@ -352,6 +425,11 @@
         }
       },
       "allOf": [
+        {
+          "if": {"properties": {"action": {"const": "milestone-outcome"}}},
+          "then": {"properties": {"effect": {"$ref": "#/$defs/milestone-outcome"}},
+                   "not": {"anyOf": [{"required": ["registration_commit"]}, {"required": ["claim_branch"]}]}}
+        },
         {
           "if": {"required": ["action"], "properties": {"action": {"const": "leaf-signoff"}}},
           "then": {
@@ -488,7 +566,7 @@
             "oneOf": [
               {
                 "properties": {
-                  "approval": {"properties": {"action": {"const": "leaf-signoff"}}},
+                  "approval": {"properties": {"action": {"enum": ["leaf-signoff", "milestone-outcome"]}}},
                   "kind": {"const": "decision"},
                   "decided_by": {"const": "operator"},
                   "channel": {"enum": ["terminal", "coordinator-transcription"]}

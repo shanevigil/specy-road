@@ -152,3 +152,71 @@ def test_unknown_absolute_or_dotdot_id_creates_nothing(tmp_path: Path, node_id: 
     assert f"unknown node id: {node_id}" in capsys.readouterr().err
     assert sorted(tmp_path.rglob("*")) == before
     assert not Path(node_id).is_absolute() or not Path(node_id).exists()
+
+
+@pytest.mark.parametrize("destination_readable", [True, False])
+@pytest.mark.parametrize("milestone", [True, False], ids=["milestone-closure", "leaf-stamp"])
+def test_approval_reconciles_a_lost_push_acknowledgement(
+    tmp_path: Path, monkeypatch, capsys, milestone: bool, destination_readable: bool,
+) -> None:
+    import json
+
+    from specy_road import cli
+    from specy_road.orchestration.records import decision_publication
+    from specy_road.orchestration.records.decisions import committed_decisions
+    from tests.support.extracted.milestone_full_review import POLICY_OFF
+    from tests.support.milestone import make_milestone_repo
+    from tests.support.review import make_review_repo
+
+    if milestone:
+        repo = make_milestone_repo(tmp_path, orchestration=POLICY_OFF)
+        nid = "M2"
+    else:
+        repo = make_review_repo(tmp_path)
+        nid = "M1.1"
+        (repo / "work").mkdir(exist_ok=True)
+        (repo / "work" / f"implementation-summary-{nid}.md").write_text("## Summary\nCompleted work.\n")
+    remote = tmp_path / "origin.git"
+    git(tmp_path, "clone", "-q", "--bare", str(repo), str(remote))
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/dev")
+    git(repo, "remote", "add", "origin", str(remote))
+    git(repo, "fetch", "-q", "origin")
+    git(repo, "remote", "set-head", "origin", "dev")
+    tip = git(repo, "rev-parse", "dev")
+    leaf_head = git(repo, "rev-parse", "HEAD")
+    cli.run(["review", "status", nid, "--json", "--repo-root", str(repo)])
+    group, = json.loads(capsys.readouterr().out)["groups"]
+    real_git = decision_publication.git_code
+    pushed = False
+
+    def uncertain_transport(args, cwd):
+        nonlocal pushed
+        if pushed and args[0] == "fetch" and not destination_readable:
+            return 1, "destination unavailable"
+        code, message = real_git(args, cwd)
+        if args[0] == "push" and code == 0:
+            pushed = True
+            return 1, "lost acknowledgement"
+        return code, message
+
+    monkeypatch.setattr(decision_publication, "git_code", uncertain_transport)
+    argv = [*group["argv"][1:], "--quote", "I approve the displayed change", "--session", "conversation"]
+    code = cli.run(argv)
+    output = capsys.readouterr()
+    text = output.out + output.err
+    published = git(remote, "rev-parse", "dev")
+    assert git(remote, "rev-parse", "dev^") == tip
+    assert published in text and group["request_digest"] in text
+    entry, = committed_decisions(repo, published)["entries"]
+    assert entry["node"] == nid and entry["approval"]["request_digest"] == group["request_digest"]
+    if milestone:
+        rows = json.loads(git(remote, "show", "dev:roadmap/phases/M2.json"))["nodes"]
+        assert next(n for n in rows if n["id"] == nid)["status"] == "Complete"
+        assert {"roadmap.md", "roadmap-context.md"} <= set(git(remote, "diff", "--name-only", tip, published).splitlines())
+    else:
+        assert (git(repo, "rev-parse", "HEAD") != leaf_head) == destination_readable
+    assert code == (0 if destination_readable else 1)
+    if destination_readable:
+        assert entry["id"] in text and "publication unknown" not in text
+    else:
+        assert "publication unknown" in text and "review status" in text
