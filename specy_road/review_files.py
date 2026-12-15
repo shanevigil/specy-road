@@ -67,6 +67,8 @@ class ReviewFile:
     errors: list[str] = field(default_factory=list)
     on_disk: Path | None = None   # the file itself, when its name differs from ``path`` only in case
 
+    stale_reason: str | None = None   # evaluation result, separate from signed front matter
+
     @property
     def verdict(self) -> str | None:
         """The displayed verdict, including for records whose signed spelling is historical."""
@@ -318,6 +320,8 @@ def load_review(path: Path, acceptance_ids: list[str] | None = None, *, filing_n
     if filing_notes:
         data.pop("human_filed", None)
         data.pop("filed_by_hand", None)
+        data.pop("sibling_checkout", None)
+        data.pop("sibling_heads", None)
     if not errs:
         errs = _schema_errors(data, "review-record.schema.json", path)
     if not errs:

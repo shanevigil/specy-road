@@ -275,7 +275,7 @@ def _file(repo_root: Path, node_id: str, model: str, reviews: Path, h: _Harness,
     return file_review(repo_root, node_id, model, reviews, answer=Rerun("") if attempt.get("capacity") else
                        final_answer(h.adapter, _span_text(before.owned, h.log, attempt), answer),
         before=before, after=snapshot(cwd, reviews, model, before).with_symlinks(h.replaced), ref=ref,
-        launch_mode=h.launch_mode, sign_key=sign_key, model_check=model_check)
+        launch_mode=h.launch_mode, sign_key=sign_key, model_check=model_check, cwd=cwd)
 
 
 def _answer_failure(filed: Outcome | None) -> tuple[str, str] | None:
