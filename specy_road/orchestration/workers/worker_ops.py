@@ -22,6 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from specy_road import safe_write
 from specy_road.brief_generation import index, render_brief
 from specy_road.bundled_scripts.role_prompt import build_prompt
 from specy_road.orchestration.records.chore_records import (
@@ -63,7 +64,8 @@ from specy_road.orchestration.workers.worker_runner import spawn
 from specy_road.orchestration.workers.worker_runner_ready import READY_ONLY_PROMPT
 from specy_road.orchestration.workers.worker_sessions import check_session_id
 from specy_road.orchestration.workers.worker_state import (
-    FLAG_NEEDS_PERSON, FLAG_ORPHAN, FLAG_STALLED, FLAG_UNDELIVERED, WorkerError, WorkerRecord,
+    FLAG_NEEDS_PERSON, FLAG_ORPHAN, FLAG_STALLED, FLAG_UNDELIVERED, WORKERS_DIRNAME,
+    WorkerError, WorkerRecord,
     active_for_node, add_flag, append_event, clear_flag, create_record, events_since, list_records,
     load_record, mutate, require_writer, set_state, status_entries, take_checkpoint, workers_dir,
     workers_lock,
@@ -75,7 +77,7 @@ from specy_road.review_files import reviews_dir, reviews_root
 from specy_road.review_target import ReviewTargetError, resolve_target
 from specy_road.reviewer_auth import claude_worker_refusal
 from specy_road.orchestration.role_prompt_rework import (
-    CLASS_AUDIT_LINES, _review_lines, blocking_reviews, check_rework_target,
+    CLASS_AUDIT_LINES, _review_lines, blocking_reviews, check_rework_target, coordinator_note_lines,
 )
 from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import REPO_ROOT_ENV, project_prefix
@@ -362,7 +364,7 @@ def _existing_unless_rework(repo_root: Path, node_id: str, *, foreign: list[str]
 
 def delegate(repo_root: Path, node_id: str, model: str | None, *, harness: str | None = None,
              worktree: Path | None = None, offline: bool = False,
-             rework: bool = False) -> tuple[WorkerRecord, bool]:
+             rework: bool = False, note: str | None = None) -> tuple[WorkerRecord, bool]:
     """``(record, created)``: an active worker on the leaf is returned, not duplicated.
 
     The existing-worker check, the cap and the launch happen under the workers lock, so two
@@ -392,11 +394,7 @@ def delegate(repo_root: Path, node_id: str, model: str | None, *, harness: str |
     t = chore_target(repo_root, chore) if chore else _target(repo_root, node_id)
     # before --rework or a launch writes state
     _launch_checks(repo_root, entry, harness, t.node, model)
-    text, _prof, err = (chore_prompt(chore, "executor", model, repo_root), None,
-                        None) if chore else \
-        build_prompt(repo_root, node_id, role="executor", model=model)
-    if err:
-        raise WorkerError(err)
+    text = _first_turn_text(repo_root, node_id, model, chore, note)
     with workers_lock(repo_root):
         existing = _existing_after_rework(repo_root, node_id, foreign=foreign, rework=rework,
                                           offline=offline)
@@ -405,6 +403,39 @@ def delegate(repo_root: Path, node_id: str, model: str | None, *, harness: str |
         return _launch_locked(repo_root, node_id, model, harness, entry, t, text,
                               worktree or (Path(chore["worktree"]) if chore else None),
                               offline), True
+
+
+def _first_turn_text(root: Path, node_id: str, model: str, chore: dict | None,
+                     note: str | None) -> str:
+    """Compose the first turn from this launch's inputs, before replacing a completed worker."""
+    if chore:
+        parts = [chore_prompt(chore, "executor", model, root), *coordinator_note_lines(note)]
+        return "\n".join(parts)
+    text, _profile, err = build_prompt(root, node_id, role="executor", model=model, note=note)
+    if err:
+        raise WorkerError(err)
+    return text
+
+
+def _executor_artifact(node_id: str, model: str, digest: str | None = None) -> Path:
+    """The invoking project's conventional prompt, or the worker's content-addressed launch copy."""
+    if digest:
+        return Path("work", WORKERS_DIRNAME, "launch-inputs", f"{digest}.md")
+    return Path("work") / f"prompt-{node_id}-executor-{model}.md"
+
+
+def delegate_input(repo_root: Path, rec: WorkerRecord) -> dict:
+    """Describe the recorded launch, including older launches written in the invoking checkout."""
+    work = Path(rec.worktree) / project_prefix(repo_root)
+    prompt = work / _executor_artifact(rec.node_id, rec.model, rec.contract_hash)
+    if not prompt.is_file():
+        prompt = repo_root / _executor_artifact(rec.node_id, rec.model)
+    result = {"prompt_path": str(prompt) if rec.contract_hash else None,
+              "contract_hash": rec.contract_hash}
+    pickup = work / "work" / f"prompt-{rec.node_id}.md"
+    if rec.contract_hash and pickup.is_file():
+        result["pickup_path"] = str(pickup)
+    return result
 
 
 def _launch_locked(repo_root: Path, node_id: str, model: str, harness: str, entry: dict[str, Any],
@@ -452,9 +483,11 @@ def _launch_locked(repo_root: Path, node_id: str, model: str, harness: str, entr
         raise WorkerError(f"{wt} has uncommitted changes the worker could overwrite: "
                           f"{', '.join(dirty)}; commit or stash them, then delegate again")
     # written only once the tree is clean
-    prompt = repo_root / "work" / f"prompt-{node_id}-executor-{model}.md"
-    prompt.parent.mkdir(parents=True, exist_ok=True)
-    prompt.write_text(text, encoding="utf-8", newline="")
+    data = text.encode("utf-8")
+    digest = hashlib.sha256(data).hexdigest()
+    prompt = safe_write.write(wt, Path(prefix) / _executor_artifact(node_id, model, digest), data)
+    # Existing callers read the conventional copy in the invoking project.
+    safe_write.write(repo_root, _executor_artifact(node_id, model), data)
     if not t.node.get("chore"):   # a chore's task is in its prompt; it has no brief
         _brief_into(wt, repo_root, node_id, t)
     cli, api_id, mode, effort = _cli_for(repo_root, entry, harness)
@@ -467,7 +500,7 @@ def _launch_locked(repo_root: Path, node_id: str, model: str, harness: str, entr
                                                     harness_bin=entry.get("harness_bin"),
                                                     **launch_options(entry, harness)), wt / prefix)
     rec = create_record(repo_root, node_id, harness, model, wt, branch=branch,
-                        contract_hash=hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                        contract_hash=digest,
                         billing_route=entry.get("billing_route"))
     try:
         # before the harness: another checkout may hold the slot

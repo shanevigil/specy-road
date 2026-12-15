@@ -286,12 +286,13 @@ def _leaf_check(node_id: str, model: str, entry: dict, node: dict, executor: boo
 
 
 def _role_lines(root: Path, node_id: str, role: str, model: str, entry: dict, t, prof: Profile | None, loop,
-                zones: list[str], context_feedback: bool, review: tuple) -> tuple[list[str], str | None, str | None]:
+                zones: list[str], context_feedback: bool, review: tuple,
+                note: str | None) -> tuple[list[str], str | None, str | None]:
     """``(lines, packet, error)``: the role's own preamble; ``review`` is ``(ref, read_back, config)``."""
     if role == "executor":
         lines = executor_preamble(node_id, model, zones, entry.get("subagent_family_lock"),
                                   reviews_dir(root, node_id), project_prefix(root))
-        lines += FILE_LIMIT_LINES + rework_lines(root, node_id, t)
+        lines += FILE_LIMIT_LINES + rework_lines(root, node_id, t, note)
         lines += [SUBAGENT_LINE, ""] if has_subagents(prof) else []
         return lines + (CONTEXT_FEEDBACK_LINES if context_feedback else []), None, None
     if role == "reviewer":
@@ -304,7 +305,7 @@ def _role_lines(root: Path, node_id: str, role: str, model: str, entry: dict, t,
 
 def build_prompt(root: Path, node_id: str, *, role: str, model: str,
                  ref: str | None = None, context_feedback: bool = False, read_back: bool = True,
-                 force_reason: str | None = None) -> tuple[str, Profile | None, str | None]:
+                 force_reason: str | None = None, note: str | None = None) -> tuple[str, Profile | None, str | None]:
     """``(text, profile, error)``; ``ref`` names the branch or commit under review, as ``review packet --ref``;
     ``context_feedback`` adds the pilot's three-line block to an executor prompt; ``read_back``: :func:`reviewer_lines`;
     ``force_reason`` starts an ``rca`` prompt although the loop is not escalated (:func:`review_rca.rca_trigger`)."""
@@ -328,7 +329,7 @@ def build_prompt(root: Path, node_id: str, *, role: str, model: str,
         lines += precondition(role, node_id, t, reviews_dir(root, node_id) / PACKET_NAME, project_prefix(root),
                               forced=role == "rca" and loop.escalation.rule == "forced")
     body, packet, err = (None, None, err) if err else _role_lines(root, node_id, role, model, entry, t, prof, loop,
-                                                                   zones, context_feedback, (ref, read_back, config))
+                                                                   zones, context_feedback, (ref, read_back, config), note)
     if err:
         return "", prof, err
     lines += body + profile_lines(prof, role, zones)

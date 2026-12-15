@@ -15,7 +15,7 @@ from typing import Any
 
 from specy_road.cli_args import add_json_arg, add_model_arg
 from specy_road.orchestration import worker_ops as ops
-from specy_road.orchestration import rework_check
+from specy_road.bundled_scripts.worker_cli_delegate import add_delegate_parser, run_delegate
 from specy_road.orchestration import (_line, _row, timeline, timeline_lines, usage,
                                      usage_json_payload, usage_lines)
 from specy_road.orchestration import add_sync_parser, cmd_sync as _cmd_sync
@@ -195,38 +195,7 @@ def _with_op(
 
 
 def cmd_delegate(ns: argparse.Namespace) -> int:
-    root = resolve_repo_root(ns)
-    state: dict[str, Any] = {}
-
-    def go():
-        # before delegate, which would return an active worker rather than replace it
-        if ns.rework:
-            rework_check(root, ns.node_id)
-        rec, created = ops.delegate(root, ns.node_id, ns.model, harness=ns.harness,
-                                    worktree=Path(ns.worktree) if ns.worktree else None,
-                                    offline=ns.offline,
-                                    rework=ns.rework)
-        state.update(worker_id=rec.worker_id, created=created, state=rec.state,
-                     worktree=rec.worktree,
-                     harness=rec.harness, model=rec.model, pid=rec.pid)
-        if created and rec.harness == "codex":
-            state["warning"] = (
-                "The default Codex profile does not inherit the operator's project trust. "
-                "You cannot rely on project-local hooks. After the turn, see post_run_check "
-                f"in `specy-road worker events {rec.worker_id} --json`."
-            )
-        return dict(state)
-
-    rc = _with_op(ns, root, "delegate", go)
-    if rc is not None:
-        return rc
-    verb = "delegated" if state["created"] else "already active"
-    lines = [f"{state['worker_id']}: {verb} — {ns.node_id} on "
-             f"{state['harness']}/{state['model']} in {state['worktree']}",
-             "Poll with `specy-road worker sync`."]
-    if "warning" in state:
-        lines.append(state["warning"])
-    return _emit(ns, state, lines)
+    return run_delegate(ns, _mutate)
 
 
 def _with_stalls(
@@ -578,20 +547,7 @@ def build_parser() -> argparse.ArgumentParser:
     w = sub.add_parser("worker", help="Workers: leaves implemented by sessions on vendor harnesses")
     ws = w.add_subparsers(dest="worker_cmd", required=True)
 
-    sp = ws.add_parser("delegate", help="Launch a worker for a claimed leaf and return at once")
-    sp.add_argument("node_id", help="A claimed leaf, or a chore slug (`specy-road chore start`)")
-    add_model_arg(sp, help="Roster id (executor role); a chore's default is its own --model")
-    sp.add_argument("--harness", choices=HARNESSES, help="Override the roster entry's harness")
-    sp.add_argument("--worktree",
-                    help="Run in this checkout (default: this one if it has the claim's branch, "
-                         "else a linked worktree)")
-    _offline_arg(sp)
-    sp.add_argument("--rework", action="store_true",
-                    help="Take over after blocking reviews or a terminated or failed worker")
-    add_json_arg(sp)
-    sp.add_argument("--op-id", metavar="ID")
-    add_repo_root_arg(sp)
-    sp.set_defaults(func=cmd_delegate)
+    add_delegate_parser(ws, cmd_delegate, _offline_arg)
 
     sp = ws.add_parser("list", help="Active workers (--all includes finished)")
     sp.add_argument("--all", action="store_true")
