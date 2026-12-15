@@ -197,6 +197,12 @@ def test_approval_through_mark_implementation_reviewed_releases_the_rollup(tmp_p
     tip = git(root, "rev-parse", "dev")
     argv = [*command, "--repo-root", str(root)]
     assert cli.run(argv) == 1   # an unmet gate creates no record
+    refusal = capsys.readouterr().err
+    if command[0] == "finish-this-task":
+        assert "--delegated-close closes a milestone only after its full review gate is met" in refusal
+        assert "--delegated-mark-for-closure" not in refusal
+    else:
+        assert "--yes only stamps" in refusal
     assert _statuses(root)["M2"] == "Not Started"
     _review(root)
     assert cli.run(argv) == 0

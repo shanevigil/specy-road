@@ -272,6 +272,11 @@ def test_review_disabled_delegated_mark_keeps_legacy_noop(tmp_path: Path, capsys
         captured = capsys.readouterr()
         assert "nothing to do" in captured.err
         assert "gate met under the review policy; no person approved" not in captured.out
+    root = ["--repo-root", str(repo)]
+    assert cli.run(["mark-implementation-reviewed", "M1.1", "--yes", *root]) == 0
+    assert "nothing to do" in capsys.readouterr().err
+    assert cli.run(["finish-this-task", "--delegated-close", "M1.1", *root]) == 1
+    assert "finish-this-task --delegated-mark-for-closure" in capsys.readouterr().err
     assert git(repo, "rev-parse", "HEAD") == tip and _review_state(repo) == "pending"
 
 
@@ -311,10 +316,23 @@ def test_operator_settles_the_missing_second_family(tmp_path: Path, monkeypatch)
     assert _review_state(repo) == "approved"
 
 
+def _assert_finish_handoff(err: str) -> None:
+    status = err.index("specy-road review status M1.1")
+    earned = err.index("specy-road finish-this-task --delegated-mark-for-closure")
+    personal = err.index("specy-road approve-implementation M1.1`")
+    chat = err.index('specy-road approve-implementation M1.1 --expect <digest> --quote "<their words>" --session <locator>')
+    assert status < earned < personal < chat
+    assert "The leaf's executor does not." in err
+
+
 def test_finish_reevaluates_a_legacy_stamp(tmp_path: Path, capsys) -> None:
     from specy_road.bundled_scripts import finish_task
 
     repo = _repo(tmp_path)
+    assert cli.run(["finish-this-task", "--repo-root", str(repo)]) == 1
+    ordinary = capsys.readouterr().err
+    assert "implementation review is required before finish-this-task" in ordinary
+    _assert_finish_handoff(ordinary)
     before = git(repo, "rev-parse", "HEAD")
     record = review_path(repo, NODE["id"], "human")
     record.parent.mkdir(parents=True)
@@ -325,7 +343,9 @@ def test_finish_reevaluates_a_legacy_stamp(tmp_path: Path, capsys) -> None:
     git(repo, "commit", "-qm", "chore(rm-thing): mark implementation reviewed")
     with pytest.raises(SystemExit) as error:
         finish_task.main(["--repo-root", str(repo)])
-    assert error.value.code == 1 and "have 0" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert error.value.code == 1 and "have 0" in err
+    _assert_finish_handoff(err)
     assert git(repo, "rev-parse", "HEAD^") == before and record.is_file()
 
 

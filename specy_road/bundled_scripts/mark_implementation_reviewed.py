@@ -334,7 +334,9 @@ def _refuse_unmet(args: argparse.Namespace, node: dict, gate: GateResult, block_
         "--verdict pass|block --file <notes.md>",
         file=sys.stderr,
     )
-    if args.yes:
+    if args.operation == "delegated" and args.node_id:
+        print("  --delegated-close closes a milestone only after its full review gate is met.", file=sys.stderr)
+    elif args.yes:
         switch = "--yes" if args.operation == OLD_MARK else "--delegated-mark-for-closure"
         print(f"  {switch} only stamps a gate satisfied by agent reviews or a published decision.", file=sys.stderr)
     if block_branch:
@@ -436,6 +438,8 @@ def _close_milestone(root: Path, args: argparse.Namespace, node_id: str) -> None
     """Pass the milestone's gate at the integration tip, then commit its Complete status."""
     from specy_road.roadmap_load import compute_rollup_status, load_roadmap
 
+    if args.operation == OLD_MARK:
+        _require_enabled_gate(root)  # legacy no-op precedes even target resolution
     nodes = load_roadmap(root)["nodes"]
     node = next((n for n in nodes if n.get("id") == node_id), None)
     if node is None:
@@ -448,6 +452,8 @@ def _close_milestone(root: Path, args: argparse.Namespace, node_id: str) -> None
         print(f"error: {node_id} is not a milestone (no leaf children); a leaf is marked reviewed from its "
               "feature branch, without a node id.", file=sys.stderr)
         raise SystemExit(1)
+    if args.operation == "delegated":
+        _require_enabled_gate(root)
     leaf_rollup = compute_rollup_status(nodes).get(node_id)
     if leaf_rollup != "Complete":
         print(f"error: {node_id} still has unfinished leaves ({leaf_rollup}); its full review "
@@ -594,12 +600,8 @@ def dispatch_finish_review(args: argparse.Namespace, argv: list[str]) -> bool:
     return True
 
 
-def _run_mark(args: argparse.Namespace) -> None:
-    root = resolve_repo_root(args)
-    if args.recorded_batch is not None:
-        _stamp_recorded_batch(root, args)
-        return
-
+def _require_enabled_gate(root: Path) -> None:
+    """Report the disabled-gate no-op before performing a review operation."""
     if not review_required(root):
         print(
             "require_implementation_review_before_finish is not enabled in roadmap/git-workflow.yaml, "
@@ -612,12 +614,20 @@ def _run_mark(args: argparse.Namespace) -> None:
         )
         raise SystemExit(0)
 
+
+def _run_mark(args: argparse.Namespace) -> None:
+    root = resolve_repo_root(args)
+    if args.recorded_batch is not None:
+        _stamp_recorded_batch(root, args)
+        return
+
     if args.node_id:
         _close_milestone(root, args, args.node_id)
         if args.operation == "delegated":
             print(DELEGATED_SUCCESS)
         return
 
+    _require_enabled_gate(root)
     branch = current_branch(root)
     if not branch.startswith("feature/rm-"):
         print(
