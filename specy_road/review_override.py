@@ -878,11 +878,37 @@ def require_outstanding_offers(members) -> None:
             raise ValueError(f"{nid}: " + "; ".join(as_if_decided(member[2]).problems() or ["no outstanding approval offer"]))
 
 
+def milestone_card_lines(root: Path, item: dict) -> list[str]:
+    """Describe the combined change, evidence, authorized closures and confirmation."""
+    from specy_road.git_subprocess import git_text
+
+    from specy_road.review_target import AGENT_GATE_AUTHORITY
+
+    material, effect = item["material"], item["effect"]
+    base, tip = material["base"], effect["candidate"]
+    kind = effect["disposition"]
+    state = {"disabled": "full review disabled", "signoff": "Gate already met. Your sign-off will be recorded.",
+             "settlement": "Full review requires a settlement."}[kind]
+    lines = [f"Context: {material['node']} {material['title']}", state, f"Sources: {base} to {tip}",
+             "Covered leaves: " + ", ".join(f"{r['node']} {r['status']} ({r['tier']})" for r in material["descendants"]),
+             "What changed: " + (git_text(["diff", "--stat", base, tip, "--"], root) or "No changes"),
+             f"Passing reviews: {effect['have']}/{effect['need']}.",
+             "Review evidence: " + (", ".join(e["path"] for e in material["evidence"]) or "none")]
+    if kind == "signoff":
+        lines.append(AGENT_GATE_AUTHORITY)
+    lines.extend(f"{b['reviewer']} @ {b['commit']}: {', '.join(b['findings'])}" for b in effect["blocks"])
+    if effect["shortfall"]:
+        lines.append(f"Settle unsigned review shortfall: {effect['shortfall']}")
+    lines.append("Effect: record your decision and author Complete for " + ", ".join(effect["closures"]))
+    answer = ("accept followed by your words" if material["words_required"] else "accept") if kind == "settlement" else "y"
+    lines.append(f"Confirm with {answer}, or q to cancel.")
+    return lines
+
+
 def outcome_group(root, members, disposition, *, status=False):
     """Express the selected compatible leaves in canonical key order, including singletons."""
     import shlex
     from specy_road.operator_decision import canonical_digest
-    from specy_road.milestone_review_hold import milestone_card_lines
     from specy_road.review_target import AGENT_GATE_AUTHORITY
 
     items = sorted((a["request"]["items"][0] for a, _, _ in members), key=lambda i: i["item_key"])
