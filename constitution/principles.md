@@ -12,6 +12,12 @@ What specy-road guarantees to every project that installs it.
 7. **The agent advises, the human decides** — people decide whether to accept a leaf. The gate evaluates agent evidence and published decisions before stamping the registry. Brainstorm decisions, review policy, triage and version numbers are human-owned.
 8. **Launch the harness, add the roadmap layer** — specy-road launches the team's agent CLIs as workers and adds roadmap-specific prompts, records, guards and supervision on top of each harness's own tools, skills and review commands; the roster names which harness and model fill each role, and model profiles are data the team chooses from.
 
+## Aim
+
+What specy-road works toward without promising it.
+
+10. **Near-zero overhead** — a team that adopts specy-road should ship almost as fast as it would by running its own coding agents with no coordination layer. Planners, independent reviewers and human decisions add time by design, so that speed is an aspiration, not a guarantee. Every step the toolkit adds has to earn its time. Work that repeats without new information counts as a defect to remove: re-reviewing an unchanged diff, waiting in series where runs could overlap, or a refusal a script cannot tell apart from a failure. Feedback from adopting projects and research on process cost set the priorities.
+
 ## Engineering rules for this repository
 
 1. **Consumer-first CLI** — `pip install specy-road` and `init project` must work without cloning this repo.
