@@ -213,7 +213,8 @@ def _review_record_validate(ns: Any, root: Path, t: Any, gate: Any, entry: dict,
     if "reviewer" not in (entry.get("roles") or []) and not substitute_for(config, ns.node_id, ns.model):
         return trace.refuse(f"{ns.model!r} has no reviewer role and no active substitution covers {ns.node_id}", fail)
     if why := rerun_problem(config["policy"], rec["data"]):
-        return trace.refuse(f"{ns.file}: does not count — {why}; list what you re-ran in commands_rerun", fail)
+        return trace.refuse(f"{ns.file}: does not count — {why}; supply an executed command_evidence entry "
+                            "with its command and integer exit_code", fail)
     if why := _notes_body_problem(root, ns.node_id, ns.model, gate.commit, rec["body"]):
         return trace.refuse(why, fail)
     return rec

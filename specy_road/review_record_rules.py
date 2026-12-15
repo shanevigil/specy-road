@@ -21,6 +21,7 @@ from typing import Any
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.integrity_removals import REQUIRED_HEADING, missing_removal_entries, target_unplanned_removals
 from specy_road.operator_decision import ReviewContract, compare_contract
+from specy_road.review_command_evidence import filing_evidence_problem
 from specy_road.review_policy_pin import policy_source
 from specy_road.review_files import canonical_verdict, load_review
 from specy_road.review_target import ReviewTarget, full_sha, milestone_open_problem, same_commit
@@ -31,11 +32,10 @@ PROBE_RULES_LINES = [
     "",
     "1. Run the tests that import each changed module, not only the executor's selection or the READY's "
     "verifiers (search the tests directory for the module's import name). If the sandbox prevents a test from "
-    "running, name the command and its error as not run in the notes; on a passing review, include the existing "
-    f"'{NOT_A_DEFECT} <reason>' explanation. Do not put the command in `commands_rerun`; the absence of that run "
-    "alone is no block.",
+    "running, record the command and refusal reason as attempted in `command_evidence`. "
+    "The absence of that run alone is no block.",
     "2. For each changed public function, try at least one input that the diff's tests do not use, and report "
-    "it, with what it returned, under `commands_rerun`.",
+    "the command and integer exit code as executed in `command_evidence`.",
     "3. Fail an acceptance item whose observed behaviour differs from its text, even when the difference looks "
     "minor; do not read a loose criterion in the leaf's favour.",
     "4. List every defect your notes or findings describe under `required_changes` (and block), or explain on "
@@ -62,7 +62,7 @@ NOTES_RULES_LINES = [
     "yet, plus), is checked on its own: give each observation its own line and its own reason.",
     "- A comma list (\"no X, Y or Z were added\") is several observations: split it into separate lines, each with "
     "its own reason.",
-    "- Evidence (commands and their results) goes in `commands_rerun`, not in the notes; fewer notes lines mean "
+    "- Record inspections, refused attempts and executed commands in `command_evidence`. Fewer notes lines mean "
     "fewer refusals. Quote code or test output in backticks, a `>` line or fenced code.",
     "",
 ]
@@ -367,7 +367,8 @@ def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[d
         if question is None:
             return None, (f"{ns.file}: invalid {change!r}; use owner-decision A#: <reason> "
                           "for a failed acceptance item on a blocked leaf")
-    why = approve_defect_problem(rec.data, rec.body) or unplanned_removal_problem(root, t, rec.data)
+    why = (filing_evidence_problem(rec.data) or approve_defect_problem(rec.data, rec.body)
+           or unplanned_removal_problem(root, t, rec.data))
     if why:
         return None, f"{ns.file}: {why}"
     return {"data": rec.data, "body": rec.body}, None

@@ -140,11 +140,12 @@ RERUNS_ON = ONE_AI + "policy:\n  reviewer_reruns_required: true\n"
 NO_RERUN = "does not count — passed without re-running a command (policy.reviewer_reruns_required)"
 
 
-def _review(repo: Path, model: str = "opus", rerun: list[str] | None = None, verdict: str = "approve") -> str:
-    text = review_text(git(repo, "rev-parse", "HEAD"), model=model, verdict=verdict)
-    if rerun:
-        text = text.replace("commands_rerun: []", "commands_rerun: " + json.dumps(rerun))
-    return text
+INSPECTION = {"kind": "inspection", "description": "Read the packet"}
+ATTEMPT = {"kind": "attempted", "command": "pytest", "reason": "Shell refused"}
+
+
+def _review(repo: Path, model: str = "opus", verdict: str = "approve", **fields) -> str:
+    return review_text(git(repo, "rev-parse", "HEAD"), model=model, verdict=verdict, **fields)
 
 
 def _gate(repo: Path, text: str, model: str = "opus"):
@@ -162,14 +163,48 @@ def test_reruns_required_rejects_an_approval_without_a_rerun(tmp_path: Path) -> 
     assert f"REVIEW-opus.md: {NO_RERUN}" in gate.problems()
 
 
-def test_reruns_required_counts_an_approval_with_a_rerun(tmp_path: Path) -> None:
+@pytest.mark.parametrize("code", [0, 7])
+def test_reruns_required_counts_an_approval_with_a_rerun(tmp_path: Path, capsys, code: int) -> None:
     repo = make_review_repo(tmp_path, orchestration=RERUNS_ON)
-    assert _gate(repo, _review(repo, rerun=["pytest"])).passed
+    entry = {"kind": "executed", "command": "pytest", "exit_code": code}
+    assert _gate(repo, _review(repo, command_evidence=[entry])).passed
+    assert run("review", "status", "M1.1", "--repo-root", str(repo)) == 0
+    assert f"exit {code}" in capsys.readouterr().out
 
 
-def test_reruns_off_counts_as_before(tmp_path: Path) -> None:
+@pytest.mark.parametrize("entries", [[], [ATTEMPT], [INSPECTION, ATTEMPT]])
+def test_reruns_off_counts_as_before(tmp_path: Path, capsys, entries: list) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
-    assert _gate(repo, _review(repo)).passed
+    notes = tmp_path / "notes.md"
+    notes.write_text(_review(repo, command_evidence=entries))
+    assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "pass",
+               "--file", str(notes), "--repo-root", str(repo)) == 0
+    status = _status(repo, capsys)
+    assert status["policy_met"]
+    counts = status["reviews"][0]["evidence_counts"]
+    assert (counts["inspections"], counts["attempts"], counts["executions"]) == (
+        entries.count(INSPECTION), entries.count(ATTEMPT), 0)
+    assert run("review", "status", "M1.1", "--repo-root", str(repo)) == 0
+    output = capsys.readouterr().out
+    assert f"{entries.count(INSPECTION)} inspection" in output
+    assert f"{entries.count(ATTEMPT)} attempt" in output and "0 executions" in output
+
+
+@pytest.mark.parametrize("fields", [
+    {"exit_code": True}, {"exit_code": "0"}, {"exit_code": 0.0}, {"exit_code": 0.5}, {},
+    {"command": "", "exit_code": 0},
+])
+def test_invalid_execution_cannot_satisfy_the_gate(tmp_path: Path, fields: dict) -> None:
+    repo = make_review_repo(tmp_path, orchestration=RERUNS_ON)
+    entry = {"kind": "executed", "command": "pytest", **fields}
+    assert not _gate(repo, _review(repo, command_evidence=[entry])).passed
+
+    permissive = make_review_repo(tmp_path / "policy-off", orchestration=ONE_AI)
+    notes = tmp_path / "notes.md"
+    notes.write_text(_review(permissive, command_evidence=[entry]))
+    assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "pass",
+               "--file", str(notes), "--repo-root", str(permissive)) == 1
+    assert not (reviews_dir(permissive, "M1.1") / "REVIEW-opus.md").exists()
 
 
 def test_old_human_record_cannot_satisfy_reruns_required(tmp_path: Path) -> None:
@@ -177,16 +212,26 @@ def test_old_human_record_cannot_satisfy_reruns_required(tmp_path: Path) -> None
     assert not _gate(repo, _review(repo, model="human"), model="human").passed
 
 
-def test_review_record_refuses_an_approval_without_a_rerun(tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize("verdict", ["approve", "pass"])
+def test_review_record_refuses_an_approval_without_a_rerun(
+        tmp_path: Path, capsys, verdict: str) -> None:
     repo = make_review_repo(tmp_path, orchestration=RERUNS_ON)
     notes = repo.parent / "notes.md"
-    notes.write_text(_review(repo))
-    assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "approve",
-                "--file", str(notes), "--repo-root", str(repo)) == 1
+    args = ("review", "record", "M1.1", "--model", "opus", "--verdict", verdict,
+            "--file", str(notes), "--repo-root", str(repo))
+    notes.write_text(_review(repo, verdict=verdict))
+    assert run(*args) == 1
     assert "passed without re-running a command" in capsys.readouterr().err
-    notes.write_text(_review(repo, rerun=["pytest"]))
-    assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "approve",
-                "--file", str(notes), "--repo-root", str(repo)) == 0
+    notes.write_text(_review(repo, verdict=verdict, command_evidence=[INSPECTION, ATTEMPT]))
+    assert run(*args) == 1
+    error = capsys.readouterr().err
+    assert "needs a classified execution" in error and "0 executions" in error
+    execution = {"kind": "executed", "command": "pytest", "exit_code": 7}
+    notes.write_text(_review(repo, verdict=verdict, command_evidence=[execution]))
+    assert run(*args) == 0
+    assert _status(repo, capsys)["policy_met"]
+    assert cli.run(["finish-this-task", "--delegated-mark-for-closure",
+                    "--allow-missing-summary", "--repo-root", str(repo)]) == 0
 
 
 def test_validate_checks_the_reruns_key_type() -> None:
@@ -227,8 +272,9 @@ def test_pre_existing_marker_on_approve_clears_verifier_block(
     assert not any("verifier `false`" in p for p in st["problems"])
 
 
-def test_pre_existing_marker_on_block_is_ignored(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+@pytest.mark.parametrize("policy", [ONE_AI, RERUNS_ON])
+def test_pre_existing_marker_on_block_is_ignored(tmp_path: Path, policy: str) -> None:
+    repo = make_review_repo(tmp_path, orchestration=policy)
     _ready(repo, FAILED)
     text = _review_with_preexisting(repo, pre=["false"], verdict="block")
     gate = _gate(repo, text)

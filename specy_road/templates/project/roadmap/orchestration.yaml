@@ -40,8 +40,8 @@ policy:
   # true: a review counts only when signed with the reviewer's key and the
   # roster entry has its public_key (ssh-keygen -Y; see https://github.com/shanevigil/specy-road/blob/main/docs/orchestration.md).
   signed_reviews: false
-  # true: a passing review counts only when its commands_rerun lists a command the
-  # agent reviewer re-ran.
+  # true: a passing review requires reviewer-attested command_evidence with at least
+  # one executed entry containing the command and its integer exit_code.
   reviewer_reruns_required: false
   # Most workers `specy-road worker delegate` keeps running at once.
   max_workers: 2

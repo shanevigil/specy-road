@@ -6,6 +6,13 @@ The reviewer prompt ends with the review output schema: the review-record
 schema without the fields specy-road fills (`family`, `independence`,
 `notes_sha256`, `signature`, `launch_mode`, `harness_model`, `model_mismatch`), plus `notes`, the Markdown notes.
 The ordinary and strict answer schemas both offer `pass` and `block` as verdicts.
+Both accept the same optional `command_evidence` list as direct filing. Status
+reports inspections, attempts and executions separately. Use `kind: inspection`
+with a `description` for material examined, `kind: attempted` with the `command`
+and refusal `reason` when execution was prevented, and `kind: executed` with
+the `command` and integer `exit_code` when it ran. A nonzero exit establishes
+execution. The reviewer decides what the result means for the verdict.
+A review signature covers the classified entries, including each kind and exit code.
 `notes_sha256` is the SHA-256 of the Markdown body below the front matter, line endings
 normalised and trailing whitespace dropped. It does not cover the front matter, `findings`,
 `commands_rerun`, or the file as a whole. `review record` refuses two models' identical

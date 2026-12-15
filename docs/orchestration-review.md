@@ -135,7 +135,7 @@ legacy receipt or malformed pin still produces a gate problem.
 An evaluation of reviewer effectiveness on the 0.3.1 line found that the reviewer who reported a pass had usually seen the issues the second reviewer blocked on, and excused them: it re-ran only the executor's own tests, read loose acceptance text in the leaf's favour, and filed real defects as "advisory" or "non-blocking". So every reviewer prompt (`specy-road prompt --role reviewer`, and `review delegate`) tells the reviewer to:
 
 1. run the tests that import each changed module, not only the executor's selection;
-2. try at least one input per changed public function that the diff's tests do not use, and report it under `commands_rerun`;
+2. try at least one input per changed public function that the diff's tests do not use, and record the command and its integer exit code in `command_evidence`;
 3. fail an acceptance item whose observed behaviour differs from its text, even when the difference looks minor;
 4. list every defect its notes or findings describe under `required_changes`, or explain on that line why it is not one, starting `not a defect because`.
 

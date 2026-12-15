@@ -303,6 +303,11 @@ def test_prompt_channel_cli_runs_a_cursor_reviewer_read_only_and_files_its_answe
     rf.reviews_dir(repo, "M1.1").mkdir(parents=True)
     (rf.reviews_dir(repo, "M1.1") / "PACKET.md").write_text("# Review packet\n")
     answer = review_output(git(repo, "rev-parse", "HEAD"), model="comp")
+    answer["command_evidence"] = [
+        {"kind": "inspection", "description": "Read packet"},
+        {"kind": "attempted", "command": "pytest", "reason": "Shell refused"},
+        {"kind": "executed", "command": "pytest -q", "exit_code": 7},
+    ]
     calls = fake_reviewer_run(monkeypatch, [json.dumps({"type": "result", "subtype": "success",
                                                         "result": json.dumps(answer)})])
     assert run_main(role_prompt, "M1.1", "--model", "comp", "--role", "reviewer", "--channel", "cli", "--run",
@@ -312,7 +317,8 @@ def test_prompt_channel_cli_runs_a_cursor_reviewer_read_only_and_files_its_answe
     prompt = repo / "work" / "prompt-M1.1-reviewer-comp.md"   # M15.9 A1: named on argv, its text in the file
     assert "--force" not in call["cmd"] and call["cmd"][-1] == file_instruction(prompt.resolve())
     assert "**specy-road files your record.**" in prompt.read_text(encoding="utf-8")
-    assert rf.load_review(rf.review_path(repo, "M1.1", "comp"), ["A1", "A2"]).ok
+    record = rf.load_review(rf.review_path(repo, "M1.1", "comp"), ["A1", "A2"])
+    assert record.ok and record.data["command_evidence"] == answer["command_evidence"]
 
 
 # --- custom reviewer commands: captured, write-checked and filed too ------------------------------------------------

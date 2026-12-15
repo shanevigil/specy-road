@@ -72,7 +72,7 @@ substitutions: []
 | `policy.reviewers_required` | Passing reviews needed at the commit under review. Minimum 1. |
 | `policy.reviewers_distinct_families` | Count passing reviews by distinct family, so two sessions of one family count once. |
 | `policy.reviewer_fresh_session` | Records must attest `fresh_session: true`. |
-| `policy.reviewer_reruns_required` | A passing review counts only when `commands_rerun` lists a command the reviewer re-ran. Default `false`. Under unsigned policy this is cooperative attestation. |
+| `policy.reviewer_reruns_required` | When enabled, a passing review requires at least one classified `executed` entry in `command_evidence` with a command and integer exit code. The reviewer attests to execution. Zero and nonzero exits both count. A block remains eligible on its existing terms. Default `false`. |
 | `policy.stall_after_seconds` | A `running` worker with no stdout for this long is flagged `stalled` by `worker sync` and `worker list`, with one `stalled` event per silence ([orchestration-workers.md](orchestration-workers.md#the-model)). Default `600`. |
 | `substitutions[]` | A recorded decision letting `use` review in place of a usual reviewer: `slot`, `use` (must be a roster id; its family comes from the roster), optional `scope` (non-empty list of node ids; omit for all), `decided` (does not count before this date), and an expiry — `expires_when` (prose), `expires` (date after which it stops counting), or both. |
 
@@ -287,7 +287,10 @@ findings:
   regression: []
   boundary: ["src/session.ts changed outside touch zones"]
   test_integrity: ["login.test.ts assertion loosened"]
-commands_rerun: ["npm test -- login"]
+command_evidence:
+  - {kind: inspection, description: "Read the packet diff for the login handler"}
+  - {kind: attempted, command: "npm test", reason: "Sandbox refused the launch"}
+  - {kind: executed, command: "npm test -- login", exit_code: 0}
 verify_pre_existing: ["pytest -q tests/regression.py"]
 required_changes: ["restore the assertion", "revert src/session.ts"]
 fresh_session: true

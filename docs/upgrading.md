@@ -27,6 +27,17 @@ Reverting an evaluator after new evidence exists can therefore reopen a gate
 and prevent marking or finishing. Restore the upgraded evaluator before using
 that checkout for a gate decision.
 
+## Upgrade before filing classified command evidence
+
+Upgrade participants that file, display or evaluate reviews before writing
+`command_evidence` to a shared checkout. Older clients can reject the field or
+apply the old rerun rule. Upgraded clients display historical `commands_rerun`
+strings as legacy reviewer-reported evidence with execution unclassified.
+Keep the original record and its signature intact. With the default
+`policy.reviewer_reruns_required: false`, otherwise eligible records still count.
+With strict reruns enabled, a historical passing review needs a fresh review at
+the same commit with an executed command and its integer exit code.
+
 ## Recover implementation summaries after rc6
 
 With omitted or explicit `implementation_summary: commit`, rc6 could hide both

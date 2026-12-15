@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 
+from specy_road.review_command_evidence import describe_evidence, evidence_fields
 from specy_road.review_record_rules import criterion_disputes, review_status_problem_lines
 from specy_road.bundled_scripts.finish_task import undecided_human_items
 from specy_road.cli_args import add_json_arg, add_model_arg, add_ref_arg
@@ -260,7 +261,7 @@ def _node_status(root: Path, node_id: str, rs: ReviewState) -> dict[str, Any]:
             {"file": c.review.path.name, "model": c.model, "family": c.family,
              "verdict": c.verdict, "counted": True, "signed": bool(c.review.data.get("signature")),
              "launch_mode": c.review.data.get("launch_mode"),
-             "commands_rerun": list(c.review.data.get("commands_rerun") or [])}
+             **evidence_fields(c.review.data)}
             for c in gate.approvals + gate.blocks
         ],
         "review_rounds": round_span(root, node_id, gate.config), "findings_trend": loop.findings_trend(),
@@ -286,8 +287,7 @@ def _render(st: dict[str, Any]) -> list[str]:
         mark = "ok" if not r["errors"] else "INVALID: " + "; ".join(r["errors"])
         lines.append(f"  {r['file']} ({mark})")
     for r in st["reviews"]:
-        rerun = r.get("commands_rerun") or []
-        extra = f"; reviewer re-ran {', '.join(rerun)!r}" if rerun else ""
+        extra = f"; {describe_evidence(r)}"
         mode = f", launch mode {r['launch_mode']}" if r.get("launch_mode") else ""
         at = "" if r["counted"] else f" at {str(r.get('commit') or '?')[:12]}, not evaluated"
         lines.append(f"  {r['file']}: {r['verdict']} by {r['model']} ({r['family']}){at}"
@@ -358,7 +358,8 @@ def _unclaimed(root: Path, nid: str) -> dict[str, Any]:
         "reviews": [
             {"file": r.path.name, "model": r.data["model"], "family": r.data.get("family"),
              "verdict": r.verdict, "counted": False, "signed": bool(r.data.get("signature")),
-             "launch_mode": r.data.get("launch_mode"), "commit": r.data.get("commit")}
+             "launch_mode": r.data.get("launch_mode"), "commit": r.data.get("commit"),
+             **evidence_fields(r.data)}
             for r in reviews if r.ok
         ],
         "review_rounds": round_span(root, nid, pinned_config(root)[0]),
