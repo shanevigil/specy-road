@@ -19,6 +19,7 @@ from jsonschema import Draft202012Validator
 from tests.support.review import NODE, commit_file, make_review_repo, review_text, git
 from tests.support.extracted.review_cli import ready
 from tests.support.same.run_651387813ee4 import run
+from specy_road import cli
 from tests.support.extracted.review_rca import ROSTER, block_round, status
 
 from specy_road.review_files import reviews_dir
@@ -96,7 +97,7 @@ def test_budget_spent_names_the_rca_then_the_defer_command(tmp_path: Path, capsy
     rca = write_rca(repo, record(2, [item_fn(git(repo, "rev-parse", "HEAD"))]))
     st = status(repo, capsys)[1]
     assert st["state"] == "fix_round_budget_spent" and not any("RCA" in p for p in st["problems"])
-    assert st["fix_round_budget"]["next"] == f"specy-road review defer M1.1 --rca {rca}"
+    assert st["fix_round_budget"]["next"] == f"specy-road decisions accept-deferral M1.1 --rca {rca}"
 
 
 @pytest.mark.parametrize("agent, said", [
@@ -134,14 +135,14 @@ def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(tmp
     assert run("review", "status", "M1.1", "--json", "--repo-root", str(repo)) == 1
     groups = json.loads(capsys.readouterr().out)["groups"]
     offered, = [g for g in groups if g["request"]["items"][0]["action"] == "defer-findings"]
-    assert run(*offered["argv"][1:]) == 0
+    assert cli.run(offered["argv"][1:]) == 0
     published = git(repo, "rev-parse", "dev")
     graph = json.loads(git(repo, "show", "dev:roadmap/phases/M1.json"))
     new = next(n for n in graph["nodes"] if n["id"] != "M1.1")
     shown = capsys.readouterr().out
     assert new.get("parent_id") == NODE["parent_id"] and new["id"] in shown
     assert all(label in shown for label in ("Context:", "What changed:", "Reason:", "Effect:", "Alternative:"))
-    command, = [line for line in shown.splitlines() if line.startswith("specy-road review defer ")]
+    command, = [line for line in shown.splitlines() if line.startswith("specy-road decisions accept-deferral ")]
     assert (new["title"], new["acceptance"], new["status"]) == (
         "Handle CRLF input", ["CRLF input parses like LF"], "Not Started")
     paths = git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", published).splitlines()
@@ -150,7 +151,7 @@ def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(tmp
     entry = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"][0]
     assert (entry["kind"], entry["node"], entry["status"]) == ("decision", "M1.1", "closed")
     assert (entry["channel"], entry["decided_by"]) == ("terminal", "operator")
-    assert shlex.split(command) == ["specy-road", "review", "defer", "M1.1", "--rca", rca.name,
+    assert shlex.split(command) == ["specy-road", "decisions", "accept-deferral", "M1.1", "--rca", rca.name,
                                     "--repo-root", str(repo), "--expect", entry["approval"]["request_digest"]]
     effect = entry["approval"]["effect"]
     finding, = effect["findings"]
@@ -171,7 +172,7 @@ def test_defer_applies_and_resolves_only_that_reviewers_block_at_that_commit(tmp
                                                           "spent_defer_applied_no_executor", "blocked")
     assert b["next"].startswith("specy-road decisions add M1.1") and "RCA-2.md is applied" in b["next_why"]
     assert run("handoff", "status", "M1.1", "--repo-root", str(repo)) == 1
-    assert "review defer" not in capsys.readouterr().out
+    assert "decisions accept-deferral" not in capsys.readouterr().out
     block_round(repo, 3)   # the same reviewer on a later commit
     later = evaluate_gate(repo, NODE, git(repo, "rev-parse", "HEAD"))
     assert [b.model for b in later.blocks] == ["opus"]
@@ -261,7 +262,7 @@ def test_rca_prompt_states_the_deferral_rule_and_shape(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER + BUDGET)
     block_round(repo, 1)
     text, _prof, err = role_prompt.build_prompt(repo, "M1.1", role="rca", model="sol", force_reason="budget")
-    assert err is None and "`defer_findings`" in text and "specy-road review defer M1.1 --rca" in text
+    assert err is None and "`defer_findings`" in text and "specy-road decisions accept-deferral M1.1 --rca" in text
     assert "deferred_findings:" in text and "follow_up_acceptance" in text
     assert "lower-cased, whitespace collapsed" in text and "earlier round marked `pass`" in text
 

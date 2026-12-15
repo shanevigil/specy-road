@@ -28,3 +28,4 @@ options:
                         .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git
                         root, else the current directory).
 --- stderr ---
+warning: `specy-road review operator-decision` is deprecated; use `specy-road approve-implementation`.

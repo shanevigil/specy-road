@@ -11,7 +11,8 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --decision {approve,accept-with-limits}
-                        Disposition for the displayed operator offer
+                        Disposition for the displayed offer; approve-implementation --with-limits
+                        records one quoted limited leaf
   --json                Machine-readable output for polling
   --ref REF             Branch or commit under review (default: the node's registered branch)
   --repo-root DIR       Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in

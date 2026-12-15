@@ -187,3 +187,28 @@ def test_new_form_gives_the_old_files_and_output(
     assert old_err.splitlines()[0] == (f"warning: `specy-road {name}` is deprecated and is removed in the release "
                                        f"after 0.3.1; use `specy-road {DEPRECATION[name]}`.")
     assert new_err.splitlines() == old_err.splitlines()[1:]
+
+
+@pytest.mark.parametrize("already_passing", [False, True])
+def test_explicit_terminal_approval_only_publishes_an_outstanding_leaf(
+    tmp_path: Path, monkeypatch, capsys, already_passing: bool
+) -> None:
+    repo = make_review_repo(tmp_path, orchestration=ROSTER)
+    if already_passing:
+        _approved(repo)
+    git(repo, "checkout", "-q", "dev")
+    tip = git(repo, "rev-parse", "HEAD")
+    candidate = git(repo, "rev-parse", BRANCH)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    replies = iter([] if already_passing else ["accept the displayed change"])
+    monkeypatch.setattr("builtins.input", lambda _: next(replies))
+    code = cli.run(["approve-implementation", NODE, "--repo-root", str(repo)])
+    if already_passing:
+        assert code == 1 and "no outstanding approval offer" in capsys.readouterr().err
+        assert git(repo, "rev-parse", "HEAD") == tip
+    else:
+        assert code == 0 and git(repo, "rev-parse", "HEAD^") == tip
+        assert "the displayed change" in git(repo, "show", "HEAD:roadmap/decisions.yaml")
+        assert "--delegated-mark-for-closure --recorded-batch" in capsys.readouterr().out
+    assert git(repo, "rev-parse", BRANCH) == candidate
+    assert git(repo, "diff", tip, "--", "roadmap/registry.yaml") == ""

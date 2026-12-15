@@ -420,7 +420,7 @@ def test_one_block_has_the_same_digest_for_mark_status_and_pm(tmp_path, monkeypa
     args = ["--allow-missing-summary", "--repo-root", str(project.leaf), "--expect", digest]
     assert exit_fn(mark_implementation_reviewed.main, args) == 0
     command, = (line for line in capsys.readouterr().out.splitlines()
-                if line.startswith("specy-road mark-implementation-reviewed "))
+                if line.startswith("specy-road approve-implementation "))
     words = shlex.split(command)
     assert words[words.index("--expect") + 1] == digest
 

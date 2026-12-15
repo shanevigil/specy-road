@@ -181,13 +181,14 @@ RETIRED = {
     "branches", "refresh-stubs", "refresh-schemas", "refresh-profiles",
     "update", "handoff", "review-packet", "lessons", "start-milestone-session",
     "reconcile-milestone-status", "open-milestone-pr", "scaffold-planning", "author-approach",
-    "archive-node",
+    "archive-node", "mark-implementation-reviewed",
 }
+RENAMED_TOP_LEVEL = {"approve-implementation"}
 NEW_GROUPS = {"milestone", "planning"}
 #: A3's formula on the coordinator's recount (2026-11-07: the bound is the current count minus
 #: this leaf's removals): the names registered before this leaf, not A3's planning-time 68.
 REGISTERED_BEFORE_THIS_LEAF = 74
-CANONICAL_BOUND = REGISTERED_BEFORE_THIS_LEAF + len(NEW_GROUPS) - len(RETIRED)
+CANONICAL_BOUND = REGISTERED_BEFORE_THIS_LEAF + len(NEW_GROUPS) + len(RENAMED_TOP_LEVEL) - len(RETIRED)
 
 
 @pytest.mark.parametrize(
@@ -212,5 +213,6 @@ def test_canonical_command_count_is_at_most_its_bound() -> None:
     canonical = sorted(registered - retired)
     print(f"canonical commands ({len(canonical)}): {' '.join(canonical)}")
     assert retired == RETIRED
-    assert NEW_GROUPS <= registered
+    assert NEW_GROUPS | RENAMED_TOP_LEVEL <= registered
+    assert (len(registered), len(retired), len(canonical)) == (77, 15, 62)
     assert len(canonical) <= CANONICAL_BOUND, canonical

@@ -139,6 +139,7 @@ def test_specy_road_root_help_exits_zero() -> None:
     )
     assert r.returncode == 0
     assert "validate" in r.stdout
+    assert "approve-implementation" in r.stdout and "mark-implementation-reviewed" not in r.stdout
 
 
 def test_specy_road_init_requires_subcommand() -> None:

@@ -272,7 +272,7 @@ def test_round3_every_next_step_runs_or_is_absent(tmp_path: Path, capsys, human)
     assert b["next"].startswith("specy-road decisions add") and "would refuse it" in b["next_why"]
     rca = write_rca(repo, record(2, [item_fn(head)]))   # 3b. an applicable defer RCA
     b = status(repo, capsys)[1]["fix_round_budget"]
-    assert b["next"] == f"specy-road review defer M1.1 --rca {rca}"
+    assert b["next"] == f"specy-road decisions accept-deferral M1.1 --rca {rca}"
     assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 0
     code, st = status(repo, capsys)   # 5. applied, no counted block left: the gate's own state
     assert st["state"] != "fix_round_budget_spent" and st["fix_round_budget"]["next"] is None

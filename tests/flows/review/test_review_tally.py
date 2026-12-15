@@ -12,7 +12,7 @@ from tests.support.review import NODE, make_review_repo, review_text, git
 from tests.support.plan import only_assignment, plan_repo, ROSTER
 
 from specy_road.orchestration import orchestrate_plan as op
-from specy_road.bundled_scripts import mark_implementation_reviewed as mir
+from specy_road import cli
 from specy_road.review_files import reviews_dir, round_span
 from specy_road.review_gate import evaluate_gate
 from specy_road.review_tally import UNREADABLE, leaf_areas, parse_tally, tally_trailers
@@ -31,7 +31,7 @@ def _gate_repo(tmp_path: Path) -> Path:
 
 def _mark_reviewed(repo: Path) -> list[str]:
     """Run the public gate command unattended; the trailer lines of the commit it makes."""
-    mir.main(["--yes", "--repo-root", str(repo)])
+    assert cli.run(["finish-this-task", "--delegated-mark-for-closure", "--repo-root", str(repo)]) == 0
     return git(repo, "log", "-1", "--format=%B").strip().splitlines()[-2:]
 
 
