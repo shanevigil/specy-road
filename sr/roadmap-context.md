@@ -383,6 +383,9 @@ Work behind these is deliberately held back until they clear.
 
 Someone deliberately dropped these. Check why before re-adding one.
 
+- 2026-12-15 `M16.8.73` stopped depending on `M16.8.5 Gate: a 0.3.1 release candidate is published to TestPyPI`
+- 2026-12-15 `M16.8.74` stopped depending on `M16.8.5 Gate: a 0.3.1 release candidate is published to TestPyPI`
+- 2026-12-15 `M16.8.72` stopped depending on `M16.8.5 Gate: a 0.3.1 release candidate is published to TestPyPI`
 - 2026-12-13 `M16.8.63` stopped depending on `M16.8.59 File agent verdicts as pass or block and preserve historical evidence`
 - 2026-12-13 `M16.8.64` stopped depending on `M16.8.59 File agent verdicts as pass or block and preserve historical evidence`
 - 2026-12-13 `M16.8.70` stopped depending on `M16.8.64 Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass`
@@ -405,10 +408,7 @@ Someone deliberately dropped these. Check why before re-adding one.
 - 2026-11-09 `M17.14` stopped depending on `M16.3.7 Fold the PM UI server and roadmap CRUD splits, after the orchestration snapshot is fixed`
 - 2026-11-09 `M16.2.6` stopped depending on `M16.2.5 Library modules imported by the package move out of bundled_scripts`
 - 2026-11-09 `M16.7.5` stopped depending on `086cd41a-9d4b-4377-8ebd-ee563a0d20df` (no longer live)
-- 2026-11-09 `M17.7` stopped depending on `M16.3.7 Fold the PM UI server and roadmap CRUD splits, after the orchestration snapshot is fixed`
-- 2026-11-09 `M16.7.3` stopped depending on `M16.7.2 Tests: apply the dedupe worklist for review gate`
-- 2026-11-09 `M16.7.4` stopped depending on `M16.7.3 Tests: apply the dedupe worklist for worker`
-- _…and 94 earlier — `specy-road history --json`_
+- _…and 97 earlier — `specy-road history --json`_
 
 ## Archived (not in the live roadmap)
 
