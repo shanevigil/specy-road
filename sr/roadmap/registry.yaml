@@ -40,6 +40,7 @@ entries:
     node_id: M16.8.61
     branch: feature/rm-command-names
     touch_zones:
+      - gui/pm-gantt/src/fixtures/grind_status_mock.json
       - specy_road/cli.py
       - specy_road/cli_usage.py
       - specy_road/bundled_scripts/decisions_cli.py

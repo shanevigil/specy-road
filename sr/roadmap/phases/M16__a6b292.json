@@ -206,7 +206,8 @@
         "tests/parity/golden/help/specy-road__approve-implementation.txt",
         "tests/parity/golden/help/specy-road__decisions__apply-rule.txt",
         "tests/parity/golden/help/specy-road__decisions__accept-policy.txt",
-        "tests/parity/golden/help/specy-road__decisions__accept-deferral.txt"
+        "tests/parity/golden/help/specy-road__decisions__accept-deferral.txt",
+        "gui/pm-gantt/src/fixtures/grind_status_mock.json"
       ],
       "type": "task"
     }
