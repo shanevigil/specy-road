@@ -336,6 +336,46 @@
         "specy_road/templates/specyrd/commands/specyrd-review-record.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: With an eligible RCA and its matching follow-up on integration, publish a decision through public `decisions add` and `decisions close --answer` with no terminal. Its summary, why, options, recommendation, recommendation reason, default and answer match the historical writer's text exactly. Both writes succeed. `review status <ID> --json` exits 1 and lists the named reviewer in `reviews` with `verdict: block` and `counted: true` at the reviewed commit. The counted-review assertion must fail at `60aa6b1c` and at the M16.8.71 pickup commit before the reader change, then pass after the fix. Run the same assertion against a separately committed rc6-format fixture for receipts already in adopter repositories.",
+        "A2: Starting with the historical fixture, unattended `decisions accept-deferral` exits 1 and the integration tip stays fixed. A person confirming the displayed offer publishes one typed `defer-findings` receipt and reuses the unique matching follow-up's ID and key. Replay creates no commit. Public status in a second marker-free checkout with the same evidence shows the named block settled. Another reviewer's block at that commit and a later block from the original reviewer still count.",
+        "A3: All three affected `finish-this-task` recovery messages use `--verdict pass`. Cover failed merge landing and new commits needing review in `tests/flows/release/test_prerelease_s2.py`, retaining their existing recovery assertions. For the third message, add one public `finish-this-task` retry in `tests/flows/finish/test_finish_task_commands.py`. Start with bookkeeping committed, advance the feature tip so it conflicts on code with the selected destination, then invoke the retry. Assert exit 1, `--verdict pass`, `--ref` equal to the feature branch, `git merge <destination-commit>` with the exact selected commit, and the exact retry command.",
+        "A4: The existing release-harness test verifies that `.github/workflows/release-publish.yml` omits workflow-wide `pull-requests: write`. The `contents: write` comment identifies GitHub Release creation. Verify this statically."
+      ],
+      "codename": "deferral-needs-person-receipt",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.76",
+      "node_key": "2f82ee4e-dec0-4db3-a379-ebb6a45d4ae0",
+      "parent_id": "M16.8",
+      "planned_test_changes": [
+        "removed-test: tests/flows/review/test_review_defer_rounds.py::test_round2_probe_the_gate_applies_the_correctness_rule_to_a_hand_written_marker",
+        "removed-test: tests/flows/review/test_review_deferral_agreement.py::test_review_defer_and_the_gate_agree"
+      ],
+      "planning_dir": "planning/M16.8.76_deferral-needs-person-receipt_2f82ee4e-dec0-4db3-a379-ebb6a45d4ae0.md",
+      "sibling_order": 69,
+      "status": "Not Started",
+      "title": "Require a person-confirmed receipt to defer review blocks",
+      "touch_zones": [
+        "specy_road/review_defer_rules.py",
+        "docs/orchestration-review.md",
+        "docs/upgrading.md",
+        "tests/support/extracted/review_defer.py",
+        "tests/flows/review/test_review_deferral_agreement.py",
+        "tests/flows/review/test_review_defer_rounds.py",
+        "tests/flows/review/test_review_defer.py",
+        "tests/flows/review/test_review_evidence.py",
+        "specy_road/finish_modes.py",
+        "specy_road/bundled_scripts/finish_task.py",
+        "tests/flows/release/test_prerelease_s2.py",
+        "tests/flows/finish/test_finish_task_commands.py",
+        ".github/workflows/release-publish.yml",
+        "tests/repo/test_release_harness.py",
+        "sr/work/implementation-summary-M16.8.76.md"
+      ],
+      "type": "task"
     }
   ]
 }
