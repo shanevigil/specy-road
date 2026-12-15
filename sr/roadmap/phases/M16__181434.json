@@ -344,6 +344,7 @@
         "tests/parity/test_review_map.py",
         "specy_road/bundled_scripts/decisions_cli.py",
         "tests/flows/review/test_review_policy_pin.py",
+        "tests/flows/review/test_review_evidence.py",
         "sr/work/implementation-summary-M16.8.71.md"
       ],
       "type": "task"
