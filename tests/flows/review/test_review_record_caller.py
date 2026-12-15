@@ -271,3 +271,49 @@ def test_the_direct_person_check(tmp_path: Path, env, refused) -> None:
     assert why is None if refused is None else refused in why
     if env == {**CLAUDE, **CURSOR}:
         assert caller(repo, env) is None   # hand-filing still treats two markers as unidentified
+
+
+@pytest.mark.skipif(not hasattr(os, "openpty"), reason="requires a POSIX terminal")
+@pytest.mark.parametrize("gate_met", [True, False], ids=["signoff", "settlement"])
+@pytest.mark.parametrize("source", ["person", "pipe", "worker", "harness", "role"])
+def test_direct_approval_requires_a_person_at_a_terminal(tmp_path, monkeypatch, capsys, gate_met, source):
+    from specy_road import cli
+
+    repo = make_review_repo(tmp_path, orchestration=_roster())
+    _env(monkeypatch, CLAUDE)
+    if gate_met:
+        assert _record(repo, OPUS) == 0
+    (repo / "work").mkdir(exist_ok=True)
+    (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nCompleted work.\n")
+    _env(monkeypatch, {})
+    monkeypatch.delenv("SPECY_ROAD_ORCHESTRATION_ROLE", raising=False)
+    monkeypatch.delenv("SPECY_ROAD_WORKER_ID", raising=False)
+    if source == "worker":
+        _worker(repo, monkeypatch, OPUS)
+    if source == "role":
+        monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "coordinator")
+    if source == "harness":
+        _env(monkeypatch, CLAUDE)
+    before = git(repo, "show-ref")
+    if source == "pipe":
+        reader, writer = os.pipe()
+    else:
+        writer, reader = os.openpty()
+    try:
+        os.write(writer, b"y" if gate_met else b"accept I accept the missing review\n")
+        with os.fdopen(reader, "r") as stream:
+            monkeypatch.setattr(sys, "stdin", stream)
+            code = cli.run(["approve-implementation", "M1.1", "--repo-root", str(repo)])
+    finally:
+        os.close(writer)
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    if source == "person":
+        assert code == 0, output
+        assert ("a person signed off" if gate_met else "approved (person decision") in output
+        assert ("leaf-signoff" if gate_met else "leaf-outcome") in git(repo, "show", "dev:roadmap/decisions.yaml")
+        assert "implementation_review: approved" in git(repo, "show", "HEAD:roadmap/registry.yaml")
+    else:
+        assert code == 1, output
+        assert "--quote" in output or "--delegated-mark-for-closure" in output
+        assert git(repo, "show-ref") == before
