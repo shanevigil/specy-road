@@ -441,6 +441,7 @@ Do not pick these up.
 - `M16.8.72` on `feature/rm-worker-own-refs` since 2026-12-15
 - `M16.8.73` on `feature/rm-prune-keeps-reviews` since 2026-12-15
 - `M16.8.74` on `feature/rm-alt-line-policy-pickup` since 2026-12-15
+- `M16.8.77` on `feature/rm-ci-shaped-test-fixes` since 2026-12-15
 
 ## Quality by area
 
