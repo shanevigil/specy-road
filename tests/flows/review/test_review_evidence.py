@@ -17,6 +17,7 @@ from specy_road import cli
 from specy_road.orchestration.records.decisions import committed_decisions
 from tests.support.extracted.grind_status import branch_with, claim, node
 
+from tests.support.extracted.review_defer import human
 from tests.support.review import commit_file, make_review_repo, review_text, git
 
 from specy_road.bundled_scripts import review_cli
@@ -472,7 +473,7 @@ def test_settled_owner_dispute_no_longer_needs_a_decision(tmp_path, capsys):
     assert st["policy_met"] and st["criterion_disputes"] == []
 
 
-def test_deferred_dispute_clears_after_spent_budget(tmp_path, capsys):
+def test_deferred_dispute_clears_after_spent_budget(tmp_path, capsys, human):
     from tests.support.extracted.review_defer import BUDGET, forge_closed_deferral, item, two_fail_round
     from tests.support.extracted.review_rca import ROSTER, block_round
 
@@ -485,6 +486,9 @@ def test_deferred_dispute_clears_after_spent_budget(tmp_path, capsys):
     before = _status(repo, capsys)
     assert before["state"] == "fix_round_budget_spent" and before["criterion_disputes"]
     forge_closed_deferral(repo, [item(head)])
+    assert _status(repo, capsys)["criterion_disputes"] == before["criterion_disputes"]
+    assert cli.run(["decisions", "accept-deferral", "M1.1", "--rca", "RCA-2.md",
+                    "--repo-root", str(repo)]) == 0
     assert _status(repo, capsys)["criterion_disputes"] == []
 
 

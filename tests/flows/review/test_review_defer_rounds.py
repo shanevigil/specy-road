@@ -26,6 +26,7 @@ from tests.support.same.run_651387813ee4 import run
 
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate
+from specy_road import cli as public_cli
 from tests.support.extracted.review_defer_rounds import cli, runs
 
 
@@ -217,8 +218,8 @@ def test_round2_r3_an_item_round_comes_from_its_blocking_commit(tmp_path: Path, 
 
 
 @pytest.mark.slow
-def test_round2_probe_the_gate_applies_the_correctness_rule_to_a_hand_written_marker(tmp_path: Path) -> None:
-    """A correctness item on an id an earlier round passed never resolves a block, whoever wrote the marker."""
+def test_confirmed_deferral_preserves_a_previously_passing_criterion(tmp_path: Path, human) -> None:
+    """Confirmation settles the correctness finding only on an eligible criterion."""
     repo = make_review_repo(tmp_path, orchestration=ROSTER + BUDGET)
     block_round(repo, 1)   # A2 passes here
     commit_file(repo, "src/c.py", "c\n", "c")
@@ -230,12 +231,15 @@ def test_round2_probe_the_gate_applies_the_correctness_rule_to_a_hand_written_ma
     assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "block",
                 "--file", str(notes), "--repo-root", str(repo)) == 0
     boundary = item_fn(head)   # binds the boundary finding and names the failed A1
-    forge_closed_deferral(repo, [boundary, item_fn(head, finding="round 2/opus: A2 regressed", category="correctness",
-                                                  acceptance_id="A2", input_class="a2")])
+    correctness = item_fn(head, finding="round 2/opus: A2 regressed", category="correctness",
+                          acceptance_id="A2", input_class="a2")
+    rca = write_rca(repo, record(2, [boundary, correctness]))
+    args = ["decisions", "accept-deferral", "M1.1", "--rca", str(rca), "--repo-root", str(repo)]
+    assert public_cli.run(args) == 1
     assert [b.model for b in evaluate_gate(repo, NODE, head).blocks] == ["opus"]
-    forge_closed_deferral(repo, [boundary, item_fn(head, finding="round 2/opus: A2 regressed", category="correctness",
-                                                  acceptance_id="A1", input_class="a2")])
-    assert evaluate_gate(repo, NODE, head).blocks == []   # the same findings, the correctness one on A1, resolve
+    write_rca(repo, record(2, [boundary, {**correctness, "acceptance_id": "A1"}]))
+    assert public_cli.run(args) == 0
+    assert evaluate_gate(repo, NODE, head).blocks == []
 
 
 

@@ -181,7 +181,7 @@ def merge_landing_failed(
                   "reported paths, stage them and commit the resolution.", file=sys.stderr)
         print(f"After committing a fix, file current evidence for each reviewer with "
               f"`specy-road review record {node_id} --ref {shlex.quote(branch)} "
-              "--model MODEL --verdict approve --file NOTES.md`. "
+              "--model MODEL --verdict pass --file NOTES.md`. "
               f"Retry the landing with `{again}`.", file=sys.stderr)
     print(landing_error_line(ib, err_msg), file=sys.stderr)
     if undo is None:
