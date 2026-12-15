@@ -42,6 +42,14 @@ class ReviewTargetError(SpecyError):
     __init__ = inherited_init
 
 
+def review_target_nodes(root: Path) -> list[dict]:
+    """Read the selected checkout's graph or report its missing manifest to the caller."""
+    try:
+        return load_roadmap(root)["nodes"]
+    except FileNotFoundError as exc:
+        raise ReviewTargetError(str(exc)) from exc
+
+
 @dataclass
 class ReviewTarget:
     node: dict[str, Any]

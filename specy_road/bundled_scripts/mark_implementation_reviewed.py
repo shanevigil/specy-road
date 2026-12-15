@@ -53,7 +53,7 @@ from specy_road.review_override import (
 )
 from specy_road.review_tally import tally_trailers
 from specy_road.review_target import (
-    full_sha, is_mark_stamp, is_milestone, milestone_close_problem, resolve_target_or_exit,
+    full_sha, is_mark_stamp, is_milestone, milestone_close_problem, resolve_target_or_exit, review_target_nodes,
 )
 from specy_road import safe_write
 from specy_road.review_files import HUMAN, project_of, review_path, reviews_dir
@@ -440,7 +440,9 @@ def _close_milestone(root: Path, args: argparse.Namespace, node_id: str) -> None
 
     if args.operation == OLD_MARK:
         _require_enabled_gate(root)  # legacy no-op precedes even target resolution
-    nodes = load_roadmap(root)["nodes"]
+        nodes = load_roadmap(root)["nodes"]
+    else:
+        nodes = review_target_nodes(root)
     node = next((n for n in nodes if n.get("id") == node_id), None)
     if node is None:
         print(f"error: unknown node id: {node_id}", file=sys.stderr)
@@ -584,9 +586,7 @@ def dispatch_finish_review(args: argparse.Namespace, argv: list[str]) -> bool:
     if args.allow_missing_summary and not args.delegated_mark_for_closure:
         parser.error("--allow-missing-summary requires --delegated-mark-for-closure")
     if args.node_id is not None:
-        from specy_road.roadmap_graph import load_roadmap
-
-        if is_milestone(load_roadmap(resolve_repo_root(args))["nodes"], args.node_id):
+        if is_milestone(review_target_nodes(resolve_repo_root(args)), args.node_id):
             raise SpecyError(f"specy-road finish-this-task --delegated-close {shlex.quote(args.node_id)} "
                             "immediately closes the earned milestone.", 1)
         parser.error("mark a leaf without a positional ID in its claimed checkout")

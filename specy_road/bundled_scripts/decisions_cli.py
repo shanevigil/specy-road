@@ -29,7 +29,7 @@ from specy_road.orchestration import (
 from specy_road.review_caller import direct_person_refusal
 from specy_road.review_override import OPERATOR, commit_ledger_entry, free_decision_id, recorder, role_refusal
 from specy_road.review_policy_pin import policy_source
-from specy_road.review_target import full_sha, is_milestone
+from specy_road.review_target import full_sha, is_milestone, review_target_nodes
 from specy_road.repo_ops import current_branch
 from specy_road.roadmap_index import RoadmapIndex
 from specy_road.roadmap_load import load_roadmap
@@ -381,7 +381,7 @@ def cmd_approve_implementation(ns: argparse.Namespace) -> int:
         approve_claimed(ns)
         return 0
     root = resolve_repo_root(ns)
-    nodes = load_roadmap(root)["nodes"]
+    nodes = review_target_nodes(root)
     by_id = RoadmapIndex(nodes).by_id
     for node_id in ns.node_ids:
         if by_id.get(node_id, {}).get("type") == "milestone" or is_milestone(nodes, node_id):
