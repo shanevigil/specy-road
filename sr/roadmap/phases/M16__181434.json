@@ -168,7 +168,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.69_review-command-execution-evidence_4eacacf0-f88f-4e65-9124-b19958f61cae.md",
       "sibling_order": 62,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Count executed reviewer commands separately from inspections and refused attempts",
       "touch_zones": [
         "specy_road/review_command_evidence.py",
