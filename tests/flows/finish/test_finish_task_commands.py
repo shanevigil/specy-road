@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.support.cli import run_cli
 from tests.support.review import commit_file, delegate_layout, diverge, make_review_repo, git
 
 from specy_road.bundled_scripts import finish_task as ft
@@ -255,6 +254,8 @@ def test_finish_refuses_while_a_trial_merge_conflicts_on_code(
 
 def test_finish_retry_reports_selected_conflicting_commit(tmp_path, monkeypatch) -> None:
     """A changed feature tip needs conflict recovery against the selected integration commit."""
+    from tests.support.cli import run_cli
+
     holder, leaf, _ = delegate_layout(tmp_path, monkeypatch)
     prepared = run_cli(
         ["finish-this-task", "--on-complete", "pr", "--override-on-complete"], cwd=leaf,
