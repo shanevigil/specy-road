@@ -16,7 +16,7 @@ What specy-road guarantees to every project that installs it.
 
 What specy-road works toward without promising it.
 
-10. **Near-zero overhead** — a team that adopts specy-road should ship almost as fast as it would by running its own coding agents with no coordination layer. Planners, independent reviewers and human decisions add time by design, so that speed is an aspiration, not a guarantee. Every step the toolkit adds has to earn its time. Work that repeats without new information counts as a defect to remove: re-reviewing an unchanged diff, waiting in series where runs could overlap, or a refusal a script cannot tell apart from a failure. Feedback from adopting projects and research on process cost set the priorities.
+10. **Near-zero overhead** — a team that adopts specy-road should ship almost as fast as it would by running its own coding agents with no coordination layer. Planners, independent reviewers and human decisions add time by design, so that speed is an aspiration, not a guarantee. Every step the toolkit adds has to earn its time. Speed never comes from removing or weakening a guard: the toolkit gets faster by making its checks cheaper, earlier and better targeted, so that they keep catching what they catch today. Work that repeats without new information counts as a defect to remove: re-reviewing an unchanged diff, waiting in series where runs could overlap, or a refusal a script cannot tell apart from a failure. Feedback from adopting projects and research on process cost set the priorities.
 
 ## Engineering rules for this repository
 
