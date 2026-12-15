@@ -90,11 +90,18 @@ the claim does not skip review. The problem lists each change on its own line (a
 added or removed, every changed fingerprinted property of a kept entry including
 `public_key`, `substitutions changed`, each `policy.<key>`, the review
 switch). A person runs `specy-road decisions accept-policy M1.1 M1.2` for a selection
-or `specy-road decisions accept-policy --all-open` for all active claims. The command
+or `specy-road decisions accept-policy --all-open` for active registrations on the trusted ref whose pins differ. The command
 fetches the configured remote before checking pins. A claim with a remote-tracking
 branch is readable. An unavailable branch is listed with its retry command.
 A batch containing only unavailable branches exits 1. If every readable pin
 matches or is absent and there are no skips, the command exits 0.
+
+For an older claim stranded on an alternate branch, status identifies the registration
+and compares its authenticated pin with the trusted ref. Align the authoritative
+committed configuration with the pin, or preserve the implementation and re-claim
+on the authoritative branch. Later edits on the alternate branch leave the original
+pin in force. Policy acceptance requires the same active registration on the trusted
+ref. For a local claim made on the authoritative branch, push the registration first.
 
 A coordinator may relay the displayed policy or leaf offer and explain that the reply
 will enter the shared ledger. After the operator specifically directs that outcome,

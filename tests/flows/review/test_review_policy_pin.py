@@ -122,7 +122,7 @@ def test_pickup_and_finish_on_release_with_scalar_main(tmp_path, monkeypatch, ca
     scheduled = rules.replace("policy: {", "policy: {max_workers: 4, ")
     claimed_at = commit_file(repo, ORCH, scheduled, "configure review and capacity")
     git(repo, "checkout", "-qb", "release")
-    git(repo, "push", "-qu", "origin", "release")
+    git(repo, "push", "-qu", "origin", "main", "release")
     monkeypatch.setenv("SPECY_ROAD_INTEGRATION_BRANCH", "release")
     pickup = run_pickup(repo)
     assert pickup.returncode == 0, pickup.stderr
