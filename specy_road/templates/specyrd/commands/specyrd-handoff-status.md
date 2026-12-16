@@ -16,6 +16,8 @@ With a `<NODE_ID>` the exit says which: `0` for `approved` or `complete_no_claim
 
 Each line under a node names a problem to fix: an invalid file, a review of an older commit, a reviewer outside the roster, or how many passing reviews are still missing.
 
+For a stranded alternate-branch registration, relay the pinned source, the differing rules and both recoveries shown by status. The operator can align the trusted configuration with that pin or preserve the implementation and re-claim on the trusted branch. For an unpublished local claim on the trusted branch, push the registration.
+
 For ordinary offers, relay the cards and command for each compatible group verbatim. A person can run that command in their terminal from any project checkout. Report the receipt separately from the stamp or authored closure. For a pending stamp, relay its checkout, cause, full publication OID and printed retry. To transcribe personal limits, display a single leaf with `review status ID --decision accept-with-limits` and use `approve-implementation ID --with-limits --expect HASH --quote WORDS --session LOCATOR`. Explain that the reply will be published. Record specific direction given after the offer using the full displayed digest, exact words and an honest locator.
 
 When a node is `approved`, the coordinator runs `/specyrd-mark-reviewed`, then `/specyrd-finish`. See `docs/orchestration.md`.

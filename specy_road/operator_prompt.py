@@ -55,8 +55,6 @@ class PolicyOffer:
 
 
 def _policy_item(root, ref, oid, node, branch, target, registration, scope):
-    if newest_registration_commit(root, node["codename"], target) != registration:
-        raise ValueError(f"{node['id']} registration differs from integration")
     state = _pin_state(root, node, target, source=ref, oid=oid)
     if state is None:
         return None
@@ -88,6 +86,18 @@ def _policy_item(root, ref, oid, node, branch, target, registration, scope):
     return PolicyRow(approval, lines, gate.policy_pin is None)
 
 
+def _policy_target(root, target, claim, nid, ref, *, quoted_override):
+    """Resolve a readable policy candidate and authenticate a quoted ref override."""
+    tip = full_sha(root, target)
+    if not tip or not claim.get("branch"):
+        raise ValueError(f"no readable claimed branch for {nid}")
+    if quoted_override:
+        registered = default_ref(root, claim, integration(ref)[0] or "origin")
+        if tip != full_sha(root, registered):
+            raise ValueError(f"{nid}: --ref differs from the current claimed branch")
+    return tip
+
+
 def _scan(root, ref, oid, ids, override, *, quoted=False):
     claims = committed_yaml(root, oid, "roadmap/registry.yaml").get("entries") or []
     selected = sorted(set(ids) if ids else {c["node_id"] for c in claims})
@@ -110,13 +120,13 @@ def _scan(root, ref, oid, ids, override, *, quoted=False):
                 raise
             skips.append({"item_key": node["node_key"], "reason": f"skipped {nid}: {exc}"})
             continue
-        tip = full_sha(root, target)
-        if not tip or not claim.get("branch"):
-            raise ValueError(f"no readable claimed branch for {nid}")
-        if quoted and override:
-            registered = default_ref(root, claim, integration(ref)[0] or "origin")
-            if tip != full_sha(root, registered):
-                raise ValueError(f"{nid}: --ref differs from the current claimed branch")
+        tip = _policy_target(root, target, claim, nid, ref, quoted_override=quoted and override)
+        if newest_registration_commit(root, node["codename"], tip) != registration:
+            reason = f"{nid} registration differs from the active registration on {ref}"
+            if ids:
+                raise ValueError(reason)
+            skips.append({"item_key": node["node_key"], "reason": reason})
+            continue
         item = _policy_item(root, ref, oid, node, claim["branch"], tip, registration, scope)
         if item:
             rows.append(item)

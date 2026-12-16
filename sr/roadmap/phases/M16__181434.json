@@ -381,6 +381,30 @@
         "sr/work/implementation-summary-M16.8.72.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: The adopter docs state, each in one place with a cross-link from upgrading: (a) the review contract reads a leaf's definition on the default branch's integration branch, so a leaf defined only on another integration branch cannot be reviewed until its definition is on the default branch (S13); (b) review records written by rc6 and earlier do not count under policy.reviewer_reruns_required, and a read-only reviewer launch cannot satisfy it (S12, S15); (c) a committed review-policy change, a relaxation included, needs acceptance for each leaf claimed before it: the owner in a terminal, a coordinator's quoted record of the owner's direction, or a re-claim; a claim registered only on another integration branch can only be re-claimed (S24, S28); (d) decisions count only on the integration branch's first-parent line, so every update of that branch keeps its previous head as first parent (S26).",
+        "A2: review status names the cause and the route for each case in A1 that it currently refuses without one: a policy change (the three routes), a claim not registered on the integration branch (only a re-claim clears it), and a recorded decision that no longer counts because it is off the first-parent line. The doubled leaf id in 'no registered claim on integration' is fixed.",
+        "A3: The breaking-changes list for 0.3.1 names (b) and (c)."
+      ],
+      "codename": "adopter-rc67-rules-documented",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.81",
+      "node_key": "0cbaf9b9-8b3a-4936-9b89-8ff765069437",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.81_adopter-rc67-rules-documented_0cbaf9b9-8b3a-4936-9b89-8ff765069437.md",
+      "sibling_order": 74,
+      "status": "Not Started",
+      "title": "Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status",
+      "touch_zones": [
+        "docs/upgrading.md",
+        "docs/orchestration-review.md",
+        "docs/git-workflow.md",
+        "sr/work/implementation-summary-M16.8.81.md"
+      ],
+      "type": "task"
     }
   ]
 }

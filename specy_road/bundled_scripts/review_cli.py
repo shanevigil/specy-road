@@ -63,7 +63,7 @@ from specy_road import review_caller, review_lock, safe_write
 from specy_road.review_lock import ReviewRunBusy, filing_busy
 from specy_road.review_rejected import run_review_record
 from specy_road.review_delegate import add_parser as add_delegate_parser, run_lines, run_problems, run_states, gate_policy_summary
-from specy_road.review_policy_pin import PolicyUnreadable
+from specy_road.review_policy_pin import PolicyUnreadable, unpublished_claim_hint
 from specy_road.review_pre_existing import cmd_check_pre_existing
 from specy_road.review_rca import LoopState, loop_state
 from specy_road.review_next_step import fix_round_budget
@@ -242,8 +242,10 @@ def _node_status(root: Path, node_id: str, rs: ReviewState) -> dict[str, Any]:
     t, gate, files, ready, loop, budget = rs.target, rs.gate, rs.files, rs.ready, rs.loop, rs.budget
     state, hints, escalated, blocked_lines = rs.state, rs.hints, rs.escalated, rs.executor_blocked
     branch = (t.entry or {}).get("branch")
+    hint = None if gate.policy_pin else unpublished_claim_hint(
+        root, t.node, gate.commit, gate.integration_ref)
     tm = trial_merge(root, t.ref, t.base_ref)
-    merge_problem = ([tm.problem()] if tm and tm.problem() else []) + hints
+    merge_problem = [line for line in (tm and tm.problem(), *hints, hint) if line]
     return {
         "node_id": node_id,
         "state": state,
@@ -670,8 +672,8 @@ def add_accept_policy_parser(rsub: Any, *, hidden: bool = False) -> None:
     sp.add_argument("--quote", help="Record the operator’s exact words after the offer")
     sp.add_argument("--session", help="Locator for the quoted reply")
     sp.add_argument("--all-open", action="store_true",
-                    help="Every open claim whose pinned policy differs: print each distinct change once, "
-                         "confirm once and publish the selected entries in one commit")
+                    help="Active registrations on the trusted integration ref whose pinned policy "
+                         "differs: confirm once and publish the selected entries in one commit")
     add_ref_arg(sp)
     add_repo_root_arg(sp)
     sp.set_defaults(func=cmd_accept_policy)

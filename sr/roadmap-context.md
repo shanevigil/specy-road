@@ -146,13 +146,14 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.71` Approve selected implementations from any project checkout `approve-any-checkout` — task — **Complete**
     - `M16.8.72` Judge held workers against their own integration refs `worker-own-refs` — task — **Complete**
     - `M16.8.73` Preserve leaf-local review files before pruning a worktree `prune-keeps-reviews` — task — **Complete**
-    - `M16.8.74` Refuse alternate-line pickup when its review rules differ from the trusted policy `alt-line-policy-pickup` — task — **Not Started**
+    - `M16.8.74` Refuse alternate-line pickup when its review rules differ from the trusted policy `alt-line-policy-pickup` — task — **Complete**
     - `M16.8.75` Let finish wait for the landing push and recover the checked commit `landing-push-recovery` — task — **Not Started**
     - `M16.8.76` Require a person-confirmed receipt to defer review blocks `deferral-needs-person-receipt` — task — **Complete**
     - `M16.8.77` Pass the release container's git version and clean identity `ci-shaped-test-fixes` — task — **Complete**
     - `M16.8.78` Hold a review contract when the committed policy cannot be read `unreadable-policy-holds` — task — **Not Started**
     - `M16.8.79` Keep a person's tracked edits when a landing fails `failed-land-keeps-edits` — task — **Not Started**
     - `M16.8.80` Narrow or state the Codex linked-worktree write access `codex-linked-write-scope` — task — **Not Started**
+    - `M16.8.81` Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status `adopter-rc67-rules-documented` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -370,6 +371,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M23.14` Remove the stale vulture whitelist entry left by the private-to-public renames `remove-the-stale-vulture-whitelist-entry-left-by-the-private-to` — task — **Not Started**
   - `M23.16` 0.3.2 earmark: a coordination API service for several developers' orchestrators and their PMs, alongside git `0-3-2-earmark-a-coordination-api-service-for-several-developers` — task — **Not Started**
   - `M23.17` 0.3.2 earmark: review packets and the operator queue as private reading pages, with Claude artifacts as one place to publish them `review-pages-earmark` — task — **Not Started**
+  - `M23.18` A failed landing keeps a person's edits in every rollback step, with exact recovery commands `failed-land-full-rollback` — task — **Not Started**
 
 ## Open gates
 
@@ -441,7 +443,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.74` on `feature/rm-alt-line-policy-pickup` since 2026-12-15
 - `M16.8.78` on `feature/rm-unreadable-policy-holds` since 2026-12-16
 
 ## Quality by area
@@ -452,12 +453,12 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.specyrd` **flagged** | 6 | 0 | 1.83 | 67% | 17 | 0 |
 | `AGENTS.md` **flagged** | 4 | 0 | 3.00 | 100% | 8 | 0 |
-| `CHANGELOG.md` **flagged** | 10 | 0 | 3.30 | 60% | 7 | 2 |
+| `CHANGELOG.md` **flagged** | 9 | 0 | 3.56 | 67% | 7 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 4 | 0 | 2.00 | 75% | 17 | 0 |
-| `docs` **flagged** | 41 | 0 | 2.27 | 51% | 45 | 1 |
+| `docs` **flagged** | 41 | 0 | 2.29 | 51% | 45 | 1 |
 | `gui` **flagged** | 4 | 0 | 1.75 | 75% | 2 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 7 | 0 | 2.14 | 71% | 23 | 0 |
@@ -466,9 +467,9 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `tools` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
 | `.github` | 4 | 0 | 2.50 | 50% | 8 | 0 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
-| `specy_road` | 46 | 0 | 2.04 | 46% | 39 | 2 |
-| `tests` | 46 | 0 | 2.17 | 48% | 46 | 2 |
-| `work` | 12 | 0 | 1.83 | 42% | 4 | 0 |
+| `specy_road` | 46 | 0 | 2.07 | 46% | 39 | 2 |
+| `tests` | 46 | 0 | 2.20 | 48% | 46 | 2 |
+| `work` | 13 | 0 | 1.85 | 38% | 4 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

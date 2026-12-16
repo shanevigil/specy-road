@@ -14,8 +14,8 @@ options:
   --expect EXPECT    Require this full displayed request digest
   --quote QUOTE      Record the operator’s exact words after the offer
   --session SESSION  Locator for the quoted reply
-  --all-open         Every open claim whose pinned policy differs: print each distinct change
-                     once, confirm once and publish the selected entries in one commit
+  --all-open         Active registrations on the trusted integration ref whose pinned policy
+                     differs: confirm once and publish the selected entries in one commit
   --ref REF          Branch or commit under review (default: the node's registered branch)
   --repo-root DIR    Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
                      .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git
