@@ -319,7 +319,7 @@ Only **after** registration (and branching) should you add implementation commit
 
 ### Claiming with `--base`
 
-`specy-road do-next-available-task --base <branch>` registers the leaf on `<branch>` instead of the integration branch in `roadmap/git-workflow.yaml`, then creates `feature/rm-<codename>` from that commit. The claim does not record `<branch>`.
+`specy-road do-next-available-task --base <branch>` registers the leaf on `<branch>` instead of the integration branch in `roadmap/git-workflow.yaml`, then creates `feature/rm-<codename>` from that commit. Before the baseline check or completion-mode prompt, pickup compares the alternate branch’s committed review rules with those on the trusted integration ref. If they differ, align the committed rules or pick up on the trusted branch. This also applies to `SPECY_ROAD_INTEGRATION_BRANCH` and to `--local`, which uses the already-fetched ref. Scheduling-only differences such as `max_workers` permit pickup. The claim does not record `<branch>`.
 
 These commands still read the configured integration branch — the value in that file, unless the command's own `--base` or `SPECY_ROAD_INTEGRATION_BRANCH` overrides it — and not the branch the leaf was claimed on: `sync`, `abort-task-pickup`, `registry-prune`, `reconcile-branch`, `doctor --prune`, `worktree prune`, `finish-this-task`, and the diff base of `review packet` and `review status`.
 

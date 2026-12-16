@@ -146,7 +146,8 @@ def build_parser() -> argparse.ArgumentParser:
         p,
         help=(
             "Integration branch to sync before registering and branching "
-            "(default: roadmap/git-workflow.yaml, else main)."
+            "(default: roadmap/git-workflow.yaml, else main). An alternate branch must have "
+            "the same committed review rules as the trusted integration ref."
         ),
     )
     add_remote_arg(

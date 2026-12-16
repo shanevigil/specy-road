@@ -13,6 +13,8 @@ Run from a **clean** working tree.
 
 Run **exactly** the command above (from the repo root, clean tree). Add only **`--base`**, **`--remote`**, **`--interactive`**, **`--on-complete`**, or **`--no-ci-skip-in-message`** when the user explicitly asked for them.
 
+When pickup targets an alternate branch, its committed review rules must match the trusted integration ref before the baseline check or prompt can run. On a mismatch, align the rules or pick up on the trusted branch.
+
 By default this **syncs** the integration branch, **auto-picks** the first actionable **leaf** (after **Blocked** / **MR-rejected** priority, tie-break order follows **outline / tree** order — `parent_id`, `sibling_order` — not raw merged JSON chunk order; see `docs/roadmap-authoring.md`), writes a **brief**, **commits `roadmap/registry.yaml` on the integration branch** (with optional CI-skip tokens in the commit message by default), **pushes** the integration branch, then creates **`feature/rm-<codename>`** and writes **`work/prompt-<NODE_ID>.md`**. Parent/umbrella nodes are context only and are never direct pickup targets. Use **`--interactive`** to choose a leaf by number from the same ordered list (same steps afterward). See `specy-road do-next-available-task --help`.
 
 This will:

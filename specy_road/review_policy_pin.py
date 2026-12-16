@@ -9,7 +9,9 @@ as in-progress`` commit: the digest of the review policy committed at the integr
 the claim is made on (:func:`policy_digest`). The gate and ``finish-this-task`` compare it with the
 policy at the integration branch (:func:`policy_source`) and refuse a change made after the claim
 until a human accepts it with ``specy-road decisions accept-policy <ID>``
-on integration, or the leaf is re-claimed.
+for the matching active registration on integration. Alternate-line pickup requires identical
+projected rules. For an older stranded registration, align the authoritative rules with its
+authenticated pin or preserve the implementation and re-claim on the authoritative line.
 
 Upgrade pickup, review and finish clients together. New receipts exclude scheduling
 fields (see FINGERPRINT_EXCLUDED_POLICY_KEYS), roster availability and billing route.
@@ -67,7 +69,8 @@ from specy_road.orchestration_config import (
 )
 from specy_road.review_target import full_sha
 from specy_road.operator_decision import (
-    UNREADABLE, PolicyUnreadable, committed_project_tree, committed_yaml, newest_registration_commit,
+    UNREADABLE, PolicyUnreadable, committed_claim, committed_project_tree, committed_yaml,
+    integration, newest_registration_commit,
     policy_git_read,
 )
 
@@ -563,7 +566,7 @@ def accepted_policy_effect(root: Path, approval: dict, material: dict) -> dict |
 
 def _published_pin(root, node, commit, snapshot, state):
     """Match the active registration and authenticated digest pair against published receipts."""
-    from specy_road.operator_decision import committed_claim, offer_bound_here, request_item
+    from specy_road.operator_decision import offer_bound_here, request_item
     from specy_road.orchestration.records.decisions import (
         committed_decisions, decision_publication_commit,
     )
@@ -592,6 +595,45 @@ def _published_pin(root, node, commit, snapshot, state):
     return False
 
 
+def unpublished_claim_hint(root, node, commit, ref):
+    """A registration unique to the local authoritative branch is ready to push."""
+    if not commit or not node.get("codename"):
+        return None
+    if not ref or not ref.startswith("refs/remotes/"):
+        return None
+    remote, branch = integration(ref)
+    local_only = f"{ref}..refs/heads/{branch}"
+    registration = newest_registration_commit(root, node["codename"], local_only)
+    if registration and registration == newest_registration_commit(root, node["codename"], commit):
+        return f"Push the claim on {branch} with `git push {remote} {branch}`."
+    return None
+
+
+def _stranded_pin(root, node, commit, snapshot, state):
+    """Report recovery for the historical claim when integration cannot settle it."""
+    ref, _, at, _, lines = state
+    registration = newest_registration_commit(root, node["codename"], commit)
+    _, original, _ = committed_claim(root, registration, node)
+    entries = committed_yaml(root, snapshot, "roadmap/registry.yaml").get("entries") or []
+    claims = [entry for entry in entries if entry.get("node_id") == node["id"]]
+    if (len(claims) == 1 and claims[0].get("branch") == original.get("branch")
+            and committed_claim(root, snapshot, node, original.get("branch"))[2] == registration):
+        return None
+    containing = ["for-each-ref", "--contains", registration, "--format=%(refname)",
+                  "refs/heads", "refs/remotes"]
+    refs = (policy_git_read(root, containing) or "").splitlines()
+    _, authoritative = integration(ref)
+    branches = sorted({integration(r)[1] for r in refs} - {original.get("branch"), "HEAD"})
+    location = ", ".join(branches) or "(no operational branch ref remains)"
+    detail = (f"{node['id']} registration {registration} on {location} pinned policy source {at}. "
+              f"No matching active registration on {ref}. Pinned -> trusted values:\n"
+              + "\n".join(f"      {line}" for line in lines))
+    if hint := unpublished_claim_hint(root, node, commit, ref):
+        return f"{detail}\n{hint}"
+    return (f"{detail}\nAlign the authoritative committed rules with the authenticated pin, "
+            f"or preserve the implementation and re-claim on {authoritative}.")
+
+
 def pin_problem(root: Path, node: dict[str, Any], commit: str, *,
                 source: str | None = None, oid: str | None = None) -> str | None:
     """Why the policy that judges ``node`` at ``commit`` is not the one pinned at its claim, else
@@ -605,21 +647,22 @@ def pin_problem(root: Path, node: dict[str, Any], commit: str, *,
     _, invalid = read_acceptance(root, nid)
     if invalid:
         return (f"{invalid}; an invalid acceptance never counts: delete "
-                f"work/reviews/{nid}/{ACCEPTANCE_NAME}, and a human re-runs "
-                f"`specy-road decisions accept-policy {nid}` in a terminal if the policy changed")
+                f"work/reviews/{nid}/{ACCEPTANCE_NAME}, then run `specy-road review status {nid}`")
     try:
         state = _pin_state(root, node, commit, source=source, oid=oid)
     except PolicyUnreadable as e:
         return f"review policy pin of {nid} cannot be checked: {e}"
     if state is None:
         return None
-    ref, pinned, at, current, lines = state
+    ref, _, at, _, lines = state
     try:
-        if _published_pin(root, node, commit, oid or full_sha(root, ref), state):
+        snapshot = oid or full_sha(root, ref)
+        if _published_pin(root, node, commit, snapshot, state):
             return None
+        stranded = _stranded_pin(root, node, commit, snapshot, state)
+        return stranded or _policy_refusal(nid, ref, at, lines)
     except ValueError as exc:
         return f"review policy pin of {nid} cannot be checked: {exc}"
-    return _policy_refusal(nid, ref, at, lines)
 
 
 def pin_holds_or_exit(root: Path, node: dict[str, Any]) -> None:

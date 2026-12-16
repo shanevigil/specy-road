@@ -27,7 +27,7 @@ rows:
     allowed: "Allow the missing summary on delegated leaf and batch marks."
   - old: specy-road review accept-policy
     new: specy-road decisions accept-policy
-    allowed: "Hidden deprecated alias for accepting the displayed policy."
+    allowed: "Hidden alias for accepting the displayed policy. Both commands scope --all-open to matching active registrations on the trusted ref."
   - old: specy-road review defer
     new: specy-road decisions accept-deferral
     allowed: "Hidden deprecated alias for accepting the displayed deferral."
