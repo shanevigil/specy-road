@@ -10,6 +10,10 @@ whatever the feature branch's stale copy happens to say.
 from __future__ import annotations
 
 import subprocess
+from uuid import NAMESPACE_DNS, uuid5
+
+import pytest
+import yaml
 from pathlib import Path
 
 from specy_road.finish_land_deterministic import (
@@ -18,6 +22,11 @@ from specy_road.finish_land_deterministic import (
 )
 from specy_road.finish_land_integration import land_merge_feature_into_integration
 from specy_road.milestone_rollup_git import cherry_pick_bookkeeping_to_integration
+from tests.helpers import script_subprocess_env
+from tests.support.cli import run_cli
+from tests.support.extracted.review_override import ROSTER
+from tests.support.review import NODE, make_layout_finish_repo, review_text
+from specy_road.roadmap_chunk_utils import load_json_chunk, write_json_chunk
 from specy_road.registry_yaml import read_registry, registry_path, write_registry
 from tests.support.same.commit_553cf5f7a1bf import commit
 from tests.support.same.git_df16ee62bf81 import git
@@ -257,3 +266,111 @@ def test_a_rollup_conflict_outside_the_deterministic_paths_still_fails(
     assert "cherry-pick" in err
     assert _out(repo, "status", "--porcelain") == ""
     assert _out(repo, "rev-parse", "master") == before
+
+
+def _filed_node(project: Path, node_id: str, codename: str, order: int, kind: str = "task") -> dict:
+    key = str(uuid5(NAMESPACE_DNS, codename))
+    sheet = f"planning/{node_id}_{codename}_{key}.md"
+    (project / sheet).write_text(f"# {codename}\n\n## Intent\n\nDescribe {codename}.\n")
+    return {**NODE, "id": node_id, "node_key": key, "codename": codename,
+            "type": kind, "title": codename, "planning_dir": sheet, "sibling_order": order,
+            "touch_zones": [codename], "status": "Not Started"}
+
+
+def _node_claim(node: dict, template: dict) -> dict:
+    return {**template, "node_id": node["id"], "codename": node["codename"],
+            "branch": "feature/rm-" + node["codename"], "touch_zones": node["touch_zones"]}
+
+
+def _review_graph_retry(project: Path, notes: Path, command) -> None:
+    result = command(project, "finish-this-task", "--on-complete", "auto", "--override-on-complete",
+                     "--land-check-cmd", "exit 1")
+    assert result.returncode and "merge pending" in result.stderr, result.stderr
+    (project / "src/test_module.py").write_text("assert True\n")
+    git(project, "add", "src/test_module.py")
+    git(project, "commit", "-qm", "fix test on the completed feature")
+    notes.write_text(review_text(_out(project, "rev-parse", "HEAD"), model="opus"))
+    result = command(project, "review", "record", "M1.1", "--ref", "feature/rm-thing",
+                     "--model", "opus", "--verdict", "approve", "--file", str(notes))
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("registry", ["claimed", "released", "malformed", "reviewed-descendant"])
+def test_linked_finish_resolves_registry_before_milestone_rollup(tmp_path: Path, registry: str) -> None:
+    """Land the last leaf under a held milestone as integration files nodes and changes claims."""
+    main, project = make_layout_finish_repo(tmp_path, "nested")
+    git(main, "switch", "dev")
+    workflow = project / "roadmap/git-workflow.yaml"
+    workflow.write_text(workflow.read_text() + "on_complete: merge\nland: local\n")
+    policy = yaml.safe_load(ROSTER)
+    policy["policy"]["milestone_full_review"] = True
+    (project / "roadmap/orchestration.yaml").write_text(yaml.safe_dump(policy))
+    (project / ".gitignore").write_text("work/reviews/\n.specyrd/cache/\n")
+
+    def command(root: Path, *args: str):
+        return run_cli([*args, "--repo-root", str(root)], cwd=root, env=script_subprocess_env())
+
+    chunk = project / "roadmap/phases/M1.json"
+    nodes = [_filed_node(project, "M1", "parent", 1, "milestone"), {**NODE, "parent_id": "M1"},
+             _filed_node(project, "M2", "adjacent", 2), _filed_node(project, "M3", "updated", 3)]
+    write_json_chunk(chunk, nodes)
+    doc = read_registry(registry_path(project))
+    thing = doc["entries"][0]
+    doc["entries"] = [_node_claim(nodes[2], thing), thing, _node_claim(nodes[3], thing)]
+    write_registry(registry_path(project), doc)
+    (project / "roadmap-context.md").write_text("previous digest\n")
+    commit(main, "file milestone and adjacent claims")
+    leaf = tmp_path / "leaf"
+    git(main, "worktree", "add", "-q", str(leaf), "feature/rm-thing")
+    branch = leaf / "sr"
+    git(leaf, "merge", "--no-edit", "dev")
+    candidate = _out(leaf, "rev-parse", "HEAD")
+    notes = tmp_path / "notes.md"
+    notes.write_text(review_text(candidate, model="opus"))
+    for args in [("review", "record", "M1.1", "--model", "opus", "--verdict", "approve", "--file", str(notes)),
+                 ("mark-implementation-reviewed", "--yes", "--allow-missing-summary")]:
+        result = command(branch, *args)
+        assert result.returncode == 0, result.stderr + result.stdout
+    if registry == "reviewed-descendant":
+        _review_graph_retry(branch, notes, command)
+    # A nearby field conflicts with finish's status edit. This graph was inherited on the leaf.
+    nodes[1]["sibling_order"] = 4
+    nodes.append(_filed_node(project, "M4", "new-claim", 4))
+    write_json_chunk(chunk, nodes)
+    updated = {**_node_claim(nodes[3], thing), "touch_zones": ["updated", "notes/"]}
+    doc["entries"] = [updated, _node_claim(nodes[4], thing)]
+    expected = list(doc["entries"])
+    if registry in ("claimed", "reviewed-descendant"):
+        doc["entries"].insert(1, thing)
+    write_registry(registry_path(project), doc)
+    if registry == "malformed":
+        registry_path(project).write_text("entries: [\n")
+    (project / "roadmap-context.md").write_text("integration digest\n")
+    commit(main, "file another node and update claims")
+    bare = tmp_path / "remote.git"
+    git(tmp_path, "clone", "-q", "--bare", str(main), str(bare))
+    git(main, "remote", "add", "origin", str(bare))
+    git(main, "fetch", "-q", "origin")
+    git(main, "remote", "set-head", "origin", "dev")
+    before = {repo: _out(repo, "show-ref") for repo in [main, bare]}
+    result = command(branch, "finish-this-task")
+    if registry == "malformed":
+        assert result.returncode != 0
+        assert "roadmap/registry.yaml" in result.stderr and "dev" in result.stderr
+        assert before == {repo: _out(repo, "show-ref") for repo in before}
+        for tree in (main, leaf):
+            assert _out(tree, "status", "--porcelain") == ""
+            assert not _out(tree, "rev-parse", "-q", "--verify", "MERGE_HEAD")
+        assert read_registry(registry_path(branch))["entries"][1]["implementation_review"] == "approved"
+        return
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert read_registry(registry_path(project)) == {**doc, "entries": expected}
+    landed = {n["id"]: n for n in load_json_chunk(chunk)}
+    assert landed["M1.1"]["status"] == "Complete"
+    assert landed["M1"]["status"] == "Not Started"
+    assert landed["M4"] == nodes[4]
+    assert "roadmap/phases/M1.json resolved to" in _out(main, "show", "-s", "--format=%B", "HEAD")
+    for args in [("validate",), ("export", "--check"), ("digest", "--check")]:
+        result = command(project, *args)
+        assert result.returncode == 0, result.stdout + result.stderr

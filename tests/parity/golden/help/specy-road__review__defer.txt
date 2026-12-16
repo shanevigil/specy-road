@@ -1,7 +1,7 @@
 $ specy-road review defer --help
 exit: 0
 --- stdout ---
-usage: specy-road review defer [-h] --rca RCA [--repo-root DIR] node_id
+usage: specy-road review defer [-h] --rca RCA [--expect EXPECT] [--repo-root DIR] node_id
 
 positional arguments:
   node_id
@@ -9,7 +9,9 @@ positional arguments:
 options:
   -h, --help       show this help message and exit
   --rca RCA        The RCA-<round>.md record to apply
+  --expect EXPECT  Require the displayed deferral request digest
   --repo-root DIR  Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
                    .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git root,
                    else the current directory).
 --- stderr ---
+warning: `specy-road review defer` is deprecated; use `specy-road decisions accept-deferral`.

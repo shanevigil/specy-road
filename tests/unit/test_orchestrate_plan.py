@@ -40,7 +40,7 @@ def test_senior_eligibility_picks_the_tagged_class(tmp_path: Path) -> None:
     repo = plan_repo(tmp_path, node_extra='"executor_eligibility": "senior"')
     a = only_assignment(op.build_orchestration_plan(repo, today=date(2026, 11, 1))[0])
     assert a.executor == "opus"
-    assert "opus" not in a.reviewers and set(a.reviewers) == {"sol", "human"}
+    assert "opus" not in a.reviewers and a.reviewers == ["sol"] and not a.ok
 
 
 def test_substitute_counts_as_a_reviewer(tmp_path: Path) -> None:
@@ -197,4 +197,4 @@ def test_an_invalid_configured_profile_is_a_staffing_error(tmp_path: Path) -> No
     node = next(n for n in load_roadmap(repo)["nodes"] if n["id"] == "M1.1")
     a = assign_leaf(node, [Candidate(e, profile_for_entry(repo, e)) for e in config["roster"]], config)
     assert a.executor is None and sum("profile is invalid" in p for p in a.problems) == 1
-    assert a.reviewers == ["human"] and a.coordinator == "human"   # every pool skips it, as `prompt` refuses it
+    assert a.reviewers == [] and a.coordinator == "human"   # every pool skips it, as `prompt` refuses it

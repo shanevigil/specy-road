@@ -18,12 +18,14 @@ import {
 
 const mock = mockJson as unknown as GrindStatusReport;
 const SETTLES = ['block by opus at abc with findings ["correctness: A1 regressed"]', "approval shortfall: need 1, have 0"];
+const DIGEST = "2".repeat(64);
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
 /** The mock with M1.3 blocked and approvable, and one decision waiting on a coordinator. */
 function withOffer(): GrindStatusReport {
   const r = structuredClone(mock);
   r.active[0] = { ...r.active[0], commit: COMMIT, can_approve_over_block: true, settles: SETTLES };
+  r.groups![0].member_digests = { "M1.3": DIGEST };
   r.decisions.gui_pending = [
     { id: "D7", node: "M1.4", kind: "answer", answer: "yaml: ship it", next: ["commit the line", "then act on it"] },
   ];
@@ -39,6 +41,7 @@ function olderServer(): GrindStatusReport {
     delete leaf.settles;
   }
   delete r.decisions.gui_pending;
+  for (const entry of r.decisions.ledger) delete entry.request_digest;
   return r;
 }
 
@@ -56,13 +59,13 @@ describe("what the report offers", () => {
     expect(decisionTargets(mock).map((t) => t.kind)).toEqual(["answer"]);   // M1.3 cannot be approved over
     const targets = decisionTargets(withOffer());
     expect(targets.map((t) => t.kind)).toEqual(["answer", "approve-over-block"]);
-    expect(approvalOffers(withOffer())).toEqual([{ id: "M1.3", title: "Leaf M1.3", commit: COMMIT, settles: SETTLES }]);
+    expect(approvalOffers(withOffer())).toEqual([{ id: "M1.3", title: "Leaf M1.3", commit: COMMIT, settles: SETTLES, request_digest: DIGEST }]);
   });
 
   it("an older server: no approval offered, no pending section, no error", () => {
     const r = olderServer();
     expect(approvalOffers(r)).toEqual([]);
-    expect(decisionTargets(r).map((t) => t.kind)).toEqual(["answer"]);
+    expect(decisionTargets(r)).toEqual([]);
     const titles = grindStatusSections(r).map((s) => s.title);
     expect(titles).not.toContain("Decided in the GUI, not yet processed");
     expect(titles).toEqual(grindStatusSections(mock).map((s) => s.title));
@@ -91,7 +94,7 @@ describe("the confirm flow", () => {
     expect(reviewDecision(form)).toEqual({ ok: false, error });
   });
 
-  it("an answer's review names the entry, the option and the words; Other records the words alone", () => {
+  it("an answer's preview names the entry, the option and the words; Other records the words alone", () => {
     const base = { ...EMPTY_FORM, target: answerTarget, words: " ship it ", code: " c0de " };
     const label = reviewDecision({ ...base, choice: { label: "yaml" } });
     expect(label).toEqual({
@@ -100,20 +103,20 @@ describe("the confirm flow", () => {
         "Answer D1 (decision, node M1.4): Pick the parser",
         "Option: yaml",
         "Words: ship it",
-        "Recorded answer: yaml: ship it",
+        "Answer to record: yaml: ship it",
       ],
       request: {
-        body: { kind: "answer", id: "D1", option: "yaml", words: "ship it" },
+        body: { kind: "answer", id: "D1", option: "yaml", words: "ship it", expect: mock.decisions.ledger[0].request_digest },
         headers: { "Content-Type": "application/json", [DECISION_CODE_HEADER]: "c0de" },
       },
     });
     const other = reviewDecision({ ...base, choice: { other: true } });
     expect(other.ok && other.lines.slice(1)).toEqual(["Option: Other (the words alone)", "Words: ship it",
-      "Recorded answer: ship it"]);
+      "Answer to record: ship it"]);
     expect(other.ok && other.request.body.option).toBeNull();
   });
 
-  it("an approval's review names the leaf, the commit, every settles line and the words; the request carries them", () => {
+  it("an approval's preview names the leaf, the commit, every settles line and the words; the request carries them", () => {
     const r = reviewDecision({ ...EMPTY_FORM, target: approveTarget, words: "false alarm", code: "c0de" });
     expect(r.ok && r.lines).toEqual([
       "Approve M1.3 Leaf M1.3 over the block",
@@ -123,11 +126,11 @@ describe("the confirm flow", () => {
       "Words: false alarm",
     ]);
     expect(r.ok && r.request.body).toEqual({ kind: "approve-over-block", node_id: "M1.3", commit: COMMIT,
-      settles: SETTLES, words: "false alarm" });
+      settles: SETTLES, words: "false alarm", expect: DIGEST });
     expect(JSON.stringify(r.ok && r.request.body)).not.toContain("c0de");   // the code only in the header
   });
 
-  it("Record decision posts the reviewed request once, the code only in its header", async () => {
+  it("Record decision posts the previewed request once, the code only in its header", async () => {
     const r = reviewDecision({ ...EMPTY_FORM, target: approveTarget, words: "false alarm", code: "c0de" });
     const request = (r.ok ? r.request : null) as DecisionRequest;
     const recorded = { id: "D2", integration_commit: "f".repeat(40), destination: "origin/dev", gate_met: true };
@@ -139,12 +142,13 @@ describe("the confirm flow", () => {
     expect(calls[0].init?.method).toBe("POST");
     expect(calls[0].init?.headers).toEqual({ "Content-Type": "application/json", [DECISION_CODE_HEADER]: "c0de" });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual(request.body);
-    expect(resultText(result)).toBe(`Recorded D2 on origin/dev as ${"f".repeat(40)}. A coordinator processes it at its next status check.`);
+    expect(resultText(result)).toBe(`Recorded D2 on origin/dev as ${"f".repeat(40)}. The review gate is met.`);
   });
 
   it.each([
     [403, { detail: "wrong or missing X-PM-Decision-Code" }, "Not recorded (403): wrong or missing X-PM-Decision-Code"],
     [409, { detail: "reload the status" }, "Not recorded (409): reload the status"],
+    [409, { status: "pending", detail: "reload the question" }, "Pending: reload the question"],
     [404, { detail: "no API route" }, "Not recorded (404): the server does not take PM decisions"],
   ])("a %i refusal shows the server's detail", async (status, body, text) => {
     const request = { body: {}, headers: {} };
@@ -156,7 +160,12 @@ describe("the confirm flow", () => {
       detail: "the registry was not stamped" };
     expect(resultText({ kind: "ok", recorded: unmet })).toBe("Recorded D2 on origin/dev as abc. the registry was not stamped");
     expect(resultText({ kind: "ok", recorded: { id: "D9", integration_commit: null, destination: "local ledger" } }))
-      .toBe("Recorded D9 on local ledger. A coordinator processes it at its next status check.");
+      .toBe("Recorded D9 on local ledger. This private answer has no gate effect.");
+    const shared = { id: "D1", integration_commit: "abc", destination: "origin/dev" };
+    expect(resultText({ kind: "ok", recorded: shared }))
+      .toBe("Recorded D1 on origin/dev as abc. A coordinator processes it at its next status check.");
+    expect(resultText({ kind: "ok", recorded: { ...shared, criterion: "A2" } }))
+      .toBe("Recorded D1 on origin/dev as abc. Criterion A2 answered.");
   });
 });
 

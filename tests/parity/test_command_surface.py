@@ -76,10 +76,13 @@ def _covered_names() -> set[str]:
     return apply_rows(_golden_inventory(), current, command_map_rows())[1]
 
 
+PINNED_MAPPED_HELP = {"specy-road review record"}
+
+
 @pytest.mark.parametrize("key", sorted(_golden_inventory()))
 def test_help_transcript_matches_golden(key: str) -> None:
     entry = crawl().get(key)
-    if key in _covered_names():
+    if key in _covered_names() - PINNED_MAPPED_HELP:
         pytest.skip(f"{key} is covered by a command_map.yaml row")
     if REGEN and entry is None:
         return  # regeneration already dropped its golden

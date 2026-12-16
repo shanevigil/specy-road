@@ -86,6 +86,7 @@ def test_upgrade_prune_removes_the_copies_and_keeps_the_rest(repo: Path, capsys)
     warn_if_skills_mirrored(repo)
     err = capsys.readouterr().err
     assert err.startswith("skills: warning — .cursor/skills/specyrd-validate, ")
+    assert "which Grok Build and Codex already read" in err
     assert "Run: specy-road upgrade --prune; then delete .codex/skills/specyrd-brief by hand" in err
 
     run_upgrade(repo, prune=True)

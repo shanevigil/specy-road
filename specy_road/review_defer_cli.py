@@ -1,21 +1,11 @@
-"""``specy-road review defer <NODE_ID> --rca <RCA file>``: a human applies an RCA's
-``defer_findings`` record.
-
-Human-only, as ``mark-implementation-reviewed`` is for the human approval: it refuses unless stdin
-is a terminal, has no ``--yes``, and asks before writing. It refuses the whole record when any item
-may not be deferred (:func:`specy_road.review_defer_rules.qualify_deferral`, the rule the gate
-re-applies). Otherwise it adds one follow-up leaf per distinct ``follow_up_title`` beside the leaf
-(the ``add-node`` write), records a closed ``decision`` in ``roadmap/decisions.yaml`` naming every
-deferred finding (with its reviewer, full commit, category, acceptance id and input class: the gate
-binds the marker to them), the follow-up leaf and the approver, and writes ``DEFERRAL-<round>.yaml``
-beside the RCA record; the review gate then counts only those blocks (reviewer and commit) as
-resolved.
-"""
+"""Confirm a qualified RCA and publish its decision and follow-ups on integration."""
 
 from __future__ import annotations
 
 import argparse
+import shlex
 import sys
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -24,15 +14,24 @@ import yaml
 from specy_road.roadmap_crud_ops import append_node_to_chunk
 from specy_road.bundled_scripts.roadmap_crud_prepare import next_sibling_order
 from specy_road.roadmap_layout import next_child_id
-from specy_road.roadmap_load import load_roadmap
-from specy_road.roadmap_node_keys import new_node_key
-from specy_road.orchestration.records.decisions import add_entry, close_entry
-from specy_road.git_subprocess import git_text
+from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
+from specy_road.generated_files import GENERATED_COMMITTED
+from specy_road.roadmap_chunk_utils import discover_manifest_path
+from specy_road.operator_decision import build_approval, canonical_digest, committed_claim, committed_project_tree
+from specy_road.orchestration.records.decision_publication import (
+    DecisionProposal, commit_ledger_entry, integration_destination, preview_ledger_entry, recorder,
+)
+from specy_road.orchestration.records.decisions import (
+    add_entry, close_entry, decision_by_id, decision_publication_commit, decisions_path,
+    read_decisions, write_decisions,
+)
 from specy_road.milestone_lock import assert_pm_nodes_not_milestone_locked
-from specy_road.bundled_scripts.roadmap_chunk_atomic import TreeSnapshot
-from specy_road.review_defer_rules import (answer_item, deferral_evidence, marker_path,
-                                           qualify_deferral, round_of, write_marker)
-from specy_road.review_files import reviews_dir
+from specy_road.review_caller import direct_person_refusal
+from specy_road.review_defer_rules import (
+    answer_item, deferral_evidence, deferral_material, deferral_provenance, deferral_receipt, effect_finding,
+    follow_up_groups, qualify_deferral,
+)
+from specy_road.review_files import list_rcas, reviews_dir
 from specy_road.review_rca import loop_state
 from specy_road.review_target import full_sha
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
@@ -41,11 +40,6 @@ from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
 def _fail(msg: str) -> int:
     print(f"error: {msg}", file=sys.stderr)
     return 1
-
-
-def _approver(root: Path) -> str | None:
-    name, email = (git_text(["config", f"user.{k}"], root) for k in ("name", "email"))
-    return f"{name} <{email}>" if name and email else name or email or None
 
 
 def _norm(text: str) -> str:
@@ -60,23 +54,33 @@ def _follow_up_problems(items: list[dict[str, Any]]) -> list[str]:
             for key in ("follow_up_title", "follow_up_acceptance") if not _norm(x[key])]
 
 
-def _add_follow_ups(root: Path, parent: str | None, items: list[dict[str, Any]]) -> dict[str, str]:
-    """One ``Not Started`` task per distinct normalised follow-up title, beside the leaf; title ->
-    new id."""
-    groups: dict[str, list[str]] = {}
-    for x in items:
-        lines = groups.setdefault(_norm(x["follow_up_title"]), [])
-        if _norm(x["follow_up_acceptance"]) not in lines:
-            lines.append(_norm(x["follow_up_acceptance"]))
-    ids = {}
+def _follow_ups(nodes, project: Path | None, leaf: dict, groups: dict, seed: str) -> tuple[dict, set[Path]]:
+    """Reuse exact siblings, or allocate the same proposed keys when the person confirms."""
+    parent = leaf.get("parent_id")
+    if parent:
+        assert_pm_nodes_not_milestone_locked(nodes, parent)
+    files = set()
+    followups = {}
     for title, acceptance in groups.items():
-        node = {"id": next_child_id(load_roadmap(root)["nodes"], parent),
-                "node_key": new_node_key(), "parent_id": parent, "type": "task", "title": title,
-                "status": "Not Started",
-                "acceptance": acceptance, "sibling_order": next_sibling_order(root, parent, None)}
-        append_node_to_chunk(root, None, {k: v for k, v in node.items() if v is not None})
-        ids[title] = node["id"]
-    return ids
+        matches = [n for n in nodes if n.get("parent_id") == parent and n.get("title") == title
+                   and n["id"] != leaf["id"] and n.get("type") == "task" and n.get("acceptance") == acceptance]
+        if len(matches) > 1:
+            raise ValueError(f"multiple matching follow-ups for {title!r}; resolve the ambiguity")
+        if matches:
+            followups[title] = matches[0]
+            continue
+        node = {"id": next_child_id(nodes, parent),
+                "node_key": str(uuid.uuid5(uuid.UUID(leaf["node_key"]), canonical_digest([seed, title]))),
+                "type": "task", "title": title, "acceptance": acceptance, "status": "Not Started"}
+        if parent:
+            node["parent_id"] = parent
+        if project is not None:
+            node["sibling_order"] = next_sibling_order(project, parent, None)
+            files.add(append_node_to_chunk(project, None, node, validate=False))
+            files.update([discover_manifest_path(project), project / node["planning_dir"]])
+        nodes.append(node)
+        followups[title] = node
+    return followups, files
 
 
 def applicable_record(root: Path, node_id: str, rca_arg: str) -> tuple[Any, str | None]:
@@ -92,9 +96,6 @@ def applicable_record(root: Path, node_id: str, rca_arg: str) -> tuple[Any, str 
     if rca.data["recommended_action"]["type"] != "defer_findings":
         return None, (f"{rca.path.name} recommends {rca.data['recommended_action']['type']}, "
                       "not defer_findings")
-    if marker_path(root, node_id, rca.path.name).exists():
-        return None, (f"{rca.path.name} is already applied "
-                      f"({marker_path(root, node_id, rca.path.name).name})")
     items = rca.data["deferred_findings"]
     ev = deferral_evidence(root, node_id, rca.path.name, int(rca.data["trigger"]["round"]))
     problems = qualify_deferral(items, ev) + _follow_up_problems(items)
@@ -107,69 +108,168 @@ def applicable_record(root: Path, node_id: str, rca_arg: str) -> tuple[Any, str 
     return rca, None
 
 
+def _not_a_person(root: Path, command: str) -> str | None:
+    """Why this run is not a person at their own interactive terminal, else ``None``."""
+    if not sys.stdin.isatty():
+        return (f"{command} is human-only: run it yourself in an interactive terminal. An "
+                "agent or unattended run may not apply a deferral, and there is no --yes.")
+    why = direct_person_refusal(root)
+    return f"{command} is human-only: {why}; nothing was written" if why else None
+
+
 def cmd_review_defer(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
-    if not sys.stdin.isatty():
-        return _fail("review defer is human-only: run it yourself in an interactive terminal. An "
-                     "agent or unattended run may not apply a deferral, and there is no --yes.")
+    if why := _not_a_person(root, ns.command):
+        return _fail(why)
+    try:
+        return _confirm(root, ns)
+    except (ValueError, OSError, EOFError, yaml.YAMLError) as exc:
+        return _fail(str(exc) or "no confirmation received")
+
+
+def _proposal(root: Path, ns, project: Path, ref: str, who: str, *, display: bool = False):
+    """Revalidate and stage the exact offer in a checkout of the checked destination."""
+    from specy_road.cli import run
+
     rca, why = applicable_record(root, ns.node_id, ns.rca)
     if why:
-        return _fail(why)
-    approver = _approver(root)
-    if not approver:
-        return _fail("set git user.name or user.email: the decision entry names the approver")
-    nodes = load_roadmap(root)["nodes"]
-    leaf = next((n for n in nodes if n.get("id") == ns.node_id), None)
-    if leaf is None:
-        return _fail(f"no roadmap node {ns.node_id!r}")
-    parent = leaf.get("parent_id")
-    try:
-        if parent:
-            assert_pm_nodes_not_milestone_locked(nodes, parent)
-    except ValueError as e:
-        return _fail(str(e))
+        raise ValueError(why)
+    oid = full_sha(project, "HEAD")
+    ev = deferral_evidence(root, ns.node_id, rca.path.name, int(rca.data["trigger"]["round"]))
+    if prior := deferral_receipt(root, ns.node_id, rca, ev, ref, oid):
+        return prior
+    approval, ids, files = _prepare_deferral(root, rca, ev, ref, oid, who, project)
+    entry = _record(project, ns.node_id, rca, ids, who, approval)
+    for args in (["export"], ["digest"], ["validate"], ["export", "--check"]):
+        if run([*args, "--repo-root", str(project)]):
+            raise ValueError(f"follow-up {' '.join(args)} failed; nothing published")
+    if display:
+        print(*_deferral_card(root, approval, rca, ev, ref)["lines"], sep="\n")
+    return DecisionProposal(entry, files | {project / rel for rel in GENERATED_COMMITTED})
+
+
+def _prepare_deferral(root, rca, ev, ref, oid, who, project=None):
+    """Derive the same follow-up identities for a read-only offer and a staged proposal."""
+    leaf, claim, registration = committed_claim(root, oid, {"id": rca.data["node_id"]})
     items = rca.data["deferred_findings"]
-    print(f"{rca.path.name} defers {len(items)} finding(s) of {ns.node_id} to a follow-up leaf:")
-    for x in items:
-        print(f"  - {x['finding']} [{x['category']} on {x['acceptance_id']}, "
-              f"input class {x['input_class']!r}]"
-              f" -> {x['follow_up_title']!r}: {x['follow_up_acceptance']}")
-    if input(f"Apply as {approver}? [y/N] ").strip().lower() not in ("y", "yes"):
+    covers = int(rca.data["trigger"]["round"])
+    provenance = deferral_provenance(ev, rca)
+    groups = follow_up_groups(items)
+    evidence_key = canonical_digest(provenance)
+    nodes = load_roadmap_nodes_at_ref(*committed_project_tree(root, oid))
+    if nodes is None:
+        raise ValueError(f"cannot read the follow-up roadmap at {oid}")
+    followups, files = _follow_ups(nodes, project, leaf, groups, evidence_key)
+    effect = {"rca_digest": provenance[0]["byte_digest"], "round": covers, "author": rca.data["model"],
+              "findings": [effect_finding(root, x, followups[_norm(x["follow_up_title"])]) for x in items]}
+    material = deferral_material(root, oid, leaf, rca, ev)
+    approval = build_approval(action="defer-findings", node_key=leaf["node_key"], claim_branch=claim.get("branch"),
+                              registration_commit=registration, source_ref=ref, observed_oid=oid,
+                              item_key=f"{rca.path.name}:{evidence_key}", material=material, effect=effect,
+                              recorder=who, quote="defer", locator=rca.path.name, provenance=provenance)
+    ids = {title: n["id"] for title, n in followups.items()}
+    return approval, ids, files
+
+
+def _deferral_card(root, approval, rca, ev, ref):
+    """Show qualified findings and the command for this evidence and destination."""
+    node_id = rca.data["node_id"]
+    lines = []
+    covers = approval["effect"]["round"]
+    lines.append(f"Sources: {rca.path.resolve()} by {rca.data['model']} covers round {covers}.")
+    for index, rnd in enumerate(ev.rounds[:covers], 1):
+        for record in rnd.records:
+            lines.append(f"Round {index}, {record.data['model']} @ {rnd.commit}: "
+                         f"{record.data['verdict']}, criteria {record.data.get('acceptance')}, "
+                         f"findings {record.data.get('findings')}")
+    for other in ev.rcas:
+        if other.data["trigger"]["round"] < covers:
+            dispositions = (other.data.get("criterion_rewrite") or {}).get("finding_disposition") or []
+            classes = [x.get("input_class") for x in (other.data.get("deferred_findings") or []) + dispositions]
+            lines.append(f"Earlier input classes in {other.path.name}: {classes}")
+    for item, finding in zip(rca.data["deferred_findings"], approval["effect"]["findings"], strict=True):
+        lines.append(f"Context: {node_id} {finding['criterion']}, {finding['category']} on "
+                     f"{finding['input_class']}; {finding['reviewer']} @ {finding['commit']}.")
+        lines.append(f"What changed: move {finding['finding']} to {finding['followup_id']} "
+                     f"{item['follow_up_title']}. Acceptance: {item['follow_up_acceptance']}")
+        reason = rca.body.strip() or rca.data["recommended_action"]["instructions"]
+        lines.append(f"Reason: {rca.data['model']} — {reason}")
+        lines.append(f"Effect: {DEFER_EFFECT}.")
+        lines.append(f"Alternative: {KEEP_EFFECT}. Press Enter to cancel.")
+    digest = approval["request_digest"]
+    lines.append(f"Destination: {ref}\nRequest: {digest}")
+    command = ["specy-road", "decisions", "accept-deferral", node_id, "--rca", rca.path.name,
+               "--repo-root", str(root.resolve()), "--expect", digest]
+    return {"request": approval["request"], "request_digest": digest, "argv": command,
+            "lines": [*lines, shlex.join(command)]}
+
+
+def deferral_status(root, selected, ref, oid):
+    """Reconstruct qualified, unapplied deferrals from integration and local evidence."""
+    groups = []
+    for node_id in selected:
+        for record in list_rcas(root, node_id):
+            rca, _ = applicable_record(root, node_id, record.path.name)
+            if not rca:
+                continue
+            ev = deferral_evidence(root, node_id, rca.path.name, int(rca.data["trigger"]["round"]))
+            if deferral_receipt(root, node_id, rca, ev, ref, oid):
+                continue
+            approval, _, _ = _prepare_deferral(root, rca, ev, ref, oid, "")
+            groups.append(_deferral_card(root, approval, rca, ev, ref))
+    return groups
+
+
+def _confirm(root: Path, ns: argparse.Namespace) -> int:
+    ref = integration_destination(root)
+    who = recorder(root)
+    offer = None
+
+    def preview(_tree, project):
+        nonlocal offer
+        offer = _proposal(root, ns, project, ref, who, display=True)
+
+    preview_ledger_entry(root, full_sha(root, ref), preview)
+    entry = offer.entry if isinstance(offer, DecisionProposal) else offer
+    approval = entry.get("approval", {})
+    digest = approval.get("request_digest")
+    if ns.expect is not None and ns.expect != digest:
+        raise ValueError("the expected deferral differs from the current evidence or destination")
+    if not isinstance(offer, DecisionProposal):
+        commit = decision_publication_commit(root, full_sha(root, ref), entry)
+        print(f"Recorded {entry['id']} | {ref} @ {commit} | deferral already applied")
+        return 0
+    if input(f"Apply as {who}? [y/N, Enter cancels] ").strip().lower() not in ("accept", "y", "yes"):
         print("Aborted (nothing written).")
         return 0
-    marker = marker_path(root, ns.node_id, rca.path.name)
-    # One transaction: leaves, decision and marker all land, or none does (the marker path is
-    # captured absent).
-    snap = TreeSnapshot((root / "roadmap", root / "planning"), (marker,))
-    try:
-        entry, ids = _record(root, ns.node_id, rca, parent if isinstance(parent, str) else None,
-                             approver)
-        rounds = loop_state(root, ns.node_id).rounds
-        write_marker(marker, {
-            "node_id": ns.node_id, "rca": rca.path.name, "round": int(rca.data["trigger"]["round"]),
-            "decision": entry["id"], "approver": approver, "follow_up": sorted(set(ids.values())),
-            "deferred": [{"reviewer": x["reviewer"],
-                          "commit": full_sha(root, x["commit"]) or x["commit"],
-                          "round": (round_of(rounds, x["commit"]) or 0) + 1,
-                          "finding": x["finding"],
-                          "category": x["category"], "acceptance_id": x["acceptance_id"],
-                          "input_class": x["input_class"]} for x in items]})
-    except (ValueError, OSError, SystemExit, yaml.YAMLError) as e:
-        snap.restore()
-        return _fail(f"could not apply {rca.path.name}; nothing was written: {e}")
-    print(f"[ok] added {', '.join(sorted(set(ids.values())))}; decision {entry['id']} closed; "
-          f"wrote {marker}")
-    print("  Commit roadmap/ (the follow-up leaf and decisions.yaml), then "
-          f"`specy-road review status {ns.node_id}`.")
+
+    def write(project):
+        if why := _not_a_person(root, ns.command):
+            raise ValueError(why)
+        if recorder(root) != who:
+            raise ValueError("caller identity changed during confirmation")
+        proposal = _proposal(root, ns, project, ref, who)
+        current = proposal.entry if isinstance(proposal, DecisionProposal) else proposal
+        if current.get("approval", {}).get("request_digest") != digest:
+            raise ValueError("deferral evidence or follow-ups changed; inspect the new offer")
+        return proposal
+
+    landed = commit_ledger_entry(root, ref, write, lambda e: f"roadmap: publish deferral {e['id']}")
+    if landed.error:
+        raise ValueError(landed.error)
+    ids = sorted({finding["followup_id"] for finding in approval["effect"]["findings"]})
+    print(f"Recorded {landed.entry['id']} | {landed.where} @ {landed.commit} | findings deferred to {', '.join(ids)}")
     return 0
 
 
-def _record(root: Path, node_id: str, rca: Any, parent: str | None,
-            approver: str) -> tuple[dict, dict[str, str]]:
-    """The roadmap writes: the follow-up leaves, then the closed decision naming them; ``(entry,
-    ids)``."""
+DEFER_EFFECT = "the follow-up leaf owns the findings; the gate stops counting those blocks at their commit"
+KEEP_EFFECT = "the findings stay must-fix in this leaf"
+
+
+def _record(root: Path, node_id: str, rca: Any, ids: dict,
+            approver: str, approval: dict) -> dict:
+    """Record the approved findings and their exact follow-up identities in the staged ledger."""
     items = rca.data["deferred_findings"]
-    ids = _add_follow_ups(root, parent, items)
     answer = f"Deferred by {approver} from {rca.path.name}: " + "; ".join(
         f"{answer_item({**x, 'commit': full_sha(root, x['commit']) or x['commit']})} -> "
         f"{ids[_norm(x['follow_up_title'])]}" for x in items)
@@ -179,20 +279,25 @@ def _record(root: Path, node_id: str, rca: Any, parent: str | None,
                  f"{', '.join(sorted(set(ids.values())))}"),
         why_now=(f"{rca.path.name} recommends defer_findings: "
                  f"{rca.data['recommended_action']['instructions']}"),
-        options=[{"label": "defer", "effect": "the follow-up leaf owns the findings; the gate "
-                  "stops counting those blocks at their commit"},
-                 {"label": "keep fixing", "effect": "the findings stay must-fix in this leaf"}],
+        options=[{"label": "defer", "effect": DEFER_EFFECT},
+                 {"label": "keep fixing", "effect": KEEP_EFFECT}],
         recommendation="defer",
         recommendation_reason="the findings name input classes no earlier round named",
         default_if_unanswered="keep fixing")
-    close_entry(root, entry["id"], answer, sheet_text=None, ledger_only=True)
-    return entry, ids
+    close_entry(root, entry["id"], answer, decided_by="operator", channel="terminal")
+    path = decisions_path(root)
+    doc = read_decisions(path)
+    closed = decision_by_id(doc["entries"], entry["id"])
+    closed["approval"] = approval
+    write_decisions(path, doc)
+    return closed
 
 
-def add_parser(rsub: Any) -> None:
-    sp = rsub.add_parser("defer", help="Human-only: apply an RCA's defer_findings record "
-                                       "(follow-up leaf, decision entry, gate marker)")
+def add_parser(rsub: Any, *, name: str = "defer") -> None:
+    about = "Human-only: apply an RCA's defer_findings record (publish the decision and follow-ups on integration)"
+    sp = rsub.add_parser(name, **({"help": about} if name != "defer" else {}))
     sp.add_argument("node_id")
     sp.add_argument("--rca", required=True, help="The RCA-<round>.md record to apply")
+    sp.add_argument("--expect", help="Require the displayed deferral request digest")
     add_repo_root_arg(sp)
-    sp.set_defaults(func=cmd_review_defer)
+    sp.set_defaults(func=cmd_review_defer, command="review defer" if name == "defer" else "decisions accept-deferral")

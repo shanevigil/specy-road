@@ -3,8 +3,8 @@ exit: 0
 --- stdout ---
 usage: specy-road worker delegate [-h] [--model MODEL]
                                   [--harness {claude-code,codex,cursor,generic}]
-                                  [--worktree WORKTREE] [--offline] [--rework] [--json]
-                                  [--op-id ID] [--repo-root DIR]
+                                  [--worktree WORKTREE] [--offline] [--rework] [--note FILE]
+                                  [--json] [--op-id ID] [--repo-root DIR]
                                   node_id
 
 positional arguments:
@@ -20,6 +20,7 @@ options:
   --offline             Count this checkout's workers only and push no lease (when the integration
                         remote is unreachable)
   --rework              Take over after blocking reviews or a terminated or failed worker
+  --note FILE           Include this UTF-8 coordinator note in the executor's first turn
   --json                Machine-readable output.
   --op-id ID
   --repo-root DIR       Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in

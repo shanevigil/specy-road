@@ -1,5 +1,7 @@
 # specy-road contributor guide
 
+Use the [terminology glossary](terminology.md) when describing agent findings or asking a person for a decision.
+
 ## Agent quickstart
 
 **Use this doc when:** you change the `specy-road` toolkit itself — package, tests, workflows or the PM Gantt SPA — and need the contribution rules and local gate commands.
@@ -137,8 +139,9 @@ covers:
 
 - The **two flows**: RC (`vX.Y.Z-rcN`, routes to TestPyPI) and final
   (`vX.Y.Z`, routes to PyPI).
-- The **agent-vs-human matrix**: which steps the agent runs, which two
-  steps the user owns (manual tag re-push, final live confirmation).
+- The **agent-vs-human matrix**: which steps the agent runs, and which
+  the user owns (the version, the manual tag re-push, the final
+  environment approval, and the live confirmation) on the public repository.
 - The **command catalogue**: verbatim PR titles, branch names,
   `pyproject.toml` version forms, CHANGELOG headings, tag formats —
   any mismatch will fail CI.
@@ -159,10 +162,10 @@ maintainer setup:
    `https://test.pypi.org/manage/account/publishing/` with environment
    `testpypi`.
 3. **GitHub:** Settings → Environments → `pypi` (tag rule `v*.*.*`;
-   **required reviewer** — finals to the immutable index pause) and
-   `testpypi` (tag rule `v*.*.*`; **no reviewers** — RCs publish
+   requires approval before finals publish to the immutable index) and
+   `testpypi` (tag rule `v*.*.*`; RCs publish
    unattended). Keep [`release-runbook.md`](release-runbook.md)
-   step 2.12a in sync with whatever reviewers are actually set.
+   step 2.12a in sync with the approval settings for each environment.
 
 Renaming the workflow file or the environments will break publishing
 until the trust on `pypi.org` and `test.pypi.org` is updated. The
@@ -352,8 +355,11 @@ The values that must never be written down live in a **local list**, never
 tracked: `<kind>: <value>` lines (kinds `name`, `handle`, `home`, `machine`,
 `phrase`) in `$(git rev-parse --git-common-dir)/info/public-hygiene-local.txt`,
 which every linked worktree shares. CI reads the same format from the
-`PUBLIC_HYGIENE_LOCAL` repository secret. With neither, the local-list rules
-are skipped and the rest still run.
+`PUBLIC_HYGIENE_LOCAL` repository secret, set on both the private
+development repository and the public repository. With neither, the
+local-list rules are skipped and the rest still run.
+
+Outside pull requests on the public repository are ported to dev by hand (maintainer 2026-12-07).
 
 A `handle` entry is the repo-owner GitHub handle: a `github.com/<handle>` URL
 is not a name hit.
@@ -367,7 +373,7 @@ they pass with no allow entry.
 ## Agent skills (`specyrd`)
 
 `specyrd init` installs one thin skill per command under
-`.agents/skills/<name>/SKILL.md` (Cursor and Codex read that directory;
+`.agents/skills/<name>/SKILL.md` (Grok Build (formerly Cursor) and Codex read that directory;
 `--ai claude-code` adds `.claude/skills/` links), each running `specy-road`.
 
 ```bash
@@ -405,8 +411,8 @@ npm ci
 npm audit --omit=dev
 ```
 
-Dependabot opens weekly PRs for pip, npm, and GitHub Actions against
-`dev`; review before merge. They must target `dev` rather than the
+Dependabot, in the private development repository, opens weekly PRs for pip, npm, and GitHub Actions against
+`dev`. A person checks the findings and decides each merge. They must target `dev` rather than the
 default branch, because `main-release-tag-gate.yml` rejects any PR to
 `main` that carries no `release: vX.Y.Z` marker.
 

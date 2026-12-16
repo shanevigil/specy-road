@@ -36,6 +36,7 @@ from specy_road.bundled_scripts.grind_session_args import (
     pickup_args as _pickup_args,
 )
 from specy_road.orchestration.grind.grind_session_cleanup import run_session_cleanup
+from specy_road.orchestration.guard.orchestration_role_env import role_env
 from specy_road.grind_status import run_status
 from specy_road.orchestration.grind.grind_session_implement import (
     ImplementLimits,
@@ -168,16 +169,17 @@ def wait_for_signal(repo_root: Path, rel: str, timeout: float) -> bool:
         waited += interval
 
 
-def _hook_env(repo_root: Path, node_id: str, branch: str, brief: str, prompt: str) -> dict:
-    env = os.environ.copy()
-    env.update({
+def _hook_env(repo_root: Path, role: str, node_id: str, branch: str, brief: str, prompt: str) -> dict:
+    """A hook's environment: the parent's, the leaf's ``SPECY_ROAD_*`` values, and ``role`` (``executor`` for the
+    implement hook, ``reviewer`` for the pre-finish hook). The loop's own process, and so the finish it runs, keeps
+    whatever role it was started with."""
+    return role_env(os.environ, role, {
         "SPECY_ROAD_NODE_ID": node_id,
         "SPECY_ROAD_BRANCH": branch,
         "SPECY_ROAD_BRIEF": brief,
         "SPECY_ROAD_PROMPT": prompt,
         "SPECY_ROAD_REPO_ROOT": str(repo_root),
     })
-    return env
 
 
 def resolve_picked(repo_root: Path, branch: str, fallback_id: str) -> str:
@@ -265,7 +267,7 @@ def _implement(args, repo_root: Path, emitter: EventEmitter, ctx: dict) -> int:
     if args.implement_mode == "hook":
         return run_implement_hook(
             args.implement_cmd,
-            _hook_env(repo_root, **ctx),
+            _hook_env(repo_root, "executor", **ctx),
             repo_root,
             emitter=emitter,
             node_id=ctx["node_id"],
@@ -345,7 +347,7 @@ def _finish_phase(args, repo_root: Path, emitter: EventEmitter, ctx: dict) -> in
     node_id = ctx["node_id"]
     if args.pre_finish_cmd:
         emitter.emit("pre_finish", node_id=node_id)
-        rc = run_shell(args.pre_finish_cmd, _hook_env(repo_root, **ctx), repo_root)
+        rc = run_shell(args.pre_finish_cmd, _hook_env(repo_root, "reviewer", **ctx), repo_root)
         if rc != 0:
             emitter.emit("hook_failed", phase="pre_finish", node_id=node_id, rc=rc)
             return EXIT_PRE_FINISH_FAILED

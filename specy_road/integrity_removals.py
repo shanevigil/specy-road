@@ -3,7 +3,7 @@
 ``specy-road integrity`` reports removed tests, removed test files, new skips and
 lost asserts. Each such line the node's ``planned_test_changes`` does not list is
 an *unplanned test removal*: ``review-packet`` puts it under
-:data:`REQUIRED_HEADING` and ``review record`` refuses an approve whose
+:data:`REQUIRED_HEADING` and ``review record`` refuses a passing review whose
 ``acceptance`` has no entry for it, whatever ``policy.integrity_gate`` says.
 
 The plan is read from the integration branch and from the node as committed at

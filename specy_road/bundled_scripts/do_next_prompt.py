@@ -5,11 +5,13 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from specy_road.orchestration.role_prompt_rca import pickup_check
 from specy_road.bundled_scripts.do_next_available import blocked_pick_notice
 from specy_road.brief_generation import index as make_index
 from specy_road.git_workflow_config import (
     require_implementation_review_before_finish,
 )
+from specy_road.fs_atomic import split_lines
 from specy_road.git_subprocess import head_sha
 from specy_road.impact import impact_for_zones, section_lines
 from specy_road.workflow_prefs import implementation_summary_rule, summary_handling
@@ -121,7 +123,7 @@ def _leaf_planning_excerpt_lines(node: dict, root: Path) -> list[str]:
         return lines
     text = sheet.read_text(encoding="utf-8")
     _fm, body = split_frontmatter(text)
-    body_lines = body.strip().splitlines()
+    body_lines = split_lines(body.strip())   # on \n only: U+0085, U+2028, U+2029 stay in their line
     excerpt = body_lines[:_LEAF_EXCERPT_MAX_LINES]
     cap = _LEAF_EXCERPT_MAX_LINES
     lines.append(
@@ -215,6 +217,8 @@ def _leaf_execution_contract_lines(
             f"**{node_id}** (`{codename}`)."
         ),
         "",
+        pickup_check(node_id),
+        "",
         "## Execution Target",
         "",
         f"- **Execution Target (leaf):** `{node_id}`",
@@ -289,13 +293,13 @@ def finish_instruction_lines(
                 "`blocked_on` naming the criterion instead of making that change. Reviewers read "
                 f"`specy-road review packet {node_id}` and file verdicts with "
                 "`specy-road review record` (from `work/review-record.template.md`); "
-                "then the developer runs "
-                "`specy-road mark-implementation-reviewed` and "
+                "then, when the gate passes, the coordinator or a person runs "
+                "`specy-road finish-this-task --delegated-mark-for-closure` and "
                 "`specy-road finish-this-task`."
             ),
             (
-                "**Do not** review or approve your own work, and do not run "
-                "`mark-implementation-reviewed` or `finish-this-task` yourself — "
+                "**Do not** review your own work, and do not run "
+                "`finish-this-task` yourself, including either delegated switch — "
                 "the review gate needs a recorded review of your final commit."
             ),
         ]
@@ -336,5 +340,5 @@ def write_agent_prompt(
 
     work_dir.mkdir(parents=True, exist_ok=True)
     path = work_dir / f"prompt-{node_id}.md"
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="")
     return path

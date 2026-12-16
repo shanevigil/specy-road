@@ -17,6 +17,7 @@ from tests.support.review import make_review_repo, review_text, git
 from tests.support.cli import run_main
 from tests.support.extracted.review_cli import ONE_AI
 from tests.support.extracted.review_gate import TWO_FAMILIES
+from tests.support.extracted.review_policy_pin import seed_legacy_receipt
 
 from specy_road import safe_write
 from specy_road.bundled_scripts import mark_implementation_reviewed as mir
@@ -137,7 +138,7 @@ def _invoke(caller: str, repo: Path, monkeypatch: pytest.MonkeyPatch) -> int:
                               "--file", str(notes), "--repo-root", str(repo))
     if caller == "accept":
         monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-        monkeypatch.setattr("builtins.input", lambda _prompt="": "M1.1")
+        monkeypatch.setattr("builtins.input", lambda _prompt="": "accept")
         return run_review_cli("review", "accept-policy", "M1.1", "--repo-root", str(repo))
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _prompt="": "a")
@@ -567,14 +568,14 @@ def test_a_relative_hand_off_does_not_follow_a_top_level_work_symlink(tmp_path: 
 
 
 def test_mark_reviewed_refuses_a_linked_node_before_the_gate(tmp_path: Path, capsys) -> None:
-    repo = make_review_repo(tmp_path / "repo")
+    repo = make_review_repo(tmp_path / "repo", orchestration=ONE_AI)
     (repo / "work").mkdir()
     (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nDid it.\n")
     head = git(repo, "rev-parse", "HEAD")
     target = tmp_path / "outside"
     target.mkdir()
-    record = target / "REVIEW-human.md"
-    record.write_text(review_text(head))
+    record = target / "REVIEW-opus.md"
+    record.write_text(review_text(head, model="opus"))
     assert load_review(record).ok
     node = reviews_dir(repo, "M1.1")
     node.parent.mkdir(parents=True)
@@ -593,27 +594,27 @@ def test_mark_reviewed_refuses_a_linked_node_before_the_gate(tmp_path: Path, cap
     assert (repo / "roadmap" / "registry.yaml").read_bytes() == registry
     assert git(repo, "rev-parse", "HEAD") == head
     assert not (target / ".review-run.lock").exists()
-    assert record.read_bytes() == review_text(head).encode()
+    assert record.read_bytes() == review_text(head, model="opus").encode()
 
 
 @pytest.mark.parametrize("kind", ("live", "history", "history-dir"))
 def test_a_linked_record_in_a_real_node_directory_is_not_read(tmp_path: Path, capsys, kind: str) -> None:
-    repo = make_review_repo(tmp_path / "repo")
+    repo = make_review_repo(tmp_path / "repo", orchestration=ONE_AI)
     (repo / "work").mkdir()
     (repo / "work" / "implementation-summary-M1.1.md").write_text("## Summary\nDid it.\n")
     head = git(repo, "rev-parse", "HEAD")
     outside = tmp_path / "outside"
     outside.mkdir()
-    record = outside / "REVIEW-human.md"
-    record.write_text(review_text(head))
+    record = outside / "REVIEW-opus.md"
+    record.write_text(review_text(head, model="opus"))
     assert load_review(record).ok
     node = reviews_dir(repo, "M1.1")
     node.mkdir(parents=True)
     if kind == "live":
-        (node / "REVIEW-human.md").symlink_to(record)
+        (node / "REVIEW-opus.md").symlink_to(record)
     elif kind == "history":
         (node / "history").mkdir()
-        (node / "history" / "20261107T000000000000Z-human.md").symlink_to(record)
+        (node / "history" / "20261107T000000000000Z-opus.md").symlink_to(record)
     else:
         (node / "history").symlink_to(outside, target_is_directory=True)
     registry = (repo / "roadmap" / "registry.yaml").read_bytes()
@@ -626,7 +627,7 @@ def test_a_linked_record_in_a_real_node_directory_is_not_read(tmp_path: Path, ca
 
     assert (caught.value.code or 0) == 1 and "Traceback" not in err
     assert (repo / "roadmap" / "registry.yaml").read_bytes() == registry and git(repo, "rev-parse", "HEAD") == head
-    assert record.read_bytes() == review_text(head).encode()
+    assert record.read_bytes() == review_text(head, model="opus").encode()
 
 
 @pytest.mark.parametrize("kind", ("live", "history-dir"))
@@ -656,7 +657,7 @@ def test_a_failed_run_does_not_restore_a_linked_record_as_a_real_one(tmp_path: P
 def test_a_linked_acceptance_is_not_read_as_one(tmp_path: Path, monkeypatch, capsys) -> None:
     repo = _policy_repo(tmp_path)
     outside = _outside(tmp_path)
-    assert _invoke("accept", repo, monkeypatch) == 0
+    seed_legacy_receipt(repo, "M1.1", "0" * 64, "1" * 64)
     path = acceptance_path(repo, "M1.1")
     assert read_acceptance(repo, "M1.1")[0] is not None
     path.rename(outside / "accepted.yaml")

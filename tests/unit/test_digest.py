@@ -19,6 +19,7 @@ from specy_road.history_index import clear_memo
 from tests.support.extracted.history_walk import commit, edit_node, git, repo
 from tests.support.same.no_memo_7c8ae8741ef9 import no_memo
 from tests.support.extracted.digest import headings, run_cli
+from tests.support.line_breaks import BREAKS
 
 __all__ = ["repo"]  # re-exported fixture
 
@@ -218,6 +219,21 @@ def test_check_passes_on_a_fresh_digest(repo: Path, capsys) -> None:
     capsys.readouterr()
 
     assert run_cli(["--check"], repo) == 0
+    assert "matches the roadmap" in capsys.readouterr().out
+
+
+def test_a_title_with_each_line_break_is_written_and_checked_exactly(
+    repo: Path, tmp_path_factory, capsys
+) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in a title: the written digest holds them
+    byte for byte and `--check` reads it back as current, outside the checkout too."""
+    edit_node(repo, "M0.2", title=BREAKS)
+    out = tmp_path_factory.mktemp("elsewhere") / "digest.md"
+    assert run_cli(["-o", str(out)], repo) == 0
+    capsys.readouterr()
+
+    assert BREAKS.encode("utf-8") in out.read_bytes()
+    assert run_cli(["--check", "-o", str(out)], repo) == 0
     assert "matches the roadmap" in capsys.readouterr().out
 
 

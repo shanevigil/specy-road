@@ -19,7 +19,7 @@
         { "model": "sol", "verdict": "block", "commit": "abc1234", "fresh_for_head": false }
       ],
       "ready": { "commit": "abc1234", "model": "opus", "at": "2026-11-08T11:00:00Z", "blocked_on": [] },
-      "gate": { "state": "blocked", "approvals": 0, "blocks": 1, "fresh_for_head": false },
+      "gate": { "state": "blocked", "need": 2, "problems": ["need 2 distinct-family approvals at this commit, have 0"], "settlements": [], "approvals": 0, "blocks": 1, "fresh_for_head": false },
       "holds": []
     },
     "M12": {
@@ -40,7 +40,7 @@
         "commit": "def5678", "model": "gpt", "at": "2026-11-08T09:00:00Z",
         "blocked_on": [{ "acceptance": "A2", "reason": "needs a path outside the touch zones" }]
       },
-      "gate": { "state": "executor_blocked", "approvals": 0, "blocks": 0, "fresh_for_head": true },
+      "gate": { "state": "executor_blocked", "need": 1, "problems": ["need 1 approvals at this commit, have 0"], "settlements": [], "approvals": 0, "blocks": 0, "fresh_for_head": true },
       "holds": []
     },
     "M9.4": {
@@ -93,7 +93,7 @@
       "reviews": [
         { "model": "sol", "verdict": "unknown", "commit": "unknown", "fresh_for_head": "unknown" }
       ],
-      "gate": { "state": "unknown", "approvals": "unknown", "blocks": "unknown", "fresh_for_head": "unknown" }
+      "gate": { "state": "unknown", "need": "unknown", "problems": "unknown", "settlements": "unknown", "approvals": "unknown", "blocks": "unknown", "fresh_for_head": "unknown" }
     }
   },
   "leafless_workers": [

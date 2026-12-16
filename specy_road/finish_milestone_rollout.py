@@ -52,6 +52,7 @@ def _fail(err: str) -> None:
 
 def land_milestone_rollup(
     repo: Path, *, branch: str, ms: MilestoneSession, ib: str, remote: str,
+    push_remote: str | None = None,
 ) -> None:
     """Push the leaf, cherry-pick its bookkeeping, merge the leaf into the rollup.
 
@@ -61,9 +62,11 @@ def land_milestone_rollup(
     """
     bookkeeping_sha = rev_parse_head(repo)
     print("\n[milestone] pushing leaf branch, then landing bookkeeping on integration …")
-    ok, err = push_branch(repo, remote, branch)
-    if not ok:
-        _fail(err)
+    destinations = (remote,) if push_remote in (None, remote) else (push_remote, remote)
+    for destination in destinations:
+        ok, err = push_branch(repo, destination, branch)
+        if not ok:
+            _fail(err)
     ok, err = cherry_pick_bookkeeping_to_integration(
         repo, remote=remote, integration_branch=ib,
         bookkeeping_commit=bookkeeping_sha, leaf_branch=branch,
@@ -106,6 +109,7 @@ def retry_milestone_rollup_landing(
     branch: str,
     delete_branch: bool,
     no_milestone_rollup: bool = False,
+    push_remote: str | None = None,
 ) -> bool:
     """Re-land a leaf whose bookkeeping is committed and whose rollup session remains.
 
@@ -130,6 +134,7 @@ def retry_milestone_rollup_landing(
     print(f"[info] {node_id} is already Complete on {branch}; landing it on {ms.rollup_branch}.")
     land_milestone_rollup(
         repo, branch=branch, ms=ms, ib=ms.integration_branch, remote=ms.remote,
+        push_remote=push_remote,
     )
     if cleanup:
         remove_main_checkout_pickup_files(repo, node_id)
@@ -172,7 +177,10 @@ def try_milestone_rollup_finish(
     ):
         return False
 
-    land_milestone_rollup(repo, branch=branch, ms=ms, ib=ib, remote=gw_remote)
+    land_milestone_rollup(
+        repo, branch=branch, ms=ms, ib=ib, remote=gw_remote,
+        push_remote=args.remote if args.push else None,
+    )
     remove_on_complete_session(sess_path)
     try:
         from specy_road.roadmap_load import load_roadmap

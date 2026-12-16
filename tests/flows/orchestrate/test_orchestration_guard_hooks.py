@@ -167,6 +167,13 @@ def test_claude_print_config_has_on_failure_block() -> None:
     assert "orchestration guard" in hook["command"]
 
 
+def test_cursor_print_config_note_names_grok_build_and_keeps_the_cursor_paths() -> None:
+    r = run_cli(["orchestration", "guard", "--format", "cursor", "--print-config"], cwd=REPO)
+    assert r.returncode == 0
+    assert "Grok Build also merges .claude/settings.json hooks" in r.stderr
+    assert ".cursor/hooks.json" in r.stderr and "--format cursor" in r.stdout
+
+
 @pytest.mark.repo
 def test_codex_launch_template_pins_disable_flags() -> None:
     """Template and GPT access.cli disable memories; multi_agent and goals stay on."""
@@ -282,7 +289,10 @@ def test_installed_hook_denies_through_launch_without_injected_role(
     push_out, push_spec = tmp_path / "push.json", tmp_path / "push_spec.json"
     push_spec.write_text(json.dumps({"hook_cmd": cmd, "out": str(push_out), "judged": "git push origin main"}))
     rec = ws.create_record(exec_repo, "M1.1", "claude-code", "opus", exec_repo)
-    wr.run(exec_repo, rec.worker_id, Launch([sys.executable, str(probe), str(push_spec)]))
+    monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "coordinator")   # the parent's role is not the child's
+    # an adapter's env goes under the reserved role, never over it (A1)
+    wr.run(exec_repo, rec.worker_id, Launch([sys.executable, str(probe), str(push_spec)],
+                                            env={"SPECY_ROAD_ORCHESTRATION_ROLE": "reviewer"}))
     push = json.loads(push_out.read_text(encoding="utf-8"))
     assert push["role"] == "executor" and push["code"] == 2
     commit_out, commit_spec = tmp_path / "commit.json", tmp_path / "commit_spec.json"

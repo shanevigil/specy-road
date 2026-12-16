@@ -1,8 +1,7 @@
 """Load and validate ``roadmap/orchestration.yaml``: roster, review policy, substitutions.
 
 Orchestration is part of the core contract, but the file is optional: a repo
-without one gets :data:`DEFAULT_CONFIG` — one reviewer, any family, a roster of
-one human — so upgrading does not strand a solo maintainer.
+without one gets :data:`DEFAULT_CONFIG` with a solo operator and no agent reviewers.
 """
 
 from __future__ import annotations
@@ -26,12 +25,15 @@ ORCHESTRATION_REL = Path("roadmap") / "orchestration.yaml"
 ORCHESTRATION_LOCAL_REL = Path("roadmap") / "orchestration.local.yaml"
 AVAILABILITY_OVERLAY_KEYS = frozenset({"available", "paused_until", "unavailable_until"})
 
+HAND_FILED_POLICY = "count_unsigned_hand_filed_evidence"
+LEGACY_HAND_FILED_POLICY = "count_human_filed_reviews"
+
 DEFAULT_POLICY: dict[str, Any] = {
     "reviewers_required": 1,
     "reviewers_distinct_families": False,
     "reviewer_fresh_session": True,
     "signed_reviews": False,
-    "count_human_filed_reviews": False,
+    HAND_FILED_POLICY: False,
     "reviewer_reruns_required": False,
     "max_workers": 2,
     "escalate_same_acceptance_blocks": 3,
@@ -48,7 +50,7 @@ DEFAULT_POLICY: dict[str, Any] = {
 }
 DEFAULT_CONFIG: dict[str, Any] = {
     "version": 1,
-    "roster": [{"id": "human", "family": "human", "roles": ["coordinator", "reviewer"]}],
+    "roster": [{"id": "human", "family": "human", "roles": ["coordinator"]}],
     "policy": dict(DEFAULT_POLICY),
     "substitutions": [],
 }
@@ -104,8 +106,21 @@ def _dates_to_iso(raw: dict[str, Any]) -> None:
                 entry[key] = entry[key].replace(microsecond=0).isoformat()
 
 
+def hand_filed_key_notice(data: dict[str, Any] | None) -> str | None:
+    """The validate notice for the deprecated spelling in the raw working-tree policy."""
+    if LEGACY_HAND_FILED_POLICY in ((data or {}).get("policy") or {}):
+        return ("notice: roadmap/orchestration.yaml uses policy.count_human_filed_reviews, read until "
+                "the release after 0.3.1; rename it policy.count_unsigned_hand_filed_evidence once every "
+                "checkout runs this specy-road (a committed rename is a review-policy change: claimed "
+                "leaves need decisions accept-policy).")
+    return None
+
+
 def _semantic_error(raw: dict[str, Any]) -> str | None:
     """Rules the schema cannot express."""
+    policy = raw.get("policy") or {}
+    if LEGACY_HAND_FILED_POLICY in policy and HAND_FILED_POLICY in policy:
+        return f"policy: use only {HAND_FILED_POLICY}; {LEGACY_HAND_FILED_POLICY} is its deprecated spelling"
     ids = [e.get("id") for e in raw.get("roster") or []]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
@@ -116,7 +131,7 @@ def _semantic_error(raw: dict[str, Any]) -> str | None:
                 f"substitutions/{i}/use: {sub.get('use')!r} must be a roster entry, "
                 "so its family comes from the roster and not from the review file"
             )
-    for i, item in enumerate((raw.get("policy") or {}).get("strong_review") or []):
+    for i, item in enumerate(policy.get("strong_review") or []):
         if missing := [m for m in item.get("require_one_of") or [] if m not in ids]:
             return f"policy/strong_review/{i}/require_one_of: {', '.join(map(repr, missing))} must be roster entries"
     return _date_error(raw)
@@ -282,7 +297,10 @@ def effective_config(repo_root: Path, ref: str | None = None) -> tuple[dict[str,
         out = copy.deepcopy(DEFAULT_CONFIG)
     else:
         out = copy.deepcopy(data)
-        out["policy"] = {**DEFAULT_POLICY, **(data.get("policy") or {})}
+        policy = out.get("policy") or {}
+        if LEGACY_HAND_FILED_POLICY in policy:
+            policy[HAND_FILED_POLICY] = policy.pop(LEGACY_HAND_FILED_POLICY)
+        out["policy"] = {**DEFAULT_POLICY, **policy}
         out.setdefault("roster", [])
         out.setdefault("substitutions", [])
     overlay, overlay_err = load_availability_overlay(repo_root)
@@ -300,13 +318,28 @@ def roster_entry(config: dict[str, Any], model_id: str) -> dict[str, Any] | None
 
 
 def harness_model(entry: dict[str, Any], profile_api_id: str | None = None) -> str | None:
-    """The model id a harness is told for roster ``entry``: its ``harness_model``, else the profile's ``api_id``,
-    else the roster ``id``. ``None`` (a profile whose ``api_id`` is ``unknown``) means the harness's default."""
+    """The model id a harness is told for roster ``entry``: :func:`harness_model_source`'s model."""
+    return harness_model_source(entry, profile_api_id)[0]
+
+
+def harness_model_source(
+    entry: dict[str, Any], profile_api_id: str | None = None
+) -> tuple[str | None, str]:
+    """``(model, field)``: the model id a harness is told for roster ``entry`` and the field it
+    came from. The entry's ``harness_model``, else the profile's ``api_id``, else the roster
+    ``id``. One exception: a ``cursor`` entry launched with the default command (no
+    ``channels.cli``) is told its roster ``id`` before a concrete profile ``api_id``, since the id
+    is the Cursor selector (with any effort suffix the api_id drops). A ``channels.cli`` runs as
+    written, so its entry keeps the ``api_id`` order like every other harness. ``None`` (a profile
+    whose ``api_id`` is empty or ``unknown``) means the harness's default."""
     if entry.get("harness_model"):
-        return str(entry["harness_model"])
+        return str(entry["harness_model"]), "harness_model"
     if profile_api_id is not None:
-        return None if profile_api_id.strip().lower() in ("", "unknown") else profile_api_id
-    return str(entry["id"])
+        if profile_api_id.strip().lower() in ("", "unknown"):
+            return None, "profile api_id"
+        if entry.get("harness") != "cursor" or (entry.get("channels") or {}).get("cli"):
+            return profile_api_id, "profile api_id"
+    return str(entry["id"]), "roster id"
 
 
 def harness_model_warnings(config: dict[str, Any]) -> list[str]:
@@ -325,9 +358,24 @@ def family_of(config: dict[str, Any], model_id: str) -> str | None:
     return entry.get("family") if entry else None
 
 
+OPERATOR_ROLE_MESSAGE = "Only agents review. Use approve-implementation to decide the leaf."
+
+
+def human_identity(model_id: str, family: str | None) -> bool:
+    """A person can decide a leaf even when an old roster still assigns them a reviewer role."""
+    return model_id.casefold() == "human" or (family or "").casefold() == "human"
+
+
+def has_agent_reviewers(config: dict[str, Any], node_id: str) -> bool:
+    """Whether this node has a configured reviewer, including unavailable agents and substitutes."""
+    return any(is_rostered_reviewer(config, entry["id"]) or substitute_for(config, node_id, entry["id"])
+               for entry in config["roster"])
+
+
 def is_rostered_reviewer(config: dict[str, Any], model_id: str) -> bool:
     entry = roster_entry(config, model_id)
-    return bool(entry) and "reviewer" in (entry.get("roles") or [])
+    return bool(entry and "reviewer" in (entry.get("roles") or [])
+                and not human_identity(model_id, entry.get("family")))
 
 
 def active_substitutions(
@@ -345,7 +393,8 @@ def active_substitutions(
         expires = sub.get("expires")
         if expires and str(expires) < day:
             continue
-        out.append(sub)
+        if not human_identity(sub["use"], family_of(config, sub["use"])):
+            out.append(sub)
     return out
 
 

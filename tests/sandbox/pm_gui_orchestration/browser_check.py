@@ -25,7 +25,7 @@ from playwright.sync_api import Page, expect, sync_playwright
 
 TITLES = {"M0.1": "Establish shared contracts and ADR skeleton", "M0.2": "Roadmap validator in CI",
           "M0.3": "Define API contract outline in shared/", "M2": "testing"}
-BADGES = {"M0.1": "approved", "M0.2": "running", "M0.3": "held", "M2": "failed"}
+BADGES = {"M0.1": "gate met", "M0.2": "running", "M0.3": "held", "M2": "failed"}
 READ_ONLY = "server is read-only (specy-road gui --read-only)"
 NO_SCOPE = ("grind-session --status needs a scope: pass --until NODE or --under NODE, or start a milestone "
             "session with `specy-road milestone start <PARENT_NODE_ID>`")
@@ -182,15 +182,15 @@ def worktrees(c: Ctx) -> str:
     return json.dumps(got)
 
 
-@check("READY with one approving and one stale review, gate approved")
+@check("READY with one passing and one stale review, gate met")
 def ready_reviews(c: Ctx) -> str:
     c.fresh()
     d = c.detail("M0.1")
     tip, old = c.s.commits["tip"], c.s.commits["old"]
     expect(d).to_contain_text(f"{tip[:12]} · {ss.MODEL} ·")
     got = rows(d.locator("table").last)
-    same(got, [[ss.MODEL, "approve", old, "stale"], ["human", "approve", tip, "fresh"]], "review rows")
-    expect(d).to_contain_text("approved · approvals 1 · blocks 0 · fresh for HEAD fresh")
+    same(got, [[ss.MODEL, "pass", old, "stale"], ["sol", "pass", tip, "fresh"]], "review rows")
+    expect(d).to_contain_text("gate met · passing reviews 1 · blocks 0 · fresh for HEAD fresh")
     return json.dumps(got)
 
 
@@ -308,7 +308,7 @@ def decide(dialog, words: str, code: str) -> None:
     dialog.get_by_label("every-push (slower pushes, earlier failures)").check()
     dialog.get_by_label("Why, in your own words").fill(words)
     dialog.get_by_label("Code from the terminal that started the GUI").fill(code)
-    dialog.get_by_role("button", name="Review decision").click()
+    dialog.get_by_role("button", name="Preview decision").click()
 
 
 @check("The read-only server refuses a PM decision")
@@ -350,7 +350,8 @@ def decision_recorded(c: Ctx) -> str:
     dialog = c.status()
     decide(dialog, WORDS, c.writable.code or "")
     answer = f"every-push: {WORDS}"
-    expect(dialog).to_contain_text(f"Recorded answer: {answer}")
+    expect(dialog).to_contain_text(f"Answer to record: {answer}")
+    same(ledger_entry(c)["status"], "open", "D1 status before recording")
     dialog.get_by_role("button", name="Record decision").click()
     expect(dialog.get_by_text("Recorded D1 on local ledger. A coordinator processes it at its next status check.")
            ).to_be_visible()

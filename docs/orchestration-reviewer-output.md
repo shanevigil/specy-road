@@ -5,6 +5,14 @@ How a launched reviewer answers and what specy-road checks before it files the r
 The reviewer prompt ends with the review output schema: the review-record
 schema without the fields specy-road fills (`family`, `independence`,
 `notes_sha256`, `signature`, `launch_mode`, `harness_model`, `model_mismatch`), plus `notes`, the Markdown notes.
+The ordinary and strict answer schemas both offer `pass` and `block` as verdicts.
+Both accept the same optional `command_evidence` list as direct filing. Status
+reports inspections, attempts and executions separately. Use `kind: inspection`
+with a `description` for material examined, `kind: attempted` with the `command`
+and refusal `reason` when execution was prevented, and `kind: executed` with
+the `command` and integer `exit_code` when it ran. A nonzero exit establishes
+execution. The reviewer decides what the result means for the verdict.
+A review signature covers the classified entries, including each kind and exit code.
 `notes_sha256` is the SHA-256 of the Markdown body below the front matter, line endings
 normalised and trailing whitespace dropped. It does not cover the front matter, `findings`,
 `commands_rerun`, or the file as a whole. `review record` refuses two models' identical
@@ -20,7 +28,7 @@ Each default reviewer command passes the harness's structured-output flag where 
 |---|---|---|
 | Claude Code | bare or explicit (below); both use `--allowedTools Read,Glob,Grep,Bash`, `--disallowedTools` (below), `--json-schema '<schema>'` (the schema inline, less its top-level `$schema`: Claude Code 2.1.318 rejects the draft 2020-12 reference) and `--add-dir` | the `result` event's `structured_output`, else its text |
 | Codex | `codex exec --json -c sandbox_mode=read-only -c approval_policy=never` with memories off (`-c features.memories=false -c memories.use_memories=false -c memories.generate_memories=false`) and `CODEX_HOME` set to the model's isolated home (the session's home on resume), then `--output-schema <file> -o <answer file> -` (the answer file is in a private temporary directory, outside the checkout and the hand-off directory) | at `turn.completed`, the `-o` file; a resume (which documents neither flag) the turn's last `agent_message` |
-| Cursor | `agent -p --output-format stream-json --mode ask --trust` (no `--force`) | the last `result` event's text |
+| Grok Build (formerly Cursor) | `agent -p --output-format stream-json --mode ask --trust` (no `--force`) | the last `result` event's text |
 | Antigravity (`agy`, a `generic` entry) | its roster `channels.cli` (never the profile's `access.cli`), with `--json-schema <schema file>`, `--output-format json`, `--sandbox` and `--print-timeout 30m` added after `agy` where absent; `--dangerously-skip-permissions` is refused | the envelope's `structured_output` |
 | anything else (`channels.cli`, `generic`, or a plain-text wrapper on any harness) | as written | the whole output, as one final message (a JSON envelope's `structured_output`) |
 
@@ -34,19 +42,19 @@ terminal message:
 |---|---|---|---|
 | Claude Code | the whole process output, from its first event | — | the `result` event: its `structured_output`, else its `result` text; `null` when `is_error` |
 | Codex | from the last `turn.started` (none: the first event) | `turn.completed` | the last completed `agent_message`; the `-o` file instead when Codex wrote one |
-| Cursor | the whole process output, from its first event | — | the `result` event's text; `null` when `is_error` |
+| Grok Build | the whole process output, from its first event | — | the `result` event's text; `null` when `is_error` |
 | Antigravity `agy` and any other `generic` / `channels.cli` command | the whole output | — | the whole output: one JSON object, or an `--output-format json` envelope whose `structured_output` is the answer |
 
 An output with none of a harness's event types is read by the `generic` row.
 Only the final turn's **last** terminal message counts, and it must be **one
 complete JSON object** that passes the schema: the harness's structured output,
-or for a text message (Cursor's or Claude Code's `result` text, Codex's
+or for a text message (Grok Build's or Claude Code's `result` text, Codex's
 `agent_message` or `-o` file) its last top-level JSON object. For a text
 message, text before the final object is ignored and only whitespace may follow
 it. When other text follows, every top-level object that passes the verdict
 schema and names a commit is collected. If any is a block, the last such block
 is filed, and its notes gain a paragraph: `Text followed this JSON object; this
-block was kept.` An approve is filed only when it is the last object and only
+block was kept.` A passing review is filed only when it is the last object and only
 whitespace follows it. Otherwise the rerun reason is unchanged. An unfinished
 fragment keeps `the final message ends inside an unfinished JSON object`, and
 any other trailing text keeps `the final message does not end with a JSON
@@ -61,7 +69,7 @@ request, never a verdict, and an earlier answer is never used instead:
   `turn.completed` (cut off, `turn.failed`, or a later `turn.started`);
 - a final message that is `null` (an error result), empty, or schema-invalid
   (for a text message, its last object; an earlier valid object is never used),
-  or a text message that holds no JSON object, has text after an approve
+  or a text message that holds no JSON object, has text after a passing verdict
   (a code fence's closing line included), ends inside an unfinished object
   with no block before it, or nests JSON too deeply. A block with text after
   it, including an unfinished fragment, is kept, as above;
@@ -84,7 +92,7 @@ specy-road decides the outcome:
 - **review failure** — the tripwire below saw a write. A `REVIEW-<model>.md`
   the run filed itself is put back as it was. Nothing is filed.
 - **rerun request** — the extractor above found no answer, it does not match
-  the schema, or `review record` refuses it (another commit, an approve with a
+  the schema, or `review record` refuses it (another commit, a passing verdict with a
   failing item, or no `--sign-key` under `policy.signed_reviews`). Nothing is
   filed; it is never recorded as a verdict. Only the last attempt's output is
   read, and Codex's answer file is removed before every attempt, so a resumed
@@ -105,7 +113,7 @@ specy-road decides the outcome:
   both. `--resume` of an incomplete run that kept a `refusal` at the commit
   under review sends that repair prompt instead of the continue prompt.
   An answer that does not parse (an empty or missing final message, no JSON
-  object, a fenced approve or text after an approve, an unfinished or too deeply
+  object, a fenced passing verdict or text after a passing verdict, an unfinished or too deeply
   nested object, a stray or cut-off event line, a null result, or a schema-invalid
   object) gets the same one repair turn under the same condition: the reason is
   given as specy-road's reading of the final message, with a request for the whole
@@ -188,7 +196,7 @@ profile's other names when `harness_model` selects a different model. Any report
 the model printed can add one but never hide one. The filed record carries
 `harness_model`; on a real mismatch it also carries `model_mismatch: true`, and the gate does not count
 it (`harness ran a different model`), which `review status` lists under who
-can still approve. A harness that reports no model (a plain-text command, or a
+can still file a passing review. A harness that reports no model (a plain-text command, or a
 Codex thread with no rollout found) is a warning only, and the record has no
 `harness_model`. The record's `model` is always the requested roster id.
 
@@ -210,7 +218,7 @@ way to move the home.
 A reviewer cannot forge a record because specy-road files it from the run's
 final JSON; it cannot write the repository or `work/reviews/<ID>/` because
 each default reviewer launch is read-only: Codex `sandbox_mode=read-only`;
-Cursor `--mode ask` without `--force`; Claude Code, bare and explicit alike, with `--allowedTools
+Grok Build `--mode ask` without `--force`; Claude Code, bare and explicit alike, with `--allowedTools
 Read,Glob,Grep,Bash` and `--disallowedTools Write Edit NotebookEdit
 "Bash(git commit *)" "Bash(git push *)" "Bash(gh *)"`. Tests pin each argv.
 Prevention is the boundary.
@@ -226,7 +234,7 @@ After the run a small tripwire (`specy_road/review_write_check.py`) reports a
    than the reviewer's notes (`notes-<model>.md`) and the run files specy-road
    itself writes (`RUN-<model>.json`, `RUN-<model>.log`, `.review-run.lock`).
 
-Paths are compared as text and no symlink is followed: an entry is left to rule 2 only when the path `git status` prints lies under the hand-off directory, whose place the snapshot before the run fixes (the snapshot after reuses it). A tracked file replaced by a symlink (`T`), a new symlink anywhere in the worktree, or the hand-off directory replaced by a symlink is a review failure; a symlink is hashed by its target text. Before that comparison, and before anything is restored, the tripwire checks `work` and `work/reviews` with lstat from the project directory that holds `work/`. A symlink at either is a review failure and nothing is read, deleted or written through it, including the run log and a later gate read: an outside record reached only through that link does not count, and neither does one reached through a symlink at the node directory. A closed listing reads no directory in the project, so a record at `<project>/.handoff-closed` is not an approval. The log read checks every ancestor from the project root saved before the run, so a symlink at the node directory is not opened. `mark-implementation-reviewed` refuses that node link before it reads the gate, names the path, and does not commit the registry. A relative `work/reviews/<node>` is owned by `.` (the directory that holds that `work`), so the lock and the writers do not create `work/work` or follow a top-level `work` symlink. The review lock and the review writers use the same rule: a symlink at the file, or at any directory from that project root down, refuses the command before it writes. A successful `review record` checks `REJECTED-<model>.md` before it writes the live record or clears that marker. Readers apply the same rule: a hand-off file (`REVIEW-*.md`, a `history/` copy, `READY-*.md`, `RCA-*.md`, `RED-GREEN.md`, `PRE-EXISTING.md`, `POLICY-ACCEPTED.yaml`) that is a symlink, or is reached through one, is reported unreadable and never counts, and a symlinked `history/` is not listed. A failed run's restore puts back only this model's records that were regular files before the run, so a link placed earlier never becomes a real record.
+Paths are compared as text and no symlink is followed: an entry is left to rule 2 only when the path `git status` prints lies under the hand-off directory, whose place the snapshot before the run fixes (the snapshot after reuses it). A tracked file replaced by a symlink (`T`), a new symlink anywhere in the worktree, or the hand-off directory replaced by a symlink is a review failure; a symlink is hashed by its target text. Before that comparison, and before anything is restored, the tripwire checks `work` and `work/reviews` with lstat from the project directory that holds `work/`. A symlink at either is a review failure and nothing is read, deleted or written through it, including the run log and a later gate read: an outside record reached only through that link does not count, and neither does one reached through a symlink at the node directory. A closed listing reads no directory in the project, so a record at `<project>/.handoff-closed` does not satisfy the review gate. The log read checks every ancestor from the project root saved before the run, so a symlink at the node directory is not opened. `finish-this-task --delegated-mark-for-closure` refuses that node link before it reads the gate, names the path, and does not commit the registry. A relative `work/reviews/<node>` is owned by `.` (the directory that holds that `work`), so the lock and the writers do not create `work/work` or follow a top-level `work` symlink. The review lock and the review writers use the same rule: a symlink at the file, or at any directory from that project root down, refuses the command before it writes. A successful `review record` checks `REJECTED-<model>.md` before it writes the live record or clears that marker. Readers apply the same rule: a hand-off file (`REVIEW-*.md`, a `history/` copy, `READY-*.md`, `RCA-*.md`, `RED-GREEN.md`, `PRE-EXISTING.md`, `POLICY-ACCEPTED.yaml`) that is a symlink, or is reached through one, is reported unreadable and never counts, and a symlinked `history/` is not listed. A failed run's restore puts back only this model's records that were regular files before the run, so a link placed earlier never becomes a real record.
 
 It is a tripwire, **not a security boundary**. Out of scope by design:
 identical-byte rewrites, writes undone before the run ends, metadata-only

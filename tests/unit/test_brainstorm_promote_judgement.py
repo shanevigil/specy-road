@@ -19,6 +19,7 @@ from specy_road.brainstorm_session import (
 from specy_road.planning_sheet_bootstrap import placeholder_sheet, promote_placeholder
 from specy_road.roadmap_load import load_roadmap
 from tests.helpers import DOGFOOD
+from tests.support.line_breaks import BREAKS
 from tests.support.same.section_01bb84fed3e3 import section
 from tests.support.same.sheet_6e3ca8bf910b import sheet
 
@@ -109,6 +110,31 @@ def test_a_second_promote_replaces_the_frame_section(repo: Path) -> None:
     assert text.count("## Brainstorm frame") == 1
     assert "refunds are slow" in text and "checkout drops" not in text
     assert text.endswith("\n")
+
+
+@pytest.mark.parametrize(("later", "line"), [
+    ({"who": "returning buyers"}, "- **who:** returning buyers\r\n"),   # unchanged: kept as written
+    ({"who": "new buyers"}, "- **who:** new buyers\n"),                  # changed: written again with \n
+    ({"goal": "faster", "who": "returning buyers"},                      # added: \n; the lines it moves keep CRLF
+     "- **goal:** faster\n- **who:** returning buyers\r\n"),
+])
+def test_an_existing_crlf_frame_keeps_its_lines_unless_they_change(repo: Path, later: dict, line: str) -> None:
+    """A CRLF sheet's frame, a value holding a lone CR, U+0085, U+2028 and U+2029, is written again by a later
+    promote: each line whose text is unchanged keeps its CRLF, also when a line added above it moves it down;
+    a changed or added line is written with ``\\n``."""
+    value = BREAKS.split("\n", 1)[1]   # the four breaks a line can hold; CRLF is every line's own ending
+    s = _judged_session(frame={"problem": value, "who": "returning buyers"})
+    promote_session(repo, s)
+    path = repo / next(n for n in load_roadmap(repo)["nodes"] if n["id"] == "M1")["planning_dir"]
+    crlf = path.read_bytes().decode("utf-8").replace("\n", "\r\n")
+    path.write_bytes(crlf.encode("utf-8"))
+    s.frame = {"problem": value, **later}
+    add_idea(s, title="Second idea", rationale="r").status = "accepted"
+
+    promote_session(repo, s)
+
+    assert f"- **problem:** {value}\r\n" in crlf
+    assert path.read_bytes().decode("utf-8") == crlf.replace("- **who:** returning buyers\r\n", line)
 
 
 def test_no_frame_leaves_the_anchor_sheet_alone(repo: Path) -> None:

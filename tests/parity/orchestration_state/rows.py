@@ -105,8 +105,8 @@ def _abandoned(repo: Path, tmp: Path) -> dict[str, Path]:
 def _review_no_worker(repo: Path, tmp: Path) -> dict[str, Path]:
     d = reviews_dir(repo, NODE)
     d.mkdir(parents=True, exist_ok=True)
-    (d / "REVIEW-human.md").write_text(
-        review_text(git(repo, "rev-parse", BRANCH)), encoding="utf-8"
+    (d / "REVIEW-sol.md").write_text(
+        review_text(git(repo, "rev-parse", BRANCH), model="sol"), encoding="utf-8"
     )
     return {}
 

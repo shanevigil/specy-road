@@ -132,13 +132,13 @@ def observe(git_root: Path) -> tuple[list[str], bytes]:
     return _shown(git_root), _top_ignore(git_root)
 
 
-def observed(git_root: Path, before: tuple[list[str], bytes]) -> list[Match]:
+def observed(git_root: Path, before: tuple[list[str], bytes], prefix: str = "") -> list[Match]:
     """What the write just changed, from :func:`observe` before it and git now (see the module docstring)."""
     now_shown = set(_shown(git_root))
     hidden = [p for p in before[0] if p not in now_shown]
     tracked = _paths(_git(["ls-files", "-c", "-z"], git_root))
     rules = _ignored(git_root, hidden, [])
-    return (_tracked_under_new_rules(git_root, tracked, before[1], _ignore_config(git_root)[0])
+    return (_tracked_under_new_rules(git_root, tracked, before[1], _ignore_config(git_root)[0], prefix)
             + [(p, rules.get(p, "?"), HIDDEN_NOTE) for p in hidden])
 
 
@@ -158,9 +158,10 @@ def _ignored(cwd: Path, paths: list[str], config: list[str]) -> dict[str, str]:
 
 
 def _added_lines(old: bytes, new: bytes) -> list[bytes]:
-    """The lines of ``new`` that are not a line of ``old`` (a trailing CR ignored), in order."""
+    """New lines in order, ignoring trailing CR when matching old and new rules."""
     kept = {ln.rstrip(b"\r") for ln in old.split(b"\n")}
-    return [ln.rstrip(b"\r") for ln in new.split(b"\n") if ln.strip() and ln.rstrip(b"\r") not in kept]
+    added = (ln.rstrip(b"\r") for ln in new.split(b"\n"))
+    return [ln for ln in added if ln.strip() and ln not in kept]
 
 
 def _new_rule_matches(paths: list[str], added: list[bytes], config: list[str]) -> dict[str, str]:
@@ -179,7 +180,15 @@ def _new_rule_matches(paths: list[str], added: list[bytes], config: list[str]) -
                 if src == GITIGNORE.encode()}
 
 
-def _tracked_under_new_rules(cwd: Path, tracked: list[str], old: bytes, config: list[str]) -> list[Match]:
+def _summary_path(path: str, prefix: str) -> bool:
+    """Match only top-level active and archived summary paths for this project."""
+    rel = PurePosixPath(path)
+    work = PurePosixPath(prefix, "work")
+    return rel.parent in (work, work / "done") and rel.match("implementation-summary-*.md")
+
+
+def _tracked_under_new_rules(cwd: Path, tracked: list[str], old: bytes, config: list[str],
+                             prefix: str) -> list[Match]:
     """Tracked paths git ignores now that a line the update added matches (``old`` → now), in ``tracked`` order.
 
     Two questions, both answered by git: is the path ignored after the update,
@@ -188,7 +197,12 @@ def _tracked_under_new_rules(cwd: Path, tracked: list[str], old: bytes, config: 
     before or after the block or in a nested ``.gitignore``, does not hide it).
     """
     ignored = _ignored(cwd, tracked, config)
-    rules = _new_rule_matches([p for p in tracked if p in ignored], _added_lines(old, _top_ignore(cwd)), config)
+    added = _added_lines(old, _top_ignore(cwd))
+    rules = _new_rule_matches(list(ignored), added, config)
+    # A later user rule can override the new summary exceptions. Keep this evidence
+    # in the factual inventory even when the added block alone would re-include it.
+    overridden = [p for p in ignored if p not in rules and _summary_path(p, prefix)]
+    rules.update(_new_rule_matches(overridden, [line for line in added if not line.startswith(b"!")], config))
     return [(p, rules[p], TRACKED_NOTE) for p in tracked if p in rules]
 
 
@@ -245,11 +259,12 @@ def estimate(git_root: Path, prefix: str, seed: str, apply: Callable[..., object
         before, old = _ignored(scratch, shown, config), _top_ignore(scratch)
         apply(scratch, prefix, gitignore_seed=seed)
         after = _ignored(scratch, shown, config)
-        tracked_matches = _tracked_under_new_rules(scratch, tracked, old, config)
+        tracked_matches = _tracked_under_new_rules(scratch, tracked, old, config, prefix)
     return tracked_matches + [(p, after[p], HIDDEN_NOTE) for p in shown if p in after and p not in before]
 
 
-def print_matches(matches: list[Match] | str, *, estimated: bool) -> None:
+def print_matches(matches: list[Match] | str, *, estimated: bool, prefix: str = "",
+                  keep_logs: bool = False) -> None:
     """The note: a skip line, or at most :data:`MATCH_LIMIT` paths then a count, and for tracked
     paths the ``git rm --cached`` command (printed, never run) with when to keep tracking instead."""
     if isinstance(matches, str):
@@ -258,13 +273,21 @@ def print_matches(matches: list[Match] | str, *, estimated: bool) -> None:
     if not matches:
         return
     print(ESTIMATE_HEADER if estimated else REAL_HEADER)
-    for path, rule, note in matches[:MATCH_LIMIT]:
-        print(f"  {path} ({rule}): {note}")
+    eligible = []
+    work = PurePosixPath(prefix, "work")
+    for index, (path, rule, note) in enumerate(matches):
+        rel = PurePosixPath(path)
+        if note == TRACKED_NOTE:
+            if _summary_path(path, prefix) or (keep_logs and rel.parent.parent == work / "worker-logs"):
+                note += " (retained)"
+            else:
+                eligible.append(path)
+        if index < MATCH_LIMIT:
+            print(f"  {path} ({rule}): {note}")
     if len(matches) > MATCH_LIMIT:
         print(f"  … and {len(matches) - MATCH_LIMIT} more")
-    tracked = [path for path, _, note in matches if note == TRACKED_NOTE]
-    if tracked:
-        for line in untrack_lines(tracked, [path for path, _, note in matches[:MATCH_LIMIT] if note == TRACKED_NOTE]):
+    if eligible:
+        for line in untrack_lines(eligible, eligible[:MATCH_LIMIT]):
             print(line)
         print(UNTRACK_HINT)
 
@@ -281,6 +304,6 @@ def untrack_lines(tracked: list[str], listed: list[str]) -> list[str]:
     """
     lines = [UNTRACK_LABEL, command_line(["git", "rm", "--cached", "--", *listed])]
     if rest := len(tracked) - len(listed):
-        lines += [f"  {rest} more tracked file(s) match a new rule; this lists every tracked file git ignores:",
+        lines += [f"  {rest} more tracked file(s) match a new rule; read-only inventory (may include protected paths):",
                   command_line(["git", "ls-files", "-ci", "--exclude-standard"])]
     return lines

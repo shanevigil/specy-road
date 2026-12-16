@@ -331,7 +331,7 @@ def rca_preamble(repo_root: Path, node_id: str, model: str, esc: Escalation) -> 
         "every term defined operationally, no wider than the original; then label every past blocking finding "
         "on it. A rewrite is a proposal for a human: set `requires_human_approval: true` and never edit the "
         "roadmap. `defer_findings` proposes moving blocking findings to a follow-up leaf (a human applies it "
-        f"with `specy-road review defer {node_id} --rca <record>`). List a finding under `deferred_findings` "
+        f"with `specy-road decisions accept-deferral {node_id} --rca <record>`). List a finding under `deferred_findings` "
         "only when its input class (a short label you write, such as `CRLF line endings`) matches no input "
         "class an earlier RCA record or applied deferral of this leaf named (compared lower-cased, whitespace "
         "collapsed), and it is not a `correctness` finding on an acceptance id an earlier round marked `pass`; "

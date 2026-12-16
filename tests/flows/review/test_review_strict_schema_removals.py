@@ -56,19 +56,25 @@ def _strict(answer: dict, schema: dict) -> dict:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("verdict,removal", [("approve", "pass"), ("block", None)])
+@pytest.mark.parametrize("verdict,removal", [("pass", "pass"), ("block", None)])
 def test_a_codex_reviewer_can_answer_every_required_removal_entry_and_review_record_files_it(
         tmp_path: Path, monkeypatch, verdict: str, removal: str | None) -> None:
     repo, spec = _codex_repo(tmp_path, monkeypatch)
     head = git(repo, "rev-parse", "HEAD")
     assert target_unplanned_removals(repo, resolve_target(repo, "M1.1")) == [OLD]   # what review record requires
-    answer = review_output(head, model="sol", verdict=verdict, a1="pass" if verdict == "approve" else "fail")
+    answer = review_output(head, model="sol", verdict=verdict, a1="pass" if verdict == "pass" else "fail")
     answer["acceptance"] = {**answer["acceptance"], OLD: removal}       # a blocking reviewer answers null
+    answer["command_evidence"] = [
+        {"kind": "inspection", "description": "Read packet"},
+        {"kind": "attempted", "command": "pytest", "reason": "Shell refused"},
+        {"kind": "executed", "command": "pytest -q", "exit_code": 7},
+    ]
     calls = tmp_path / "codex-calls.json"
     spec.write_text(json.dumps({"calls": str(calls), "answer": answer}))
     run = delegate(repo, "M1.1", "sol", sleep=lambda s: None)
     argv = json.loads(calls.read_text())
     schema = json.loads(Path(argv[argv.index("--output-schema") + 1]).read_text())   # the schema Codex was given
+    assert schema["properties"]["verdict"]["enum"] == ["pass", "block"]
     acc = schema["properties"]["acceptance"]
     assert strict_problems(schema) == [] and acc["required"] == ["A1", "A2", OLD]
     assert Draft202012Validator(schema).is_valid(_strict(answer, schema))           # the answer it filed fits it
@@ -76,6 +82,7 @@ def test_a_codex_reviewer_can_answer_every_required_removal_entry_and_review_rec
     assert run["state"] == "complete" and run["outcome"] == "recorded", run["reason"]
     rec = rf.load_review(rf.review_path(repo, "M1.1", "sol"), ["A1", "A2"])
     assert rec.ok and rec.data["verdict"] == verdict
+    assert rec.data["command_evidence"] == answer["command_evidence"]
     assert rec.data["acceptance"].get(OLD) == removal                                # null dropped, not filed
 
 

@@ -14,10 +14,20 @@
     "node_id": { "type": "string", "minLength": 1 },
     "harness": { "enum": ["claude-code", "codex", "cursor", "generic"], "description": "Which vendor harness runs the worker. Distinct from model: a Claude model under Cursor's agent is a cursor worker." },
     "model": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "description": "Roster id of the model the harness was asked for. Not what the harness reported; see events." },
+    "presence_id": { "type": ["string", "null"], "pattern": "^w-[0-9]{4,}$", "description": "The broker ID exported to this managed worker for session presence." },
     "provider_session_id": { "type": ["string", "null"], "description": "The harness's own session/thread/chat id, once known; what resume and handoff use." },
     "worktree": { "type": "string", "minLength": 1 },
     "branch": { "type": ["string", "null"] },
     "pid": { "type": ["integer", "null"], "description": "The detached wrapper process, while it runs." },
+    "process_scope": {
+      "type": ["object", "null"], "additionalProperties": false,
+      "description": "Identity visible at launch. Each missing component is unknown.",
+      "properties": {
+        "machine": {"type": "string", "minLength": 1},
+        "boot": {"type": "string", "minLength": 1},
+        "namespace": {"type": "string", "minLength": 1}
+      }
+    },
     "wrapper_token": { "type": ["string", "null"], "description": "Random token placed in the wrapper's argv at spawn; a pid is the wrapper only when its command line carries this token, the worker id and the repo root." },
     "pgid": { "type": ["integer", "null"], "description": "The wrapper's process group (the wrapper is a session leader, so this is its pid). terminate signals the group and confirms it is gone; a record whose wrapper died but whose group lives is not freed." },
     "harness_pid": { "type": ["integer", "null"], "description": "The harness child the wrapper started, while it runs." },

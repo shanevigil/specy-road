@@ -8,4 +8,13 @@ The **filename** encodes the display id, codename slug, and stable `node_key`; v
 
 **Acceptance criteria checklist.** Reviewers judge each `acceptance` criterion as written, round after round, so bound it before pickup: (1) **state what is out of scope**: the inputs, paths, callers or platforms the leaf does not cover; (2) **bound concurrency and input classes**: name the ones it handles and say that the rest are out of scope; (3) **name the observable check**: the test, command or output a reviewer reads to decide pass or fail. The feature-sheet template's `## Tasks / checklist` points here.
 
+**Example.** An owner requires newly drafted text of kind X to be produced by tool class A. Preserve that restriction, and limit it to text this leaf newly drafts. Remove an invented requirement to list the author or checker of every file. Inspect the new text; do not commission a proof artifact (a citation, a capability inventory, a signature, or a feasibility report) to show the rule was followed. A decision or contract requires such a record only when that decision or contract names the record.
+
+Before delegation, compare each numbered graph item with the current decision, the sheet, and the means available at pickup. Bound "every" to outputs this leaf owns. Do not require a shared-checkout cleanliness check: another agent can invalidate it.
+
+- **Someone else owns the write.** Name that leaf and leave the write there.
+- **An input or tool is unavailable at pickup.** Name the responsible leaf, dependency, permitted tool, or human gate that supplies it. Do not treat an inaccessible field as verified.
+- **Two instructions demand competing outcomes.** Put the specific alternatives before the owner before copying the pattern. When the graph and the sheet disagree, compare both to the decision before changing either. Do not delete an owner constraint or promote a proposal.
+- **Verification needs a person.** Mark the criterion `human:` or depend on a human gate. An unattended worker cannot satisfy it.
+
 When implementing a task, read **ancestor** planning sheets (parent milestone and phase) for context, then the node’s own sheet.

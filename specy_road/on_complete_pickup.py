@@ -10,6 +10,7 @@ from specy_road import safe_write
 from specy_road.git_workflow_config import ON_COMPLETE_MODES, resolve_on_complete
 from specy_road.history_cache import ensure_cache_dir
 from specy_road.on_complete_session import on_complete_session_path
+from specy_road.review_gate import review_gate_handoff
 
 
 def prompt_on_complete(repo_root: Path, cli_on_complete: str | None) -> str:
@@ -74,17 +75,17 @@ def print_pickup_footer(
     if mr_manual:
         print(
             "Merge requests require manual approval in this repo "
-            "(roadmap/git-workflow.yaml). Open the MR after push and wait for review.",
+            "(roadmap/git-workflow.yaml). Open the MR after push and wait for the maintainer’s decision.",
         )
         print()
     print("-" * 60)
     print(f"Open {prompt_path.relative_to(root)} in your agent to begin.")
     if impl_review_gate:
         print(
-            "When done: write work/implementation-summary-<NODE_ID>.md; reviewers read "
-            "specy-road review packet <NODE_ID> and file specy-road review record; then "
-            "specy-road mark-implementation-reviewed, then specy-road finish-this-task",
+            f"When done: write work/implementation-summary-{node_id}.md; reviewers read "
+            f"specy-road review packet {node_id} and file specy-road review record."
         )
+        print(review_gate_handoff(node_id))
     else:
         print("When done: specy-road finish-this-task")
     print("-" * 60)

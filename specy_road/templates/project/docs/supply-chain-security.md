@@ -6,8 +6,8 @@ Use this as a **starting policy** for your application repository. Adopt the sec
 
 - Audit **direct and transitive** dependencies for the environments you ship or run in production (and CI).
 - Prefer **official registries**; treat **git URLs**, **ad hoc tarballs**, **mirrors**, and **floating unpinned** versions as higher risk unless approved.
-- **Do not** merge automated dependency upgrades without human review of findings.
-- Combine **tooling** (CVE/advisory scans) with **periodic human review** for typosquatting, install scripts, maintainer churn, and compromise rumors before CVEs exist.
+- A person decides whether to merge each automated dependency upgrade after checking the findings.
+- Combine **tooling** (CVE/advisory scans) with **periodic manual checks** for typosquatting, install scripts, maintainer churn, and compromise rumors before CVEs exist.
 
 ## Minimum tooling (typical)
 

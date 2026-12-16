@@ -1,5 +1,74 @@
 # Upgrading specy-road
 
+## Upgrade review participants before filing a pass
+
+Upgrade every participating checkout that files reviews, evaluates the gate, marks
+implementation reviewed or finishes a leaf **before the first new `pass` write**.
+Include workers that write chore reviews directly to disk. Pause filing while
+upgrading the participants and their toolkit installations. Resume once each
+participant can read and count both positive spellings.
+
+From the first new record, the writer selects `pass` before signing a positive
+verdict. The live record, its history copy and new agent `Reviewed-by` trailers
+use that spelling. Explicit `approve` input still files a `pass` and prints one
+deprecation notice on stderr. The input alias remains available for at least
+two releases or 12 months.
+Historical `approve` evidence stays readable permanently. Leave its signed bytes,
+history and existing trailers intact.
+
+The public `reviews[].verdict` field immediately displays `pass` for either
+positive spelling, including historical records. Update JSON consumers that
+compare this field. The `approvals` count, `approved` gate state and human
+`--decision approve` retain their existing meanings.
+
+An older schema rejects a new `pass` record. Even if a reviewed commit supplies
+a schema that accepts it, an older evaluator can miss the passing review.
+Reverting an evaluator after new evidence exists can therefore reopen a gate
+and prevent marking or finishing. Restore the upgraded evaluator before using
+that checkout for a gate decision.
+
+## Upgrade before filing classified command evidence
+
+Upgrade participants that file, display or evaluate reviews before writing
+`command_evidence` to a shared checkout. Older clients can reject the field or
+apply the old rerun rule. Upgraded clients display historical `commands_rerun`
+strings as legacy reviewer-reported evidence with execution unclassified.
+Keep the original record and its signature intact. With the default
+`policy.reviewer_reruns_required: false`, otherwise eligible records still count.
+With strict reruns enabled, a historical passing review needs a fresh review at
+the same commit with an executed command and its integer exit code.
+
+## Reconfirm an older review deferral
+
+An untyped rc6 deferral remains in the decision ledger for audit. Its active
+block counts again. If the project still uses the rc6 schema, run
+`specy-road upgrade --only schemas`, inspect the refreshed schema and publish
+it on integration.
+
+From a checkout holding the leaf's RCA and review records, run
+`specy-road decisions accept-deferral <NODE> --rca <RCA file>` in your
+terminal. Review the displayed findings and follow-ups before confirming.
+A unique sibling with the matching parent, title and acceptance keeps its
+ID and key. If an edit removed the exact match, the offer proposes a new
+follow-up. Resolve multiple exact matches before retrying.
+
+## Recover implementation summaries after rc6
+
+With omitted or explicit `implementation_summary: commit`, rc6 could hide both
+the active summary and its archive. Run `specy-road upgrade --dry-run` to preview
+the repair, then `specy-road upgrade` and commit the repaired rules. Run
+`specy-road validate` for any remaining user rule. Use the Git-root-relative
+path, including the project prefix (for example `sr/`). A preview probes exact
+paths even when the ignored files are absent from its temporary copy.
+
+- If `git ls-files -- <exact-path>` lists the summary, it needs no re-add.
+- For an existing untracked copy you want to retain, run `git add -- <exact-path>`
+  after repairing the rules, then commit it before review.
+- For an already-finished leaf, look for a never-committed copy in the main checkout's
+  `work/reviews/<ID>/implementation-summary-<ID>.md` under the project root.
+  For a formerly tracked copy, read it with `git show <feature-commit>:<exact-path>`.
+  Restore the selected bytes to the intended active or archived path, then add and commit it.
+
 ## Agent quickstart
 
 **Use this doc when:** you upgrade a consumer repo and need to know where your own `AGENTS.md` text goes now that specy-road's rules live in `.specyrd/AGENTS.md`, want to try a version before installing it, or cannot tell which install you have.
@@ -18,7 +87,7 @@ Since the split, specy-road writes its full rule set to `.specyrd/AGENTS.md` (re
 
 | Kind of text in your `AGENTS.md` | Where it goes | Example |
 | -------------------------------- | ------------- | ------- |
-| Repository-specific specy-road policy: how *this* repo uses the toolkit | Move to `.specyrd/AGENTS.team.md` | "Our integration branch is `dev`; leaves under M4 need a review from Alice and Bob before finish." |
+| Repository-specific specy-road policy: how *this* repo uses the toolkit | Move to `.specyrd/AGENTS.team.md` | "Our integration branch is `dev`; leaves under M4 need passing reviews from two agent families before finish." |
 | Project rules: build, test, style, domain, architecture | Stay in the root `AGENTS.md` | "Run `make test` before committing; money amounts are integer cents." |
 | Generic specy-road mechanics, which `.specyrd/AGENTS.md` now holds: the load order, pickup, finish, review steps | Delete | "Run `specy-road do-next-available-task` to claim a leaf, then `finish-this-task` when done." |
 
@@ -69,3 +138,22 @@ uv tool list               # each uv tool with its version
 `pip show` reports only the environment of the `pip` you run; run it with each environment's own `pip` (for example `.venv/bin/pip show specy-road`). To find which launcher actually runs, and where a symlinked one points, see [which install is running](install-and-usage.md#which-install-is-running).
 
 **uv tool from a local wheel.** `uv tool install <path to a .whl>` records that file's path in uv's receipt for the tool, so `uv tool upgrade specy-road` reads the wheel from that path again and fails once the file is gone. Keep the wheel where it was, or reinstall from the index (`uv tool install --force specy-road`).
+
+## Review and decision command names
+
+Inspect the exact selection with `specy-road review status ID [ID ...]`. Run `specy-road upgrade --only schemas` and publish the updated decisions schema on integration before recording a `leaf-signoff` or `milestone-outcome`. A person can then use explicit leaf or milestone IDs from any project checkout. Approval attempts each leaf stamp in its registered checkout. Milestone approval publishes the receipt and displayed authored closures together. A coordinator can record a chat approval with `specy-road approve-implementation ID [ID ...] --expect HASH --quote WORDS --session LOCATOR`. Display the changes, consequences and scope first, including that the exact words enter the shared ledger.
+
+| Deprecated spelling | Current command |
+| --- | --- |
+| `mark-implementation-reviewed` | `approve-implementation` for a person's decision. The old passing-leaf menu also offers an earned stamp or cancellation. |
+| `mark-implementation-reviewed --yes` | `finish-this-task --delegated-mark-for-closure` in the claimed checkout. A published group adds `--recorded-batch FULL_OID`. |
+| `mark-implementation-reviewed MILESTONE_ID [--yes]` | `finish-this-task --delegated-close MILESTONE_ID` immediately closes an earned milestone. The old spelling without the switch keeps its menu. |
+| `review operator-decision ID [ID ...] --decision approve` | `approve-implementation ID [ID ...]` for ordinary terminal or quoted approval. |
+| `review accept-policy`, `review defer` | `decisions accept-policy`, `decisions accept-deferral` |
+| `review operator-decision ID --decision accept-with-limits --rule RULE` | `decisions apply-rule ID --rule RULE` with the same session, limits and evidence. |
+
+For a personal decision with limits, display `review status ID --decision accept-with-limits` and record one quoted leaf with `approve-implementation ID --with-limits --expect HASH --quote WORDS --session LOCATOR`. Direct singleton, direct group and quoted group limited decisions continue on the old spelling throughout its lifetime. If it is removed, those forms end. Separate singleton publications do not reproduce one atomic group publication. Ordinary groups and eligible standing rules have the canonical forms above.
+
+Set `SPECY_ROAD_SILENCE_DEPRECATIONS=1` to silence the notices. These aliases remain callable through at least the later of two subsequent minor releases and 12 months. Until a removal date is committed and published, retain silent aliases after the notice period. Stored receipts, signatures, dispositions and session locators remain readable.
+
+Workers and reviewers never run either delegated switch. Delegation assigns work and grants no authority to approve, mark or close. A coordinator or person can mark an earned leaf. The leaf's executor does not. Plain `finish-this-task` subsequently lands the marked leaf.

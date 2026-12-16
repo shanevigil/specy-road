@@ -11,6 +11,7 @@ import pytest
 # Bundled scripts live outside ``specy_road`` for flat imports — mirror the
 # helper in tests/helpers.py so router/atomic modules are importable.
 from tests.helpers import REPO, SCHEMAS
+from tests.support.line_breaks import BREAKS
 
 
 from specy_road.bundled_scripts.roadmap_chunk_atomic import AtomicWritePlan
@@ -288,6 +289,18 @@ def test_atomic_plan_rollback_restores_existing_and_unlinks_new(tmp_path: Path) 
         plan.commit(_raise_runtime)
     assert chunk_existing.read_bytes() == original
     assert not chunk_new.is_file()
+
+
+def test_a_staged_rename_keeps_the_files_line_breaks(tmp_path: Path) -> None:
+    """A renamed file holding CRLF, a lone CR, U+0085, U+2028 and U+2029 lands byte for byte."""
+    src, dst = tmp_path / "old.md", tmp_path / "new.md"
+    body = f"# sheet\r\n{BREAKS}\n".encode("utf-8")
+    src.write_bytes(body)
+    plan = AtomicWritePlan(root=tmp_path)
+    plan.stage_rename(src, dst)
+    plan.commit(lambda: None)
+    assert not src.exists()
+    assert dst.read_bytes() == body
 
 
 def _raise_runtime() -> None:

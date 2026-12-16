@@ -180,7 +180,7 @@ def test_the_refusal_needs_only_config_entry_and_profile() -> None:
     assert "w (model composer-2.5) is excluded from executor and reviewer roles" in guidance_bypass_refusal(
         config(False), flagged, None)
     assert guidance_bypass_refusal(config(True), flagged, None) is None
-    assert guidance_bypass_refusal({"policy": {}, "roster": []}, flagged, None) is None
+    assert "model composer-2.5" in guidance_bypass_refusal({"policy": {}, "roster": []}, flagged, None)
 
 
 OPUS_REL = "model-profiles/anthropic-claude/claude-opus-5-5.md"
@@ -314,6 +314,20 @@ def test_the_committed_profile_is_used_when_the_tree_matches_or_lacks_it(tmp_pat
     assert prof.ok and prof.cli()
     text, p, err = build_prompt(repo, "M1.1", role="executor", model="opus")
     assert err is None and "## Model notes" in text
+
+
+def test_a_profile_read_through_a_ref_name_is_read_again_after_the_ref_moves(tmp_path: Path) -> None:
+    """Only a full commit sha is cached: a read through the ref name sees the profile the ref now holds."""
+    repo = _repo(tmp_path)   # the profile committed on dev, the working tree matching it
+    entry = {"id": "opus", "profile": PROFILE_REL}
+    prof = repo / PROFILE_REL
+    prof.write_text(prof.read_text().replace("model: Claude Opus 5.5", "model: marker-one", 1))
+    commit_profile(repo)
+    assert pinned_profile_for_entry(repo, entry, resolved=("dev", "dev")).data["model"] == "marker-one"
+    prof.write_text(prof.read_text().replace("model: marker-one", "model: marker-two", 1))
+    commit_profile(repo)   # same ref moved; the working tree matches the new commit
+    moved = pinned_profile_for_entry(repo, entry, resolved=("dev", "dev"))
+    assert moved.ok and moved.data["model"] == "marker-two"   # not marker-one
 
 
 

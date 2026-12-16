@@ -15,9 +15,10 @@ quote is one NUL-terminated field, never something to unquote.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
-from specy_road.git_subprocess import git_stdout
+from specy_road.git_subprocess import git_stdout, run_bytes
 
 _DIFF_ARGS = ("diff", "--name-status", "-z", "--find-renames", "--find-copies")
 
@@ -52,6 +53,22 @@ def diff_paths(repo_root: Path, *diff_args: str) -> list[str] | None:
     if out is None:
         return None
     return sorted(parse_name_status(out))
+
+
+def ordinary_blob_paths(root: Path, parent: str, commit: str) -> list[str] | None:
+    """Changed paths for a bookkeeping step, refusing type or executable-bit transitions."""
+    result = run_bytes(["diff", "--raw", "--no-relative", "--no-renames", "-z", parent, commit], root)
+    if not result.ok:
+        return None
+    fields = result.out.split(b"\0")[:-1]
+    paths = []
+    for header, path in zip(fields[::2], fields[1::2], strict=True):
+        old, new = header[1:].split()[:2]
+        modes = {old, new} - {b"000000"}
+        if modes not in ({b"100644"}, {b"100755"}):
+            return None
+        paths.append(os.fsdecode(path))
+    return paths
 
 
 def _merge_own_paths(repo_root: Path, merge: str) -> set[str] | None:

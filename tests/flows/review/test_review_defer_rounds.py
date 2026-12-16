@@ -26,6 +26,7 @@ from tests.support.same.run_651387813ee4 import run
 
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate
+from specy_road import cli as public_cli
 from tests.support.extracted.review_defer_rounds import cli, runs
 
 
@@ -66,7 +67,7 @@ def test_r1_a_deferral_covering_every_finding_of_the_block_resolves_it(tmp_path:
     assert evaluate_gate(repo, NODE, head).blocks == []
 
 
-def test_r2_no_marker_means_the_ledger_is_never_read(tmp_path: Path, capsys) -> None:
+def test_r2_malformed_feature_ledger_does_not_change_the_gate(tmp_path: Path, capsys) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
     block_round(repo, 1)
     (repo / "roadmap" / "decisions.yaml").write_text("entries: [\n")
@@ -87,8 +88,8 @@ def test_r3_a_later_record_is_not_earlier_evidence(tmp_path: Path, capsys, human
     capsys.readouterr()
     assert run("review", "defer", "M1.1", "--rca", str(rca1), "--repo-root", str(repo)) == 0, \
         capsys.readouterr().err
-    marker = yaml.safe_load((reviews_dir(repo, "M1.1") / "DEFERRAL-1.yaml").read_text())
-    assert marker["round"] == 1
+    ledger = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))
+    assert ledger["entries"][-1]["approval"]["effect"]["round"] == 1
 
 
 @pytest.mark.slow
@@ -116,7 +117,7 @@ def test_r4_a_non_defer_rca_names_a_runnable_step_for_its_action(tmp_path: Path,
     if argv[1] == "decisions":
         r = cli(argv[1:], repo)
         assert r.returncode == 0, r.stderr
-        entry = yaml.safe_load((repo / "roadmap" / "decisions.yaml").read_text())["entries"][0]
+        entry = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"][0]
         assert (entry["status"], entry["recommendation"]) == ("open", "apply")
 
 
@@ -149,7 +150,8 @@ def test_r5_a_failed_roadmap_write_is_rolled_back(tmp_path: Path, capsys, human,
         raise ValueError("ledger write failed")
     monkeypatch.setattr(review_defer_cli, "close_entry", boom)   # after the follow-up leaf and the open entry
     assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 1
-    assert "could not apply RCA-2.md; nothing was written: ledger write failed" in capsys.readouterr().err
+    assert "ledger write failed" in capsys.readouterr().err
+    untouched(repo)
     assert {p: p.read_bytes() for p in (repo / "roadmap").rglob("*") if p.is_file()} == before
     assert not list(reviews_dir(repo, "M1.1").glob("DEFERRAL-*"))
 
@@ -179,27 +181,18 @@ def test_round2_r1_items_bind_to_original_findings(tmp_path: Path, capsys, human
 
 
 @pytest.mark.slow
-def test_round2_r2_a_marker_write_failure_rolls_back_everything(tmp_path: Path, capsys, human) -> None:
-    import os
-
-    if os.geteuid() == 0:
-        pytest.skip("root ignores directory permissions")
+def test_round2_r2_a_rejected_commit_rolls_back_everything(tmp_path: Path, capsys, human) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER + BUDGET)
     block_round(repo, 1)
     two_fail_round(repo, 2, correctness=False)
     rca = write_rca(repo, record(2, [item_fn(git(repo, "rev-parse", "HEAD"))]))
-    d = reviews_dir(repo, "M1.1")
-    before = {p: p.read_bytes() for p in (repo / "roadmap").rglob("*") if p.is_file()}
-    sheets = sorted((repo / "planning").rglob("*"))
-    d.chmod(0o555)   # readable, not writable: the marker write fails after the roadmap writes
-    try:
-        capsys.readouterr()
-        assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 1
-    finally:
-        d.chmod(0o755)
-    assert "could not apply RCA-2.md; nothing was written" in capsys.readouterr().err
-    assert {p: p.read_bytes() for p in (repo / "roadmap").rglob("*") if p.is_file()} == before
-    assert sorted((repo / "planning").rglob("*")) == sheets
+    before = git(repo, "rev-parse", "dev")
+    hook = repo / ".git/hooks/pre-commit"
+    hook.write_text("#!/bin/sh\necho 'reject deferral' >&2\nexit 1\n")
+    hook.chmod(0o755)
+    assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 1
+    assert "reject deferral" in capsys.readouterr().err
+    assert git(repo, "rev-parse", "dev") == before
     untouched(repo)
 
 
@@ -225,8 +218,8 @@ def test_round2_r3_an_item_round_comes_from_its_blocking_commit(tmp_path: Path, 
 
 
 @pytest.mark.slow
-def test_round2_probe_the_gate_applies_the_correctness_rule_to_a_hand_written_marker(tmp_path: Path) -> None:
-    """A correctness item on an id an earlier round passed never resolves a block, whoever wrote the marker."""
+def test_confirmed_deferral_preserves_a_previously_passing_criterion(tmp_path: Path, human) -> None:
+    """Confirmation settles the correctness finding only on an eligible criterion."""
     repo = make_review_repo(tmp_path, orchestration=ROSTER + BUDGET)
     block_round(repo, 1)   # A2 passes here
     commit_file(repo, "src/c.py", "c\n", "c")
@@ -238,12 +231,15 @@ def test_round2_probe_the_gate_applies_the_correctness_rule_to_a_hand_written_ma
     assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "block",
                 "--file", str(notes), "--repo-root", str(repo)) == 0
     boundary = item_fn(head)   # binds the boundary finding and names the failed A1
-    forge_closed_deferral(repo, [boundary, item_fn(head, finding="round 2/opus: A2 regressed", category="correctness",
-                                                  acceptance_id="A2", input_class="a2")])
+    correctness = item_fn(head, finding="round 2/opus: A2 regressed", category="correctness",
+                          acceptance_id="A2", input_class="a2")
+    rca = write_rca(repo, record(2, [boundary, correctness]))
+    args = ["decisions", "accept-deferral", "M1.1", "--rca", str(rca), "--repo-root", str(repo)]
+    assert public_cli.run(args) == 1
     assert [b.model for b in evaluate_gate(repo, NODE, head).blocks] == ["opus"]
-    forge_closed_deferral(repo, [boundary, item_fn(head, finding="round 2/opus: A2 regressed", category="correctness",
-                                                  acceptance_id="A1", input_class="a2")])
-    assert evaluate_gate(repo, NODE, head).blocks == []   # the same findings, the correctness one on A1, resolve
+    write_rca(repo, record(2, [boundary, {**correctness, "acceptance_id": "A1"}]))
+    assert public_cli.run(args) == 0
+    assert evaluate_gate(repo, NODE, head).blocks == []
 
 
 
@@ -280,7 +276,7 @@ def test_round3_every_next_step_runs_or_is_absent(tmp_path: Path, capsys, human)
     assert b["next"].startswith("specy-road decisions add") and "would refuse it" in b["next_why"]
     rca = write_rca(repo, record(2, [item_fn(head)]))   # 3b. an applicable defer RCA
     b = status(repo, capsys)[1]["fix_round_budget"]
-    assert b["next"] == f"specy-road review defer M1.1 --rca {rca}"
+    assert b["next"] == f"specy-road decisions accept-deferral M1.1 --rca {rca}"
     assert run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(repo)) == 0
     code, st = status(repo, capsys)   # 5. applied, no counted block left: the gate's own state
     assert st["state"] != "fix_round_budget_spent" and st["fix_round_budget"]["next"] is None

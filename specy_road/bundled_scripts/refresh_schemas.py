@@ -4,7 +4,7 @@
 ``init project`` copies the JSON schemas into the consumer repo and never
 touches them again, so a repo scaffolded before a schema grew (``type: gate``,
 ``implementation_review``) rejects output that the current ``add-node``,
-``set-gate-status``, and ``mark-implementation-reviewed`` legitimately produce.
+``set-gate-status``, and ``finish-this-task --delegated-mark-for-closure`` legitimately produce.
 The only command that looked like a fix was ``init project --force``, which
 overwrites *every* template file — including ``roadmap/manifest.json`` and the
 phase chunks — and would destroy the roadmap it was meant to repair.
@@ -177,7 +177,7 @@ def run(args: argparse.Namespace) -> None:
         print("\n(dry-run; no files written)")
         return
     print(
-        "\nReview the diff and run specy-road validate. Schemas are the only "
+        "\nInspect the diff and run specy-road validate. Schemas are the only "
         "files this command touches.\n"
         "Next: specy-road upgrade --only profiles, then specy-road upgrade --only stubs "
         "(specy-road upgrade runs the whole sequence)."

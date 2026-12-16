@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import shutil
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,6 +20,7 @@ import yaml
 from tests.support.review import NODE, commit_file, git
 from tests.support.same.exit_a673d831c5ea import exit_fn
 from tests.support.extracted.branch_cleanup import BR, merge_mode_repo
+from tests.worker_lease_helpers import remote_and_clone, remote_leases
 from tests.support.cli import run_worker_cli
 from tests.support.harness import make_worker_repo, wait_for_worker
 
@@ -345,12 +349,135 @@ def test_terminate_takes_one_worker_or_orphaned(tmp_path: Path, argv: list[str])
     assert run_worker_cli("worker", "terminate", *argv, "--repo-root", str(repo)) == 2   # argparse's usage error
 
 
-def test_terminate_one_worker_still_works(tmp_path: Path, capsys) -> None:
+def test_terminate_one_worker_still_works(tmp_path: Path, capsys, monkeypatch) -> None:
     repo, _ = make_worker_repo(tmp_path)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    missing = ("worker", "terminate", "w-0001", "--op-id", "missing", "--repo-root", str(repo))
+    assert run_worker_cli(*missing) == 1
     rec = _worker(repo, "M1.1", "completed", branch=BR)
+    assert run_worker_cli(*missing) == 1  # replay the refusal even though the worker exists now
     assert run_worker_cli("worker", "terminate", rec.worker_id, "--repo-root", str(repo)) == 0
     assert f"{rec.worker_id}: terminated" in capsys.readouterr().out
     assert ws.load_record(repo, rec.worker_id).state == "terminated"
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["ended-foreign-scope", "unstamped-rc6"])
+def test_person_can_close_only_the_record_of_an_unknown_turn(tmp_path, monkeypatch, capsys, legacy):
+    repo, _ = make_worker_repo(tmp_path, max_workers=1)
+    remote, _ = remote_and_clone(tmp_path, repo)
+    rec = _worker(repo, "M1.1", "running", branch=BR, session="sid-1")
+    # The observer has a live process with the same numeric PID as the recorded writer.
+    old_scope = {**ws.current_process_scope(), "namespace": "ended-launcher-scope"}
+    with subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
+                          stdin=subprocess.PIPE, start_new_session=True) as other:
+        try:
+            ws.mutate(repo, rec, lambda r: r.__dict__.update(
+                pid=other.pid, pgid=other.pid, harness_pid=other.pid, process_scope=old_scope,
+                wrapper_token="old-turn", queued_message="follow up", flags=[ws.FLAG_UNDELIVERED],
+            ))
+            # On Linux stamp the active record inside a short-lived launcher's namespace, then
+            # let that namespace exit. Elsewhere the recorded foreign namespace models the same view.
+            unshare = ["unshare", "-Urpf", "--mount-proc"]
+            if (not legacy and sys.platform == "linux" and shutil.which("unshare")
+                    and subprocess.run([*unshare, "true"], capture_output=True).returncode == 0):
+                stamp = (
+                    "from pathlib import Path; import sys; "
+                    "from specy_road.orchestration.workers import worker_state as ws; "
+                    "root = Path(sys.argv[1]); rec = ws.load_record(root, sys.argv[2]); "
+                    "ws.mutate(root, rec, lambda r: setattr(r, 'process_scope', ws.current_process_scope()))"
+                )
+                subprocess.run([*unshare, sys.executable, "-c", stamp, str(repo), rec.worker_id],
+                               check=True, timeout=15)
+                stamped = ws.load_record(repo, rec.worker_id).process_scope
+                here = ws.current_process_scope()
+                assert stamped["namespace"] != here["namespace"]
+                assert (stamped["machine"], stamped["boot"]) == (here["machine"], here["boot"])
+            if legacy:
+                path = ws.record_path(repo, rec.worker_id)
+                saved = yaml.safe_load(path.read_text())
+                del saved["process_scope"]
+                path.write_text(yaml.safe_dump(saved))
+            lease.acquire_lease(repo, rec, new=True)
+            cmd = ("worker", "terminate", rec.worker_id, "--repo-root", str(repo))
+            ops.sync(repo, ack=True)
+            monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+            monkeypatch.setenv("CLAUDECODE", "1")
+            if hasattr(os, "openpty"):
+                master, terminal = os.openpty()
+                try:
+                    os.write(master, f"close {rec.worker_id} turn old-turn\n".encode())
+                    with os.fdopen(terminal) as tty, monkeypatch.context() as caller:
+                        caller.setattr(sys, "stdin", tty)
+                        assert tty.isatty() and run_worker_cli(*cmd) == 1
+                    assert "type 'close" not in capsys.readouterr().err
+                finally:
+                    os.close(master)
+            else:
+                assert run_worker_cli(*cmd) == 1
+            assert run_worker_cli("worker", "terminate", "--orphaned", "--repo-root", str(repo)) == 0
+            assert holding_slots(repo, ws.list_records(repo))[0].worker_id == rec.worker_id
+            assert remote_leases(remote) == [f"{lease.checkout_id(repo)}/{rec.worker_id}"]
+            assert other.poll() is None
+
+            monkeypatch.delenv("CLAUDECODE")
+            monkeypatch.setattr("builtins.input", lambda: f"close {rec.worker_id} turn old-turn")
+            assert run_worker_cli(*cmd, "--op-id", "person-close") == 0
+            assert "liveness unknown" in capsys.readouterr().err
+            assert run_worker_cli(*cmd, "--op-id", "person-close") == 0
+            assert "already applied" in capsys.readouterr().out
+            ended = ws.load_record(repo, rec.worker_id)
+            assert ended.state == "terminated" and ended.queued_message is None
+            assert ws.FLAG_UNDELIVERED not in ended.flags
+            assert holding_slots(repo, [ended]) == [] and remote_leases(remote) == []
+            assert other.poll() is None
+            [closed] = [e for e in ws.events_since(repo, rec.worker_id) if e.type == "terminated"]
+            assert "Person confirmed" in closed.summary and "old-turn" in closed.summary
+        finally:
+            other.stdin.close()
+
+
+@pytest.mark.parametrize("case", [
+    "cancel", "eof", "wrong worker", "wrong turn", "changed turn", "changed queue",
+    "changed holder", "changed visibility", "pipe", "role", "worker",
+])
+def test_record_close_requires_current_personal_confirmation(tmp_path, monkeypatch, case):
+    from specy_road.orchestration.workers import worker_process
+
+    repo, _ = make_worker_repo(tmp_path)
+    rec = _worker(repo, "M1.1", "running", branch=BR)
+    ws.mutate(repo, rec, lambda r: r.__dict__.update(
+        pid=123, pgid=123, wrapper_token="turn-a", queued_message="old",
+        process_scope={**ws.current_process_scope(), "namespace": "foreign"},
+    ))
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: case != "pipe")
+    if case == "role":
+        monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "executor")
+    if case == "worker":
+        monkeypatch.setenv("SPECY_ROAD_WORKER_ID", rec.worker_id)
+
+    def reply():
+        if case in {"pipe", "role", "worker"}:
+            pytest.fail("An unattended caller received a confirmation prompt")
+        if case == "eof":
+            raise EOFError
+        if case == "changed turn":
+            ws.mutate(repo, rec, lambda r: setattr(r, "wrapper_token", "turn-b"))
+        if case == "changed queue":
+            ws.mutate(repo, rec, lambda r: setattr(r, "queued_message", "new"))
+        if case == "changed holder":
+            ws.set_lease(repo, rec, "human")
+        if case == "changed visibility":
+            monkeypatch.setattr(worker_process, "current_process_scope",
+                                lambda: {**rec.process_scope, "boot": "later-boot"})
+        answers = {"cancel": "", "wrong turn": f"close {rec.worker_id} turn turn-b",
+                   "wrong worker": "close w-9999 turn turn-a"}
+        return answers.get(case, f"close {rec.worker_id} turn turn-a")
+
+    monkeypatch.setattr("builtins.input", reply)
+    assert run_worker_cli("worker", "terminate", rec.worker_id, "--repo-root", str(repo)) == 1
+    after = ws.load_record(repo, rec.worker_id)
+    assert after == rec and after.state == "running" and after.queued_message
+    assert all(e.type != "terminated" for e in ws.events_since(repo, rec.worker_id))
 
 
 # --- A3: finish-this-task ------------------------------------------------------------------------------------------

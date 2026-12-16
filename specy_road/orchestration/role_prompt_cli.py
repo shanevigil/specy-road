@@ -14,6 +14,7 @@ collected for the run record (M11.72).
 
 from __future__ import annotations
 
+import os
 import shlex
 import subprocess
 import sys
@@ -27,7 +28,7 @@ from specy_road.clock import utc_now_iso
 from specy_road.git_subprocess import git_ok, git_text, is_worktree_root
 from specy_road.git_workflow_config import resolve_integration_defaults
 from specy_road.orchestration.model_profiles import Profile
-from specy_road.orchestration.guard.orchestration_role_env import CLAUDE_REVIEWER_AVOID_ENV
+from specy_road.orchestration.guard.orchestration_role_env import CLAUDE_REVIEWER_AVOID_ENV, role_env
 from specy_road.review_record_write import (Outcome, answer_scratch, close_review_run, replace_file, run_and_file,
                                             write_schema)
 from specy_road.review_files import project_of, reviews_dir
@@ -53,13 +54,20 @@ def _shown(argv: list[str]) -> str:
     return shlex.join(a if len(a) <= 200 else f"<{len(a)} chars>" for a in argv)
 
 
-def preflight(cmd: str | None, root: Path) -> int:
+def child_env(role: str | None) -> dict[str, str] | None:
+    """The environment of a process ``prompt --channel cli --run`` starts for ``role``: the parent's with the role
+    (:func:`~specy_road.orchestration.guard.orchestration_role_env.role_env`); ``None`` (the parent's as is) for a
+    direct caller that names no role."""
+    return role_env(os.environ, role) if role else None
+
+
+def preflight(cmd: str | None, root: Path, role: str | None = None) -> int:
     """Run the roster's ``preflight`` (proposal §3.6: e.g. confirm which process owns a local model's port) before
-    anything else is even inspected; its exit code, 0 when there is none."""
+    anything else is even inspected, as ``role`` (:func:`child_env`); its exit code, 0 when there is none."""
     if not cmd:
         return 0
     print(f"preflight: {cmd}", file=sys.stderr)
-    rc = subprocess.run(cmd, shell=True, cwd=root, check=False).returncode
+    rc = subprocess.run(cmd, shell=True, cwd=root, check=False, env=child_env(role)).returncode
     if rc != 0:
         print(f"error: preflight failed (exit {rc}); nothing was sent", file=sys.stderr)
     return rc
@@ -229,7 +237,7 @@ def run_reviewer_channel(prof: Profile | None, prompt_path: Path, root: Path, en
     Forced-bare authentication is :func:`reviewer_launch_block`, which ``prompt`` runs before it opens the RUN
     record. The roster ``preflight`` stays here, after that record exists."""
     _run_launch_mode.set(None)
-    rc = preflight(entry.get("preflight"), root)
+    rc = preflight(entry.get("preflight"), root, "reviewer")
     if rc:
         return Outcome("rerun", f"rerun requested: preflight failed (exit {rc}); nothing was sent", exit=rc)
     _api_id, cli, err = reviewer_command(prof, entry, model)
@@ -385,8 +393,9 @@ def _finish_cli_review_run(root: Path, t: ReviewTarget, model: str, path: Path, 
 
 
 def run_plain_cli(cli: str, prompt_path: Path, root: Path, effort: list[str],
-                  transcript: list[str] | None = None) -> int:
-    """Any other role's command, run as written; with ``transcript``, streamed and transcribed (M11.72)."""
+                  transcript: list[str] | None = None, role: str | None = None) -> int:
+    """Any other role's command, run as written as ``role`` (:func:`child_env`); with ``transcript``, streamed and
+    transcribed (M11.72)."""
     # The template, not the expansion: "<prompt>" would echo the whole brief.
     print(f"running: {cli} (prompt: {prompt_path})", file=sys.stderr)
     try:
@@ -398,10 +407,10 @@ def run_plain_cli(cli: str, prompt_path: Path, root: Path, effort: list[str],
                 transcript.append(f"error: {why}")
             return 1
         if transcript is None:
-            return subprocess.run(cmd, shell=True, cwd=root, check=False).returncode
+            return subprocess.run(cmd, shell=True, cwd=root, check=False, env=child_env(role)).returncode
         # Imported here: role_prompt imports this module at load time.
         from specy_road.bundled_scripts.role_prompt import stream_and_capture  # noqa: PLC0415
-        return stream_and_capture(cmd, cwd=root, transcript=transcript, shell=True)
+        return stream_and_capture(cmd, cwd=root, transcript=transcript, shell=True, env=child_env(role))
     except OSError as e:   # E2BIG: "<prompt>" puts the whole text on the command line
         print(f"error: could not launch the cli: {e.strerror}; if the prompt is too long for a command line, "
               'use {prompt} (its file path) instead of "<prompt>"', file=sys.stderr)

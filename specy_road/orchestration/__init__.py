@@ -29,6 +29,7 @@ from typing import Any
 
 #: Defining module (relative to this package) -> the names served from it.
 _SOURCES: dict[str, tuple[str, ...]] = {
+    ".grind_status": ("build_report", "StatusError"),
     "claims": ("read_claims",),
     "grind.grind_session": ("run_session",),
     "grind.grind_session_events": ("EXIT_IN_FLIGHT",),
@@ -64,11 +65,17 @@ _SOURCES: dict[str, tuple[str, ...]] = {
         "_SLUG", "chore_node", "chore_prompt", "chore_target", "chores_dir", "load_chore",
         "open_chore",
     ),
+    "records.decision_publication": (
+        "Landed", "commit_ledger_entry", "decision_lock", "integration_destination", "integration_preflight",
+        "preview_ledger_entry", "recorder", "role_refusal",
+    ),
     "records.decisions": (
         "DECISIONS_REL", "LOCAL", "PREFERENCE", "SHARED", "STANDING_RULE", "active_preferences",
-        "add_entry", "add_preference", "close_entry", "coordinator_decision_lines",
-        "decisions_path", "format_open_entry", "format_preference", "load_merged", "next_free_id",
-        "open_questions", "read_decisions",
+        "add_entry", "add_preference", "close_entry", "close_shared_criterion", "committed_decisions",
+        "load_checked_decisions", "load_local_decisions", "coordinator_decision_lines", "legacy_criterion_matches",
+        "decision_by_id", "decision_publication_commit", "decisions_path", "format_open_entry",
+        "format_preference", "load_merged", "next_free_id",
+        "open_questions", "read_decisions", "next_decision_id", "write_decisions",
     ),
     "records.review_lessons": (
         "LESSONS_REL", "add_lesson", "format_lesson", "lessons_path", "read_lessons",
@@ -114,18 +121,21 @@ __all__ = [
     "DEFAULT_TTL_HOURS", "EXIT_IN_FLIGHT", "GUIDANCE_BYPASS_KEY", "HARNESSES", "HELD_STATES",
     "InFlightClaim", "LESSONS_REL", "LOCAL", "LeaseError", "OrchestrationPlan",
     "OrchestrationState", "PREFERENCE", "PROFILES_REL", "Profile", "READ_BACK_HARNESSES", "ROLES",
-    "SHARED", "STANDING_RULE", "Session", "Unsupported", "WorkerError", "active_preferences",
+    "SHARED", "STANDING_RULE", "Session", "StatusError", "Unsupported", "WorkerError",
+    "active_preferences",
     "add_entry", "add_lesson", "add_preference", "add_sync_parser", "add_terminate", "begin_op",
-    "build_orchestration_plan", "chore_node", "chore_prompt", "chore_target", "chores_dir",
-    "claimed_worktree", "close_entry", "cmd_sync", "complete_op", "conflicts",
+    "build_orchestration_plan", "build_report", "chore_node", "chore_prompt", "chore_target", "chores_dir",
+    "claimed_worktree", "close_entry", "close_shared_criterion", "cmd_sync", "committed_decisions", "complete_op", "conflicts",
     "coordinator_decision_lines", "coordinator_preamble", "current_user", "decide",
-    "decisions_path", "default_agent_id", "display_rel", "end_finished_workers", "end_session",
+    "decision_by_id", "decision_publication_commit", "decisions_path", "default_agent_id",
+    "display_rel", "end_finished_workers", "end_session",
     "entry_may_process", "env_agent_id", "events_since", "executor_preamble", "fix_check_lines",
     "force_warnings", "format_entries", "format_lesson", "format_open_entry", "format_preference",
     "gather_session_plan", "guidance_bypass_lines", "guidance_bypass_refusal",
     "guidance_bypass_warning", "guidance_problem", "harness_facts", "is_available", "lessons_path",
-    "list_profiles", "list_records", "list_sessions", "list_view", "load_chore", "load_merged",
-    "load_profile", "load_record", "load_session", "log_path", "lookup_op", "may_handle",
+    "list_profiles", "list_records", "list_sessions", "list_view", "load_chore", "load_checked_decisions",
+    "load_local_decisions", "load_merged", "load_profile", "load_record",
+    "load_session", "log_path", "lookup_op", "may_handle",
     "missing_profile_files", "next_free_id", "node_eligibility", "node_sensitivity", "open_chore",
     "open_questions", "own_in_flight_claims", "own_session_here", "precondition", "preflight",
     "print_answer", "profile_lines", "project_root_from_worktree", "read_claims", "read_decisions",
@@ -137,7 +147,9 @@ __all__ = [
     "tool_call_guard_adapters", "tool_call_guard_shapes", "unavailability_reason",
     "unavailable_prompt_error", "unmatched_roster_ids", "usage", "usage_json_payload",
     "usage_lines", "warn_garden_due", "warn_lines", "worker_ops", "workers_dir", "write_entries",
-    "zone_overlaps",
+    "legacy_criterion_matches", "next_decision_id", "write_decisions", "zone_overlaps",
+    "Landed", "commit_ledger_entry", "decision_lock", "integration_destination", "integration_preflight",
+    "preview_ledger_entry", "recorder", "role_refusal",
 ]
 
 
@@ -149,4 +161,4 @@ def __getattr__(name: str) -> Any:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     if source in ("workers", "harness", "guard"):
         return importlib.import_module(f"{__name__}.{source}.{name}")
-    return getattr(importlib.import_module(f"{__name__}.{source}"), name)
+    return getattr(importlib.import_module(f".{source}", __name__), name)

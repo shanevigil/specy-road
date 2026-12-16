@@ -424,6 +424,7 @@ def warn_if_skills_mirrored(start: Path) -> None:
         fix += ("; then delete " if fix else "Delete ") + f"{', '.join(kept)} by hand (not a verbatim specyrd copy)"
     print(
         f"skills: warning — {', '.join(disposable + kept)} duplicate{'s' if len(disposable + kept) == 1 else ''} "
-        f"skills in {SKILLS_REL}/, which Cursor and Codex already read, so each loads twice. {fix}",
+        f"skills in {SKILLS_REL}/, which Grok Build and Codex already read, so each loads twice. "
+        f"{fix}",
         file=sys.stderr,
     )

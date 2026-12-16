@@ -166,6 +166,8 @@ def test_executor_prompt_has_precondition_boundary_rules_and_brief(tmp_path: Pat
     headless = ("In a headless turn (`worker delegate`, `worker message`, a grind) no person can answer a question "
                 "tool: open questions go in the implementation summary under a heading marking them unanswered, "
                 "and the summary never says a person was asked.")
+    assert "Delegated workers and reviewers never run `finish-this-task`, including either delegated switch." in text
+    assert "A worker assignment grants no authority to approve, mark or close." in text
     assert text.count(headless) == 1   # executor_preamble, so every executor prompt carries it once
 
 
@@ -186,7 +188,7 @@ def test_reviewer_prompt_needs_a_packet_and_embeds_it(tmp_path: Path) -> None:
     (d / PACKET_NAME).write_text("# Review packet: `M1.1`\n\n- **Commit under review:** `abc`\n")
     text, _prof, err = role_prompt.build_prompt(repo, "M1.1", role="reviewer", model="opus")
     assert err is None
-    assert "## Your role: reviewer" in text and "--model opus --verdict approve|block" in text
+    assert "## Your role: reviewer" in text and "--model opus --verdict pass|block" in text
     assert "Effort for review: `high`" in text
     assert "Sections the packet marks as executor-asserted are claims" in text
     assert "start no `specy-road session`" in text and "run `specy-road session end` before you stop" in text

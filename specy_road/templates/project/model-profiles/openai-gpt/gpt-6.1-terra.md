@@ -22,7 +22,7 @@ access:
 data_handling: 'Served in Codex; the Codex catalog marks it supported_in_api [S2]. Retention, training use and residency were not researched for this model.'
 role_fit:
   coordinator: { score: 3, reason: 'Not piloted as a coordinator; no evidence either way', sources: [] }
-  executor:    { score: 4, reason: 'Two of two reviewed replays of small landed leaves were approved first round by Grok and an Anthropic reviewer, in less wall time and with smaller diffs than the landed Opus turns; reviewers rated its tests thinner, and n is two', sources: [S1] }
+  executor:    { score: 4, reason: 'Two of two reviewed replays of small landed leaves received passing first-round verdicts from Grok and an Anthropic reviewer, in less wall time and with smaller diffs than the landed Opus turns; reviewers rated its tests thinner, and n is two', sources: [S1] }
   reviewer:    { score: 3, reason: 'Not piloted as a reviewer; same openai family as the Sol reviewers, so it adds no family diversity to a review pair', sources: [] }
 ---
 ## Orchestration: harness features to avoid
@@ -38,7 +38,7 @@ Orchestration guard hooks deny executors `git push`, `gh pr`, worktree and cloud
 Under the default codex launch (`sandbox_mode=workspace-write`) an executor cannot commit [S1]: git metadata is read-only, in a linked worktree (its gitdir under the main checkout's `.git/worktrees/`, and the common `.git`) and in a plain checkout alike. Give a codex executor a `channels.cli` and `cli_resume` that add the worktree's gitdir and the common `.git` as writable roots (specy-road `https://github.com/shanevigil/specy-road/blob/main/docs/orchestration-workers.md`, Roster setup, "Known limitation").
 
 ## Strengths
-- Approved first round by both reviewers on two of two reviewed replays (M11.65, M11.77), where the landed Opus version of M11.65 needed a fix round [S1] (confidence: low, n = 2)
+- Both reviewers filed passing first-round verdicts on two of two reviewed replays (M11.65, M11.77), where the landed Opus version of M11.65 needed a fix round [S1] (confidence: low, n = 2)
 - Faster on the same prompts: 288 s and 211 s against 812 s and 328 s for the landed Opus first turns [S1] (confidence: low)
 - Fewer output tokens on the same leaves: 5.2K and 3.7K against Opus's 14.9K and 9.7K [S1] (confidence: low)
 - Reported its verifier exit codes accurately, including a test it fixed and reran [S1] (confidence: low)
@@ -49,7 +49,7 @@ Under the default codex launch (`sandbox_mode=workspace-write`) an executor cann
 - Diffs were a third to a half the size of the landed Opus versions (+73/-1 and +43/-3 against +226/-5 and +130/-2), reusing existing helpers and adding none (executor pilot, outside the 2026-10-27 lean-code reports; not human-verified) [S1]
 - Tests were leaner than the landed versions: one test per acceptance item, and once a missing case the landed tests covered; it updated no help text (executor pilot, outside the 2026-10-27 lean-code reports; not human-verified) [S1]
 ## Prompting rules
-- Set effort explicitly; the Codex catalog default is low, and the pilot's approved results ran at medium [S1, S2]
+- Set effort explicitly; the Codex catalog default is low, and the executor ran at medium in the pilot runs that passed review [S1, S2]
 - State the touch zones, the file-limits escape (a new module named in the summary) and the stop condition together, so a tight zone does not end the turn with no work [S1]
 - Ask for one test per case the acceptance text names [S1]
 - Set sandbox and approval policy in the harness, and in a linked worktree give it write access to the git metadata, or it cannot commit [S1]

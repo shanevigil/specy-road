@@ -16,7 +16,8 @@ import yaml
 from specy_road import safe_write
 from specy_road.clock import utc_now, utc_now_iso
 from specy_road.orphaned_claims import relative_age
-from specy_road.orchestration_config import substitute_for
+from specy_road.orchestration_config import OPERATOR_ROLE_MESSAGE, human_identity, substitute_for
+from specy_road.review_caller import filed_by_hand
 from specy_road.review_files import (
     HISTORY_DIRNAME, archive_review, list_reviews, project_of, render_front_matter, review_path, reviews_dir,
     write_review,
@@ -26,7 +27,7 @@ from specy_road.review_record_rules import check_record
 from specy_road.reviewer_run_failure import gate_policy_summary
 from specy_road.review_signing import NOTES_KEY, SigningError, notes_digest, sign, verify
 from specy_road.review_target import ReviewTargetError, milestone_open_problem, resolve_target, same_commit
-from specy_road.sibling_repos import sibling_heads_field
+from specy_road.sibling_repos import review_sibling_fields, sibling_problem
 from specy_road.toolkit_version import stamp_review_toolkit_version
 
 REJECTED_PREFIX = "REJECTED-"
@@ -203,6 +204,8 @@ def _notes_body_problem(root: Path, node_id: str, model: str, commit: str | None
 
 def _review_record_validate(ns: Any, root: Path, t: Any, gate: Any, entry: dict, trace: ReviewRecordTrace,
                             fail: Any) -> dict | int:
+    if human_identity(ns.model, entry.get("family")):
+        return trace.refuse(OPERATOR_ROLE_MESSAGE, fail)
     rec, err = check_record(ns, root, t)
     if err:
         return trace.refuse(err, fail)
@@ -210,21 +213,21 @@ def _review_record_validate(ns: Any, root: Path, t: Any, gate: Any, entry: dict,
     if "reviewer" not in (entry.get("roles") or []) and not substitute_for(config, ns.node_id, ns.model):
         return trace.refuse(f"{ns.model!r} has no reviewer role and no active substitution covers {ns.node_id}", fail)
     if why := rerun_problem(config["policy"], rec["data"]):
-        return trace.refuse(f"{ns.file}: does not count — {why}; list what you re-ran in commands_rerun", fail)
+        return trace.refuse(f"{ns.file}: does not count — {why}; supply an executed command_evidence entry "
+                            "with its command and integer exit_code", fail)
     if why := _notes_body_problem(root, ns.node_id, ns.model, gate.commit, rec["body"]):
         return trace.refuse(why, fail)
     return rec
 
 
-def _review_record_signed_data(ns: Any, root: Path, rec: dict, gate: Any, entry: dict, trace: ReviewRecordTrace,
+def _review_record_signed_data(ns: Any, rec: dict, gate: Any, entry: dict, trace: ReviewRecordTrace,
                                fail: Any) -> dict | int:
     # The body's hash rides in the front matter, so a signature covers the notes too.
-    data = {**rec["data"], "commit": gate.commit, NOTES_KEY: notes_digest(rec["body"]), **sibling_heads_field(root)}
+    data = {**rec["data"], "commit": gate.commit, NOTES_KEY: notes_digest(rec["body"])}
     if ns.launch_mode:   # before signing: the signature covers it
         data["launch_mode"] = ns.launch_mode
-    data.pop("human_filed", None)   # only the --human-filed flag sets it (review_caller)
-    if human := getattr(ns, "human_filed", None):   # file_review's Namespace has none
-        data["human_filed"] = human.strip()
+    if attestation := filed_by_hand(ns):
+        data["filed_by_hand"] = attestation.strip()
     data = stamp_review_toolkit_version(data)
     policy = gate.config["policy"]
     if ns.sign_key:
@@ -279,7 +282,14 @@ def run_review_record(ns: Any, root: Path, fail: Any, relabel: Any) -> int:
     rec = _review_record_validate(ns, root, t, gate, entry, trace, fail)
     if isinstance(rec, int):
         return rec
-    data = _review_record_signed_data(ns, root, rec, gate, entry, trace, fail)
+    try:
+        rec["data"].update(review_sibling_fields(root, getattr(ns, "evidence_cwd", None) or root))
+    except ValueError as exc:
+        return trace.refuse(str(exc), fail)
+    if rec["data"]["verdict"] == "pass":
+        if why := sibling_problem(root, gate.sibling_zones(root), rec["data"], project_of(trace.reviews)):
+            return trace.refuse(why, fail)
+    data = _review_record_signed_data(ns, rec, gate, entry, trace, fail)
     if isinstance(data, int):
         return data
     return _review_record_finish(root, ns, t, gate, entry, rec, data, trace, relabel)

@@ -5,17 +5,27 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import subprocess
 import sys
+from collections.abc import Callable
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
-from specy_road.brief_acceptance import acceptance_ids
+from specy_road.operator_decision import (
+    canonical_digest, committed_claim, human_criteria, integration, is_human_item as is_human_item, offer_bound_here,
+    request_item,
+)
 from specy_road.cli_args import add_remote_arg
 from specy_road.cli_entry import run_reporting
-from specy_road.orchestration import DECISIONS_REL
 from specy_road.feature_rm_registry import resolve_feature_rm_registry_context_for_finish
+from specy_road.finish_land_deterministic import destination_registry
+from specy_road.finish_land_integration import landing_destination
 from specy_road.finish_ancestor_rollup import complete_rolled_up_ancestors
-from specy_road.finish_bookkeeping_undo import bookkeeping_guard, merge_undo_snapshot
+from specy_road.finish_bookkeeping_undo import (
+    bookkeeping_guard, merge_undo_snapshot, pre_commit_paths, snapshot_pre_commit,
+)
 from specy_road.finish_milestone_rollout import (
     rollup_session_applies,
     try_milestone_rollup_finish,
@@ -27,6 +37,7 @@ from specy_road.finish_modes import (
     delete_branch_preflight,
     merge_landing_preflight,
     refuse_merge_of_foreign_claim,
+    strict_push_preflight,
 )
 from specy_road.finish_on_complete_override import on_complete_override_or_exit
 from specy_road.finish_pr_body import pr_body_modes, write_pr_body
@@ -43,7 +54,12 @@ from specy_road.generated_files import (
     gitignore_resolution_hint,
     unstageable_generated_files,
 )
-from specy_road.git_subprocess import git_run
+from specy_road.git_subprocess import git_code, git_run, git_stdout, git_text, working_tree_clean
+from specy_road.errors import SpecyError
+from specy_road.orchestration import DECISIONS_REL, committed_decisions, integration_destination, next_decision_id, write_decisions
+from specy_road.orchestration import legacy_criterion_matches
+from specy_road.merged_branch import merged_into
+from specy_road.nested_repos import in_temp_worktree, move_ref
 from specy_road.git_workflow_config import (
     ON_COMPLETE_MODES,
     merge_request_requires_manual_approval,
@@ -58,15 +74,16 @@ from specy_road.on_complete_session import (
 )
 from specy_road.planning_artifacts import normalize_planning_dir, resolve_planning_path
 from specy_road.planning_scaffold_check import scaffold_planning_or_exit
-from specy_road.registry_yaml import registry_path, write_registry
+from specy_road.registry_yaml import dump_registry_text, registry_path, write_registry
 from specy_road.repo_lock import pickup_finish_lock
 from specy_road.repo_ops import current_branch
-from specy_road.review_gate import gate_holds_at_head_or_exit, review_required, trial_merge_or_exit
-from specy_road.review_override import OPERATOR, PM_GUI
-from specy_road.review_policy_pin import pin_holds_or_exit
-from specy_road.review_policy_pin import committed_yaml
+from specy_road.review_gate import evaluate_gate, gate_holds_at_head_or_exit, review_required, trial_merge_or_exit
+from specy_road.review_gate_ready import trial_merge
+from specy_road.review_override import commit_ledger_entry
+from specy_road.review_policy_pin import pin_holds_or_exit, policy_source
+from specy_road.review_target import full_sha, resolve_target
 from specy_road.roadmap_chunk_utils import find_chunk_path, load_json_chunk, write_json_chunk
-from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
+from specy_road.runtime_paths import add_repo_root_arg, project_prefix, resolve_repo_root
 from specy_road.steering_gate import zones_or_exit
 from specy_road.orchestration import end_finished_workers
 from specy_road.orchestration import WorkerError
@@ -101,7 +118,8 @@ def _add_landing_args(p: argparse.ArgumentParser) -> None:
         "--push",
         action="store_true",
         help=(
-            "After the bookkeeping commit, run git push -u <remote> <branch>. "
+            "Push the feature branch to --remote. Strict merge pushes it after "
+            "integration lands; land: local refuses --push. "
             "Does not open the PR — the gh/glab line is printed for you."
         ),
     )
@@ -158,6 +176,11 @@ def build_parser() -> argparse.ArgumentParser:
         description=_DESCRIPTION,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    p.add_argument("--migrate-open-questions", action="store_true",
+                   help="Publish legacy leaf questions and restore the leaf ledger, then exit.")
+    from specy_road.bundled_scripts.mark_implementation_reviewed import add_delegated_args
+
+    add_delegated_args(p)
     _add_landing_args(p)
     add_repo_root_arg(p)
     p.add_argument(
@@ -225,11 +248,14 @@ def resolve_context(
     delete_branch: bool = False,
     no_milestone_rollup: bool = False,
     land_check_cmd: str | None = None,
+    push_remote: str | None = None,
+    retry_check: Callable | None = None,
 ) -> tuple[str, dict, dict, list[dict]]:
     """Return (codename, registry_doc, entry, nodes) or raise SystemExit."""
     return resolve_feature_rm_registry_context_for_finish(
         root, branch, on_complete, delete_branch=delete_branch,
         no_milestone_rollup=no_milestone_rollup, land_check_cmd=land_check_cmd,
+        push_remote=push_remote, retry_check=retry_check,
     )
 
 
@@ -282,24 +308,10 @@ def validate_export_digest(root: Path) -> None:
 # decisions ledger (M22.69): a closed ``kind: human-action`` entry with ``node``
 # the leaf, ``criterion: A#``, ``decided_by: operator`` and ``channel``
 # ``terminal`` (``decisions close`` at an interactive terminal) or ``pm-gui``
-# (the PM GUI's answer). Only ``roadmap/decisions.yaml`` as committed at the leaf
-# branch's HEAD or at the integration branch tip counts; the working tree,
-# ``decisions.local.yaml`` and a planning-sheet ``A#:`` line do not, since any
-# agent can write those.
+# (the PM GUI's answer). The integration ledger binds the answer to its original
+# question, stable node identity and exact acceptance text.
 
-HUMAN_PREFIX = "human:"
-TERMINAL = "terminal"   # the ``channel`` of a criterion decision confirmed at a person's terminal
-PERSON_CHANNELS = (TERMINAL, PM_GUI)
-
-
-def is_human_item(text: str) -> bool:
-    return text.strip().lower().startswith(HUMAN_PREFIX)
-
-
-def human_criteria(node: dict) -> dict[str, str]:
-    """``A#`` -> text of ``node``'s criteria that start with ``human:``."""
-    items = [a for a in node.get("acceptance") or [] if isinstance(a, str) and a.strip()]
-    return {aid: text for aid, text in zip(acceptance_ids(node), items) if is_human_item(text)}
+TERMINAL = "terminal"
 
 
 def human_acceptance_ids(node: dict) -> list[str]:
@@ -308,19 +320,40 @@ def human_acceptance_ids(node: dict) -> list[str]:
 
 
 def undecided_human_items(root: Path, node: dict, integration_ref: str | None, head: str = "HEAD") -> list[str]:
-    """The ``human:`` ids with no person's closed ledger entry at ``head`` or at ``integration_ref``."""
-    human = human_acceptance_ids(node)
-    if not human:
-        return []
-    decided: set[str] = set()
-    for ref in (head, integration_ref):
-        if not ref:
+    """Find criteria without a typed answer on integration for this exact question."""
+    human = human_criteria(node)
+    if not human or not integration_ref:
+        return list(human)
+    ref, _ = policy_source(root)
+    oid = full_sha(root, ref)
+    if not oid:
+        return list(human)
+    try:
+        entries = committed_decisions(root, oid)["entries"]
+        authoritative, _, _ = committed_claim(root, oid, {"node_key": node.get("node_key")})
+    except ValueError:
+        return list(human)
+    contract = human_criteria(authoritative)
+    decided = set()
+    for entry in entries:
+        aid = entry.get("criterion")
+        if aid not in human or contract.get(aid) != human[aid]:
             continue
-        for e in committed_yaml(root, ref, DECISIONS_REL.as_posix()).get("entries") or []:
-            if isinstance(e, dict) and e.get("kind") == "human-action" and e.get("node") == node["id"] \
-                    and e.get("status") == "closed" and e.get("decided_by") == OPERATOR \
-                    and e.get("channel") in PERSON_CHANNELS:
-                decided.add(str(e.get("criterion")))
+        approval = entry.get("approval", {})
+        if not approval and legacy_criterion_matches(root, oid, entry, node, human[aid]):
+            decided.add(aid)
+            continue
+        if approval.get("action") != "criterion-answer" or approval["node_key"] != node.get("node_key"):
+            continue
+        item = request_item(entries, approval)
+        material = item["material"]
+        if not offer_bound_here(root, ref, oid, approval, material):
+            continue
+        question = material["question"]
+        if (entry["node"] == question.get("node") == material["node"] == node["id"]
+                and approval["node_key"] == material["node_key"] and material["criterion_text"] == human[aid]
+                and question.get("criterion") == aid and question.get("id") == entry["id"]):
+            decided.add(aid)
     return [aid for aid in human if aid not in decided]
 
 
@@ -330,7 +363,6 @@ def human_acceptance_or_exit(root: Path, node: dict, integration_ref: str | None
     if not missing:
         return
     nid, first = node["id"], missing[0]
-    where = "this branch or the integration branch" if integration_ref else "this branch"
     print(
         f"error: {nid} has human acceptance item(s) with no person's decision: {', '.join(missing)}.\n"
         "  Reviewers mark a `human:` item n/a; the person it names decides it in roadmap/decisions.yaml.\n"
@@ -338,7 +370,7 @@ def human_acceptance_or_exit(root: Path, node: dict, integration_ref: str | None
         f"  Open one entry per item: specy-road decisions add {nid} --kind human-action --criterion {first} "
         "--summary ... --why ... --option ... --recommendation ... --recommendation-reason ... --default ...\n"
         "  A person then closes it: `specy-road decisions close <ID> --answer ...` in their own terminal, or the\n"
-        f"  answer in the PM GUI's Status window. The closed entry must be committed on {where}; then run\n"
+        "  answer in the PM GUI's Status window. Once the answer is published on integration, run\n"
         "  finish-this-task again.",
         file=sys.stderr,
     )
@@ -346,7 +378,7 @@ def human_acceptance_or_exit(root: Path, node: dict, integration_ref: str | None
 
 
 def impl_review_or_exit(root: Path, entry: dict, node: dict) -> None:
-    """Refuse finish when implementation review is required and not approved."""
+    """Refuse finish when the required implementation gate is unmet."""
     node_id = node["id"]
     # Before the switch: turning it off after the claim is a policy change too.
     pin_holds_or_exit(root, node)
@@ -358,14 +390,82 @@ def impl_review_or_exit(root: Path, entry: dict, node: dict) -> None:
         "error: implementation review is required before finish-this-task.",
         file=sys.stderr,
     )
-    print(
-        "  Run: specy-road mark-implementation-reviewed "
-        "(after work/implementation-summary-"
-        f"{node_id}.md is written and a review is recorded — "
-        f"see specy-road review status {node_id}).",
-        file=sys.stderr,
-    )
+    from specy_road.review_gate import review_gate_handoff
+
+    print(review_gate_handoff(node_id), file=sys.stderr)
     raise SystemExit(1)
+
+
+def _review_retry(
+    root: Path, node: dict, entry: dict, branch: str, ib: str, remote: str,
+    tip: str, destination: str,
+) -> None:
+    """Judge this exact descendant under its registration and the integration policy."""
+    source, error = policy_source(root)
+    if not source or integration(source) not in ((None, ib), (remote, ib)):
+        raise SpecyError(error or f"destination {remote}/{ib} differs from policy source {source}", 1)
+    target = resolve_target(root, node["id"], tip)
+    zones = [*(entry.get("touch_zones") or []), *(node.get("touch_zones") or [])]
+    # A different local integration tip cannot weaken the policy from the published ref.
+    revisions = [destination]
+    if destination == full_sha(root, f"refs/heads/{ib}") and destination != full_sha(root, source):
+        revisions.append(full_sha(root, source))
+    for oid in revisions:
+        gate = evaluate_gate(root, {**node, "touch_zones": zones}, target.commit, branch=branch,
+                             integration_oid=oid)
+        if gate.passed and (gate.approvals or gate.shortfall_settled):
+            continue
+        print(f"error: new commits need review for {node['id']} at {target.commit}: "
+              f"{gate.summary()}", file=sys.stderr)
+        for problem in gate.problems():
+            print(f"  - {problem}", file=sys.stderr)
+        print(f"  File current evidence with `specy-road review record {node['id']} "
+              f"--ref {shlex.quote(branch)} --model MODEL --verdict pass "
+              "--file NOTES.md` for each required reviewer.", file=sys.stderr)
+        raise SystemExit(1)
+
+
+def check_finish_candidate(
+    root: Path, args: argparse.Namespace, branch: str, entry: dict, node: dict,
+    ib: str, remote: str, *, tip: str | None = None, destination: str | None = None,
+) -> None:
+    """Apply finish checks before bookkeeping or before landing a reviewed descendant."""
+    if destination:
+        merge = trial_merge(root, tip or "HEAD", destination)
+        if merge is not None and merge.code_conflicts:
+            ref = getattr(args, "destination_ref", None) or base_ref(root, remote, ib)
+            paths = ", ".join(merge.code_conflicts)
+            print(f"error: trial merge conflicts on {paths}. On {branch}, merge the selected "
+                  f"integration commit {destination} from {ref} with `git merge {destination}`. "
+                  "Resolve those paths, stage them and commit. File current reviews with "
+                  f"`specy-road review record {node['id']} --ref {shlex.quote(branch)} "
+                  "--model MODEL --verdict pass --file NOTES.md`, then run "
+                  f"`{args.retry_command}`.", file=sys.stderr)
+            raise SystemExit(1)
+    else:
+        trial_merge_or_exit(root)
+    scaffold_planning_or_exit(root, node, allow=args.allow_scaffold_planning)
+    human_acceptance_or_exit(root, node, base_ref(root, remote, ib))
+    if tip is None:
+        impl_review_or_exit(root, entry, node)
+    else:
+        _review_retry(root, node, entry, branch, ib, remote, tip, destination)
+    zones_or_exit(root, node=node, entry=entry, node_id=node["id"], remote=remote,
+                  integration_branch=ib, allow_empty=args.allow_empty_implementation)
+
+
+@contextmanager
+def _strict_failure_context(root, args, mode, branch, node_id):
+    """Add candidate, destination and repeatable commands after the failed check explains why."""
+    try:
+        yield
+    except (SpecyError, SystemExit):
+        if mode == "merge":
+            print(f"  Feature {branch} at {full_sha(root, branch)}; destination {args.destination_ref}. "
+                  f"Inspect current evidence with `specy-road review status {node_id} "
+                  f"--ref {shlex.quote(branch)}`, then retry with `{args.retry_command}`.",
+                  file=sys.stderr)
+        raise
 
 
 def _resolve_main_context(root: Path, args: argparse.Namespace, branch: str) -> dict:
@@ -373,6 +473,8 @@ def _resolve_main_context(root: Path, args: argparse.Namespace, branch: str) -> 
     codename, reg, entry, nodes = resolve_context(
         root, branch, args.on_complete, delete_branch=args.delete_branch,
         no_milestone_rollup=args.no_milestone_rollup, land_check_cmd=args.land_check_cmd,
+        push_remote=args.remote if args.push else None,
+        retry_check=partial(check_finish_candidate, root, args, branch),
     )
     node_id = entry["node_id"]
     node = next(n for n in nodes if n["id"] == node_id)
@@ -390,24 +492,29 @@ def _resolve_main_context(root: Path, args: argparse.Namespace, branch: str) -> 
         node_id=node_id,
         nodes=nodes,
     )
-    delete_branch_preflight(on_mode, delete_branch=args.delete_branch, rollup=rollup)
-    trial_merge_or_exit(root)
-    scaffold_planning_or_exit(root, node, allow=args.allow_scaffold_planning)
     ib, gw_remote, _gw = resolve_integration_defaults(
         root, explicit_base=None, explicit_remote=None,
     )
-    human_acceptance_or_exit(root, node, base_ref(root, gw_remote, ib))
-    impl_review_or_exit(root, entry, node)
-    zones_or_exit(   # the implementation check, then the steering files
-        root, node=node, entry=entry, node_id=node_id,
-        remote=gw_remote, integration_branch=ib,
-        allow_empty=args.allow_empty_implementation,
-    )
-    if on_mode == "merge":
-        refuse_merge_of_foreign_claim(
-            root, codename=codename, ib=ib, remote=gw_remote,
-        )
-        merge_landing_preflight(root, ib)
+    args.destination_ref = base_ref(root, gw_remote, ib) or ib
+    with _strict_failure_context(root, args, on_mode, branch, node_id):
+        if on_mode == "merge" and not rollup:
+            strict_push_preflight(root, args.remote if args.push else None)
+            merge_landing_preflight(root, ib)
+            args.destination_ref, args.destination_sha = landing_destination(root, ib, gw_remote)
+            if args.destination_sha is None:
+                raise SpecyError(f"cannot read the destination {args.destination_ref}; "
+                                 "check the integration branch and remote", 1)
+            registry = destination_registry(root, args.destination_sha) or {}
+            matches = [row for row in registry.get("entries", [])
+                       if row.get("codename") == codename or row.get("branch") == branch]
+            if matches and (len(matches) != 1 or any(matches[0].get(key) != entry.get(key)
+                                                     for key in ("node_id", "codename", "branch"))):
+                raise SpecyError(f"{args.destination_ref}: roadmap/registry.yaml holds a "
+                                 f"different claim for {branch}", 1)
+        delete_branch_preflight(on_mode, delete_branch=args.delete_branch, rollup=rollup)
+        check_finish_candidate(root, args, branch, entry, node, ib, gw_remote)
+        if on_mode == "merge":
+            refuse_merge_of_foreign_claim(root, codename=codename, ib=ib, remote=gw_remote)
     print(f"Finishing [{node_id}] {node.get('title', '')}")
     print(f"Branch:   {branch}")
     print(f"on_complete: {on_mode}\n")
@@ -477,7 +584,7 @@ def bookkeeping_commit_phase(
     sess_path: Path | None = None,
     pr_integration: tuple[str, str] | None = None,
 ) -> None:
-    """Commit the bookkeeping, then push under ``--push``.
+    """Commit the bookkeeping and prepare the feature for its landing mode.
 
     ``pr_integration`` is ``(integration branch, remote)`` under
     ``on_complete: pr``: before anything is pushed, the integration tip is
@@ -518,9 +625,6 @@ def bookkeeping_commit_phase(
         pr_merge_integration_or_exit(
             root, branch=branch, ib=pr_integration[0], remote=pr_integration[1],
         )
-    if args.push:
-        print(f"-> git push -u {args.remote} {branch}")
-        git_run(root, "push", "-u", args.remote, branch)
 
 
 def _end_leaf_workers(root: Path, node_id: str) -> None:
@@ -544,11 +648,250 @@ def main(argv: list[str] | None = None) -> None:
     run_reporting(lambda: _finish(argv))
 
 
+def _migration_claim(root: Path, ref: str, branch: str) -> tuple:
+    """Identify the unique claimed leaf in the registry and graph at one commit."""
+    node, claim, registration = committed_claim(root, ref, branch=branch)
+    codename = branch.removeprefix("feature/rm-")
+    if claim.get("codename") != codename:
+        raise ValueError(f"{ref}: {branch} has no unique active claim")
+    if node.get("codename") != codename or claim.get("node_key", node["node_key"]) != node["node_key"]:
+        raise ValueError(f"{ref}: cannot identify stable key for {node['id']}")
+    return node["id"], node["node_key"], registration, claim.get("started"), claim.get("owner")
+
+
+def _expected_leaf(root: Path, tip: str, branch: str) -> None:
+    if (git_text(["rev-parse", "HEAD"], root) != tip or current_branch(root) != branch
+            or not working_tree_clean(root)):
+        raise ValueError(f"expected clean {branch} at {tip}; migration cleanup is pending")
+
+
+def _appended_questions(root: Path, sha: str, previous: list[dict]) -> list[dict]:
+    """Only the legacy writer's serialization or a literal append preserves earlier text."""
+    rel = DECISIONS_REL.as_posix()
+    parents = (git_text(["show", "-s", "--format=%P", sha], root) or "").split()
+    if len(parents) != 1:
+        raise ValueError(f"{sha}: cannot attribute a merged question to the leaf")
+    doc = committed_decisions(root, sha)
+    entries = doc["entries"]
+    source = git_stdout(["show", f"{sha}:./{rel}"], root)
+    prior_mode = git_text(["ls-tree", parents[0], "--", rel], root)
+    prior = git_stdout(["show", f"{parents[0]}:./{rel}"], root) if prior_mode else ""
+    mode = git_text(["ls-tree", sha, "--", rel], root) or ""
+    if (len(entries) <= len(previous) or entries[:len(previous)] != previous
+            or len({e["id"] for e in entries}) != len(entries) or not mode.startswith("100644 ")
+            or prior_mode is None or (prior_mode and not prior_mode.startswith("100644 "))
+            or source is None or prior is None
+            or (source != dump_registry_text(doc) and prior and not source.startswith(prior))):
+        raise ValueError(f"{sha}: mixed ledger edit or repeated question ID")
+    return entries
+
+
+def _legacy_questions(root: Path, base: str, tip: str, nid: str, key: str) -> list[dict]:
+    """Prove that every ledger change since divergence only appended ordinary open questions."""
+    revisions = git_text(["rev-list", "--reverse", "--first-parent", "--full-history",
+                          f"{base}..{tip}", "--", str(DECISIONS_REL)], root)
+    if revisions is None:
+        raise ValueError(f"cannot inspect ledger history from {base} to {tip}")
+    previous = committed_decisions(root, base)["entries"]
+    questions = []
+    for sha in revisions.split():
+        entries = _appended_questions(root, sha, previous)
+        for entry in entries[len(previous):]:
+            if (entry.get("node") != nid or entry["status"] != "open"
+                    or entry["kind"] not in ("human-action", "decision")
+                    or entry.keys() & {"answer", "closed", "approval", "migration_source",
+                                       "decided_by", "channel"}):
+                raise ValueError(f"{sha}: {entry['id']} is not an ordinary open question for {nid}")
+            source = {"node_key": key, "source_commit": sha, "old_id": entry["id"],
+                      "entry_digest": canonical_digest(entry)}
+            questions.append({**entry, "migration_source": source})
+        previous = entries
+    return questions
+
+
+def _mapped_question(entries: list[dict], question: dict) -> dict | None:
+    source = question["migration_source"]
+    old = source["old_id"]
+    identity = ("node_key", "source_commit", "old_id")
+    mapped = [e for e in entries if (prior := e.get("migration_source"))
+              and all(prior[k] == source[k] for k in identity)]
+    if not mapped:
+        return None
+    if len(mapped) != 1 or {**mapped[0], "id": old} != question:
+        raise ValueError(f"{old}: published migration mapping was changed or closed")
+    return mapped[0]
+
+
+def _original_mapping(project: Path, question: dict) -> dict | None:
+    """Detect removed or relabelled mappings before allocating an ID on a retry."""
+    sha = question["migration_source"]["source_commit"]
+    changes = git_text(["log", "--first-parent", "--reverse", "--format=%H", "-S", sha,
+                        "HEAD", "--", str(DECISIONS_REL)], project)
+    if changes is None:
+        raise ValueError(f"{sha}: cannot verify the question's publication history")
+    for oid in changes.split():
+        mapped = _mapped_question(committed_decisions(project, oid)["entries"], question)
+        if mapped is not None:
+            return mapped
+    return None
+
+
+def _publish_migrated(project: Path, questions: list[dict], references: str) -> dict:
+    """Replay exact source mappings, allocating colliding IDs on the publication tree."""
+    doc = committed_decisions(project, "HEAD")
+    entries = doc["entries"]
+    before = len(entries)
+    for question in questions:
+        old = question["id"]
+        last = _mapped_question(entries, question)
+        original = _original_mapping(project, question)
+        if original != last:
+            raise ValueError(f"{old}: previously published mapping was removed or replaced")
+        if last is None:
+            last = question
+            if any(e["id"] == old for e in entries):
+                fresh = next_decision_id({"entries": [*entries, *questions]})
+                last = {**question, "id": fresh}
+            entries.append(last)
+        token = rf"(?<![\w.-]){re.escape(old)}(?![\w-]|\.\w)"
+        if last["id"] != old and re.search(token, references):
+            raise ValueError(f"{old}: ambiguous reference to an occupied question ID")
+    if len(entries) != before:
+        write_decisions(project / DECISIONS_REL, doc)
+    return last
+
+
+def _migration_cleanup(root: Path, base: str, tip: str, branch: str,
+                       verify: Callable[[], None]) -> str | None:
+    """Commit the original ledger blob or its absence, then CAS the clean leaf forward."""
+    rel = project_prefix(root) + DECISIONS_REL.as_posix()
+
+    def correct(tree: Path) -> str | None:
+        args = ["restore", "--source", base, "--staged", "--worktree", "--", rel]
+        code, error = git_code(args, tree)
+        if code:
+            return error or f"git refused to restore {rel}"
+        code, error = git_code(["commit", "-qm", "Restore leaf ledger after question migration",
+                                "--", rel], tree)
+        if code:
+            return error or "git refused the corrective leaf commit"
+        new = git_text(["rev-parse", "HEAD"], tree)
+        if (git_text(["show", "-s", "--format=%P", new], tree) != tip
+                or git_code(["diff", "--quiet", base, new, "--", rel], tree)[0]
+                or git_code(["diff", "--quiet", tip, new, "--", ":/",
+                             f":(top,exclude,literal){rel}"], tree)[0]):
+            return "the corrective commit differs from the original ledger restoration"
+        verify()
+        _expected_leaf(root, tip, branch)
+        return move_ref(root, f"refs/heads/{branch}", tip, new, root, "migration cleanup")
+
+    return in_temp_worktree(root, tip, correct)
+
+
+def _question_references(root: Path, base: str, tip: str, questions: list[dict]) -> str:
+    """Changed leaf text and question contents that would retain a remapped ID."""
+    rel = project_prefix(root) + DECISIONS_REL.as_posix()
+    changes = git_stdout(["diff", "--unified=0", base, tip, "--", ":/",
+                          f":(top,exclude,literal){rel}"], root)
+    if changes is None:
+        raise ValueError(f"{tip}: cannot inspect references to migrated IDs")
+    references = "\n".join(line[1:] for line in changes.splitlines() if line.startswith("+"))
+    contents = [{k: v for k, v in q.items() if k not in ("id", "migration_source")}
+                for q in questions]
+    return references + repr(contents)
+
+
+def _verify_migration(
+    root: Path, ref: str, branch: str, claim: tuple, questions: list[dict], receipt: str,
+) -> None:
+    """Only correct the leaf after re-reading the destination claim and every mapping."""
+    if integration_destination(root, coordinator=False) != ref:
+        raise ValueError(f"{branch}: integration destination changed; cleanup pending")
+    oid = git_text(["rev-parse", "--verify", ref], root)
+    if not oid or not merged_into(root, receipt, oid):
+        raise ValueError(f"{ref}: original publication {receipt} is unreachable; cleanup pending")
+    recorded = committed_decisions(root, receipt)["entries"]
+    published = committed_decisions(root, oid)["entries"]
+    for question in questions:
+        mapped = _mapped_question(published, question)
+        if mapped is None or mapped != _mapped_question(recorded, question):
+            raise ValueError(f"{ref}: missing or changed {question['id']} mapping; cleanup pending")
+        print(f"{question['id']} -> {mapped['id']} on {ref}")
+    if _migration_claim(root, oid, branch) != claim:
+        raise ValueError(f"{branch}: integration claim changed; cleanup pending")
+
+
+def migrate_open_questions(root: Path) -> None:
+    """Publish legacy questions, then remove their original leaf delta without landing."""
+    branch = current_branch(root)
+    if not branch.startswith("feature/rm-"):
+        raise ValueError(f"expected a claimed feature/rm- branch; found {branch}")
+    ref = integration_destination(root, coordinator=False)
+    tip = git_text(["rev-parse", "HEAD"], root)
+    _expected_leaf(root, tip, branch)
+    target = git_text(["rev-parse", ref], root)
+    claim = _migration_claim(root, target, branch)
+    if _migration_claim(root, tip, branch) != claim:
+        raise ValueError(f"{tip}: leaf claim differs from integration at {target}")
+    bases = (git_text(["merge-base", "--all", tip, target], root) or "").split()
+    if len(bases) != 1:
+        raise ValueError(f"no unique common base between {tip} and {target}")
+    base = bases[0]
+    diff = git_text(["diff", "--name-only", base, tip, "--", str(DECISIONS_REL)], root)
+    if diff == "":
+        print("Leaf has no ledger delta to migrate.")
+        return
+    questions = _legacy_questions(root, base, tip, claim[0], claim[1])
+    if not questions:
+        raise ValueError(f"{tip}: cannot prove the source of the ledger delta")
+    references = _question_references(root, base, tip, questions)
+
+    def publish(project: Path) -> dict:
+        _expected_leaf(root, tip, branch)
+        if _migration_claim(project, "HEAD", branch) != claim:
+            raise ValueError(f"{branch}: integration claim changed")
+        return _publish_migrated(project, questions, references)
+
+    receipt = commit_ledger_entry(root, ref, publish, lambda _: f"Publish questions for {claim[0]}",
+                                  locked=True)
+    if receipt.error:
+        raise ValueError(receipt.error)
+    verify = partial(_verify_migration, root, ref, branch, claim, questions, receipt.commit)
+
+    if why := _migration_cleanup(root, base, tip, branch, verify):
+        raise ValueError(f"questions published; leaf cleanup pending: {why}")
+    print("Leaf ledger restored in a corrective commit. Inspect the new tip before landing.")
+
+
 def _finish(argv: list[str] | None) -> None:
-    args = parse_finish_args(argv if argv is not None else sys.argv[1:])
+    arguments = argv if argv is not None else sys.argv[1:]
+    args = parse_finish_args(arguments)
+    from specy_road.bundled_scripts.mark_implementation_reviewed import dispatch_finish_review
+
+    if dispatch_finish_review(args, arguments):
+        return
+    args.retry_command = shlex.join(["specy-road", "finish-this-task", *arguments])
     root = resolve_repo_root(args)
     with pickup_finish_lock(root, operation="finish-this-task"):
+        if args.migrate_open_questions:
+            if args.repo_root is None or not args.repo_root.is_absolute():
+                raise SpecyError("--migrate-open-questions requires --repo-root ABSOLUTE_LEAF", 2)
+            try:
+                return migrate_open_questions(root)
+            except ValueError as exc:
+                raise SpecyError(str(exc), 1) from exc
         _finish_locked(root, args)
+
+
+def _snapshot_landing_undo(root: Path, branch: str, ctx: dict):
+    """Retain generated files and any prior review copy alongside the active work documents."""
+    undo = merge_undo_snapshot(root, branch, ctx)
+    if undo is not None:
+        paths = pre_commit_paths(root, ctx["node_id"], ctx["sess_path"])
+        previous = snapshot_pre_commit(root, [rel for rel in paths if rel not in undo.entries])
+        undo.entries.update(previous.files)
+        undo.modes.update(previous.modes)
+    return undo
 
 
 def _finish_locked(root: Path, args) -> None:
@@ -572,7 +915,8 @@ def _finish_locked(root: Path, args) -> None:
     ib, gw_remote = ctx["ib"], ctx["gw_remote"]
 
     # Validate first; a failure before the bookkeeping commit puts every path back.
-    with bookkeeping_guard(root, node_id, sess_path):
+    with (_strict_failure_context(root, args, on_mode, branch, node_id),
+          bookkeeping_guard(root, node_id, sess_path)):
         # F-015: snapshot the work-packet brief + impl-summary into a PR body
         # markdown BEFORE the cleanup pass deletes the source files. Only when
         # a PR/MR is actually expected (on_mode == 'pr' or 'auto').
@@ -581,7 +925,7 @@ def _finish_locked(root: Path, args) -> None:
             codename=codename, branch=branch, integration_branch=ib,
         )
 
-        undo = merge_undo_snapshot(root, branch, ctx)   # a failed merge landing restores this
+        undo = _snapshot_landing_undo(root, branch, ctx)
         bookkeeping_commit_phase(
             root, args, codename, node_id, branch, reg,
             pr_body_path=pr_body_path, sess_path=sess_path,

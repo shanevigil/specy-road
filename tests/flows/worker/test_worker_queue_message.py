@@ -59,7 +59,7 @@ def _slow_repo(tmp_path: Path) -> Path:
 
 
 @pytest.mark.slow
-def test_message_while_running_queues_and_delivers(tmp_path: Path, capsys) -> None:
+def test_message_while_running_queues_and_delivers(tmp_path: Path, capsys, monkeypatch) -> None:
     repo = _slow_repo(tmp_path)
     rec, _ = ops.delegate(repo, "M1.1", "opus")
     for _ in range(100):
@@ -68,6 +68,11 @@ def test_message_while_running_queues_and_delivers(tmp_path: Path, capsys) -> No
         pause(0.05)
     else:
         raise AssertionError("worker never started")
+    from specy_road.orchestration.workers import worker_process as wp
+
+    # Only the coordinator observes a foreign namespace; the real wrapper keeps its own view.
+    foreign = {**rec.process_scope, "namespace": "another-namespace"}
+    monkeypatch.setattr(wp, "current_process_scope", lambda: foreign)
     assert run_worker_cli("worker", "message", rec.worker_id, "--text", "follow up", "--repo-root", str(repo)) == 0
     assert "message queued for the next turn" in capsys.readouterr().out
     queued = ws.load_record(repo, rec.worker_id)
@@ -85,7 +90,7 @@ def test_message_while_running_queues_and_delivers(tmp_path: Path, capsys) -> No
         raise AssertionError("queued message was not delivered as a second turn")
     assert final.queued_message is None and final.state == "idle"
     types = [e.type for e in ws.events_since(repo, rec.worker_id)]
-    assert "message" in types and types.count("resumed") >= 1
+    assert types.count("message") == types.count("message_queued") == types.count("resumed") == 1
     prompt = next(p for p in (repo / "work").glob(f"prompt-{rec.worker_id}-message-*.md") if "follow up" in p.read_text())
     assert prompt.is_file()
 

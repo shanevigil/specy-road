@@ -1,8 +1,12 @@
 """Put ``SPECY_ROAD_ORCHESTRATION_ROLE`` on a harness process environment (M8.5).
 
-Worker launch (executor via :func:`specy_road.worker_runner.run`, reviewer via
-``review delegate``) must export the role so installed hook commands that read
-the environment — and do not pin the role in the command string — still deny.
+Every child specy-road starts for a role exports it: the executor's worker turn
+(:func:`specy_road.worker_runner.run`) and preflight, a reviewer's ``review delegate``
+and ``prompt --channel cli --run`` turns and preflights, ``prompt --channel cli --run``
+for ``executor``, ``rca`` and ``coordinator``, and grind-session's implement
+(``executor``) and pre-finish (``reviewer``) hooks. Installed hook commands that read
+the environment, and do not pin the role in the command string, still deny, and a
+person-only command (:func:`specy_road.review_caller.direct_person_refusal`) refuses.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ def harness_env(
     *,
     harness_pythonpath: str | None = None,
     harness: str | None = None,
+    overlay: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """Copy ``source`` for a harness child and set the orchestration role.
 
@@ -33,14 +38,21 @@ def harness_env(
     override the profile's ``effort_by_role``). Restores ``PYTHONPATH`` from
     ``harness_pythonpath`` when the caller supplied one. For ``claude-code``
     executors, sets the Claude avoid-list env switches (M8.5); for its reviewers,
-    the background-task switch.
+    the background-task switch. ``overlay`` (the adapter's own ``Launch.env``) goes
+    over all of that, and the role last (:func:`role_env`).
     """
     env = {k: v for k, v in source.items() if k not in ("PYTHONPATH", "CLAUDE_CODE_EFFORT_LEVEL")}
     if harness_pythonpath:
         env["PYTHONPATH"] = harness_pythonpath
-    env[ROLE_ENV] = role
     if role == "executor" and harness == "claude-code":
         env.update(CLAUDE_EXECUTOR_AVOID_ENV)
     elif role == "reviewer" and harness == "claude-code":
         env.update(CLAUDE_REVIEWER_AVOID_ENV)
-    return env
+    return role_env(env, role, overlay)
+
+
+def role_env(source: Mapping[str, str], role: str,
+             overlay: Mapping[str, str] | None = None) -> dict[str, str]:
+    """``source``, then ``overlay`` over it, then ``role`` as :data:`ROLE_ENV`: the role is reserved, so
+    neither the parent's value nor an overlay's can replace it. Nothing else is dropped or changed."""
+    return {**source, **(overlay or {}), ROLE_ENV: role}

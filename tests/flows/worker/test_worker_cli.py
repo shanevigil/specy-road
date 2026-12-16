@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tests.support import REPO
+import hashlib
 import json
 import sys
 import threading
@@ -21,20 +22,26 @@ from specy_road.orchestration.workers import worker_cli_render as wcr
 
 from tests.support.cli import run_worker_cli
 from tests.support.harness import make_worker_repo, run_fake_harness_turn, wait_for_worker
-from tests.support.review import make_review_repo, git as git_folded
+from tests.support.review import NODE, commit_file, make_review_repo, git as git_folded
 from specy_road.review_files import reviews_root
 import os
 from tests.support.review import git as git_folded
 from specy_road.orchestration.workers import worker_lease as ww
 from tests.support.extracted.folded_review_ops import idle_record
 from tests.support.harness import FAKE, worker_roster
-from tests.support.extracted.worker_repos import worker_repo
+from tests.support.extracted.worker_repos import nested_project, worker_repo
+from tests.support.extracted.rework_rca import stopped_worker
+from tests.support.review import review_text
+from tests.support.same.run_review_cli_5df07e4aaa50 import run_review_cli
+from tests.rework_rca_helpers import file_after, rca_record, write_rca
+from tests.support.pickup import make_pickup_project, run_pickup
 from specy_road.orchestration.workers import worker_adapters as wa
 from specy_road.orchestration.workers import worker_runner as wr
 from specy_road.bundled_scripts.role_prompt import build_prompt
 from specy_road.orchestration.workers.worker_cli_render import sync_event_lines
 from specy_road.orchestration.workers.worker_process import group_members
 from tests.support.bounded_wait import pause, wait_until
+from tests.support.line_breaks import BREAKS
 
 
 def test_delegate_returns_at_once_and_is_idempotent(tmp_path: Path, capsys) -> None:
@@ -42,6 +49,7 @@ def test_delegate_returns_at_once_and_is_idempotent(tmp_path: Path, capsys) -> N
     assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus", "--json", "--repo-root", str(repo)) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["created"] and out["worker_id"] == "w-0001" and out["harness"] == "claude-code"
+    assert "warning" not in out
     assert out["worktree"] == str(repo.resolve())           # the claim's branch is checked out here
     assert (repo / "work" / "prompt-M1.1-executor-opus.md").is_file()
     assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus", "--json", "--repo-root", str(repo)) == 0
@@ -49,6 +57,139 @@ def test_delegate_returns_at_once_and_is_idempotent(tmp_path: Path, capsys) -> N
     rec = wait_for_worker(repo, "w-0001")
     assert rec.state == "idle" and rec.provider_session_id and rec.contract_hash and rec.billing_route == "claude_subscription"
     assert [e.type for e in ws.events_since(repo, "w-0001")][-1] == "completion"
+
+
+def test_delegate_reports_omitted_linked_pickup_edits(tmp_path: Path, capsys) -> None:
+    repo = make_pickup_project(tmp_path, "require_implementation_review_before_finish: true\n")
+    fake = tmp_path / "fake.py"
+    fake.write_text(FAKE)
+    roster = worker_roster(f"{sys.executable} {fake} {{prompt}} {{session}}")
+    commit_file(repo, "roadmap/orchestration.yaml", roster, "executor roster")
+    commit_file(repo, ".gitignore", "work/\n", "ignore local bookkeeping")
+    git(repo, "push", "origin", "main")
+    picked = run_pickup(repo, "--worktree")
+    assert picked.returncode == 0, picked.stderr
+    pickup = repo / "work/.worktrees/leaf-one/work/prompt-M1.md"
+    marker = "## Local coordinator edit for this pickup"
+    with pickup.open("a", encoding="utf-8") as stream:
+        print(marker, file=stream)
+    args = ("worker", "delegate", "M1", "--model", "opus", "--repo-root", str(repo))
+    assert run_worker_cli(*args, "--json") == 0
+    result = json.loads(capsys.readouterr().out)
+    rec = wait_for_worker(repo, result["worker_id"])
+    artifact = Path(result["prompt_path"])
+    assert artifact.is_relative_to(pickup.parent) and artifact != pickup
+    assert marker not in artifact.read_text() and result["pickup_path"] == str(pickup)
+    digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    assert result["contract_hash"] == rec.contract_hash == digest
+    assert "omitted" in result["pickup_notice"] and "--note" in result["pickup_notice"]
+    assert run_worker_cli(*args) == 0
+    text = capsys.readouterr().out
+    assert all(part in text for part in (str(artifact), rec.contract_hash, str(pickup), "--note"))
+
+
+@pytest.mark.parametrize("harness", ["codex", "claude-code", "cursor"])
+def test_delegated_first_turn_reaches_the_native_adapter(tmp_path, harness, capsys) -> None:
+    binary = tmp_path / "capture"
+    binary.write_text(f"#!{sys.executable}\n" + """import sys
+from pathlib import Path
+if "--workspace" in sys.argv:
+    instruction = sys.argv[-1]
+    path = Path(instruction.split("text of the file ", 1)[1].split(". Read all", 1)[0]).resolve()
+    path.relative_to(Path.cwd().resolve())  # Cursor can read only its worker tree.
+    data = path.read_bytes()
+else:
+    data = sys.stdin.buffer.read()
+Path("received.bin").write_bytes(data)
+""")
+    binary.chmod(0o755)
+    roster = ("version: 1\nroster:\n"
+              "  - {id: human, family: human, roles: [coordinator, reviewer]}\n"
+              f"  - {{id: test-model, family: openai, roles: [executor], harness: {harness}, "
+              f"harness_bin: {binary}}}\n")
+    top, project = nested_project(tmp_path, roster)
+    git(top, "checkout", "-q", "dev")
+    note = tmp_path / "coordinator.md"
+    note.write_bytes("Check the café.\r\nKeep this line.\n".encode())
+    assert run_worker_cli("worker", "delegate", "M1.1", "--model", "test-model", "--offline",
+                          "--note", str(note), "--json", "--repo-root", str(project)) == 0
+    result = json.loads(capsys.readouterr().out)
+    rec = wait_for_worker(project, result["worker_id"])
+    tree = Path(rec.worktree)
+    artifact = Path(result["prompt_path"])
+    assert tree != top and artifact.is_relative_to(tree / "sr/work")
+    data = (tree / "received.bin").read_bytes()
+    assert data == artifact.read_bytes() and data.count(note.read_bytes()) == 1
+    assert hashlib.sha256(data).hexdigest() == rec.contract_hash == result["contract_hash"]
+
+
+def test_rework_note_follows_rca_and_expires_after_turn(tmp_path: Path, capsys) -> None:
+    repo, _ = make_worker_repo(tmp_path)
+    tip = git(repo, "rev-parse", "HEAD")
+    design, suggestion = "Use the governing design", "Review the edge case"
+    report = tmp_path / "review.md"
+    report.write_text(review_text(tip, model="opus", verdict="block", a1="fail",
+                                  required_changes=[suggestion]))
+    assert run_review_cli("review", "record", "M1.1", "--model", "opus", "--verdict", "block",
+                          "--file", str(report), "--repo-root", str(repo)) == 0
+    capsys.readouterr()
+    rca = write_rca(repo, rca_record(1, design))
+    file_after(rca, rca.parent / "REVIEW-opus.md")
+    note = tmp_path / "coordinator.md"
+    note.write_text("Probe both boundaries.")
+    args = ("worker", "delegate", "M1.1", "--rework", "--model", "opus", "--json",
+            "--repo-root", str(repo))
+    assert run_worker_cli(*args, "--note", str(note)) == 0
+    first = json.loads(capsys.readouterr().out)
+    rec = wait_for_worker(repo, first["worker_id"])
+    text = Path(first["prompt_path"]).read_text()
+    assert text.count(note.read_text()) == 1
+    assert text.index(design) < text.index(note.read_text()) < text.index(suggestion)
+    ops.terminate(repo, rec.worker_id)
+    commit_file(repo, "src/next.py", "x = 1\n", "next tip")
+    assert run_worker_cli(*args) == 0
+    later = json.loads(capsys.readouterr().out)
+    wait_for_worker(repo, later["worker_id"])
+    assert later["worker_id"] != rec.worker_id
+    assert note.read_text() not in Path(later["prompt_path"]).read_text()
+
+
+@pytest.mark.parametrize("kind", ["missing", "empty", "directory", "invalid_utf8"])
+def test_invalid_explicit_note_preserves_completed_worker(tmp_path, capsys, kind) -> None:
+    repo, _ = make_worker_repo(tmp_path)
+    origin = tmp_path / "origin.git"
+    git(tmp_path, "clone", "-q", "--bare", str(repo), str(origin))
+    git(repo, "remote", "add", "origin", str(origin))
+    previous = stopped_worker(repo, "opus", "completed", None)
+    note = tmp_path / "note"
+    if kind == "empty":
+        note.touch()
+    elif kind == "directory":
+        note.mkdir()
+    elif kind == "invalid_utf8":
+        note.write_bytes(bytes([255]))
+    assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus", "--rework",
+                          "--note", str(note), "--repo-root", str(repo)) == 1
+    assert str(note) in capsys.readouterr().err
+    remaining = [(r.worker_id, r.state) for r in ws.list_records(repo)]
+    assert remaining == [(previous.worker_id, "completed")]
+    assert git(origin, "for-each-ref", "refs/specy-road/leases") == ""
+
+
+@pytest.mark.parametrize("output", [[], ["--json"]], ids=["text", "json"])
+def test_codex_delegate_warns_about_default_project_trust(tmp_path: Path, capsys, output) -> None:
+    script = tmp_path / "fake.py"
+    script.write_text(FAKE)
+    roster = worker_roster(f"{sys.executable} {script} {{prompt}} {{session}}")
+    repo = make_review_repo(tmp_path, orchestration=roster.replace("claude-code", "codex")
+                            .replace("anthropic", "openai").replace("claude_subscription", "chatgpt"))
+    assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus",
+                          *output, "--repo-root", str(repo)) == 0
+    result = capsys.readouterr().out
+    warning = json.loads(result)["warning"] if output else result
+    assert "default Codex profile" in warning and "project trust" in warning and "hooks" in warning
+    assert "worker events w-0001 --json" in warning and "post_run_check" in warning
+    wait_for_worker(repo, "w-0001")
 
 
 def test_delegate_refusals(tmp_path: Path, capsys) -> None:
@@ -76,11 +217,26 @@ def test_delegate_refusals(tmp_path: Path, capsys) -> None:
 
 def test_op_id_makes_a_retry_answer_from_the_first_result(tmp_path: Path, capsys) -> None:
     repo, _ = make_worker_repo(tmp_path)
-    assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus", "--op-id", "op-1", "--json", "--repo-root", str(repo)) == 0
+    note = tmp_path / "turn.md"
+    note.write_bytes(b"First note.\r\n")
+    args = ("worker", "delegate", "M1.1", "--model", "opus", "--json", "--repo-root", str(repo))
+    assert run_worker_cli(*args, "--note", str(note), "--op-id", "op-1") == 0
     first = json.loads(capsys.readouterr().out)
     wait_for_worker(repo, first["worker_id"])
-    assert run_worker_cli("worker", "delegate", "M1.1", "--model", "opus", "--op-id", "op-1", "--json", "--repo-root", str(repo)) == 0
+    assert run_worker_cli(*args, "--note", str(note), "--op-id", "op-1") == 0
     assert json.loads(capsys.readouterr().out) == first
+    # A later standalone prompt can replace the conventional copy while this worker is active.
+    (repo / "work/prompt-M1.1-executor-opus.md").write_text("another preview")
+    note.write_bytes(b"First note.\n")
+    assert run_worker_cli(*args, "--note", str(note), "--op-id", "op-1") == 1
+    assert "different arguments" in capsys.readouterr().err
+    assert run_worker_cli(*args, "--note", str(note)) == 0
+    retry = json.loads(capsys.readouterr().out)
+    assert not retry["created"] and retry["worker_id"] == first["worker_id"]
+    assert retry["prompt_path"] == first["prompt_path"]
+    assert retry["contract_hash"] == first["contract_hash"]
+    actual = hashlib.sha256(Path(retry["prompt_path"]).read_bytes()).hexdigest()
+    assert actual == first["contract_hash"]
 
 
 def test_sync_delta_and_ack(tmp_path: Path, capsys) -> None:
@@ -438,6 +594,14 @@ def test_delegate_runs_preflight_outside_the_workers_lock(tmp_path: Path, monkey
 
 
 
+def test_a_worker_preflight_runs_as_executor_with_the_parent_environment(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "coordinator")
+    monkeypatch.setenv("KEPT_FROM_PARENT", "yes")
+    ops.preflight({"preflight": "env > PREFLIGHT-ENV"}, tmp_path)
+    lines = (tmp_path / "PREFLIGHT-ENV").read_text().splitlines()
+    assert "SPECY_ROAD_ORCHESTRATION_ROLE=executor" in lines and "KEPT_FROM_PARENT=yes" in lines
+
+
 # --- F11 (b) ---------------------------------------------------------------------
 
 @pytest.mark.slow
@@ -637,6 +801,37 @@ def test_delegate_into_a_linked_worktree_carries_the_brief(tmp_path: Path) -> No
     text, _p, err = build_prompt(repo, "M1.1", role="executor", model="opus")
     assert err is None and str(reviews_root(repo) / "M1.1") in text
 
+
+
+def test_the_brief_carried_into_a_linked_worktree_keeps_each_line_break(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the brief (a title copied into it) reach
+    the worker tree's copy byte for byte."""
+    repo, _ = make_worker_repo(tmp_path)
+    (repo / "work").mkdir(exist_ok=True)
+    brief = f"# {BREAKS}\n".encode("utf-8")
+    (repo / "work" / "brief-M1.1.md").write_bytes(brief)
+    git_folded(repo, "checkout", "-q", "dev")
+    rec, _created = ops.delegate(repo, "M1.1", "opus")
+    assert (Path(rec.worktree) / "work" / "brief-M1.1.md").read_bytes() == brief
+    wait_for_worker(repo, rec.worker_id)
+
+
+@pytest.mark.slow
+def test_a_title_with_each_line_break_reaches_the_rendered_brief_and_every_turn_prompt(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the title reach the brief rendered into the worker
+    tree when the main checkout has none and the launch prompt; in a follow-up's text they reach its prompt."""
+    repo, _ = make_worker_repo(tmp_path)
+    git_folded(repo, "checkout", "-q", "dev")
+    commit_file(repo, "roadmap/phases/M1.json", json.dumps({"nodes": [{**NODE, "title": BREAKS}]}), "title")
+    rec, _created = ops.delegate(repo, "M1.1", "opus")
+    assert f"# Work-packet brief: `M1.1` — {BREAKS}" in (
+        Path(rec.worktree) / "work" / "brief-M1.1.md").read_bytes().decode("utf-8")
+    assert BREAKS in (repo / "work" / "prompt-M1.1-executor-opus.md").read_bytes().decode("utf-8")
+    wait_for_worker(repo, rec.worker_id)
+    assert run_worker_cli("worker", "message", rec.worker_id, "--text", BREAKS, "--repo-root", str(repo)) == 0
+    wait_for_worker(repo, rec.worker_id)
+    follow_ups = [p.read_bytes().decode("utf-8") for p in (repo / "work").glob(f"prompt-{rec.worker_id}-*.md")]
+    assert any(BREAKS in text for text in follow_ups)
 
 
 def test_an_op_id_is_bound_to_its_target(tmp_path: Path) -> None:

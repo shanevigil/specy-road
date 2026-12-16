@@ -17,3 +17,20 @@ policy: {reviewers_required: 1}
 
 STRONG = ROSTER.replace("policy: {reviewers_required: 1}", "policy:\n  reviewers_required: 1\n"
                         "  strong_review:\n    - {zones: [src], require_one_of: [sonnet]}")
+
+
+def rebind(entry: dict, *, source_ref: str | None = None, **material) -> dict:
+    """``entry`` with its single offer re-scoped and its digests recomputed, so only the bound scope differs."""
+    import copy
+
+    from specy_road.operator_decision import canonical_digest
+
+    entry = copy.deepcopy(entry)
+    approval = entry["approval"]
+    item = approval["request"]["items"][0]
+    if source_ref:
+        approval["source_ref"] = item["source_ref"] = source_ref
+    item["material"].update(material)
+    approval["item_digest"] = canonical_digest(item)
+    approval["request_digest"] = canonical_digest(approval["request"])
+    return entry

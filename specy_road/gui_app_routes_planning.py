@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 from pathlib import Path
 from typing import Any
 
@@ -38,11 +37,12 @@ BASE_CONTENT_HASH_HEADER = "X-Base-Content-Hash"
 
 
 def read_snapshot(p: Path) -> tuple[str, str]:
-    """Text and hash of *p* from one read, so they always describe the same version."""
+    """Text and hash of *p* from one read, so they always describe the same version.
+
+    The text keeps the file's line endings exactly, so a save of it writes them back.
+    """
     data = p.read_bytes()
-    # Same newline translation as ``read_text`` gave the editors before.
-    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-    return text, hashlib.sha256(data).hexdigest()
+    return data.decode("utf-8", errors="replace"), hashlib.sha256(data).hexdigest()
 
 
 def write_snapshot(p: Path, content: str) -> str:
@@ -51,8 +51,8 @@ def write_snapshot(p: Path, content: str) -> str:
     Hashing what this request wrote, not a later read, keeps an edit made by
     another writer right after the save from becoming the client's base.
     """
-    # Same encoding and newline translation as ``write_text`` gave before.
-    data = content.replace("\n", os.linesep).encode("utf-8")
+    # No newline translation: the bytes are the text, as :func:`read_snapshot` returned it.
+    data = content.encode("utf-8")
     p.write_bytes(data)
     return hashlib.sha256(data).hexdigest()
 
@@ -180,16 +180,14 @@ def api_planning_put(
     assert_planning_file_api_path(root, p)
     require_unchanged_since(p, base_hash)
     had_file = p.is_file()
-    previous: str | None = (
-        p.read_text(encoding="utf-8", errors="replace") if had_file else None
-    )
+    previous: bytes | None = p.read_bytes() if had_file else None
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         written = write_snapshot(p, body.content)
         run_validate_raise(root)
     except ValueError as e:
         if had_file and previous is not None:
-            p.write_text(previous, encoding="utf-8")
+            p.write_bytes(previous)
         elif p.is_file():
             p.unlink()
         raise HTTPException(status_code=400, detail=str(e)) from e

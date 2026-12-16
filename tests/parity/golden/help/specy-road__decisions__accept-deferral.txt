@@ -1,0 +1,17 @@
+$ specy-road decisions accept-deferral --help
+exit: 0
+--- stdout ---
+usage: specy-road decisions accept-deferral [-h] --rca RCA [--expect EXPECT] [--repo-root DIR]
+                                            node_id
+
+positional arguments:
+  node_id
+
+options:
+  -h, --help       show this help message and exit
+  --rca RCA        The RCA-<round>.md record to apply
+  --expect EXPECT  Require the displayed deferral request digest
+  --repo-root DIR  Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
+                   .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git root,
+                   else the current directory).
+--- stderr ---

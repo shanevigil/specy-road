@@ -52,7 +52,7 @@ branch and the commit under review. Any finding that neither lists goes under
 **Required check: unplanned test removal**, whatever `policy.integrity_gate` says. The
 reviewer prompt says the same thing.
 
-An approving review record needs one `acceptance` entry per such line, keyed by the line
+A passing review record needs one `acceptance` entry per such line, keyed by the line
 exactly:
 
 ```yaml
@@ -63,5 +63,5 @@ acceptance:
 
 Give the entry only when an acceptance item and the diff justify the change. If they
 don't, block with a `required_changes` entry (the entry accepts only `pass`). `review
-record` refuses an approve that omits an entry and names the test. A block needs no
+record` refuses a passing review that omits an entry and names the test. A block needs no
 entry.

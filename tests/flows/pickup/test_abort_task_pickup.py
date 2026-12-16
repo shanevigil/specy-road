@@ -363,3 +363,244 @@ def test_abort_from_a_linked_worktree_cleans_the_main_checkout(
     else:
         assert work.is_symlink()
         assert (project / "elsewhere" / "brief-M1.1.md").read_text(encoding="utf-8") == "stay\n"
+
+
+def _git_out(repo, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, check=True, capture_output=True, text=True,
+    ).stdout
+
+
+def _verify(repo, name: str) -> str | None:
+    found = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", name],
+        cwd=repo, capture_output=True, text=True,
+    )
+    return found.stdout.strip() if found.returncode == 0 else None
+
+
+def _snap(repo) -> tuple[str, str, str]:
+    return (
+        _git_out(repo, "rev-parse", "HEAD"),
+        _git_out(repo, "write-tree"),
+        _git_out(repo, "status", "--porcelain"),
+    )
+
+
+def _registry_has(bare, codename: str) -> bool:
+    text = _git_out(bare, "show", "dev:roadmap/registry.yaml")
+    entries = (yaml.safe_load(text) or {}).get("entries") or []
+    return any(isinstance(e, dict) and e.get("codename") == codename for e in entries)
+
+
+def _claimed_remote(tmp_path, *, ahead: int, leaf: bool):
+    """Main on ``dev`` with a bare origin. ``leaf`` adds a worktree on the feature branch."""
+    git_top, project = _claim_leaf(tmp_path, "embedded")
+    _git(git_top, "reset", "--hard", "dev" if ahead == 0 else "HEAD~1")
+    feature = _git_out(git_top, "rev-parse", "HEAD").strip()
+    _git(git_top, "checkout", "-q", "dev")
+    bare = tmp_path / "remote.git"
+    _git(tmp_path, "clone", "-q", "--bare", str(git_top), str(bare))
+    _git(bare, "symbolic-ref", "HEAD", "refs/heads/dev")
+    _git(git_top, "remote", "add", "origin", str(bare))
+    _git(git_top, "fetch", "-q", "origin")
+    work = None
+    if leaf:
+        work = tmp_path / "leaf"
+        _git(git_top, "worktree", "add", "-q", str(work), "feature/rm-thing")
+    else:
+        _git(git_top, "checkout", "-q", "feature/rm-thing")
+    return git_top, project, work, bare, feature
+
+
+def _run_abort(root, *args: str) -> subprocess.CompletedProcess[str]:
+    """``specy-road abort-task-pickup`` through the public CLI, as other flow tests do."""
+    from tests.support.cli import run_cli
+
+    result = run_cli(["abort-task-pickup", "--repo-root", str(root), *args])
+    result.out = result.stdout
+    result.err = result.stderr
+    return result
+
+
+def _plant_worker(project, work, state: str) -> str:
+    from specy_road.orchestration.workers.worker_state import create_record, set_state
+
+    rec = create_record(
+        project, "M1.1", "claude-code", "opus", work, branch="feature/rm-thing",
+    )
+    if state != "starting":
+        set_state(project, rec, state)
+    return rec.worker_id
+
+
+def _prepare_case(case: str, git_top, project, work) -> str:
+    if case == "local-base":
+        (git_top / "extra.txt").write_text("local\n", encoding="utf-8")
+        _git(git_top, "add", "extra.txt")
+        _git(git_top, "commit", "-qm", "local only")
+    elif case == "stale-base":
+        (git_top / "later.txt").write_text("later\n", encoding="utf-8")
+        _git(git_top, "add", "later.txt")
+        _git(git_top, "commit", "-qm", "remote moved")
+        _git(git_top, "push", "-q", "origin", "dev")
+        _git(work, "merge", "-q", "--ff-only", "dev")
+        _git(git_top, "reset", "--hard", "HEAD~1")
+    elif case == "tracked":
+        brief = work / "work" / "brief-M1.1.md"
+        brief.parent.mkdir(parents=True, exist_ok=True)
+        brief.write_text("# brief\n", encoding="utf-8")
+        _git(work, "add", "work/brief-M1.1.md")
+        _git(work, "commit", "-qm", "track the brief")
+    elif case == "untracked":
+        (work / "scratch.txt").write_text("x\n", encoding="utf-8")
+    elif case == "ignored":
+        dest = work / "work" / "reviews"
+        dest.mkdir(parents=True)
+        (dest / "note.txt").write_text("n\n", encoding="utf-8")
+    elif case == "park-exists":
+        _git(git_top, "branch", "parked/rm-thing")
+    elif case.startswith("worker-"):
+        return _plant_worker(project, work, case.removeprefix("worker-"))
+    return ""
+
+
+_AHEAD = {"park", "park-main", "unmerged"}
+_RELEASED = {
+    "release", "stale-base", "park", "park-main", "tracked",
+    "worker-starting", "worker-completed",
+}
+
+
+def _expect_released(case, code, out, git_top, work, bare, feature, snap) -> None:
+    assert code == 0
+    assert not _registry_has(bare, "thing")
+    subject = _git_out(bare, "log", "-1", "--format=%s", "dev").strip()
+    assert subject == "chore(rm-thing): abort task pickup"
+    if case == "park-main":
+        assert _verify(git_top, "parked/rm-thing") == feature
+        assert _verify(git_top, "feature/rm-thing") is None
+        assert "parked/rm-thing" in out.out
+        return
+    assert _snap(git_top) == snap
+    assert work is not None and not work.exists()
+    if case == "park":
+        assert _verify(git_top, "parked/rm-thing") == feature
+        assert _verify(git_top, "feature/rm-thing") is None
+        assert "parked/rm-thing" in out.out
+        return
+    if case == "tracked":
+        parked = _verify(git_top, "parked/rm-thing")
+        assert parked and _verify(git_top, "feature/rm-thing") is None
+        assert "parked/rm-thing" in out.out
+        assert "work/brief-M1.1.md" in _git_out(git_top, "ls-tree", "-r", "--name-only", parked)
+        return
+    assert _verify(git_top, "feature/rm-thing") is None
+
+
+def _expect_refused(case, code, out, git_top, work, bare, feature, dev, worker_id) -> None:
+    assert code == 1
+    assert _registry_has(bare, "thing")
+    assert _git_out(bare, "rev-parse", "dev").strip() == dev
+    if case == "untracked":
+        assert "scratch.txt" in out.err and work.exists()
+    elif case == "ignored":
+        assert "work/reviews/note.txt" in out.err and work.exists()
+    elif case == "unmerged":
+        assert "--park" in out.err and "--force" in out.err
+        assert _verify(git_top, "feature/rm-thing") == feature and work.exists()
+    elif case in {"park-force", "park-exists", "local-base"}:
+        assert _verify(git_top, "refs/heads/dev")
+        assert work is None or work.exists()
+    elif case == "worker-running":
+        assert "worker terminate" in out.err and worker_id in out.err
+        assert work.exists()
+
+
+def _tip_on_remote_not_local(git_top, snap) -> None:
+    """The feature tip is on ``origin/dev`` and not on the stale local ``dev``."""
+    tip = _verify(git_top, "feature/rm-thing")
+    local = snap[0].strip()
+    assert tip is not None and tip != local
+    on_remote = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", tip, "origin/dev"],
+        cwd=git_top, capture_output=True,
+    )
+    on_local = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", tip, local],
+        cwd=git_top, capture_output=True,
+    )
+    assert on_remote.returncode == 0 and on_local.returncode != 0
+
+
+@pytest.mark.parametrize("case", [
+    "release", "stale-base", "tracked", "untracked", "ignored", "local-base", "park", "park-main",
+    "unmerged", "park-force", "park-exists", "worker-running",
+    "worker-starting", "worker-completed",
+])
+def test_abort_while_the_main_checkout_holds_base(tmp_path, case: str) -> None:
+    """Abort from the leaf while main holds the integration branch, and --park."""
+    leaf = case != "park-main"
+    git_top, project, work, bare, feature = _claimed_remote(
+        tmp_path, ahead=1 if case in _AHEAD else 0, leaf=leaf,
+    )
+    worker_id = _prepare_case(case, git_top, project, work)
+    snap = _snap(git_top)
+    if case == "stale-base":
+        _tip_on_remote_not_local(git_top, snap)
+    dev = _git_out(bare, "rev-parse", "dev").strip()
+    args = ["--park", "--force"] if case == "park-force" else []
+    if case in {"park", "park-main", "park-exists", "tracked"}:
+        args = ["--park"]
+    out = _run_abort(git_top if case == "park-main" else work, *args)
+    code = out.returncode
+    if case in _RELEASED:
+        _expect_released(case, code, out, git_top, work, bare, feature, snap)
+    else:
+        _expect_refused(case, code, out, git_top, work, bare, feature, dev, worker_id)
+        assert _snap(git_top) == snap
+
+
+def test_allowed_brief_under_a_project_path_with_spaces(tmp_path) -> None:
+    """An allowed brief stays allowed when the project path contains a space.
+
+    Line porcelain quotes that path, so it would miss the unquoted allowlist. Abort runs
+    through the public CLI and still releases the claim.
+    """
+    from tests.support.review import commit_file
+
+    git_top, _project = _claim_leaf(tmp_path, "nested")
+    _git(git_top, "checkout", "-q", "dev")
+    _git(git_top, "mv", "sr", "my project")
+    commit_file(
+        git_top,
+        ".specyrd/manifest.json",
+        '{"project_root": "my project"}\n',
+        "move the project under a path with a space",
+    )
+    _git(git_top, "branch", "-f", "feature/rm-thing", "dev")
+    _git(git_top, "config", "core.quotePath", "true")
+    bare = tmp_path / "remote.git"
+    _git(tmp_path, "clone", "-q", "--bare", str(git_top), str(bare))
+    _git(bare, "symbolic-ref", "HEAD", "refs/heads/dev")
+    _git(git_top, "remote", "add", "origin", str(bare))
+    _git(git_top, "fetch", "-q", "origin")
+    leaf = tmp_path / "leaf"
+    _git(git_top, "worktree", "add", "-q", str(leaf), "feature/rm-thing")
+    project = leaf / "my project"
+    brief = project / "work" / "brief-M1.1.md"
+    brief.parent.mkdir(parents=True, exist_ok=True)
+    brief.write_text("# brief\n", encoding="utf-8")
+    quoted = _git_out(project, "status", "--porcelain", "--untracked-files=all")
+    assert '"my project/work/brief-M1.1.md"' in quoted
+    snap = _snap(git_top)
+    dev = _git_out(bare, "rev-parse", "dev").strip()
+    out = _run_abort(project)
+    assert out.returncode == 0, out.err
+    assert "untracked or ignored files block" not in out.err
+    assert not leaf.exists()
+    assert _snap(git_top) == snap
+    text = _git_out(bare, "show", "dev:my project/roadmap/registry.yaml")
+    entries = (yaml.safe_load(text) or {}).get("entries") or []
+    assert not any(isinstance(e, dict) and e.get("codename") == "thing" for e in entries)
+    assert _git_out(bare, "rev-parse", "dev").strip() != dev

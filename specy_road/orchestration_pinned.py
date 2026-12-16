@@ -165,7 +165,7 @@ def roster_report(repo_root: Path) -> RosterReport:
                                  f"there {push}", on_ref=on_ref)
     if mine is None and committed is None:
         return RosterReport(ref, f"no {rel} on {where}, nor in the working tree, so routing uses the default "
-                                 "roster (one human, no executor); see docs/orchestration.md to write and "
+                                 "roster (one coordinator, no agent executor or reviewer); see docs/orchestration.md to write and "
                                  "commit one", none_anywhere=True)
     return RosterReport(ref, None, on_ref=on_ref)
 

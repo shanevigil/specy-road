@@ -35,11 +35,11 @@ from tests.support.cli import run_worker_cli
 
 
 
-def _linked(tmp_path: Path) -> tuple[Path, ws.WorkerRecord, Path]:
+def _linked(tmp_path: Path, *, note: str | None = None) -> tuple[Path, ws.WorkerRecord, Path]:
     """A coordinator on ``dev`` and a checkpointed worker in a linked worktree of the claim's branch."""
     repo = worker_repo(tmp_path)
     git(repo, "checkout", "-q", "dev")
-    rec, _c = ops.delegate(repo, "M1.1", "opus")
+    rec, _c = ops.delegate(repo, "M1.1", "opus", note=note)
     rec = wait_for_worker(repo, rec.worker_id)
     ws.take_checkpoint(repo, rec)
     return repo, rec, Path(rec.worktree)
@@ -115,7 +115,9 @@ def test_a_rename_folded_into_a_merge_counts_on_both_sides(tmp_path: Path) -> No
 
 @pytest.mark.slow
 def test_the_integration_branch_moving_is_not_a_contract_change(tmp_path: Path) -> None:
-    repo, rec, _wt = _linked(tmp_path)
+    repo, rec, _wt = _linked(tmp_path, note="Launch-only context")
+    _r, delta = ops.reconcile(repo, rec.worker_id)
+    assert not delta["contract_changed"] and not delta["needs_reconcile"], delta
     commit_file(repo, "shared/README.md", "# Shared\n\nA new contract index.\n", "dev moves on")
     edit(repo, "status=Blocked")   # progress, not contract
     _r, delta = ops.reconcile(repo, rec.worker_id)
@@ -125,7 +127,7 @@ def test_the_integration_branch_moving_is_not_a_contract_change(tmp_path: Path) 
 @pytest.mark.slow
 @pytest.mark.parametrize("change", ["acceptance", "touch_zones", "sheet"])
 def test_a_change_to_the_leafs_own_contract_is_reported(tmp_path: Path, change: str) -> None:
-    repo, rec, _wt = _linked(tmp_path)
+    repo, rec, _wt = _linked(tmp_path, note="Launch-only context")
     if change == "sheet":
         sheet = repo / NODE["planning_dir"]
         sheet.write_text(sheet.read_text(encoding="utf-8") + "\nAlso do the other thing.\n", encoding="utf-8")

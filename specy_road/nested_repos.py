@@ -405,15 +405,18 @@ def nested_zone_paths(repo_root: Path, zones) -> list[str]:
 # ``manual`` lands nothing and stops finish with the merge command to run by hand.
 
 
-def checked_out_in(repo: Path, branch: str) -> Path | None:
-    """The worktree of ``repo`` that has ``branch`` checked out, if any."""
+def checked_out_in(repo: Path, branch: str, *, unique: bool = False) -> Path | None:
+    """Find a branch's checkout. A batch stamp requires a single unambiguous holder."""
     current = None
+    holders = []
     for line in (git_text(["worktree", "list", "--porcelain"], repo) or "").splitlines():
         if line.startswith("worktree "):
             current = Path(line[len("worktree "):])
         elif line == f"branch refs/heads/{branch}":
-            return current
-    return None
+            holders.append(current)
+    if unique and len(holders) > 1:
+        raise ValueError(f"{branch} is checked out in multiple worktrees")
+    return next(iter(holders), None)
 
 
 def in_temp_worktree(repo: Path, tip: str, callback) -> str | None:
