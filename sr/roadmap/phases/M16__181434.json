@@ -366,7 +366,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.72_worker-own-refs_0ccb82c1-e5a7-426f-8459-82db3c493254.md",
       "sibling_order": 65,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Judge held workers against their own integration refs",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_state.py",
