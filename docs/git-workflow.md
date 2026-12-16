@@ -133,9 +133,10 @@ whose tests live next to the git root must point the land entry at those
 tests (for example
 `python -m pytest -n auto -p no:cacheprovider ../tests`), or pytest collects
 nothing and finish never pushes. A non-zero exit
-pushes nothing, resets the local integration branch to where it was before
+pushes nothing, attempts to reset the local integration branch to where it was before
 finish ran, and prints the command, its exit code and the last 20 lines of its
-output. A rejected push resets the local branch the same way; the re-run the
+output. If git refuses the reset, the local branch remains at the merge commit.
+A rejected push resets the local branch the same way; the re-run the
 error names merges onto the remote's new tip and checks that commit, so the push
 itself is the compare-and-swap. The temporary worktree is always removed.
 `land: local` runs the same entries on its local merge commit.
