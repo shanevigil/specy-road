@@ -1,16 +1,21 @@
 $ specy-road review status --help
 exit: 0
 --- stdout ---
-usage: specy-road review status [-h] [--json] [--ref REF] [--repo-root DIR] [node_id]
+usage: specy-road review status [-h] [--decision {approve,accept-with-limits}] [--json]
+                                [--ref REF] [--repo-root DIR]
+                                [NODE_ID ...]
 
 positional arguments:
-  node_id          One node (default: every node under work/reviews/)
+  NODE_ID               Selected nodes (default: all open claims and handoffs)
 
 options:
-  -h, --help       show this help message and exit
-  --json           Machine-readable output for polling
-  --ref REF        Branch or commit under review (default: the node's registered branch)
-  --repo-root DIR  Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
-                   .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git root,
-                   else the current directory).
+  -h, --help            show this help message and exit
+  --decision {approve,accept-with-limits}
+                        Disposition for the displayed offer; approve-implementation --with-limits
+                        records one quoted limited leaf
+  --json                Machine-readable output for polling
+  --ref REF             Branch or commit under review (default: the node's registered branch)
+  --repo-root DIR       Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
+                        .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git
+                        root, else the current directory).
 --- stderr ---

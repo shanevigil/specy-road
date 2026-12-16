@@ -59,6 +59,7 @@ from specy_road.orchestration.workers.worker_state import (
     WorkerError,
     WorkerRecord,
     add_flag,
+    current_process_scope,
     append_event,
     events_path,
     events_since,
@@ -229,6 +230,8 @@ def spawn(repo_root: Path, rec: WorkerRecord, launch: Launch, *, resumed: bool =
 
         def mark(r: WorkerRecord) -> None:
             r.state, r.pid, r.pgid, r.wrapper_token = "running", p.pid, p.pid, token
+            r.presence_id = r.worker_id
+            r.process_scope = current_process_scope()
             r.harness_pid = r.harness_start = None
             if launch.session_id and not r.provider_session_id:
                 r.provider_session_id = launch.session_id
@@ -254,14 +257,15 @@ def run(repo_root: Path, worker_id: str, launch: Launch, *, resumed: bool = Fals
     if resumed:
         append_event(repo_root, rec, "resumed", source="broker",
                      summary="resumed with a new prompt")
+    # the adapter's own env (Codex: the profile's CODEX_HOME) over the parent's, the role last
     env = harness_env(os.environ, "executor", harness_pythonpath=harness_pythonpath,
-                      harness=rec.harness)
-    env.update(launch.env or {})   # the adapter's own (Codex: the profile's CODEX_HOME)
+                      harness=rec.harness, overlay=launch.env)
+    env["SPECY_ROAD_WORKER_ID"] = rec.worker_id
     try:
         box = worker_sandbox.prepare(repo_root, rec, env)   # every harness argv runs under it
     except worker_sandbox.SandboxError as e:
         return _not_started(repo_root, rec, launch, watch, f"sandbox: {e}")
-    with log.open("a", encoding="utf-8") as raw:
+    with log.open("a+", encoding="utf-8", errors="replace") as raw:
         # this turn's part of the log starts here (the harness writes stderr into it)
         log_start = raw.tell()
         try:
@@ -299,6 +303,9 @@ def run(repo_root: Path, worker_id: str, launch: Launch, *, resumed: bool = Fals
             except Exception as e:  # noqa: BLE001 — one bad line must not kill the wrapper
                 raw.write(f"[wrapper] could not record a line: {e}\n")
         code = proc.wait()
+        if rec.harness == "codex":
+            raw.seek(log_start)
+            watch.read_codex_startup(raw)
     _close_box(repo_root, rec, box)   # READY leaves the outbox before the turn's READY check
     # A Claude result always carries usage, so none means no result line: a limit is then only in
     # the transcript.

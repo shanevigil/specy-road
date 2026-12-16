@@ -486,7 +486,7 @@ def _review_row(repo: Path, review: ReviewFile, tip: str | None) -> dict[str, An
     commit = review.data.get("commit")
     return {
         "model": review.data.get("model") or UNKNOWN,
-        "verdict": review.data.get("verdict") or UNKNOWN,
+        "verdict": review.verdict or UNKNOWN,
         "commit": commit or UNKNOWN,
         "fresh_for_head": same_commit(repo, str(commit), tip) if commit and tip else UNKNOWN,
     }
@@ -504,7 +504,13 @@ def _ready_and_gate(repo: Path, node_id: str, branch: str | None) -> tuple[Any, 
     fresh: Any = same_commit(repo, rs.gate.commit, tip) if rs.gate.commit and tip else UNKNOWN
     gate = {
         "state": rs.state,
-        "approvals": len(rs.gate.approvals),
+        "approvals": rs.gate.approval_count,
+        "need": rs.gate.required,
+        "problems": [] if rs.gate.passed else rs.gate.problems(),
+        "settlements": [
+            f"{entry['id']} on {entry['source_ref']} @ {entry['publication'] or UNKNOWN}"
+            for entry in rs.gate.settlements
+        ],
         "blocks": len(rs.gate.blocks),
         "fresh_for_head": fresh,
     }
@@ -512,7 +518,8 @@ def _ready_and_gate(repo: Path, node_id: str, branch: str | None) -> tuple[Any, 
 
 
 def _unknown_gate() -> dict[str, Any]:
-    return dict.fromkeys(("state", "approvals", "blocks", "fresh_for_head"), UNKNOWN)
+    fields = ("state", "approvals", "need", "problems", "settlements", "blocks", "fresh_for_head")
+    return dict.fromkeys(fields, UNKNOWN)
 
 
 def _ready_field(repo: Path, node_id: str, branch: str | None, commit: str | None) -> Any:

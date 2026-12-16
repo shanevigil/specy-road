@@ -7,9 +7,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tests.support.review import (
     NODE,
+    advance_dev,
     commit_file,
     git_root_relative,
     make_layout_finish_repo,
@@ -18,6 +20,7 @@ from tests.support.review import (
     git,
 )
 from tests.support.extracted.review_cli import ONE_AI, status
+from tests.support.extracted.review_override import ROSTER
 
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate
@@ -28,18 +31,29 @@ def _review(repo: Path) -> str:
     d = reviews_dir(repo, "M1.1")
     d.mkdir(parents=True, exist_ok=True)
     commit = git(repo, "rev-parse", "HEAD")
-    (d / "REVIEW-human.md").write_text(review_text(commit, model="human"))
+    (d / "REVIEW-opus.md").write_text(review_text(commit, model="opus"))
     return commit
 
 
 
 
-def test_sheet_only_delta_keeps_approval(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("old_tier", "new_tier"), [
+    ("trust boundary: the gate", "trust boundary: the gate"),
+    ("trust boundary", "trust. Updated explanation."),
+    ("trust", "trust boundary; gate"),
+    ("trust", "**trust boundary**; gate"),
+    ("trust boundary", "*trust* — gate"),
+    ("plain", "**plain**"),
+    ("plain", "plain — docs only"),
+    ("behavioural", "behavioural work changes output"),
+    ("behavioural", "__behavioural__: changes output"),
+])
+def test_sheet_only_delta_keeps_approval(tmp_path: Path, old_tier: str, new_tier: str) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
-    commit_file(repo, NODE["planning_dir"], _with_tier(), "tier")
+    commit_file(repo, NODE["planning_dir"], _with_tier(tier=old_tier), "tier")
     _review(repo)
     assert gate_fn(repo).passed
-    commit_file(repo, NODE["planning_dir"], _with_tier("Updated."), "sheet")
+    commit_file(repo, NODE["planning_dir"], _with_tier("Updated.", new_tier), "sheet")
     g = gate_fn(repo)
     assert g.passed and g.bookkeeping_carry
     assert not g.stale
@@ -95,8 +109,15 @@ def test_unresolved_commit_leaves_approval_stale(tmp_path: Path) -> None:
     assert "still count" not in g.summary()
 
 
+def _nested_review_repo(tmp_path: Path) -> tuple[Path, Path]:
+    git_top, project = make_layout_finish_repo(tmp_path, "nested")
+    advance_dev(git_top, git_root_relative(git_top, project, "roadmap/orchestration.yaml"), ONE_AI)
+    git(git_top, "rebase", "-q", "dev")
+    return git_top, project
+
+
 def test_nested_sheet_carry_and_git_root_namesake_stales(tmp_path: Path) -> None:
-    git_top, project = make_layout_finish_repo(tmp_path / "keep", "nested")
+    git_top, project = _nested_review_repo(tmp_path / "keep")
     rel = git_root_relative(git_top, project, NODE["planning_dir"])
     commit_file(git_top, rel, _with_tier(), "tier")
     _review(project)
@@ -106,7 +127,7 @@ def test_nested_sheet_carry_and_git_root_namesake_stales(tmp_path: Path) -> None
     assert not g.stale
 
     for i, rel in enumerate((NODE["planning_dir"], "work/implementation-summary-M1.1.md")):
-        git_top, project = make_layout_finish_repo(tmp_path / f"stale-{i}", "nested")
+        git_top, project = _nested_review_repo(tmp_path / f"stale-{i}")
         _review(project)
         commit_file(git_top, rel, "git-root namesake\n", "git-root namesake")
         g = evaluate_gate(project, NODE, git(git_top, "rev-parse", "HEAD"))
@@ -135,7 +156,7 @@ def _with_tier(body: str = "Do the thing.", tier: str = "trust boundary: the gat
 
 def _prepare(tmp_path: Path, *, tier: bool) -> tuple[Path, Path]:
     """Nested project with a second node, and a tier on this leaf's sheet unless ``tier`` is false."""
-    git_top, project = make_layout_finish_repo(tmp_path, "nested")
+    git_top, project = _nested_review_repo(tmp_path)
     rel = _rel(git_top, project, "roadmap/phases/M1.json")
     doc = json.loads((git_top / rel).read_text())
     other = {**NODE, "id": "M1.2", "node_key": "22222222-2222-5222-8222-222222222222", "codename": "other",
@@ -304,3 +325,55 @@ def test_wider_carry_on_a_nested_project(tmp_path: Path, capsys, row: str) -> No
     assert any("re-review" in problem for problem in st["problems"])
     if reason := _REASONS.get(row):
         assert reason in st["policy"], st["policy"]
+
+
+@pytest.mark.parametrize("resolution", [
+    "unchanged", "drop-node", "invent-node", "claim-zones", "claim-approved", "sheet-content",
+    "sheet-mode", "sheet-symlink", "generated-index", "generated-digest",
+])
+def test_merge_resolution_cannot_invent_or_drop_reviewed_content(tmp_path: Path, resolution: str) -> None:
+    """Both families reviewed the branch before integration added a node and its sheet."""
+    repo = make_review_repo(tmp_path, orchestration=ROSTER)
+    sha = git(repo, "rev-parse", "HEAD")
+    reviews = reviews_dir(repo, NODE["id"])
+    reviews.mkdir(parents=True)
+    for model in ("opus", "sol"):
+        (reviews / f"REVIEW-{model}.md").write_text(review_text(sha, model=model))
+    assert gate_fn(repo).approval_count == 2
+    other = {**NODE, "id": "M1.2", "codename": "other", "planning_dir": "planning/M1.2_other.md",
+             "node_key": "22222222-2222-5222-8222-222222222222"}
+    chunk = repo / "roadmap/phases/M1.json"
+    sheet = repo / other["planning_dir"]
+    git(repo, "switch", "-q", "dev")
+    chunk.write_text(json.dumps({"nodes": [NODE, other]}))
+    sheet.write_text("# Follow-up\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "register follow-up")
+    git(repo, "switch", "-q", "feature/rm-thing")
+    git(repo, "merge", "--no-commit", "dev")
+    if resolution in ("drop-node", "invent-node"):
+        extra = {**other, "id": "M1.3", "node_key": "33333333-3333-5333-8333-333333333333"}
+        chunk.write_text(json.dumps({"nodes": [NODE] if resolution == "drop-node" else [NODE, other, extra]}))
+    elif resolution.startswith("claim-"):
+        path = repo / "roadmap/registry.yaml"
+        claims = yaml.safe_load(path.read_text())
+        if resolution == "claim-zones":
+            claims["entries"][0]["touch_zones"] = ["*"]
+        else:
+            claims["entries"][0]["implementation_review"] = "approved"
+        path.write_text(yaml.safe_dump(claims))
+    elif resolution == "sheet-content":
+        sheet.write_text("# Unreviewed replacement\n")
+    elif resolution == "sheet-mode":
+        sheet.chmod(0o755)
+    elif resolution == "sheet-symlink":
+        sheet.unlink()
+        sheet.symlink_to(NODE["planning_dir"])
+    elif resolution.startswith("generated-"):
+        view = "roadmap.md" if resolution == "generated-index" else "roadmap-context.md"
+        (repo / view).write_text("# Invented index\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "merge integration")
+    gate = gate_fn(repo)
+    assert gate.passed == (resolution == "unchanged")
+    assert gate.approval_count == (2 if resolution == "unchanged" else 0)

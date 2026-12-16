@@ -52,7 +52,7 @@ def test_cleanup_work_artifacts_removes_untracked_files(tmp_path, capsys) -> Non
     assert kept.read_text(encoding="utf-8") == "x"
     # implementation_summary: local leaves it uncommitted on purpose: no "commit it" advice
     note = capsys.readouterr().out.split("kept a copy at", 1)[1].splitlines()[0]
-    assert note.strip().endswith("beside the reviews that judged it") and "commit" not in note
+    assert note.strip().endswith("beside the independent review records") and "commit" not in note
     kept.unlink()
     # a summary reached through a symlink -- the file, or work/ itself -- is never copied
     outside.mkdir()
@@ -66,7 +66,8 @@ def test_cleanup_work_artifacts_removes_untracked_files(tmp_path, capsys) -> Non
     assert "not copying" in capsys.readouterr().err and not (outside / "reviews").exists()
 
 
-def test_cleanup_work_artifacts_tracked_paths_returned(tmp_path) -> None:
+@pytest.mark.parametrize("existing_archive", [False, True])
+def test_cleanup_work_artifacts_tracked_paths_returned(tmp_path, existing_archive) -> None:
     (tmp_path / "work").mkdir(parents=True)
     (tmp_path / "work" / "brief-M1.1.md").write_text("a", encoding="utf-8")
     (tmp_path / "work" / "prompt-M1.1.md").write_text("b", encoding="utf-8")
@@ -103,6 +104,12 @@ def test_cleanup_work_artifacts_tracked_paths_returned(tmp_path) -> None:
         check=True,
         capture_output=True,
     )
+    if existing_archive:
+        archive = tmp_path / "work/done/implementation-summary-M1.1.md"
+        archive.parent.mkdir()
+        archive.write_text("older archive", encoding="utf-8")
+        subprocess.run(["git", "add", "--", archive.relative_to(tmp_path)], cwd=tmp_path, check=True)
+        (tmp_path / ".gitignore").write_text("work/done/\n")
     tracked = cleanup_work_artifacts(tmp_path, "M1.1")
     assert set(tracked) == {
         "work/brief-M1.1.md",
@@ -341,7 +348,7 @@ def test_an_opted_in_completed_worker_goes_through_review_to_finish(tmp_path, mo
     stray.unlink()
     stray.parent.rmdir()
 
-    (reviews_dir(repo, "M1.1") / "REVIEW-human.md").write_text(review_text(head))
+    (reviews_dir(repo, "M1.1") / "REVIEW-rev.md").write_text(review_text(head, model="rev"))
     with pytest.raises(SystemExit) as e:
         mir.main(["--yes", "--repo-root", str(repo)])
         raise SystemExit(0)
@@ -368,6 +375,7 @@ def test_finish_archives_committed_summary_in_bookkeeping_commit(
     import pytest
 
     from tests.helpers import REPO
+    from tests.support.extracted.review_cli import ONE_AI
     from tests.support.review import make_review_repo, review_text, git
 
     from specy_road.bundled_scripts import finish_task
@@ -375,7 +383,7 @@ def test_finish_archives_committed_summary_in_bookkeeping_commit(
     from specy_road.review_files import reviews_dir
 
     monkeypatch.setenv("PYTHONPATH", str(REPO))
-    repo = make_review_repo(tmp_path)
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     (repo / "work").mkdir(exist_ok=True)
     summary_text = "## Summary\n\nShipped.\n"
     (repo / "work" / "implementation-summary-M1.1.md").write_text(
@@ -391,8 +399,8 @@ def test_finish_archives_committed_summary_in_bookkeeping_commit(
         capture_output=True,
         text=True,
     ).stdout.strip()
-    (reviews_dir(repo, "M1.1") / "REVIEW-human.md").parent.mkdir(parents=True, exist_ok=True)
-    (reviews_dir(repo, "M1.1") / "REVIEW-human.md").write_text(review_text(head))
+    (reviews_dir(repo, "M1.1") / "REVIEW-opus.md").parent.mkdir(parents=True, exist_ok=True)
+    (reviews_dir(repo, "M1.1") / "REVIEW-opus.md").write_text(review_text(head, model="opus"))
     with pytest.raises(SystemExit) as e:
         mir.main(["--yes", "--repo-root", str(repo)])
         raise SystemExit(0)

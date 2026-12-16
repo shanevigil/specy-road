@@ -14,7 +14,7 @@ outcome:
   changed a file other than the notes and specy-road's run files. A ``REVIEW-<model>.md`` the run filed itself is
   put back as it was, so the gate never counts it. Nothing is filed;
 * ``rerun`` — :func:`~specy_road.review_answer.final_answer` found no answer, or ``review record`` refuses it (a
-  wrong commit, an approve with a failing item, no ``sign_key`` under ``policy.signed_reviews``): a rerun request,
+  wrong commit, a passing review with a failing item, no ``sign_key`` under ``policy.signed_reviews``): a rerun request,
   never a verdict;
 * ``toolkit_fault`` — the harness refused the request as invalid (Codex prints ``invalid_request_error``): the run
   is a toolkit fault naming that refusal, with no rerun request and no retry. A usage limit or a turn that did not
@@ -54,13 +54,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 from specy_road.clock import utc_now_iso
+from specy_road.fs_atomic import read_text_exact
 from specy_road.brief_acceptance import acceptance_ids
-from specy_road.brief_generation import index, load_nodes
 from specy_road.review_answer import (FILLED_BY_SPECY_ROAD, UNREADABLE_ANSWER, Rerun, ToolkitFault, drop_nulls, events,
                                       final_answer, output_schema, stream_lines)
 from specy_road.review_files import render_front_matter, review_path
 from specy_road.review_model_check import Check, check_note, check_run, rostered
-from specy_road.review_record_rules import NOTES_RULES_LINES
+from specy_road.review_record_rules import NOTES_RULES_LINES, filing_verdict, selected_contract
 from specy_road.integrity_removals import target_unplanned_removals
 from specy_road.review_lock import ReviewRunBusy, review_run_lock  # re-exported: the per-leaf lock (file limit)
 from specy_road.review_target import ReviewTarget, ReviewTargetError, resolve_target
@@ -73,9 +73,10 @@ from specy_road.review_write_check import (  # re-exported: the post-run write c
     snapshot,
     written,
 )
-from specy_road.orchestration.guard.orchestration_role_env import harness_env
+from specy_road.orchestration.guard.orchestration_role_env import harness_env, role_env
 from specy_road.reviewer_run_failure import (
     close_run, harness_error_line, record_reviewer_failure_event, turn_capacity_error)
+from specy_road.orchestration.workers.worker_adapter_base import Unsupported, checked
 from specy_road.orchestration.workers.worker_process import end_group
 
 
@@ -146,13 +147,14 @@ def strict_schema(ids: list[str], removals: list[str] | tuple[str, ...] = ()) ->
 def acceptance_keys(root: Path, node_id: str, ref: str | None) -> tuple[list[str], list[str]]:
     """The acceptance keys ``review record`` checks for ``node_id`` at ``ref``, from the same resolved target: its
     acceptance ids, and its unplanned test removals (:func:`~specy_road.integrity_removals.target_unplanned_removals`, which the
-    packet lists and ``review record`` requires on an approve). A target that does not resolve has none; ``review
+    packet lists and ``review record`` requires on a passing review). A target that does not resolve has none; ``review
     record`` then refuses the filing itself."""
     try:
         t = resolve_target(root, node_id, ref)
     except ReviewTargetError:
-        return acceptance_ids(index(load_nodes(root))[node_id]), []
-    return acceptance_ids(t.node), target_unplanned_removals(root, t)
+        return [], []
+    ids = acceptance_ids(selected_contract(root, t).reviewed or {})
+    return ids, target_unplanned_removals(root, t)
 
 
 def write_schema(root: Path, reviews: Path, ref: str | None = None) -> Path:
@@ -303,12 +305,12 @@ def close_review_run(repo_root: Path, t: ReviewTarget, model: str, run: dict[str
 
 
 def _review_record(root: Path, node_id: str, model: str, verdict: str, notes: Path, ref: str | None,
-                   launch_mode: str | None, sign_key: Path | None) -> tuple[int, str]:
+                   launch_mode: str | None, sign_key: Path | None, cwd: Path | None) -> tuple[int, str]:
     """``review record`` itself, its output captured (a ``--json`` caller owns stdout); ``sign_key`` as its
     ``--sign-key``."""
     from specy_road.bundled_scripts.review_cli import cmd_review_record   # deferred: review_cli imports this module's callers
     ns = argparse.Namespace(node_id=node_id, model=model, verdict=verdict, file=str(notes), ref=ref,
-                            launch_mode=launch_mode, sign_key=sign_key, repo_root=root)
+                            launch_mode=launch_mode, sign_key=sign_key, repo_root=root, evidence_cwd=cwd)
     buf = io.StringIO()
     with redirect_stdout(buf), redirect_stderr(buf):
         rc = cmd_review_record(ns)
@@ -318,7 +320,7 @@ def _review_record(root: Path, node_id: str, model: str, verdict: str, notes: Pa
 def file_review(root: Path, node_id: str, model: str, reviews: Path, *, answer: dict[str, Any] | Rerun | ToolkitFault,
                 before: Snapshot, after: Snapshot, ref: str | None = None,
                 launch_mode: str | None = None, sign_key: Path | None = None,
-                model_check: tuple[str | None, Check] | None = None) -> Outcome:
+                model_check: tuple[str | None, Check] | None = None, cwd: Path | None = None) -> Outcome:
     """The run's outcome (module docstring); ``answer`` is :func:`final_answer`'s, ``before`` and ``after`` the
     :func:`snapshot` either side of the run; ``sign_key``: ``review record --sign-key``, for ``policy.signed_reviews``;
     ``model_check``: the harness's reported model and :func:`~specy_road.review_model_check.check`'s result, filed as
@@ -334,13 +336,14 @@ def file_review(root: Path, node_id: str, model: str, reviews: Path, *, answer: 
         unreadable = answer.reason.startswith(UNREADABLE_ANSWER.partition("{")[0])
         return Outcome("rerun", answer.reason, parse="" if unreadable else answer.reason)
     record = {k: v for k, v in answer.items() if k != "notes"}
+    record["verdict"] = filing_verdict(record["verdict"])
     if model_check and model_check[0]:
         record["harness_model"] = model_check[0]
     if model_check and model_check[1] == "mismatch":
         record["model_mismatch"] = True
     notes = reviews / f"notes-{model}.md"
     replace_file(notes, render_front_matter(record, "\n" + answer["notes"].strip() + "\n"))   # never through a link
-    rc, said = _review_record(root, node_id, model, record["verdict"], notes, ref, launch_mode, sign_key)
+    rc, said = _review_record(root, node_id, model, record["verdict"], notes, ref, launch_mode, sign_key, cwd)
     if rc != 0:
         return Outcome("rerun", refusal_summary(said, node_id, model), refusal=said)
     return Outcome("recorded", "", review_path(root, node_id, model))
@@ -450,7 +453,7 @@ def run_logged(launch: Any, adapter: Any, cwd: Path, log: Path, transcript: list
         said: list[str] = []   # an error delivering the prompt (reviewer_output)
         try:
             proc = subprocess.Popen(launch.argv, cwd=cwd, text=True, encoding="utf-8", errors="replace",
-                                    env=reviewer_env({**os.environ, **(launch.env or {})}),
+                                    env=reviewer_env(role_env(os.environ, "reviewer", launch.env)),
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
                                     stdin=subprocess.PIPE if launch.stdin is not None else subprocess.DEVNULL)
         except OSError as e:   # e.g. the harness is not on PATH
@@ -477,7 +480,7 @@ def delegate_turn(adapter: Any, harness: str, log: Path, cwd: Path, launch: Any)
     out: dict[str, Any] = {"exit": None, "session_id": None, "errors": [], "tail": []}
     # the role and the harness's avoid-list for installed guard hooks (M8.5, M11.62), the launch's own env
     # (Codex: the isolated CODEX_HOME) over that, then no caches (M8.3), as run_logged does for prompt --run
-    env = reviewer_env({**harness_env(os.environ, "reviewer", harness=harness), **(launch.env or {})})
+    env = reviewer_env(harness_env(os.environ, "reviewer", harness=harness, overlay=launch.env))
     with append_log(log) as raw:   # never through a symlink (review_write_check)
         raw.write(f"[review delegate] {utc_now_iso()} {launch.argv[0]}\n")   # for people; never parsed
         span = SpanWriter(raw)   # the attempt's span: specy-road's own offsets and digest
@@ -530,12 +533,12 @@ def _filed_turn(launch: Any, adapter: Any, root: Path, model: str, reviews: Path
     text = _run_span(before.owned, path, span)
     entry, prof = rostered(root, model)
     reported, state = check_run(text, entry, prof)
-    if note := check_note(state, reported, model):
+    if note := check_note(state, reported, model, entry, prof):
         print(note, file=sys.stderr)
     answer = final_answer(adapter, text, output)
     outcome = file_review(
         root, reviews.name, model, reviews, answer=answer, before=before,
-        after=snapshot(cwd, reviews, model, before), ref=ref,
+        after=snapshot(cwd, reviews, model, before), ref=ref, cwd=cwd,
         launch_mode=launch.launch_mode, sign_key=sign_key, model_check=(reported, state))
     return rc, outcome, text
 
@@ -565,7 +568,7 @@ def _repair_launch(launch: Any, prompt_path: Path, reason: str) -> Any:
     section = repair_prompt(reason, "parse")
     if launch.stdin is not None:
         return replace(launch, stdin=launch.stdin.rstrip("\n") + "\n\n" + section)
-    original = prompt_path.read_text(encoding="utf-8") if prompt_path.is_file() else ""
+    original = read_text_exact(prompt_path) if prompt_path.is_file() else ""
     full = original.rstrip("\n") + "\n\n" + section
     argv, named = list(launch.argv), False
     for spelled in _prompt_spellings(prompt_path):
@@ -590,7 +593,10 @@ def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Pat
     ``root``), compare the model its harness reports with the roster entry's (:mod:`specy_road.review_model_check`),
     then :func:`file_review` it (``sign_key`` signs it; ``output`` is the answer file).
     A clean parse failure gets one repair launch (:func:`_repair_launch`) of ``prompt_path``,
-    the file this launch was given, and a second failure names both reasons. The caller holds
+    the file this launch was given, and a second failure names both reasons. That launch goes
+    through :func:`~specy_road.orchestration.workers.worker_adapter_base.checked` before it runs;
+    an argument over the OS limit is a rerun request with exit 1 and no second launch.
+    The caller holds
     :func:`review_run_lock` from before it writes any of the run's files, and closes the run record from the
     returned :class:`Outcome`. The node id is the hand-off directory's name; ``transcript`` gets the output and,
     last, the outcome line (but a rerun request after a failed harness), which the reviewer-failure event names."""
@@ -601,14 +607,19 @@ def run_and_file(launch: Any, adapter: Any, root: Path, model: str, reviews: Pat
     if _repairs_parse(rc, outcome, text):
         if output is not None:   # a Codex -o from the first turn must not stand in for the repair
             output.unlink(missing_ok=True)
-        repair = _repair_launch(launch, prompt_path, outcome.parse)
-        rc, second, _second_text = _filed_turn(
-            repair, adapter, root, model, reviews, ref, transcript, sign_key, output, cwd, path,
-            snapshot(cwd, reviews, model))
-        if second.state != "recorded" and second.reason:
-            joined = f"{outcome.reason}; after the repair turn, {second.reason}"
-            second = replace(second, reason=joined)
-        outcome = second
+        try:
+            repair = checked(_repair_launch(launch, prompt_path, outcome.parse))
+        except Unsupported as exc:   # same per-argument limit as the first launch; no second run
+            outcome = Outcome("rerun", f"rerun requested: {exc}")
+            rc = 1
+        else:
+            rc, second, _second_text = _filed_turn(
+                repair, adapter, root, model, reviews, ref, transcript, sign_key, output, cwd, path,
+                snapshot(cwd, reviews, model))
+            if second.state != "recorded" and second.reason:
+                joined = f"{outcome.reason}; after the repair turn, {second.reason}"
+                second = replace(second, reason=joined)
+            outcome = second
     print(f"{outcome.state}: {outcome.path or outcome.reason}", file=sys.stderr)
     # The outcome line goes last, for the run record's reviewer-failure event; but a rerun request after a harness
     # failure is that failure's consequence, and the event reads a capacity error from the last plain line only.

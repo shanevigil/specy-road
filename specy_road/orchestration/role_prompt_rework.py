@@ -20,10 +20,13 @@ from __future__ import annotations
 
 import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from specy_road.review_files import ReviewFile, list_reviews
-from specy_road.review_target import ReviewTarget, same_commit
+from specy_road.review_record_rules import OWNER_TOKEN, criterion_disputes, owner_question
+from specy_road.review_gate import evaluate_gate
+from specy_road.review_target import ReviewTarget, ReviewTargetError, resolve_target, same_commit
 from specy_road.rework_rca import RcaDoc, RcaNotCarried, check_inputs, filed, governing_rca, rca_lines
 from specy_road.orchestration.workers.worker_state import WorkerError, WorkerRecord, active_for_node, events_since, list_records
 
@@ -33,9 +36,31 @@ REWORK_ENDED_WORKER_STATES = frozenset({"completed", "failed", "terminated"})
 
 def blocking_reviews(root: Path, node_id: str) -> list[ReviewFile]:
     """Each valid ``REVIEW-*.md`` for ``node_id`` whose verdict is ``block``, at any commit. A reviewer's file
-    holds its latest verdict, so a block it later replaced with an approval is not here."""
-    return [r for r in list_reviews(root, node_id)
-            if r.ok and r.data.get("node_id") == node_id and r.data["verdict"] == "block"]
+    holds its latest verdict. Carry only implementation findings into the executor prompt."""
+    blocks = []
+    for review in list_reviews(root, node_id):
+        data = review.data
+        if not review.ok or data.get("node_id") != node_id or data["verdict"] != "block":
+            continue
+        changes = data.get("required_changes") or []
+        ordinary = [line for line in changes if not OWNER_TOKEN.match(line.strip())]
+        if ordinary or not changes:  # retain the existing fallback for an empty list of findings
+            blocks.append(replace(review, data={**data, "required_changes": ordinary}))
+    return blocks
+
+
+def check_rework_target(root: Path, node_id: str) -> None:
+    """Resolve the same target and outstanding owner questions as review status before dispatch."""
+    try:
+        target = resolve_target(root, node_id)
+    except ReviewTargetError as exc:
+        raise WorkerError(str(exc)) from exc
+    gate = evaluate_gate(root, target.node, target.commit, branch=(target.entry or {}).get("branch"))
+    if gate.config_error or not gate.commit:
+        raise WorkerError(gate.config_error or f"No review commit for {node_id}")
+    questions = criterion_disputes(target, gate.blocks)
+    if questions:
+        raise WorkerError(f"{node_id}: " + "\n".join(map(owner_question, questions)))
 
 
 def stopped_worker(root: Path, node_id: str) -> WorkerRecord | None:
@@ -81,16 +106,22 @@ def _review_lines(root: Path, r: ReviewFile, tip: str | None, rca: RcaDoc | None
             *(f"- {c}" for c in changes), ""]
 
 
-def rework_lines(root: Path, node_id: str, t: ReviewTarget) -> list[str]:
+def coordinator_note_lines(note: str | None) -> list[str]:
+    """The explicitly supplied note for this launch, with its text and line endings intact."""
+    return ["## Coordinator note", "", note, ""] if note is not None else []
+
+
+def rework_lines(root: Path, node_id: str, t: ReviewTarget, note: str | None = None) -> list[str]:
     """The ``## Rework`` section of ``node_id``'s executor prompt; ``[]`` when there is nothing to rework from.
     A record file that cannot be read yields a section that names it (``worker delegate --rework`` refuses)."""
+    note_lines = coordinator_note_lines(note)
     try:
         check_inputs(root, node_id)
     except RcaNotCarried as e:
-        return ["## Rework", "", f"**The rework records could not be read:** {e}.", ""]
+        return ["## Rework", "", f"**The rework records could not be read:** {e}.", "", *note_lines]
     blocks, prev = blocking_reviews(root, node_id), stopped_worker(root, node_id)
     if not blocks and prev is None:
-        return []
+        return note_lines
     branch = (t.entry or {}).get("branch") or "the leaf's branch"
     lines = ["## Rework", "",
              f"`{node_id}` was already worked on. Build on the commits already on `{branch}`: do not reset, "
@@ -102,6 +133,7 @@ def rework_lines(root: Path, node_id: str, t: ReviewTarget) -> list[str]:
     except RcaNotCarried as e:
         rca, lines = None, lines + [f"**Root-cause analysis not carried:** {e}. Read it before you start.", ""]
     lines += rca_lines(rca) if rca is not None else []
+    lines += note_lines
     for r in blocks:
         lines += _review_lines(root, r, t.commit, rca)
     lines += CLASS_AUDIT_LINES if blocks else []
@@ -116,6 +148,7 @@ def rework_check(root: Path, node_id: str) -> None:
     """``worker delegate --rework``: refuse while the leaf has a running or resumable-in-progress worker
     (``message`` or ``resume`` it, or ``terminate`` it first), treat a ``completed`` worker as ended, when there is
     nothing to rework from, or when an accepted RCA cannot be carried; else say on stderr what the prompt carries."""
+    check_rework_target(root, node_id)
     active = active_for_node(root, node_id)
     if active is not None and active.state not in REWORK_ENDED_WORKER_STATES:
         raise WorkerError(f"{active.worker_id} is still active on {node_id} ({active.state}): `worker message` or "

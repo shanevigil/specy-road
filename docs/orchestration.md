@@ -1,14 +1,16 @@
 # Orchestration: roles, hand-offs, and the review gate
 
+Use the [terminology glossary](terminology.md) when describing agent findings or asking a person for a decision.
+
 ## Agent quickstart
 
 **Use this doc when:** you coordinate, execute or review a roadmap leaf and need the hand-off files, the review gate, or the rules for sharing one checkout.
 **Not for:** choosing models or launching a leaf on another harness — [`orchestration-models.md`](orchestration-models.md) and [`orchestration-workers.md`](orchestration-workers.md).
 
 **Must know without reading on:**
-- The executor never reviews its own leaf, and the coordinator's own session is never a reviewer; every review record attests this and the gate checks it. The one exception is the default interactive human approval in `mark-implementation-reviewed`, which writes `REVIEW-human.md` with `is_coordinator: true` by design.
+- The executor never reviews its own leaf, and the coordinator's own session is never a reviewer; every review record attests this and the gate checks it. People decide whether to accept a leaf through an operator decision. A historical human record contributes zero passing reviews.
 - A review is a file under `work/reviews/<NODE_ID>/` bound to one commit; any later commit (other than one touching only `roadmap/registry.yaml`) makes it stale.
-- Order: `specy-road review packet <NODE_ID>` → `specy-road review record <NODE_ID> --model <roster id> --verdict approve|block --file notes.md` → `specy-road mark-implementation-reviewed` (`--yes` never creates a review). The packet header and `review status` report a trial merge (`git merge-tree`, nothing checked out) of the integration branch into the leaf's branch: a conflict on any path outside `work/`, `roadmap/`, `planning/`, `roadmap.md` and `roadmap-context.md` means the executor merges and resolves before reviewers run, and `mark-implementation-reviewed` and `finish-this-task` refuse, before any bookkeeping commit, until it is resolved. The integration ref is the remote-tracking one as last fetched, else the local branch.
+- Order: `specy-road review packet <NODE_ID>` → `specy-road review record <NODE_ID> --model <roster id> --verdict pass|block --file notes.md` → `specy-road finish-this-task --delegated-mark-for-closure`. The packet header and `review status` report a trial merge (`git merge-tree`, nothing checked out) of the integration branch into the leaf's branch: a conflict on any path outside `work/`, `roadmap/`, `planning/`, `roadmap.md` and `roadmap-context.md` means the executor merges and resolves before reviewers run, and `finish-this-task --delegated-mark-for-closure` and `finish-this-task` refuse, before any bookkeeping commit, until it is resolved. The integration ref is the remote-tracking one as last fetched, else the local branch.
 - The policy is `roadmap/orchestration.yaml` as read from the integration branch; a feature branch cannot lower its own bar.
 
 **Read further for:**
@@ -21,12 +23,11 @@
 
 **Related:** [`orchestration-models.md`](orchestration-models.md), [`orchestration-workers.md`](orchestration-workers.md), [`orchestration-review.md`](orchestration-review.md), [`grind-session.md`](grind-session.md).
 
-specy-road separates three roles around a roadmap leaf and prescribes how work passes
-between them — not **which** agent, IDE or vendor fills a role; a human, Claude Code, Cursor, Codex or a local model all fit. Other tools also drive those CLIs as workers; what is specy-road's is the governance around them, set out in [Where specy-road sits](philosophy-and-scope.md#where-specy-road-sits).
+specy-road separates three roles around a roadmap leaf. People can coordinate the work and decide its outcome. Agents such as Claude Code, Grok Build (formerly Cursor), Codex or a local model can execute or review it. Other tools also drive those CLIs as workers; what is specy-road's is the governance around them, set out in [Where specy-road sits](philosophy-and-scope.md#where-specy-road-sits).
 
 - **Coordinator** — picks the leaf, creates the branch or worktree, assembles the review packet, closes the review gate, finishes the leaf, and changes roadmap status.
 - **Executor** — reads the brief, changes only the leaf's touch zones, runs the verifiers, commits, writes a hand-off file, and **stops**.
-- **Reviewer** — reads the review packet and nothing else, in a fresh session, and records approve or block.
+- **Reviewer** — reads the review packet and nothing else, in a fresh session, and records a pass or a block.
 
 ## The flow
 
@@ -36,8 +37,8 @@ executor     implement, commit, commit summary → work/implementation-summary-<
 executor     write READY-<agent>.md            → work/reviews/<ID>/READY-<agent>.md
 coordinator  specy-road review packet <ID>     → work/reviews/<ID>/PACKET.md
 reviewer(s)  read PACKET.md, write notes       → specy-road review record <ID> …
-coordinator  specy-road review status <ID>     → approved?
-coordinator  specy-road mark-implementation-reviewed
+coordinator  specy-road review status <ID>     → gate met?
+coordinator  specy-road finish-this-task --delegated-mark-for-closure
 coordinator  specy-road finish-this-task
 ```
 
@@ -55,7 +56,7 @@ version: 1
 roster:
   - id: human
     family: human
-    roles: [coordinator, reviewer]
+    roles: [coordinator]
 policy:
   reviewers_required: 1
   reviewers_distinct_families: false
@@ -68,10 +69,10 @@ substitutions: []
 | `roster[].id` | The id reviewers pass as `--model`. A review counts only when its model is rostered with the `reviewer` role. |
 | `roster[].family` | Vendor family (`anthropic`, `openai`, `human`, …). Independence is judged by family. |
 | `roster[].roles` | Any of `coordinator`, `executor`, `reviewer`. |
-| `policy.reviewers_required` | Approving reviews needed at the commit under review. Minimum 1. |
-| `policy.reviewers_distinct_families` | Count approvals by distinct family, so two sessions of one family count once. |
+| `policy.reviewers_required` | Passing reviews needed at the commit under review. Minimum 1. |
+| `policy.reviewers_distinct_families` | Count passing reviews by distinct family, so two sessions of one family count once. |
 | `policy.reviewer_fresh_session` | Records must attest `fresh_session: true`. |
-| `policy.reviewer_reruns_required` | An approval counts only when `commands_rerun` lists a command the reviewer re-ran; the interactive human approval is exempt. Default `false`. A `model: human` record is trusted as written unless `signed_reviews` is on, so under unsigned policy this switch is cooperative attestation, not enforcement. |
+| `policy.reviewer_reruns_required` | When enabled, a passing review requires at least one classified `executed` entry in `command_evidence` with a command and integer exit code. The reviewer attests to execution. Zero and nonzero exits both count. A block remains eligible on its existing terms. Default `false`. |
 | `policy.stall_after_seconds` | A `running` worker with no stdout for this long is flagged `stalled` by `worker sync` and `worker list`, with one `stalled` event per silence ([orchestration-workers.md](orchestration-workers.md#the-model)). Default `600`. |
 | `substitutions[]` | A recorded decision letting `use` review in place of a usual reviewer: `slot`, `use` (must be a roster id; its family comes from the roster), optional `scope` (non-empty list of node ids; omit for all), `decided` (does not count before this date), and an expiry — `expires_when` (prose), `expires` (date after which it stops counting), or both. |
 
@@ -89,10 +90,10 @@ For independent review by two model families:
 
 ```yaml
 roster:
-  - {id: human, family: human, roles: [coordinator, reviewer]}
+  - {id: human, family: human, roles: [coordinator]}
   - {id: claude-opus-5-5, family: anthropic, roles: [reviewer]}
   - {id: gpt-6.1-sol, family: openai, roles: [reviewer]}
-  - {id: composer-2.5, family: cursor, roles: [executor]}
+  - {id: composer-2, family: cursor, roles: [executor]}
 policy:
   reviewers_required: 2
   reviewers_distinct_families: true
@@ -135,7 +136,10 @@ unmerged `feature/rm-*` branch, minus unauthored leaves (a placeholder planning 
 `acceptance`). `orchestrate plan` lists the unauthored ones apart (`unauthored` in `--json`) and staffs
 none of them.
 
-**Executor ranking.** Among capable executors, `orchestrate plan` orders by roster `class` first
+**Executor ranking.** A plan prefers eligible unflagged entries for each executor or reviewer requirement,
+including with `--spread`. A flagged entry needs a committed opt-in and can fill a requirement when
+no unflagged entry qualifies. Within the preferred executor pool,
+`orchestrate plan` orders by roster `class` first
 (`cheap`, then untagged or any other tag, then `senior`), then list price from the profile, then
 `billing_route` (a label containing `subscription` or `oauth` before none, before any other, such as
 `api_key`). A roster whose cheaper entries have no profile, so no price, still routes to what it
@@ -180,8 +184,8 @@ closed time in the ledger; no planning-sheet line is needed. A person's decision
 acceptance criterion is a `human-action` entry opened with `add <NODE> --kind human-action --criterion
 A#` (any caller may open it; `add` refuses another kind, an `A#` that is not a `human:` criterion of
 the node, and a second open entry for the same node and criterion). Only a person closes it: `close`
-on such an entry refuses, writing nothing, when stdin is not a terminal, when
-`SPECY_ROAD_ORCHESTRATION_ROLE` is set to anything but exactly `coordinator`, or when git `user.name`
+on such an entry refuses, writing nothing, when stdin is not a terminal, when the caller is not a
+person's own terminal (see [Person-only commands](#person-only-commands)), or when git `user.name`
 or `user.email` is unset, and there is no `--yes`; otherwise it shows the node, the criterion and the
 answer and asks `y/N`, and `y` closes it with `decided_by: operator`, `channel: terminal` and the
 answer ending `(recorded by <name> <email>)`. The PM GUI's answer closes it too (`channel: pm-gui`).
@@ -215,7 +219,7 @@ and before each delegate or review launch. A project with its own `schemas/decis
 Plain files work across every harness, including IDE chats that cannot see each other. Each file is Markdown whose YAML front matter is the machine-readable part.
 The directory always resolves to the **main** worktree: an executor in a linked worktree writes its hand-off there by absolute path, and every command — including the gate run from that worktree — reads the same files. Executors write READY with `specy-road ready <NODE_ID> --model <id> --run '<cmd>'`, which runs each verifier and records its exit and output `tail` ([orchestration-review.md](orchestration-review.md)); new scaffolds also ship `work/handoff-ready.template.md` (for `blocked_on`) and `work/review-record.template.md`.
 
-Records are read from the working tree and are untracked by design (`work/reviews/` is gitignored), so they never travel with a push; the review policy, by contrast, comes from `roadmap/orchestration.yaml` on the integration branch. What persists is the outcome: the gate writes one `Reviewed-by:` trailer per approval into git history.
+Records are read from the working tree and are untracked by design (`work/reviews/` is gitignored), so they never travel with a push; the review policy, by contrast, comes from `roadmap/orchestration.yaml` on the integration branch. What persists is the outcome: the gate writes one `Reviewed-by:` trailer per counted passing review into git history.
 A repository that never pushes claims still sees its records: `review status <NODE_ID>` on a leaf with no claim lists the READY and REVIEW files with their verdicts, `--ref <branch>` checks them against that branch's commit, and `do-next-available-task --local` claims the leaf in this checkout only. Every read-only review command takes the same `--ref <branch or commit>` in place of a claim: `review packet`, `prompt` (so a second-family reviewer prompt for a Complete node needs no claim; the prompt passes the `--ref` on to the reviewer's `review record`), and `review status`, which for one `<NODE_ID>` also prints each filed record's verdict, model, family and commit, then the gate evaluation, and writes nothing.
 
 ### `READY-<agent>.md` — the executor's hand-off
@@ -250,7 +254,7 @@ A READY naming another node or branch is misfiled: listed as invalid, never read
 3. every changed path since the merge base, both sides of a rename or copy,
    with paths outside the touch zones flagged (roadmap bookkeeping is exempt);
    `roadmap/registry.yaml` is labelled toolkit bookkeeping;
-4. the diff, `roadmap/registry.yaml` included: only this node's claim row and approval stamp are expected there, anything else is under review;
+4. the diff, `roadmap/registry.yaml` included: only this node's claim row and review-gate stamp are expected there, anything else is under review;
 5. verifier output from the newest READY file, plus any `--verify-cmd` run now;
    each section states if it was computed from git, executor-asserted, or run now.
 
@@ -275,7 +279,7 @@ commit, and exits 1 when it does not resolve. An empty diff is explained in the 
 node_id: M1.2
 model: claude-opus-5-5
 date: 2026-10-26
-verdict: block                       # approve | block
+verdict: block                       # pass | block
 commit: 3f9c2e1                      # must be the packet's "Commit under review"
 acceptance: {A1: pass, A2: fail}     # one entry per A# in the brief: pass | fail | n/a
 findings:
@@ -283,7 +287,10 @@ findings:
   regression: []
   boundary: ["src/session.ts changed outside touch zones"]
   test_integrity: ["login.test.ts assertion loosened"]
-commands_rerun: ["npm test -- login"]
+command_evidence:
+  - {kind: inspection, description: "Read the packet diff for the login handler"}
+  - {kind: attempted, command: "npm test", reason: "Sandbox refused the launch"}
+  - {kind: executed, command: "npm test -- login", exit_code: 0}
 verify_pre_existing: ["pytest -q tests/regression.py"]
 required_changes: ["restore the assertion", "revert src/session.ts"]
 fresh_session: true
@@ -302,23 +309,22 @@ specy-road review record M1.2 --model claude-opus-5-5 --verdict block --file not
 `review record` rejects a record that:
 
 - does not match the schema, or whose flags disagree with the front matter;
-- approves with a failing acceptance item or with `required_changes`;
+- reports a pass with a failing acceptance item or with `required_changes`;
 - does not give a result for every acceptance id, or names one the brief lacks;
 - claims `authored_fix: true` or `is_coordinator: true`;
 - names a commit other than the one under review;
 - comes from a model that is not in the roster on the integration branch, or
   that has neither the reviewer role nor an active substitution;
-- comes from `human` — a human approves only through the interactive menu of
-  `mark-implementation-reviewed`, so an agent cannot file one.
+- names the human ID or family. Only an eligible agent can provide review evidence.
 
 It sets `family` from the roster; a `family` written in the file is ignored. When policy
-requires distinct families, it relabels every counted record `independence: same-family` or `distinct-family` as reviews arrive. It overwrites `REVIEW-<model>.md` each round and keeps a copy of every record it files under `history/`, the round history escalation counts from. A filing (`review record`, and the human approval of `mark-implementation-reviewed`) takes the leaf's review lock: it waits up to 10 seconds for another filing, and while a `review delegate` or `prompt --channel cli --run` on the same leaf holds the lock it exits 1, writing nothing, so it never voids that reviewer's run; file again when the run ends (`review status <ID>`).
+requires distinct families, it relabels every counted record `independence: same-family` or `distinct-family` as reviews arrive. It overwrites `REVIEW-<model>.md` each round and keeps a copy of every record it files under `history/`, the round history escalation counts from. A filing (`review record`) takes the leaf's review lock: it waits up to 10 seconds for another filing, and while a `review delegate` or `prompt --channel cli --run` on the same leaf holds the lock it exits 1, writing nothing, so it never voids that reviewer's run; file again when the run ends (`review status <ID>`).
 
 `review status` reports, per leaf, its review rounds (distinct reviewed commits) and the time from its first review to the latest (`n/a` with a single review). Two or more review rounds per leaf are normal under a two-family policy: the second family often blocks on something the first passed, and each fix is a new commit to review. Escalation (`escalate_review_rounds`, default 5) is what marks a loop that is not converging.
 
 ## The review gate
 
-How records count, `Reviewed-by` trailers, signed reviews, `review status`, and review-loop escalation: [orchestration-review.md](orchestration-review.md). The gate never counts a record, approval or block, signed or not, from a model id that filed a valid `READY-<agent>.md` on the leaf (the executor or a fix author), and `review delegate` refuses that model before it writes anything. Another model of the same family still counts, judged against the other reviewers by `reviewers_distinct_families`. A READY is an unsigned file its writer creates, so this check is cooperative attestation, not enforcement, unless signing keys are out of the executor's reach.
+How records count, `Reviewed-by` trailers, signed reviews, `review status`, and review-loop escalation: [orchestration-review.md](orchestration-review.md). The gate never counts a record, pass or block, signed or not, from a model id that filed a valid `READY-<agent>.md` on the leaf (the executor or a fix author), and `review delegate` refuses that model before it writes anything. Another model of the same family still counts, judged against the other reviewers by `reviewers_distinct_families`. A READY is an unsigned file its writer creates, so this check is cooperative attestation, not enforcement, unless signing keys are out of the executor's reach.
 
 ## Unattended loops
 
@@ -332,18 +338,38 @@ specy-road grind-session --on-complete merge --implement-mode hook \
     specy-road prompt "$ID" --role reviewer --model <reviewer-id> --channel paste &&
     reviewer-cli "$(cat work/prompt-"$ID"-reviewer-<reviewer-id>.md)" &&
     specy-road review status "$ID" &&
-    specy-road mark-implementation-reviewed --yes'
+    specy-road finish-this-task --delegated-mark-for-closure'
 ```
 
 The reviewer prompt has the reviewer file its own `review record`. A block, or no record,
-leaves the gate unmet, so `--yes` refuses, the hook fails and the loop stops (exit `4`).
+leaves the gate unmet, so the delegated mark refuses, the hook fails and the loop stops (exit `4`).
+
+The pre-finish script above belongs to the coordinator. It waits for the reviewer process to return before marking. Never put either delegated switch in a worker assignment or reviewer prompt as an action for that agent.
+
+The implement hook runs with `SPECY_ROAD_ORCHESTRATION_ROLE=executor` and the pre-finish hook with
+`reviewer`; `finish-this-task` runs in the loop's own process, with whatever role the loop was started
+with. `finish-this-task --delegated-mark-for-closure` stamps a gate already met by the evidence when run by an eligible coordinator or person, but an operator
+decision (`approve-implementation`) from the pre-finish hook refuses: only the coordinator records one.
+
+### Person-only commands
+
+`decisions accept-deferral`, direct terminal confirmation with `decisions accept-policy`, `decisions close` on a `human:` criterion, and direct confirmation with `approve-implementation` are a
+person's own. Each needs an interactive terminal, and each refuses, writing nothing, even at one, when
+`SPECY_ROAD_ORCHESTRATION_ROLE` is set (to any value), `SPECY_ROAD_WORKER_ID` is set (a readable
+record or not), or any harness marker (`CLAUDECODE=1`, `CODEX_THREAD_ID`, `CURSOR_AGENT=1`) is
+present, two or more included. Every child specy-road starts for a role carries that role: worker
+turns and their preflight (`executor`), `review delegate` and `prompt --role reviewer --channel cli
+--run` turns, repair turns and preflights (`reviewer`), and `prompt --channel cli --run` for
+`executor`, `rca` and `coordinator`; the role is set after the adapter's own environment, which
+cannot replace it. A process that clears every marker still looks like a person at a terminal: this
+is a cooperative check, not authentication.
 
 From an IDE agent, use **step mode** ([grind-session.md](grind-session.md#driving-the-loop-from-an-ide-agent-step-mode)):
 the agent session is the coordinator; it runs `grind-session --step pickup`, hands the prompt to a
 fresh executor sub-agent, has a **different** fresh sub-agent of a rostered reviewer model read
-`PACKET.md` and file `review record`, runs `mark-implementation-reviewed --yes` (its shell is not a
+`PACKET.md` and file `review record`, runs `finish-this-task --delegated-mark-for-closure` (its shell is not a
 TTY), then `grind-session --step finish`. Anything that modifies files runs before the review, since a
-later commit makes it stale. Under the default human-only roster the agent cannot close the gate; it stops and asks the human to approve in a terminal.
+later commit makes it stale. Under the default human-only roster the agent cannot close the gate; it stops and asks the operator to decide in a terminal.
 
 ## Orchestration state: the read-only snapshot
 
@@ -439,10 +465,13 @@ force-push count every session). The adapters (`--format`) know each harness's s
 [Wiring the guard into a harness](#wiring-the-guard-into-a-harness) wires them. A non-denial never sets a harness permission
 decision (Claude Code gets context only; Codex nothing), so the harness's own prompt policy still applies.
 
-Records are `work/.sessions/<agent-id>.yaml` (gitignored, main worktree): branch, worktree, paths, expiry. The id is
-`$SPECY_ROAD_AGENT_ID`, else `<user>-s<POSIX session id>`, shared by every command from one terminal or harness process, so
-`start`, `touch`, `end` and the hook name one record; `--agent` names it; `touch` keeps the paths. A crashed record ages
-out; one that will not load counts as live to the guard until fixed or deleted. `session end` removes only the caller's own record (`$SPECY_ROAD_AGENT_ID`, else the derived id) or an expired one: `<id>` and `--agent` pick the target, never the caller. Another agent's live record is refused (it is kept, exit 1) unless a human passes `--force` from a terminal (stdin a TTY), so a closed terminal's record counts as a live peer to the guard until it expires; with no record for the caller's id, `end` names the id `session start` printed and ends nothing. A record keeps the `$USER` that started it, and one another user started is always refused. `review status` lists live sessions first,
+Records are `work/.sessions/<agent-id>.yaml` (gitignored, main worktree): branch, worktree, paths, expiry.
+Delegated workers use the broker's `SPECY_ROAD_WORKER_ID`. Coordinators use a valid
+`SPECY_ROAD_AGENT_ID`, falling back to `<user>-s<POSIX session id>` (PID if the SID is unavailable).
+Separate sandboxes can both see SID 1, and fresh tool shells can have different SIDs.
+`start`, `touch`, `end` and the hook resolve the same ID when the harness forwards the launch variable.
+`touch` keeps the recorded paths. A crashed record ages out, and an unreadable record counts as live to the
+guard until fixed or deleted. `session end` removes only the caller's own record or an expired one: `<id>` and `--agent` pick the target, never the caller. Another agent's live record is refused (it is kept, exit 1) unless a human passes `--force` from a terminal (stdin a TTY), so a closed terminal's record counts as a live peer to the guard until it expires; with no record for the caller's id, `end` names the id `session start` printed and ends nothing. A record keeps the `$USER` that started it, and one another user started is always refused. `review status` lists live sessions first,
 `do-next-available-task` warns on touch-zone overlap, `grind-session --plan` and `orchestrate plan` never put two ready leaves sharing a zone in one parallel batch, and `session check` refuses a commit on another live session's paths.
 
 ### Wiring the guard into a harness
@@ -453,6 +482,18 @@ guard` denies the git commands that move or discard another session's work
 "before a shell command runs" hook. `specy-road session guard --format <harness>
 --print-config` prints the snippet on stdout, pure JSON you can paste whole,
 and the harness's caveats on stderr.
+
+Assign a unique ID **before** starting each coordinator (for example,
+`SPECY_ROAD_AGENT_ID=coord-east codex`). Reserve worker IDs such as `w-0001` for the broker.
+Forward the coordinator's `SPECY_ROAD_AGENT_ID` or the delegated worker's
+`SPECY_ROAD_WORKER_ID` through any environment filter to both tool shells and hook commands.
+An export inside a disposable shell lasts only for that shell and its children.
+
+Verify the wiring for each coordinator and worker. Run `specy-road session list` in a fresh
+tool shell and check the caller ID and source. To check the actual hook environment, temporarily
+prefix its guard command with `specy-road session list --json >/dev/null 2>>/path/to/private-log &&`,
+using a writable private log. Trigger a shell tool call and check that the log shows the
+same caller ID and source. Remove the prefix after verification.
 
 **Claude Code** (verified against the hooks docs, 2026-10): a `PreToolUse` hook
 matched to `Bash` in `.claude/settings.json`:
@@ -480,9 +521,7 @@ Claude's own permission policy still applies to the call. Any other exit code le
 call proceed, so the guard exits 2 on an internal error rather than fail
 open. Hooks run in `claude -p`; `claude --bare` skips every hook; a sandbox
 run (2026-10-28) saw the hook fire and block under
-`claude -p --dangerously-skip-permissions` (`bypassPermissions`). Export
-`SPECY_ROAD_AGENT_ID` in the session so the guard knows which presence record
-is its own.
+`claude -p --dangerously-skip-permissions` (`bypassPermissions`).
 
 **Codex** (verified against the hooks docs, 2026-10): the same stdin shape,
 as a `PreToolUse` hook on `Bash` in `.codex/hooks.json` (or `[hooks]` in
@@ -495,19 +534,22 @@ Codex skips an untrusted hook silently, with nothing in the output, so a
 headless run looks guarded when it is not. Hooks fire under `codex exec`; a
 sandbox run (2026-10-28) saw the guard block under
 `--dangerously-bypass-approvals-and-sandbox` too. The IDE extension is
-unverified.
+unverified. Include the launch variable in any Codex shell environment allowlist and
+verify the trusted hook separately as described above.
 
-**Cursor** (verified against the hooks docs, 2026-10): a
+**Cursor / Grok Build** (verified against the hooks docs, 2026-10): a
 `beforeShellExecution` hook in `.cursor/hooks.json`. The command arrives as
 top-level `command` on stdin; the answer is JSON on stdout,
 `{"permission": "allow" | "deny", "agent_message": "…"}`. Empty output on exit
 0 counts as a hook *failure*, which fails open unless `failClosed: true`, so
 the guard answers every event explicitly and the printed snippet sets
-`failClosed: true`. Observed on Cursor CLI 2026.10.22 (sandbox run,
+`failClosed: true`. Observed on the agent CLI 2026.10.22 (sandbox run,
 2026-10-28): the hook fires under `agent -p`, with and without `--force`, and
 `deny` holds; the model saw the short `user_message`, not `agent_message`.
-Cursor also runs `.claude/settings.json` hooks, naming its shell tool `Shell`;
-the `claude-code` format judges those too, so either snippet guards Cursor.
+Grok Build also runs `.claude/settings.json` hooks, naming its shell tool `Shell`;
+the `claude-code` format judges those too, so either snippet guards Grok Build.
+Launch the CLI or IDE with the assigned environment and verify the variable in the
+actual tool shell and whichever hook is installed.
 
 Get each snippet with `specy-road session guard --format cursor --print-config`
 (or `codex`). The repo's own test suite runs every adapter as a subprocess
@@ -537,14 +579,12 @@ scaffold `AGENTS.md` repeats these rules):
 
 ## Upgrading from 0.2.x
 
-- With the review gate on, `mark-implementation-reviewed` now needs a review
-  record, and `finish-this-task` re-checks it at the current commit. Interactive use
-  works as before under the default policy, because **approve** files the human record. **`--yes` without a satisfying record now exits 1.**
+- With the review gate on, `finish-this-task` rechecks the current commit, including leaves stamped before upgrade. Legacy human records remain readable and contribute zero votes. A solo operator can use `approve-implementation` to publish a decision and stamp the leaf. Under signed policy, configure an eligible agent signer or explicitly change the policy. An unpublished decision stays pending until it is published or reconfirmed.
 - `roadmap/orchestration.yaml` is optional; `specy-road validate
   --generate-orchestration` writes the commented starter to change the policy.
 - `work/reviews/` must be gitignored, as new scaffolds do (`specy-road
   upgrade` adds it to the managed `.gitignore` block): a review binds to
   the commit it read, so committing review files would move the branch past it
-  (approvals are kept as `Reviewed-by` trailers). No consumer schema changed:
+  (passing reviews are kept as `Reviewed-by` trailers). No consumer schema changed:
   `orchestration.schema.json` is new in `schemas/` for new scaffolds, and the
   hand-off and review schemas live in the installed package.

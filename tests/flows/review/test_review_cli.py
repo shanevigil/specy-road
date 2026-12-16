@@ -109,23 +109,32 @@ def test_record_refuses_mismatched_flags_and_invalid_notes(tmp_path: Path, capsy
     assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "block",
                 "--file", str(notes), "--repo-root", str(repo)) == 1
     assert "verdict is 'approve'" in capsys.readouterr().err
+    for flag, spelling in [("approve", "block"), ("pass", "block"), ("block", "pass"),
+                           ("unknown", "pass"), ("pass", "unknown")]:
+        notes = _notes(repo, verdict=spelling)
+        assert run("review", "record", "M1.1", "--model", "opus", "--verdict", flag,
+                   "--file", str(notes), "--repo-root", str(repo)) != 0
+        assert not review_path(repo, "M1.1", "opus").exists()
+        assert not (reviews_dir(repo, "M1.1") / "history").exists()
     bad = _notes(repo, a1="fail")
     assert run("review", "record", "M1.1", "--model", "opus", "--verdict", "approve",
                 "--file", str(bad), "--repo-root", str(repo)) == 1
     assert "failing acceptance A1" in capsys.readouterr().err
 
 
-def test_record_refuses_unrostered_models_and_human(tmp_path: Path, capsys) -> None:
-    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+@pytest.mark.parametrize(("person", "family"), [("human", "openai"), ("owner", "human")])
+def test_record_refuses_unrostered_models_and_human(tmp_path: Path, capsys, person: str, family: str) -> None:
+    roster = ONE_AI.replace("id: human, family: human", f"id: {person}, family: {family}")
+    repo = make_review_repo(tmp_path, orchestration=roster)
     reviews = reviews_dir(repo, "M1.1")
     assert run("review", "record", "M1.1", "--model", "sol", "--verdict", "approve",
                 "--file", str(_notes(repo, "sol")), "--repo-root", str(repo)) == 1
     assert "not in the roster" in capsys.readouterr().err
     assert not rejected_path(reviews, "sol").exists()
-    assert run("review", "record", "M1.1", "--model", "human", "--verdict", "approve",
-                "--file", str(_notes(repo, "human")), "--repo-root", str(repo)) == 1
-    assert "interactive approve" in capsys.readouterr().err
-    assert rejected_path(reviews, "human").is_file()
+    assert run("review", "record", "M1.1", "--model", person, "--verdict", "approve",
+                "--file", str(_notes(repo, person)), "--repo-root", str(repo)) == 1
+    assert "Only agents review" in capsys.readouterr().err
+    assert rejected_path(reviews, person).is_file()
 
 
 def test_counted_reviews_outrank_a_stale_ready_file(tmp_path: Path, capsys) -> None:
@@ -153,7 +162,7 @@ def test_records_without_a_claim_are_listed_with_their_verdicts(tmp_path: Path, 
     out = capsys.readouterr().out
     assert "M1.1: unclaimed — no commit under review" in out
     assert "READY-composer.md (ok)" in out
-    assert "REVIEW-opus.md: approve by opus (anthropic)" in out
+    assert "REVIEW-opus.md: pass by opus (anthropic)" in out
     assert "--ref <branch>" in out and "do-next-available-task --under M1.1 --local" in out
     assert "leftover" not in out and "--under M1.1`" not in out
     capsys.readouterr()
@@ -178,7 +187,7 @@ def test_a_complete_node_without_a_claim_exits_0(tmp_path: Path, capsys) -> None
     assert run("handoff", "status", "M1.1", "--repo-root", str(repo)) == 0
     out = capsys.readouterr().out
     assert "M1.1: complete_no_claim — no commit under review" in out
-    assert "REVIEW-opus.md: approve by opus (anthropic)" in out
+    assert "REVIEW-opus.md: pass by opus (anthropic)" in out
     assert "--ref <branch or commit>" in out and "do-next-available-task" not in out
     assert run("handoff", "status", "M1.1", "--json", "--repo-root", str(repo)) == 0
     assert json.loads(capsys.readouterr().out)["nodes"][0]["state"] == "complete_no_claim"
@@ -194,13 +203,13 @@ def test_review_list_prints_records_and_the_gate_and_writes_nothing(tmp_path: Pa
     capsys.readouterr()
     assert run("review", "list", "M1.1", "--repo-root", str(repo)) == 0
     out = capsys.readouterr().out
-    assert f"REVIEW-opus.md: approve by opus (anthropic) at {head[:12]}" in out
-    assert f"gate at feature/rm-thing @ {head[:12]}: 1/1 approvals, 0 block(s): met" in out
+    assert f"REVIEW-opus.md: pass by opus (anthropic) at {head[:12]}" in out
+    assert f"gate at feature/rm-thing @ {head[:12]}: 1/1 reviews, 0 block(s): met" in out
     _complete(repo)
     assert run("review", "list", "M1.1", "--repo-root", str(repo)) == 0
     assert "gate: not evaluated" in capsys.readouterr().out
     assert run("review", "list", "M1.1", "--ref", "feature/rm-thing", "--repo-root", str(repo)) == 0
-    assert "1/1 approvals, 0 block(s): met" in capsys.readouterr().out
+    assert "1/1 reviews, 0 block(s): met" in capsys.readouterr().out
     assert {p.relative_to(d): p.read_text() for p in d.rglob("*") if p.is_file()} == before
 
 
@@ -276,6 +285,9 @@ def test_rounds_and_elapsed_time_count_distinct_reviewed_commits(tmp_path: Path,
 @pytest.mark.slow
 def test_a_single_review_has_no_elapsed_time(tmp_path: Path, capsys) -> None:
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    directory = reviews_dir(repo, "M1.1")
+    directory.mkdir(parents=True)
+    (directory / "REVIEW-human.md").write_text(review_text(git(repo, "rev-parse", "HEAD"), model="human"))
     span, status, listed = _rounds_lines(repo, capsys)
     assert (span["rounds"], status, listed) == (0, ["  rounds: 0, first to latest: n/a"],
                                                 ["rounds: 0, first to latest: n/a"])
@@ -292,11 +304,11 @@ def test_a_single_review_has_no_elapsed_time(tmp_path: Path, capsys) -> None:
 def test_a_review_with_no_history_copy_counts_and_a_short_sha_is_the_same_round(
     tmp_path: Path, capsys
 ) -> None:
-    """``REVIEW-human.md`` is written without a ``history/`` copy; it quotes a short SHA here."""
-    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
+    """A manually stored agent record quotes a short SHA and has no history copy."""
+    repo = make_review_repo(tmp_path, orchestration=TWO_FAMILIES)
     _record(repo)
     head = git(repo, "rev-parse", "HEAD")
-    (reviews_dir(repo, "M1.1") / "REVIEW-human.md").write_text(review_text(head[:7]))
+    (reviews_dir(repo, "M1.1") / "REVIEW-sol.md").write_text(review_text(head[:7], model="sol"))
 
     span, status, _listed = _rounds_lines(repo, capsys)
 

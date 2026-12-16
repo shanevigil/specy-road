@@ -299,3 +299,29 @@ def test_the_context_tools_install_for_both_roles() -> None:
     context_tools = {"specyrd-search.md", "specyrd-digest.md", "specyrd-history.md"}
     for role in ("pm", "dev"):
         assert context_tools <= set(ROLE_COMMAND_FILES[role]), role
+
+
+@pytest.mark.parametrize("prefix", ["", "sr/"])
+@pytest.mark.parametrize("mode", [None, "commit", "local"])
+def test_adding_another_agent_pack_preserves_summary_visibility(tmp_path, prefix, mode):
+    from specy_road.init_project import run_init_project
+    from tests.support.extracted.agent_ignores import git, write
+
+    git(tmp_path, "init", "-q")
+    project = tmp_path / prefix
+    assert run_init_project(project, profiles="none") == 0
+    config = project / "roadmap/git-workflow.yaml"
+    setting = f"implementation_summary: {mode}\n" if mode else ""
+    config.write_text(config.read_text().replace("implementation_summary: local\n", setting))
+    run_init(target=tmp_path, agent="cursor", dry_run=False, force=False, ai_commands_dir=None)
+    before = (tmp_path / ".gitignore").read_bytes()
+    run_init(target=tmp_path, agent="codex", dry_run=False, force=False, ai_commands_dir=None)
+    assert (tmp_path / ".gitignore").read_bytes() == before
+    paths = ["work/implementation-summary-M1.md", "work/done/implementation-summary-M1.md"]
+    for path in paths:
+        write(project, path)
+    if mode == "local":
+        assert git(project, "check-ignore", "--", *paths).splitlines() == paths
+    else:
+        git(project, "add", "--", *paths)
+        assert git(project, "ls-files", "--", *paths).splitlines() == sorted(paths)

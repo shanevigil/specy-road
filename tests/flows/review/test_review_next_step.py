@@ -27,6 +27,7 @@ from tests.support.extracted.review_rca import ROSTER, block_round
 from tests.support.same.run_651387813ee4 import run
 from tests.support.extracted.review_defer_rounds import runs
 
+from specy_road import cli
 from specy_road.review_next_step import STATES
 
 SONNET = "  - {id: sonnet, family: anthropic, roles: [reviewer]}\n"
@@ -48,8 +49,8 @@ def _row(repo: Path, capsys, state: str, step: str) -> dict:
         assert f"next: `{b['next']}`" in text and b["next_why"] in text
     if step == "none":
         assert b["next"] is None
-    elif shlex.split(b["next"])[1:3] == ["review", "defer"]:   # human-only: a terminal, as a person runs it
-        assert run(*shlex.split(b["next"])[1:], "--repo-root", str(repo)) == 0
+    elif shlex.split(b["next"])[1:3] == ["decisions", "accept-deferral"]:   # human-only: a terminal, as a person runs it
+        assert cli.run([*shlex.split(b["next"])[1:], "--repo-root", str(repo)]) == 0
     else:
         assert runs(repo, b["next"]) == 0, b["next"]
     if step == "blocked":
@@ -99,6 +100,7 @@ def test_spent_no_rca_no_analyst(tmp_path: Path, capsys) -> None:
     """R2: sol is the only independent reviewer and is unavailable, so no RCA prompt is named."""
     roster = ROSTER.replace("{id: sol, family: openai, roles: [reviewer]}",
                             "{id: sol, family: openai, roles: [reviewer], available: false}")
+    roster = roster.replace("roster:\n", "roster:\n  - {id: owner, family: human, roles: [reviewer]}\n")
     assert "available: false" in roster
     b = _row(_spent(tmp_path, roster)[0], capsys, "spent_no_rca_no_analyst", "blocked")
     assert "sol" not in b["next"].split("--why")[0]
@@ -110,10 +112,10 @@ def test_spent_defer_unapplied_then_applied_rows(tmp_path: Path, capsys, human) 
     repo, head = _spent(tmp_path, ROSTER + SONNET)
     review(repo, "sonnet")
     rca = write_rca(repo, record(2, [item(head)]))
-    b = _row(repo, capsys, "spent_defer_unapplied", "command")   # runs `review defer` as a person would
-    assert b["next"] == f"specy-road review defer M1.1 --rca {rca}"
+    b = _row(repo, capsys, "spent_defer_unapplied", "command")   # runs the displayed deferral as a person would
+    assert b["next"] == f"specy-road decisions accept-deferral M1.1 --rca {rca}"
     b = _row(repo, capsys, "spent_defer_applied_no_executor", "blocked")
-    assert "review defer" not in b["next"] and b["spent"]
+    assert "decisions accept-deferral" not in b["next"] and b["spent"]
 
 
 @pytest.mark.slow

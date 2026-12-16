@@ -3,8 +3,8 @@
  * reviewer blocks, through `POST /api/pm-decisions`.
  *
  * Pure helpers only, so vitest drives the whole confirm flow without a DOM: what the report offers, the form's
- * errors, the **Review decision** preview and the request it fixes, the send (the fetch injected) and the result
- * text. Nothing is sent before the review: `reviewDecision` returns the request, and **Record decision** sends
+ * errors, the decision preview and the request it fixes, the send (the fetch injected) and the result
+ * text. Nothing is sent before recording: `reviewDecision` returns the request, and **Record decision** sends
  * exactly that one. The code goes only into the `X-PM-Decision-Code` header, never into the body or a URL.
  */
 import type { GrindLedgerEntry, GrindStatusReport } from "./grindStatus";
@@ -14,7 +14,7 @@ export const PM_DECISIONS_URL = "/api/pm-decisions";
 const ANSWERABLE = ["decision", "human-action"];
 
 /** What an approval over a block offers for one claimed leaf, as the status sends it. */
-export type ApprovalOffer = { id: string; title: string; commit: string; settles: string[] };
+export type ApprovalOffer = { id: string; title: string; commit: string; settles: string[]; request_digest: string };
 
 /** What the PM decides about. */
 export type DecisionTarget =
@@ -58,7 +58,7 @@ export const decisionCodeStore = {
 
 /** The open decision and human-action entries the status lists in scope. */
 export function answerableEntries(report: GrindStatusReport): GrindLedgerEntry[] {
-  return report.decisions.ledger.filter((e) => ANSWERABLE.includes(e.kind));
+  return report.decisions.ledger.filter((e) => ANSWERABLE.includes(e.kind) && Boolean(e.request_digest));
 }
 
 /**
@@ -68,8 +68,12 @@ export function answerableEntries(report: GrindStatusReport): GrindLedgerEntry[]
 export function approvalOffers(report: GrindStatusReport): ApprovalOffer[] {
   const out: ApprovalOffer[] = [];
   for (const leaf of [...report.held, ...report.active]) {
-    if (leaf.can_approve_over_block === true && typeof leaf.commit === "string" && Array.isArray(leaf.settles)) {
-      out.push({ id: leaf.id, title: leaf.title, commit: leaf.commit, settles: leaf.settles });
+    const group = report.groups?.find((g) => g.member_digests?.[leaf.id]);
+    const digest = group?.member_digests?.[leaf.id];
+    if (leaf.can_approve_over_block === true && typeof leaf.commit === "string" && Array.isArray(leaf.settles)
+        && digest) {
+      out.push({ id: leaf.id, title: leaf.title, commit: leaf.commit, settles: leaf.settles,
+        request_digest: digest });
     }
   }
   return out;
@@ -89,7 +93,7 @@ export function targetLabel(t: DecisionTarget): string {
     : `Approve ${t.leaf.id} ${t.leaf.title} over the block`;
 }
 
-/** Why the form cannot be reviewed yet, or null. */
+/** Why the form cannot be previewed yet, or null. */
 export function formError(form: DecisionForm): string | null {
   if (!form.target) return "Choose what to decide.";
   if (form.target.kind === "answer" && !form.choice) return "Choose one of the options, or Other.";
@@ -110,7 +114,7 @@ export type ReviewedDecision =
   | { ok: false; error: string };
 
 /**
- * The **Review decision** step: every part the PM chose or settles, and the one request **Record decision**
+ * The **Preview decision** step: every part the PM chose or settles, and the one request **Record decision**
  * sends. For an answer: the entry, the option (or Other) and the words; for an approval: the leaf, the commit,
  * every line it settles and the words. The request carries the commit and settles exactly as shown.
  */
@@ -128,9 +132,9 @@ export function reviewDecision(form: DecisionForm): ReviewedDecision {
         `Answer ${t.entry.id} (${t.entry.kind}, node ${t.entry.node}): ${t.entry.summary ?? ""}`,
         label === null ? "Option: Other (the words alone)" : `Option: ${label}`,
         `Words: ${words}`,
-        `Recorded answer: ${label === null ? words : `${label}: ${words}`}`,
+        `Answer to record: ${label === null ? words : `${label}: ${words}`}`,
       ],
-      request: { body: { kind: "answer", id: t.entry.id, option: label, words }, headers },
+      request: { body: { kind: "answer", id: t.entry.id, option: label, words, expect: t.entry.request_digest }, headers },
     };
   }
   return {
@@ -143,7 +147,7 @@ export function reviewDecision(form: DecisionForm): ReviewedDecision {
       `Words: ${words}`,
     ],
     request: {
-      body: { kind: "approve-over-block", node_id: t.leaf.id, commit: t.leaf.commit, settles: t.leaf.settles, words },
+      body: { kind: "approve-over-block", node_id: t.leaf.id, commit: t.leaf.commit, settles: t.leaf.settles, words, expect: t.leaf.request_digest },
       headers,
     },
   };
@@ -154,15 +158,17 @@ export type DecisionRecorded = {
   integration_commit: string | null;
   destination: string;
   gate_met?: boolean;
+  criterion?: string;
   detail?: string;
 };
 
 export type DecisionResult =
   | { kind: "ok"; recorded: DecisionRecorded }
   | { kind: "refused"; status: number; detail: string }
+  | { kind: "pending"; status: number; detail: string }
   | { kind: "error"; message: string };
 
-/** **Record decision**: one POST of the reviewed request; never throws. */
+/** **Record decision**: one POST of the previewed request; never throws. */
 export async function sendDecision(fetchImpl: typeof fetch, request: DecisionRequest): Promise<DecisionResult> {
   try {
     const r = await fetchImpl(PM_DECISIONS_URL, {
@@ -171,8 +177,8 @@ export async function sendDecision(fetchImpl: typeof fetch, request: DecisionReq
       body: JSON.stringify(request.body),
     });
     if (r.status === 404) return { kind: "refused", status: 404, detail: "the server does not take PM decisions" };
-    const body = (await r.json()) as { detail?: unknown };
-    if (!r.ok) return { kind: "refused", status: r.status, detail: String(body.detail) };
+    const body = (await r.json()) as { detail?: unknown; status?: string };
+    if (!r.ok) return { kind: body.status === "pending" ? "pending" : "refused", status: r.status, detail: String(body.detail) };
     return { kind: "ok", recorded: body as DecisionRecorded };
   } catch (e: unknown) {
     return { kind: "error", message: String(e) };
@@ -182,10 +188,14 @@ export async function sendDecision(fetchImpl: typeof fetch, request: DecisionReq
 /** The result as the modal shows it. */
 export function resultText(result: DecisionResult): string {
   if (result.kind === "error") return result.message;
+  if (result.kind === "pending") return `Pending: ${result.detail}`;
   if (result.kind === "refused") return `Not recorded (${result.status}): ${result.detail}`;
   const r = result.recorded;
   const where = r.integration_commit ? `${r.destination} as ${r.integration_commit}` : r.destination;
   const head = `Recorded ${r.id} on ${where}.`;
+  if (!r.integration_commit) return `${head} This private answer has no gate effect.`;
+  if (r.criterion) return `${head} Criterion ${r.criterion} answered.`;
+  if (r.gate_met === true) return `${head} The review gate is met.`;
   if (r.gate_met === false) return `${head} ${r.detail ?? "The review gate is still not met."}`;
   return `${head} A coordinator processes it at its next status check.`;
 }

@@ -42,7 +42,7 @@ Claude run ranked 7 models and the ChatGPT run ranked 5.
   - Anthropic's own advice: start with Opus 5.5, and escalate to Fable 5.1 only
     when Opus 5.5 at higher effort fails your evals.
 - **Reviewer.** Both runs say review-quality evidence is thin. Published
-  benchmarks measure task completion, not approve/block calibration, so these
+  benchmarks measure task completion, not pass/block calibration, so these
   rankings are inferred. Choose a reviewer mainly by its independence from the
   executor.
 
@@ -63,7 +63,7 @@ measured pairs head to head.
 
 ### Pairs that likely share blind spots
 
-Use these for regression comparisons, not for independent approval:
+Use these for regression comparisons, not for an independent passing review:
 
 - **Opus 5.5 with Fable 5.1:** same vendor, and Anthropic describes Opus 5.5 as
   Fable-level with the same safeguards.

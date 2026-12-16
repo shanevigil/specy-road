@@ -21,6 +21,7 @@ from pathlib import Path
 from specy_road import safe_write
 from specy_road.roadmap_chunk_utils import discover_manifest_path
 from specy_road.digest import DEFAULT_OUTPUT, render_digest
+from specy_road.fs_atomic import read_text_exact
 from specy_road.generated_files import gitignore_resolution_hint
 from specy_road.git_subprocess import git_root
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
@@ -50,7 +51,7 @@ def _write_output(root: Path, output: str, out: Path, body: str) -> None:
     checkout = git_root(root) or root   # both resolved
     if Path(output).is_absolute() and not Path(os.path.normpath(out)).is_relative_to(checkout):
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(body, encoding="utf-8")
+        out.write_text(body, encoding="utf-8", newline="")
         return
     safe_write.write(checkout, out, body)
 
@@ -77,7 +78,7 @@ def cmd_digest(ns: argparse.Namespace) -> int:
             )
             _print_gitignore_hint(root, ns.output)
             return 1
-        if out.read_text(encoding="utf-8") != body:
+        if read_text_exact(out) != body:
             print(
                 f"drift: {out} no longer matches the roadmap. "
                 "Run: specy-road digest",

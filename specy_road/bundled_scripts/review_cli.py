@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """CLI for `specy-road review status|packet|record|delegate` and `specy-road ready`.
 
-``review status`` is what a coordinator polls: for each node with a
-``work/reviews/<NODE_ID>/`` directory it reports the READY hand-off, every
+``review status`` reports registered claims and nodes with a handoff directory.
+For each it reports the READY hand-off, every
 review record, and whether the review policy is met at the commit under
 review. Given one node it also prints what ``review list`` printed that the report above does not
 (each record's commit, stale and invalid records, RCA records, the gate line), and ``--json`` adds
@@ -13,13 +13,13 @@ root-cause analysis for it is ``escalated`` (exit 1), with the trigger named (``
 With ``policy.max_fix_rounds`` set, a leaf that spent that many blocking rounds is
 ``fix_round_budget_spent`` (exit 1) with its next command; ``review defer`` applies an RCA's
 deferral (:mod:`review_defer_cli`, human-only). ``review accept-policy`` accepts a review policy
-change made since the claim (:mod:`review_policy_pin`, human-only); ``--all-open`` asks once for
-every open claim whose pin differs and writes one acceptance file per leaf. ``review
-operator-decision`` records an operator's review decision, or the coordinator's acceptance with
-limits under a standing operator rule (:mod:`specy_road.review_override`, coordinator only).
+change made since the claim (:mod:`review_policy_pin`); ``--all-open`` confirms the
+readable changes in one integration commit and names each unavailable claim branch. Skips with nothing to accept exit 1. ``review
+operator-decision`` records an operator's decision about the review gate, or the coordinator's acceptance with
+limits under a standing operator rule (:mod:`specy_road.review_override`).
 ``review record`` validates one reviewer's notes, fills in the family from the roster, labels
 same-family independence, and files the record as ``REVIEW-<model>.md`` beside the READY file,
-keeping a copy under ``history/``. It refuses an approve whose findings or notes name a defect with
+keeping a copy under ``history/``. It refuses a passing review whose findings or notes name a defect with
 neither a ``required_changes`` entry nor a ``not a defect because`` line
 (:mod:`specy_road.review_record_rules`). It reports the leaf's review rounds (distinct reviewed
 commits), the time from its first review to the latest, and each ``review delegate`` run with its
@@ -33,62 +33,50 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import getpass
 import io
 import json
+import shlex
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
 
+from specy_road.review_command_evidence import describe_evidence, evidence_fields
+from specy_road.review_record_rules import criterion_disputes, review_status_problem_lines
 from specy_road.bundled_scripts.finish_task import undecided_human_items
 from specy_road.cli_args import add_json_arg, add_model_arg, add_ref_arg
-from specy_road.cli import ALIASES_REMOVED_IN, warn_deprecated
-from specy_road.cli_entry import run_cli
-from specy_road.clock import utc_now_iso
-from specy_road.orchestration import (
-    DECISIONS_REL, entry_may_process, guidance_problem, is_available, may_handle, node_sensitivity,
-    unavailability_reason,
-)
-from specy_road.orchestration_config import is_rostered_reviewer, substitute_for
-from specy_road.git_subprocess import git_text
+from specy_road.cli import ALIASES_REMOVED_IN, warn_deprecated, warn_renamed
+from specy_road.cli_entry import run_cli, run_handler
+from specy_road.orchestration import is_available
+from specy_road.orchestration_pinned import pinned_config
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.roadmap_load import load_roadmap
 from specy_road.red_green import cmd_red_green
-from specy_road.registry_yaml import read_registry, registry_path
 from specy_road.review_files import (
-    HUMAN, REVIEW_LAUNCH_MODES, executor_blocked_display_lines, list_ready, project_of,
-    list_reviews, node_ids_with_reviews, non_gating_verify_problems, render_front_matter,
-    review_path, reviews_dir, reviews_root, round_span, write_review,
+    REVIEW_LAUNCH_MODES, executor_blocked_display_lines, list_ready, list_reviews, node_ids_with_reviews, non_gating_verify_problems, render_front_matter,
+    reviews_dir, reviews_root, round_span, write_review,
 )
 from specy_road.review_gate_ready import add_ready_parser, empty_ready_error
-from specy_road.review_gate import GateResult, Identity, evaluate_gate, item_label, trial_merge, writers
+from specy_road.review_gate import GateResult, evaluate_gate, item_label, reviewer_reasons, trial_merge
 from specy_road import review_caller, review_lock, safe_write
 from specy_road.review_lock import ReviewRunBusy, filing_busy
 from specy_road.review_rejected import run_review_record
 from specy_road.review_delegate import add_parser as add_delegate_parser, run_lines, run_problems, run_states, gate_policy_summary
+from specy_road.review_policy_pin import PolicyUnreadable
 from specy_road.review_pre_existing import cmd_check_pre_existing
 from specy_road.review_rca import LoopState, loop_state
 from specy_road.review_next_step import fix_round_budget
 from specy_road.review_defer_cli import add_parser as add_defer_parser
-from specy_road.review_policy_pin import (
-    PolicyUnreadable,
-    _asked_because,
-    _pin_state,
-    acceptance_path,
-)
 from specy_road.review_override import (
     ACCEPT_WITH_LIMITS,
     APPROVE,
     _coordinator_problem,
-    append_decision,
-    as_if_decided,
+    publish_settlement, leaf_member, outcome_group, outcome_receipt,
     blocks_to_settle,
     recorder,
     role_refusal,
-    write_operator_marker,
+    integration_preflight,
 )
 from specy_road.orphaned_claims import orphaned_claims, report_lines
 from specy_road.review_run_status import (extend_handoff_refused, print_refused_list, refused_by_model,
@@ -100,12 +88,12 @@ from specy_road.orchestration import list_sessions
 from specy_road.orchestration import list_records
 
 
-# --- Who on the roster can still supply a counting approval ---
+# --- Who on the roster can still supply a passing review that counts ---
 #
 # The lines ``review status`` prints under the policy line.
 #
 # When the gate is not met, a coordinator needs more than ``1/2 ... not met``: which roster entries
-# may still approve at this commit (the human included), and why each of the others cannot. Each
+# may still file a passing review at this commit, and why each of the others cannot. Each
 # roster entry is judged with the gate's own checks (:mod:`specy_road.review_gate`), plus who wrote
 # the change, taken from the leaf's READY files as ``review_rca.rca_parties`` does:
 #
@@ -119,92 +107,27 @@ from specy_road.orchestration import list_records
 # * wrote a fix commit on this leaf — it filed a READY after reviewing the leaf;
 # * rejected record — its record at this commit is invalid or does not count, with the gate's
 #   reason;
-# * same family as an approval already counted, under ``reviewers_distinct_families`` (not when its
-#   approval would satisfy an unmet ``policy.strong_review`` item, which counts whatever the
+# * same family as a passing review already counted, under ``reviewers_distinct_families`` (not when its
+#   passing review would satisfy an unmet ``policy.strong_review`` item, which counts whatever the
 #   family);
 # * ``signed_reviews`` is on and its roster entry has no ``public_key``;
 # * ``signed_reviews`` is on and its model's profile records guidance bypass, with no opt-in;
 # * unavailable — ``available: false`` or a ``paused_until`` / ``unavailable_until`` still in force
-#   (skipped when that model's approval already counts at this commit).
+#   (skipped when that model's passing review already counts at this commit).
 #
-# Every exclusion is checked first, so a model whose approval the gate counts is listed as counting
-# only when none applies (a READY author never is); one that blocks may still approve on re-review.
-# While a ``policy.strong_review`` item is unmet, each row that can approve says whether its
-# approval would satisfy it.
+# Every exclusion is checked first, so a model whose passing review the gate counts is listed as counting
+# only when none applies (a READY author never is); one that blocks may still file a passing review on re-review.
+# While a ``policy.strong_review`` item is unmet, each eligible reviewer says whether its
+# passing review would satisfy it.
 
 
-def _rejected(repo_root: Path, gate: Any) -> dict[str, str]:
-    """Model -> why its record at the commit under review does not count (invalid or ineligible)."""
-    counted = {c.model for c in gate.approvals + gate.blocks}
-    out: dict[str, str] = {}
-    for r in gate.invalid:
-        if r.data.get("model") and (not r.data.get("commit")
-                                    or same_commit(repo_root, r.data["commit"], gate.commit)):
-            out.setdefault(str(r.data["model"]),
-                           f"rejected record {r.path.name}: {'; '.join(r.errors)}")
-    for r, why in gate.ineligible:
-        if r.data["model"] not in counted:
-            out.setdefault(r.data["model"], f"rejected record {r.path.name}: {why}")
-    return out
-
-
-def _roster_reason(repo_root: Path, config: dict[str, Any], node: dict[str, Any], model: str,
-                   counting: set[str] | frozenset[str] = frozenset()) -> str | None:
-    """Why the roster itself keeps ``model`` from reviewing ``node``, else ``None``."""
-    entry = next(e for e in config["roster"] if e.get("id") == model)
-    if not is_rostered_reviewer(config, model) and \
-            substitute_for(config, node["id"], model) is None:
-        return (f"not a reviewer role (roles: {', '.join(entry.get('roles') or []) or 'none'}) "
-                "and no active substitution")
-    if not may_handle(entry, node_sensitivity(node)):
-        return (f"{node['id']} is {node_sensitivity(node)!r}; it may process only "
-                f"{entry_may_process(entry)}")
-    no_key = config["policy"].get("signed_reviews") and not entry.get("public_key")
-    if why := ("policy requires signed reviews and its roster entry has no public_key" if no_key
-               else guidance_problem(repo_root, config, entry)):
-        return why
-    if model not in counting and not is_available(entry):
-        return f"unavailable ({unavailability_reason(entry) or 'availability'})"
-    return None
-
-
-def _same_family(gate: Any, model: str, family: str | None) -> str | None:
-    """A counted approval of the family from another model; for a counted model, only an earlier
-    one, since the gate counts the family once."""
-    if not gate.distinct_families:
-        return None
-    mine = next((i for i, a in enumerate(gate.approvals) if a.model == model), len(gate.approvals))
-    other = next((a for a in gate.approvals[:mine] if a.family == family), None)
-    return (f"same family ({family}) as {other.model}'s approval, which already counts"
-            if other else None)
-
-
-def _human_text(gate: Any, node_id: str, branch: str | None, key: str) -> str:
-    """The human row: a milestone's id form; for a leaf (``branch``), the id-less command run on its
-    branch, and whether it approves over the counted blocks
-    (:func:`~specy_road.review_override.as_if_decided`)."""
-    if branch is None:
-        return ("can approve, interactively with "
-                f"`specy-road mark-implementation-reviewed {node_id}{key}`")
-    run = f"`specy-road mark-implementation-reviewed{key}` on {branch}"
-    if not gate.blocks:
-        return f"can approve, interactively: run {run}"
-    names = " and ".join(f"{b.model}'s" for b in gate.blocks)
-    if as_if_decided(gate).passed:
-        return f"can approve over {names} block(s), interactively: run {run}"
-    return (f"to request interactive approval over {names} block(s), run {run}; other gate "
-            "requirements still apply")
-
-
-def _eligible_text(gate: Any, node_id: str, model: str, branch: str | None) -> str:
+def _eligible_text(gate: Any, model: str) -> str:
     if any(b.model == model for b in gate.blocks):
-        return "can approve on re-review (its record blocks this commit)"
+        return "can file a passing verdict on re-review (its record blocks this commit)"
     signed = (gate.config.get("policy") or {}).get("signed_reviews")
     key = " --sign-key <your private key>" if signed else ""
-    if model == HUMAN:
-        return _human_text(gate, node_id, branch, key)
-    return (f"can approve (file a signed record: `specy-road review record{key}`)" if key
-            else "can approve (file with `specy-road review record`)")
+    return (f"can file a passing review (file a signed record: `specy-road review record{key}`)" if key
+            else "can file a passing review (file with `specy-road review record`)")
 
 
 def reviewer_eligibility(repo_root: Path, node: dict[str, Any], gate: Any,
@@ -213,20 +136,14 @@ def reviewer_eligibility(repo_root: Path, node: dict[str, Any], gate: Any,
     ``reason``."""
     if gate.passed or gate.config_error or gate.commit is None:
         return []
-    config, rejected = gate.config, _rejected(repo_root, gate)
-    authors = writers(repo_root, node["id"], branch, Identity(repo_root, config))
     counting = {a.model for a in gate.approvals}
     rows = []
-    for entry in config["roster"]:
+    for entry, why in reviewer_reasons(repo_root, node, gate, branch):
         model, family = entry["id"], entry.get("family")
-        # Every exclusion first: an author or a second same-family approval never reads as counting.
-        why = (_roster_reason(repo_root, config, node, model, counting=counting)
-               or authors.get(model, ("", None))[1] or rejected.get(model)
-               or (None if _meets_strong(gate, model) else _same_family(gate, model, family)))
-        ok = ("its approval counts" if model in counting
-              else _eligible_text(gate, node["id"], model, branch))
+        ok = ("its passing review counts" if model in counting
+              else _eligible_text(gate, model))
         if why is None and model in counting and not is_available(entry):
-            ok = "its approval counts; unavailable for new reviews"
+            ok = "its passing review counts; unavailable for new reviews"
         elif why is None and model not in counting:
             ok += _strong_text(gate, model)
         rows.append({"model": model, "family": family, "eligible": why is None,
@@ -234,12 +151,8 @@ def reviewer_eligibility(repo_root: Path, node: dict[str, Any], gate: Any,
     return rows
 
 
-def _meets_strong(gate: Any, model: str) -> bool:
-    return any(model in item["require_one_of"] for _, item in gate.strong_unmet)
-
-
 def _strong_text(gate: Any, model: str) -> str:
-    """Which unmet ``strong_review`` items an approval from ``model`` would satisfy, and which
+    """Which unmet ``strong_review`` items a passing review from ``model`` would satisfy, and which
     not."""
     if not gate.strong_unmet:
         return ""
@@ -254,7 +167,7 @@ def _strong_text(gate: Any, model: str) -> str:
 def eligibility_lines(st: dict[str, Any]) -> list[str]:
     """``handoff status`` text: the rows of :func:`reviewer_eligibility`, under the policy line."""
     rows = st.get("reviewer_eligibility") or []
-    head = ["  who can still supply a counting approval at this commit:"] if rows else []
+    head = ["  who can still supply a passing review at this commit:"] if rows else []
     return head + [f"    {r['model']} ({r['family']}): "
                    f"{'' if r['eligible'] else 'excluded — '}{r['reason']}"
                    for r in rows]
@@ -322,7 +235,10 @@ def review_state(root: Path, node_id: str, ref: str | None = None) -> ReviewStat
 
 def node_status(root: Path, node_id: str, ref: str | None = None) -> dict[str, Any]:
     """The review-status fields for one node: state, files, gate and merge."""
-    rs = review_state(root, node_id, ref)
+    return _node_status(root, node_id, review_state(root, node_id, ref))
+
+
+def _node_status(root: Path, node_id: str, rs: ReviewState) -> dict[str, Any]:
     t, gate, files, ready, loop, budget = rs.target, rs.gate, rs.files, rs.ready, rs.loop, rs.budget
     state, hints, escalated, blocked_lines = rs.state, rs.hints, rs.escalated, rs.executor_blocked
     branch = (t.entry or {}).get("branch")
@@ -335,6 +251,8 @@ def node_status(root: Path, node_id: str, ref: str | None = None) -> dict[str, A
         "ref": t.ref,
         "commit": gate.commit,
         "executor_blocked": blocked_lines,
+        "criterion_disputes": criterion_disputes(t, gate.blocks),
+        "operator_decisions": gate.settlements,
         "ready": [
             {"file": r.path.name, "commit": r.data.get("commit"), "errors": r.errors}
             for r in files
@@ -343,15 +261,15 @@ def node_status(root: Path, node_id: str, ref: str | None = None) -> dict[str, A
             {"file": c.review.path.name, "model": c.model, "family": c.family,
              "verdict": c.verdict, "counted": True, "signed": bool(c.review.data.get("signature")),
              "launch_mode": c.review.data.get("launch_mode"),
-             "commands_rerun": list(c.review.data.get("commands_rerun") or [])}
+             **evidence_fields(c.review.data)}
             for c in gate.approvals + gate.blocks
         ],
-        "review_rounds": round_span(root, node_id), "findings_trend": loop.findings_trend(),
+        "review_rounds": round_span(root, node_id, gate.config), "findings_trend": loop.findings_trend(),
         "review_runs": (runs := run_states(root, node_id, gate.commit)),
         "policy": gate_policy_summary(gate, runs), "reviewer_eligibility": reviewer_eligibility(root, t.node, gate, branch),
         "refused": refused_by_model(root, node_id, gate.commit),
         "refused_unreadable": unreadable_rejected_lines(reviews_dir(root, node_id)),
-        "policy_met": gate.passed,
+        "policy_pin": gate.policy_pin, "policy_met": gate.passed,
         "human_criteria_undecided": undecided_human_items(root, t.node, t.base_ref, t.ref),
         "trial_merge": {"ref": tm.base_ref, "behind": tm.behind, "conflicts": tm.conflicts,
                         "blocking": tm.code_conflicts} if tm and tm.conflicts else None,
@@ -365,12 +283,13 @@ def _render(st: dict[str, Any]) -> list[str]:
         return [f"{st['node_id']}: {st['state']} — {st['error']}"]
     where = f"{st['ref']} @ {(st['commit'] or '?')[:12]}" if st["ref"] else "no commit under review"
     lines = [f"{st['node_id']}: {st['state']} — {where}"]
+    if authority := st.get("gate_authority"):
+        lines.append(f"  {authority}")
     for r in st["ready"]:
         mark = "ok" if not r["errors"] else "INVALID: " + "; ".join(r["errors"])
         lines.append(f"  {r['file']} ({mark})")
     for r in st["reviews"]:
-        rerun = r.get("commands_rerun") or []
-        extra = f"; reviewer re-ran {', '.join(rerun)!r}" if rerun else ""
+        extra = f"; {describe_evidence(r)}"
         mode = f", launch mode {r['launch_mode']}" if r.get("launch_mode") else ""
         at = "" if r["counted"] else f" at {str(r.get('commit') or '?')[:12]}, not evaluated"
         lines.append(f"  {r['file']}: {r['verdict']} by {r['model']} ({r['family']}){at}"
@@ -381,7 +300,7 @@ def _render(st: dict[str, Any]) -> list[str]:
     if st.get("human_criteria_undecided"):   # an unclaimed node's status has none
         lines.append(f"  human criteria undecided: {', '.join(st['human_criteria_undecided'])} (a person closes each "
                      "one's entry in roadmap/decisions.yaml before finish-this-task)")
-    # who can still approve, when not met
+    # which reviewers can still count while the gate is unmet
     lines += [f"  policy: {st['policy']}"] + eligibility_lines(st)
     if tm := st.get("trial_merge"):
         kind = "" if tm["blocking"] else " (bookkeeping only, which does not block)"
@@ -392,9 +311,7 @@ def _render(st: dict[str, Any]) -> list[str]:
         b = st["fix_round_budget"]
         lines.append(f"  fix_round_budget_spent: {b['blocking_rounds']} blocking round(s), policy.max_fix_rounds "
                      f"{b['max_fix_rounds']}; {b['next_why']}; next: `{b['next']}`")
-    for line in st.get("executor_blocked") or []:
-        lines.append(f"  {line}")
-    lines += [f"  - {p}" for p in st["problems"]]
+    lines.extend(review_status_problem_lines(st))
     return lines
 
 
@@ -442,11 +359,12 @@ def _unclaimed(root: Path, nid: str) -> dict[str, Any]:
         "ready": [{"file": r.path.name, "commit": r.data.get("commit"), "errors": r.errors} for r in ready],
         "reviews": [
             {"file": r.path.name, "model": r.data["model"], "family": r.data.get("family"),
-             "verdict": r.data["verdict"], "counted": False, "signed": bool(r.data.get("signature")),
-             "launch_mode": r.data.get("launch_mode"), "commit": r.data.get("commit")}
+             "verdict": r.verdict, "counted": False, "signed": bool(r.data.get("signature")),
+             "launch_mode": r.data.get("launch_mode"), "commit": r.data.get("commit"),
+             **evidence_fields(r.data)}
             for r in reviews if r.ok
         ],
-        "review_rounds": round_span(root, nid),
+        "review_rounds": round_span(root, nid, pinned_config(root)[0]),
         "review_runs": run_states(root, nid, None),
         "policy": "not evaluated: no claim names the commit under review",
         "policy_met": False,
@@ -455,41 +373,106 @@ def _unclaimed(root: Path, nid: str) -> dict[str, Any]:
     }
 
 
-def _status_or_error(root: Path, nid: str, ref: str | None = None) -> dict[str, Any]:
+def _status_or_error(root: Path, nid: str, ref: str | None) -> tuple[dict, ReviewState | None]:
     try:
-        return node_status(root, nid, ref)
+        review = review_state(root, nid, ref)
+        return _node_status(root, nid, review), review
     except ReviewTargetError as e:
         msg = str(e)
         if msg.startswith("no registry claim"):
-            return _unclaimed(root, nid)
-        return {"node_id": nid, "state": "error", "error": msg}
+            return _unclaimed(root, nid), None
+        return {"node_id": nid, "state": "error", "error": msg}, None
+
+
+def open_outcome_groups(root, selected, disposition=APPROVE, *, grind_scope=False):
+    """Read scoped active claims without creating handoff directories or fetching refs."""
+    from specy_road.review_target import full_sha
+    from specy_road.review_policy_pin import policy_source
+
+    ref, _ = policy_source(root)
+    oid = full_sha(root, ref) if ref else None
+    if not oid:
+        return [], [], []
+    from specy_road.operator_prompt import selected_offers
+    ids, groups, errors, pins = selected_offers(root, selected, disposition, ref, oid, grind_scope=grind_scope)
+    if pins:
+        from specy_road.operator_prompt import policy_status
+        try:
+            groups.extend(policy_status(root, pins))
+        except (ValueError, ReviewTargetError) as exc:
+            errors.append(str(exc))
+    from specy_road.operator_prompt import criterion_status
+    from specy_road.review_defer_cli import deferral_status
+    try:
+        groups.extend(criterion_status(root, selected, ref, oid))
+        groups.extend(deferral_status(root, sorted(set(ids) if selected is None else selected), ref, oid))
+    except (ValueError, ReviewTargetError) as exc:
+        errors.append(str(exc))
+    return ids, groups, errors
+
+
+def _status_history(root, row, review, errors):
+    """Attribute the current gate and report receipts independently of local review records."""
+    from specy_road.operator_prompt import implementation_receipts
+    from specy_road.review_policy_pin import policy_source
+    from specy_road.review_target import AGENT_GATE_AUTHORITY, full_sha
+
+    ref, _ = policy_source(root)
+    if ref and (tip := full_sha(root, ref)):
+        try:
+            history = implementation_receipts(root, tip, row["node_id"])
+            if not history and review and review.gate.passed and review.gate.approvals and not review.gate.accepted:
+                row["gate_authority"] = AGENT_GATE_AUTHORITY
+            return history
+        except ValueError as exc:
+            errors.append(str(exc))
+    return []
 
 
 def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
     """The hand-off report; with ``records`` and one node, ``review list``'s lines and payload
     too."""
     root = resolve_repo_root(ns)
-    if ns.ref and not ns.node_id:
-        return _fail("--ref names one node's branch or commit; give the node id too", 2)
-    node_ids = [ns.node_id] if ns.node_id else node_ids_with_reviews(root)
-    out = [_status_or_error(root, nid, ns.ref) for nid in node_ids]
+    selected = ns.node_id if records else ([ns.node_id] if ns.node_id else [])
+    if ns.ref and len(selected) != 1:
+        return _fail("--ref names one node's branch or commit; give one node id", 2)
+    claims, groups, errors = open_outcome_groups(root, selected or None, ns.decision) if records and not ns.ref else ([], [], [])
+    node_ids = selected or sorted(set(node_ids_with_reviews(root)).union(claims))
+    single = selected[0] if len(selected) == 1 else None
+    reports = [_status_or_error(root, nid, ns.ref) for nid in node_ids]
+    out = [row for row, _ in reports]
+    review = reports[0][1] if single else None
     sessions = list_sessions(root)
     workers = list_records(root, active_only=True)
+    history = [receipt for row, state in reports for receipt in _status_history(root, row, state, errors)]
     if ns.json:
         payload = {"sessions": [s.to_dict() for s in sessions], "workers": [w.to_dict() for w in workers],
                    "nodes": out, "orphaned_claims": orphaned_claims(root)}
-        if records and ns.node_id:
-            payload["records"] = review_list_payload(root, ns.node_id, ns.ref)
+        if records:
+            payload.update(groups=groups, offer_errors=errors)
+        if single:
+            payload["implementation_decisions"] = history
+        if records and single:
+            from specy_road.operator_prompt import quoted_receipts
+            try:
+                payload["quoted_decisions"] = quoted_receipts(root, single)
+            except ValueError as exc:
+                errors.append(str(exc))
+            payload["records"] = review_list_payload(root, single, ns.ref, state=review)
         print(json.dumps(payload, indent=2))
     else:
         lines = _handoff_lines(root, out, sessions, workers)
-        if records and ns.node_id:
+        if records and single and out[0]["state"] != "error":
             seen = {line.strip() for line in lines}
-            lines += [line for line in _review_list_lines(root, ns.node_id, ns.ref) if line.strip() not in seen]
-        print("\n".join(lines))
+            lines += [line for line in _review_list_lines(root, single, review) if line.strip() not in seen]
+        lines.extend(f"{receipt['offer']['material']['node']}: {receipt['authority']} @ {receipt['publication']}; "
+                     f"{receipt.get('stamp_status') or receipt.get('closure_status')}" for receipt in history)
+        for group in groups:
+            lines.extend(group["lines"])
+        print("\n".join([*lines, *errors]))
     # A sweep only reports. For one named node a polling script reads the exit:
     # 0 gate met (or Complete), 1 not met, 2 undeterminable; `state` says which.
-    return _EXIT.get(out[0]["state"], 1) if ns.node_id else 0
+    return _EXIT.get(out[0]["state"], 1) if single else 0
 
 
 def _handoff_lines(root: Path, out: list[dict[str, Any]], sessions: list[Any], workers: list[Any]) -> list[str]:
@@ -565,30 +548,28 @@ def cmd_review_record_locked(ns: argparse.Namespace) -> int:
         return _fail(str(e))
 
 
-def _print_review_list_text(root: Path, node_id: str, t: ReviewTarget | None) -> int:
+def _print_review_list_text(root: Path, node_id: str, t: ReviewTarget | None, gate: GateResult | None) -> int:
     reviews = list_reviews(root, node_id)
     if not reviews:
         print(f"No review records for {node_id}.")
     for r in reviews:
         d = r.data
-        stale = t is not None and r.ok and not same_commit(root, d.get("commit"), t.commit)
-        print(f"{r.path.name}: {d.get('verdict')} by {d.get('model')} ({d.get('family')}) "
+        reason = gate and gate.stale_reason(r.path)
+        print(f"{r.path.name}: {r.verdict} by {d.get('model')} ({d.get('family')}) "
               f"at {str(d.get('commit') or '?')[:12]}{' [signed]' if d.get('signature') else ''}"
-              + ("" if r.ok else f" — invalid: {'; '.join(r.errors)}") + (" — stale: not the commit under review" if stale else ""))
+              + ("" if r.ok else f" — invalid: {'; '.join(r.errors)}") + (f" — stale: {reason}" if reason else ""))
     if t:
         print_refused_list(root, node_id, t.commit)
     for line in unreadable_rejected_lines(reviews_dir(root, node_id)):
         print(line)
     print("\n".join(run_lines(run_states(root, node_id, t.commit if t else None))) or "No delegated review runs.")
-    print(round_span(root, node_id)["line"])
+    print(round_span(root, node_id, pinned_config(root)[0])["line"])
     loop = loop_state(root, node_id)
     _print_rcas(loop)
-    gate = None
     if t is None:
         print("gate: not evaluated — no registry claim names the commit under review; "
               "pass --ref <branch or commit>")
     else:
-        gate = evaluate_gate(root, t.node, t.commit, branch=(t.entry or {}).get("branch"))
         print(f"gate at {t.ref} @ {(gate.commit or '?')[:12]}: {gate.summary()}")
         for p in gate.problems():
             print(f"  - {p}")
@@ -610,16 +591,13 @@ def _review_target(root: Path, node_id: str, ref: str | None) -> ReviewTarget | 
         return None
 
 
-def _review_list_lines(root: Path, node_id: str, ref: str | None) -> list[str]:
+def _review_list_lines(root: Path, node_id: str, state: ReviewState | None) -> list[str]:
     """What ``review list`` printed for ``node_id``; none when the target does not resolve (it
     exited 1)."""
-    try:
-        t = _review_target(root, node_id, ref)
-    except ReviewTargetError:
-        return []
+    t = state.target if state else None
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        _print_review_list_text(root, node_id, t)
+        _print_review_list_text(root, node_id, t, state.gate if state else None)
     return buf.getvalue().splitlines()
 
 
@@ -638,161 +616,62 @@ def cmd_review_list(ns: argparse.Namespace) -> int:
         t = _review_target(root, ns.node_id, ns.ref)
     except ReviewTargetError as e:
         return _fail(str(e))
-    return _print_review_list_text(root, ns.node_id, t)
-
-
-def _user(root: Path) -> str:
-    name, email = (git_text(["config", f"user.{k}"], root) for k in ("name", "email"))
-    return f"{name} <{email}>" if name and email else name or email or getpass.getuser()
-
-
-def _open_policy_changes(root: Path) -> list[dict[str, Any]]:
-    """Open claims whose pinned review policy differs from the integration branch, in registry
-    order."""
-    nodes = load_roadmap(root)["nodes"]
-    changes = []
-    for entry in read_registry(registry_path(root)).get("entries") or []:
-        if not isinstance(entry, dict) or not entry.get("node_id"):
-            continue
-        target = resolve_target(root, str(entry["node_id"]), None, nodes=nodes)
-        state = _pin_state(root, target.node, target.commit or "HEAD")
-        if state is None:
-            continue
-        ref, pinned, at, current, lines = state
-        changes.append({"node_id": str(entry["node_id"]), "ref": ref, "pinned": pinned, "at": at,
-                        "current": current, "lines": tuple(lines)})
-    return changes
-
-
-def _change_groups(changes: list[dict[str, Any]]) -> list[tuple[tuple[str, ...], list[dict[str, Any]]]]:
-    """Each distinct set of change lines once, with the leaves it affects, earliest leaf id
-    first."""
-    grouped: dict[tuple[str, ...], list[dict[str, Any]]] = {}
-    for change in changes:
-        grouped.setdefault(change["lines"], []).append(change)
-    return sorted(grouped.items(), key=lambda item: min(row["node_id"] for row in item[1]))
-
-
-def _write_acceptances(root: Path, rows: list[dict[str, Any]]) -> int:
-    """One ``POLICY-ACCEPTED.yaml`` per leaf, under that leaf's review lock.
-
-    Nothing is written when a lock is held, or when any acceptance path is a symlink.
-    """
-    ordered = sorted(rows, key=lambda row: row["node_id"])
-    user = _user(root)
-    at = utc_now_iso()
-    with contextlib.ExitStack() as stack:
-        for row in ordered:
-            try:
-                stack.enter_context(review_lock.review_run_lock(
-                    reviews_dir(root, row["node_id"]), wait=review_lock.FILING_WAIT))
-            except review_lock.ReviewRunBusy:
-                print(f"error: {review_lock.filing_busy(row['node_id'])}", file=sys.stderr)
-                return 1
-            except safe_write.SafeWriteError as e:
-                print(f"error: {e}", file=sys.stderr)
-                return 1
-        prepared: list[tuple[Path, str]] = []
-        for row in ordered:
-            path = acceptance_path(root, row["node_id"])
-            record = {"node_id": row["node_id"], "pinned_sha256": row["pinned"], "accepted_sha256": row["current"],
-                      "user": user, "at": at}
-            try:
-                safe_write.check(project_of(path), path)
-            except safe_write.SafeWriteError as e:
-                print(f"error: {e}", file=sys.stderr)
-                return 1
-            prepared.append((path, yaml.safe_dump(record, sort_keys=False)))
-        for path, body in prepared:
-            try:
-                safe_write.write(project_of(path), path, body)
-            except safe_write.SafeWriteError as e:
-                print(f"error: {e}", file=sys.stderr)
-                return 1
-            print(f"wrote {path}")
-    return 0
-
-
-def _accept_one(root: Path, node_id: str, ref: str | None) -> int:
-    target = resolve_target(root, node_id, ref, nodes=load_roadmap(root)["nodes"])
-    state = _pin_state(root, target.node, target.commit or "HEAD")
-    if state is None:
-        print(f"{node_id}: the review policy is unchanged since the claim (or not pinned); nothing to accept")
-        return 0
-    where, pinned, at, current, lines = state
-    print(f"review policy changed on {where} since {node_id} was claimed ({at[:12]}):")
-    print(_asked_because())
-    for line in lines:
-        print(f"  - {line}")
-    if input(f"Type {node_id} to accept this policy for {node_id}: ").strip() != node_id:
-        print("not accepted; nothing was written", file=sys.stderr)
-        return 1
-    return _write_acceptances(root, [{"node_id": node_id, "pinned": pinned, "current": current}])
-
-
-def _print_groups(changes: list[dict[str, Any]]) -> None:
-    print(f"Open claims whose pinned review policy differs from {changes[0]['ref']}:")
-    print(_asked_because())
-    for lines, leaves in _change_groups(changes):
-        ordered = sorted(leaves, key=lambda row: row["node_id"])
-        print(", ".join(row["node_id"] for row in ordered) + ":")
-        for row in ordered:
-            print(f"  {row['node_id']}: pinned {row['pinned']} accepted {row['current']}")
-        for line in lines:
-            print(f"  - {line}")
-
-
-def _accept_all(root: Path) -> int:
-    """``--all-open``: one confirmation, then one acceptance file per leaf that differs."""
-    changes = _open_policy_changes(root)
-    if not changes:
-        print("no open claim has a review policy that differs from its pin; nothing to accept")
-        return 0
-    _print_groups(changes)
-    token = " ".join(sorted(row["node_id"] for row in changes))
-    if input(f"Type {token} to accept this policy for {token}: ").strip() != token:
-        print("not accepted; nothing was written", file=sys.stderr)
-        return 1
-    return _write_acceptances(root, changes)
+    gate = evaluate_gate(root, t.node, t.commit, branch=(t.entry or {}).get("branch")) if t else None
+    return _print_review_list_text(root, ns.node_id, t, gate)
 
 
 def _usage_error(ns: argparse.Namespace) -> str | None:
     if bool(ns.node_id) == bool(ns.all_open):
-        return "pass one node id or --all-open, not both and not neither"
-    if ns.all_open and ns.ref:
+        return "pass node ids or --all-open, not both and not neither"
+    if ns.ref and (ns.all_open or len(ns.node_id) != 1):
         return "--ref is for one node; --all-open uses each claim's registered branch"
     return None
 
 
 def cmd_accept_policy(ns: argparse.Namespace) -> int:
-    """``review accept-policy``: a human, in a terminal, accepts the policy change since the claim.
+    """Publish a directly confirmed or transcribed policy decision for the displayed claims.
 
-    One node id is that leaf. ``--all-open`` is every open claim whose pin differs: one
-    confirmation, then one acceptance file per leaf.
+    One node id is that leaf. ``--all-open`` confirms readable claims whose pins differ and names
+    each claim whose registered branch has neither ref (not confirmed, no file). Skips and nothing
+    to accept exit 1; matching or absent pins and no skip print that there is nothing to accept.
     """
-    if not sys.stdin.isatty():
-        print("error: a human accepts a review policy change in a terminal; nothing was written", file=sys.stderr)
-        return 1
-    if reason := _usage_error(ns):
-        print(f"error: {reason}; nothing was written", file=sys.stderr)
-        return 1
     root = resolve_repo_root(ns)
+    reason = _policy_confirmation_problem(root, ns) or _usage_error(ns)
+    if reason:
+        return _fail(f"{reason}; nothing was written")
     try:
-        if ns.all_open:
-            return _accept_all(root)
-        return _accept_one(root, ns.node_id, ns.ref)
+        from specy_road.operator_prompt import accept_policy
+
+        return accept_policy(root, ns.node_id, ns.ref, ns.expect, ns.quote, ns.session)
     except (ReviewTargetError, PolicyUnreadable) as e:
         print(f"error: {e}; nothing was written", file=sys.stderr)
         return 1
+    except (ValueError, ReviewRunBusy, safe_write.SafeWriteError) as e:
+        return _fail(f"{e}; nothing was written")
 
 
-def add_accept_policy_parser(rsub: Any) -> None:
-    sp = rsub.add_parser("accept-policy", help="Human-only: accept a review policy change made on the integration "
-                                               "branch since the leaf was claimed")
-    sp.add_argument("node_id", nargs="?", help="One leaf; omit it with --all-open")
+def _policy_confirmation_problem(root, ns):
+    """Validate the channel before fetching or taking a lock."""
+    if ns.quote is not None:
+        return role_refusal()
+    if ns.session is not None:
+        return "--session requires --quote"
+    agent = review_caller.direct_person_refusal(root)
+    if not sys.stdin.isatty():
+        return "a human accepts a review policy change in a terminal"
+    return f"a human accepts a review policy change: {agent}" if agent else None
+
+
+def add_accept_policy_parser(rsub: Any, *, hidden: bool = False) -> None:
+    about = "Accept the displayed policy directly or record a quoted decision"
+    sp = rsub.add_parser("accept-policy", **({} if hidden else {"help": about}))
+    sp.add_argument("node_id", nargs="*", help="Selected leaves; omit with --all-open")
+    sp.add_argument("--expect", help="Require this full displayed request digest")
+    sp.add_argument("--quote", help="Record the operator’s exact words after the offer")
+    sp.add_argument("--session", help="Locator for the quoted reply")
     sp.add_argument("--all-open", action="store_true",
                     help="Every open claim whose pinned policy differs: print each distinct change once, "
-                         "ask once, write one POLICY-ACCEPTED.yaml per leaf")
+                         "confirm once and publish the selected entries in one commit")
     add_ref_arg(sp)
     add_repo_root_arg(sp)
     sp.set_defaults(func=cmd_accept_policy)
@@ -801,15 +680,19 @@ def add_accept_policy_parser(rsub: Any) -> None:
 def _form_problem(ns: argparse.Namespace) -> str | None:
     """Why the flags are neither the operator form (``--quote``) nor the coordinator form
     (``--rule``)."""
+    if ns.rule is not None and not ns.rule.strip():
+        return "--rule needs a standing-rule ID"
     if ns.rule is None:
         if ns.rca or ns.alignment or ns.limit:
             return "--rca, --alignment and --limit belong to the coordinator form (--rule)"
-        if not (ns.quote or "").strip():
+        if ns.quote is not None and not ns.quote.strip():
             return "--quote is empty: give the operator's words as they said them, or the coordinator form --rule"
     elif ns.quote is not None:
         return "--quote and --rule are two forms; give one"
     elif ns.decision != ACCEPT_WITH_LIMITS:
         return f"the coordinator form (--rule) records only --decision {ACCEPT_WITH_LIMITS}"
+    if ns.rule is None and ns.quote is None:
+        return "--session belongs to a quoted or standing-rule decision" if ns.session is not None else None
     if not (ns.session or "").strip():
         return "--session is empty: name the session the operator decided in"
     return None
@@ -817,13 +700,41 @@ def _form_problem(ns: argparse.Namespace) -> str | None:
 
 def cmd_operator_decision(ns: argparse.Namespace) -> int:
     if why := role_refusal():   # before anything is read or written
-        return _fail(why)
+        return _fail(f"{why}; a coordinator can record the displayed offer with "
+                     "approve-implementation ID --expect HASH --quote WORDS --session LOCATOR")
     root = resolve_repo_root(ns)
     if why := _form_problem(ns):
         return _fail(why)
+    if len(set(ns.node_ids)) != len(ns.node_ids):
+        return _fail("give each leaf only once", 2)
+    if ns.quote is not None and not ns.expect:
+        remedy = ["specy-road", "review", "status", *ns.node_ids]
+        if ns.decision == ACCEPT_WITH_LIMITS:
+            remedy.extend(["--decision", ns.decision])
+        remedy.extend(["--repo-root", str(root.resolve())])
+        return _fail("a quoted decision requires --expect; inspect the offer: " + shlex.join(remedy))
+    if not ns.rule:
+        try:
+            if ns.cmd == "approve-implementation":
+                from specy_road.operator_prompt import approve_selection
+
+                from specy_road.bundled_scripts.mark_implementation_reviewed import stamp_published_group
+
+                return approve_selection(root, ns, _operator_group, stamp_published_group)
+            return _operator_group(root, ns)
+        except (ValueError, ReviewTargetError, review_lock.ReviewRunBusy, safe_write.SafeWriteError) as exc:
+            return _fail(str(exc))
+    if len(ns.node_ids) != 1 or ns.expect:
+        return _fail("--rule requires one leaf and does not take --expect", 2)
+    ns.node_id = ns.node_ids[0]
+    return _standing_rule_decision(root, ns)
+
+
+def _standing_rule_decision(root, ns):
+    ns.source_ref, why = integration_preflight(root)
+    if why:
+        return _fail(why)
     who = recorder(root)
-    if not who:
-        return _fail("set git user.name and user.email: the decision entry names who recorded it")
     nodes = load_roadmap(root)["nodes"]
     if any(n.get("parent_id") == ns.node_id for n in nodes):
         return _fail(f"{ns.node_id} has children: an operator decision is for one leaf and one commit")
@@ -834,47 +745,135 @@ def cmd_operator_decision(ns: argparse.Namespace) -> int:
     gate = evaluate_gate(root, t.node, t.commit, branch=(t.entry or {}).get("branch"))
     sha = gate.commit
     blocks = blocks_to_settle(root, gate, sha)
-    cited: list[dict[str, str]] = []
-    if ns.rule:
-        why, cited = _coordinator_problem(root, ns, gate, t.node, blocks)
-        if why:
-            return _fail(why)
-    try:
-        entry, settles = append_decision(root, ns, gate, blocks, who, cited)
-    except ValueError as e:   # a copied schema from before decided_by
-        return _fail(f"{e}; nothing was written. Run `specy-road upgrade --only schemas` and try again")
-    marker = write_operator_marker(root, entry, sha, ns.session)
-    print(f"[ok] decision {entry['id']} closed (decided_by: {entry['decided_by']}) for {ns.node_id} at {sha[:12]}: "
-          f"{'; '.join(settles) or 'nothing to settle'}; wrote {marker}")
-    print(f"  Commit {DECISIONS_REL.as_posix()} on the integration branch, then `specy-road review status "
-          f"{ns.node_id}`. A later commit on the leaf beyond its sheet or review bookkeeping ends the decision.")
+    why, cited = _coordinator_problem(root, ns, gate, t.node, blocks)
+    if why:
+        return _fail(why)
+    landed, settles = publish_settlement(root, ns, gate, t.node, (t.entry or {}).get("branch"), who, cited)
+    if landed.error:
+        return _fail(landed.error)
+    print(f"[ok] decision {landed.entry['id']} published on {landed.where} at {landed.commit}: "
+          f"{'; '.join(settles) or 'nothing to settle'}")
+    return 0
+
+
+def _check_local_selection(root, members):
+    nodes = load_roadmap(root)["nodes"]
+    for approval, _, _ in members:
+        nid = approval["request"]["items"][0]["material"]["node"]
+        if any(node.get("parent_id") == nid for node in nodes):
+            raise ValueError(f"{nid} has children: an operator decision requires a leaf")
+        local = resolve_target(root, nid, nodes=nodes)
+        if (local.entry or {}).get("branch") != approval["claim_branch"]:
+            raise ValueError(f"{nid}: local claim differs from integration")
+
+
+def _confirm_group(root, ns, members, group, ref, who, *, grouped):
+    from specy_road.operator_prompt import confirm_implementation, confirmation_accounts
+    from specy_road.clock import utc_now_iso
+
+    if ns.quote is None:
+        ns.accounts = confirmation_accounts(root, members)
+        ns.quote = confirm_implementation(group, ref, who, end_on_eof=grouped)
+        if ns.quote is None:
+            print(f"{', '.join(ns.node_ids)}: cancelled")
+            return False
+        ns.session = f"{ns.cmd} {utc_now_iso()}"
+    elif ns.cmd == "approve-implementation":
+        from specy_road.operator_prompt import validate_implementation_quote
+        validate_implementation_quote(group, ns.quote)
+    return True
+
+
+def _operator_group(root, ns, prepared=None):
+    from specy_road.review_target import full_sha
+    from specy_road.operator_prompt import publish_implementation_group
+
+    direct = ns.quote is None
+    if direct and (not sys.stdin.isatty() or review_caller.direct_person_refusal(root)):
+        return _fail("direct confirmation requires a person's own interactive terminal; a coordinator can record "
+                     "approve-implementation ID --expect HASH --quote WORDS --session LOCATOR")
+    ref, why = integration_preflight(root)
+    if why:
+        return _fail(why)
+    oid = full_sha(root, ref)
+    who = recorder(root)
+    members = prepared or [leaf_member(root, nid, ref, oid, ns.decision, ns.expect) for nid in ns.node_ids]
+    if prepared is None:
+        _check_local_selection(root, members)
+    group = outcome_group(root, members, ns.decision)
+    if ns.expect is not None and ns.expect != group["request_digest"]:
+        print(*group["lines"], sep="\n")
+        return _fail("the request digest differs; inspect the current decision offer")
+    if prior := outcome_receipt(root, oid, group):
+        return _report_group(root, prior, group, ns.cmd)
+    if not _confirm_group(root, ns, members, group, ref, who, grouped=prepared is not None):
+        return 0
+    with contextlib.ExitStack() as locks:
+        for nid in sorted(ns.node_ids):
+            locks.enter_context(review_lock.review_run_lock(reviews_dir(root, nid), wait=review_lock.FILING_WAIT))
+        result = publish_implementation_group(root, ns, ref, group["request_digest"],
+                                    "terminal" if direct else "coordinator-transcription", who)
+    if result.error:
+        return _fail(result.error)
+    return _report_group(root, result, group, ns.cmd)
+
+
+def _report_group(root, result, group, command):
+    from specy_road.review_target import receipt_authority
+
+    ids = ", ".join(i["material"]["node"] for i in group["request"]["items"])
+    print(f"[ok] decision {result.entry['id']} published on {result.where} at {result.commit} | "
+          f"{ids} | request {group['request_digest']}")
+    if result.entry["approval"]["action"] == "milestone-outcome":
+        from specy_road.orchestration import committed_decisions
+        for entry in committed_decisions(root, result.commit)["entries"]:
+            if entry.get("approval", {}).get("request_digest") == group["request_digest"]:
+                print(f"{entry['node']}: {receipt_authority(entry)}; authored Complete")
+        return 0
+    if command == "approve-implementation":
+        from specy_road.bundled_scripts.mark_implementation_reviewed import stamp_published_group
+
+        stamp_published_group(root, result.commit, [i["material"]["node"] for i in group["request"]["items"]])
+        return 0
+    print(shlex.join(["specy-road", "finish-this-task", "--delegated-mark-for-closure", "--recorded-batch",
+                      result.commit, "--repo-root", str(root.resolve())]))
     return 0
 
 
 def add_operator_decision_parser(rsub: Any) -> None:
-    sp = rsub.add_parser("operator-decision", help="Coordinator: record the operator's review decision for the "
-                                                   "commit under review, or accept with limits under a standing rule")
-    sp.add_argument("node_id")
+    sp = rsub.add_parser("operator-decision")
+    sp.add_argument("node_ids", nargs="+", metavar="NODE_ID")
+    sp.add_argument("--expect", metavar="HASH", help="Bind the displayed group; required with --quote")
     sp.add_argument("--decision", required=True, choices=[APPROVE, ACCEPT_WITH_LIMITS])
-    sp.add_argument("--quote", help="The operator's words, as they said them (operator form)")
-    sp.add_argument("--session", required=True, help="The session the operator decided in; kept in the marker")
+    sp.add_argument("--quote", help="Exact words following the offer, published as recorder-attested")
+    sp.add_argument("--session", help="Session locator; required with --quote or --rule")
     sp.add_argument("--rule", metavar="ID", help="Coordinator form: an open standing-rule entry in "
                                                  "roadmap/decisions.yaml; only --decision accept-with-limits")
+    add_rule_evidence(sp)
+    add_repo_root_arg(sp)
+    sp.set_defaults(func=cmd_operator_decision)
+
+
+def add_rule_evidence(sp: argparse.ArgumentParser) -> None:
+    """Add the citations and limits required to apply a standing rule."""
     sp.add_argument("--rca", action="append", default=[], metavar="MODEL=PATH",
                     help="Coordinator form: a root-cause analysis; give two, of two roster families")
     sp.add_argument("--alignment", action="append", default=[], metavar="MODEL=PATH",
                     help="Coordinator form: an alignment review; give two, of two roster families")
     sp.add_argument("--limit", action="append", default=[], metavar="TEXT",
                     help="Coordinator form: an accepted limit; each counted finding is named in exactly one")
-    add_repo_root_arg(sp)
-    sp.set_defaults(func=cmd_operator_decision)
 
 
 def _add_status_parser(subparsers: Any, about: str, func: Any) -> None:
     """``review status`` and its deprecated alias ``handoff status``: one node or every node,
     ``--json``, ``--ref``."""
     st = subparsers.add_parser("status", help=about)
-    st.add_argument("node_id", nargs="?", help="One node (default: every node under work/reviews/)")
+    if func is cmd_review_status:
+        st.add_argument("node_id", nargs="*", metavar="NODE_ID", help="Selected nodes (default: all open claims and handoffs)")
+        st.add_argument("--decision", choices=[APPROVE, ACCEPT_WITH_LIMITS], default=APPROVE,
+                        help="Disposition for the displayed offer; approve-implementation --with-limits records one quoted limited leaf")
+    else:
+        st.add_argument("node_id", nargs="?", help="One node (default: every node under work/reviews/)")
     add_json_arg(st, help="Machine-readable output for polling")
     add_ref_arg(st)
     add_repo_root_arg(st)
@@ -901,7 +900,7 @@ def cmd_review_packet(ns: argparse.Namespace) -> int:
     return 0
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(*, legacy: bool = True) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="specy-road")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -910,25 +909,22 @@ def build_parser() -> argparse.ArgumentParser:
     _add_status_parser(hsub, f"Deprecated: use review status (removed in {ALIASES_REMOVED_IN}). Report "
                              "hand-offs, reviews, and whether review policy is met", cmd_handoff_status)
 
-    review = sub.add_parser("review", help="Review records")
+    review = sub.add_parser("review", help="Manage agent review records and publish operator decisions")
     rsub = review.add_subparsers(dest="review_cmd", required=True)
     _add_status_parser(rsub, "Report hand-offs, review records (verdict, commit, family), and whether review "
-                             "policy is met; reads only", cmd_review_status)
+                             "policy is met; display grouped operator commands without writing", cmd_review_status)
     _add_packet_parser(rsub)
     rec = rsub.add_parser("record", help="Validate a reviewer's notes and file them as a review record")
     rec.add_argument("node_id")
     add_model_arg(rec, help="Reviewer model id from the roster (not human)", required=True)
-    rec.add_argument("--verdict", required=True, choices=["approve", "block"])
+    rec.add_argument("--verdict", required=True, choices=["pass", "block", "approve"], metavar="{pass,block}")
     rec.add_argument("--file", required=True, help="Markdown with review-record front matter")
     add_ref_arg(rec)
     rec.add_argument("--sign-key", metavar="PATH", help="Sign the record with this OpenSSH private key (ssh-keygen -Y sign)")
     rec.add_argument("--launch-mode", choices=REVIEW_LAUNCH_MODES, help="How your harness was started; stored on the record")
-    rec.add_argument("--human-filed", metavar="WHO_AND_WHY",
-                     help="Required when no harness or worker is identified (a human filing by hand): one non-blank line saying "
-                          "who files this and why; stored as human_filed, which counts only signed or under "
-                          "policy.count_human_filed_reviews")
+    review_caller.add_filed_by_hand_args(rec)
     add_repo_root_arg(rec)
-    rec.set_defaults(func=cmd_review_record_locked)
+    rec.set_defaults(func=cmd_review_record_locked, warn_deprecated=warn_deprecated)
     for name, about, fn in (("list", f"Deprecated: use review status (removed in {ALIASES_REMOVED_IN}). Print a "
                                      "node's filed review records and the gate evaluation; writes nothing",
                              cmd_review_list),
@@ -943,15 +939,58 @@ def build_parser() -> argparse.ArgumentParser:
         add_repo_root_arg(sp)
         sp.set_defaults(func=fn)
     add_delegate_parser(rsub)
-    add_defer_parser(rsub)
-    add_accept_policy_parser(rsub)
-    add_operator_decision_parser(rsub)
+    rsub.metavar = "{" + ",".join(rsub.choices) + "}"
+    if legacy:
+        add_defer_parser(rsub)
+        add_accept_policy_parser(rsub, hidden=True)
+        add_operator_decision_parser(rsub)
     add_ready_parser(sub)
     return p
 
 
 def main(argv: list[str] | None = None) -> None:
     """Run a review command. A command error is printed once and becomes its exit code."""
-    run_cli(build_parser, argv)
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) >= 2 and args[0] == "review" and args[1] in ("accept-policy", "defer", "operator-decision"):
+        parser = build_parser()
+        try:
+            ns = parser.parse_args(args)
+        except SystemExit:
+            _legacy_notice(args[1], None)
+            raise
+        _legacy_notice(args[1], ns)
+        run_handler(ns)
+    else:
+        run_cli(lambda: build_parser(legacy=False), args)
+
+
+def _legacy_notice(name: str, ns: argparse.Namespace | None) -> None:
+    """Distinguish ordinary, limited and rule decisions without printing a quote or locator."""
+    old = f"review {name}"
+    if name != "operator-decision":
+        successor = "accept-policy" if name == "accept-policy" else "accept-deferral"
+        warn_renamed(old, f"decisions {successor}")
+        return
+    if ns is None:
+        warn_renamed(old, "approve-implementation")
+        return
+    ids = [nid if nid.isprintable() else "NODE_ID" for nid in ns.node_ids]
+    old += f" --decision {ns.decision}"
+    if ns.rule is not None:
+        warn_renamed(old + " --rule", shlex.join(["decisions", "apply-rule", *ids, "--rule", "RULE", "--session", "LOCATOR"]))
+        return
+    if ns.quote is not None:
+        old += " --quote"
+    if ns.decision == ACCEPT_WITH_LIMITS and (ns.quote is None or len(ns.node_ids) != 1):
+        remedy = shlex.join(["review", "status", ids[0], "--decision", ACCEPT_WITH_LIMITS])
+        warn_renamed(old, remedy, detail="The canonical form requires one quoted leaf and its own digest.")
+        return
+    successor = shlex.join(["approve-implementation", *ids])
+    if ns.decision == ACCEPT_WITH_LIMITS:
+        successor += " --with-limits"
+    if ns.quote is not None:
+        successor += " --expect HASH --quote WORDS --session LOCATOR"
+    warn_renamed(old, successor)
+
 if __name__ == "__main__":
     main()

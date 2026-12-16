@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
 from specy_road.orchestration.orchestrate_plan import guidance_problem, is_available
+from specy_road.orchestration_config import is_rostered_reviewer
 from specy_road.review_defer_rules import rca_deferral
 from specy_road.review_files import HUMAN, PACKET_NAME, ReviewFile, latest_ready, reviews_dir
 
@@ -40,7 +41,7 @@ class Facts:
     blocked: bool                 # a counted review blocks at the commit under review
     rca: str                      # NO_RCA | NON_DEFER | DEFER_UNAPPLIED | DEFER_APPLIED
     record: ReviewFile | None     # the covering RCA record
-    refused: str | None           # why `review defer` would refuse the covering record (DEFER_UNAPPLIED)
+    refused: str | None           # why `decisions accept-deferral` would refuse the covering record (DEFER_UNAPPLIED)
     analyst: str | None           # an available rostered reviewer that neither implemented nor reviewed it
     executor: str | None          # the latest READY's agent, when an available rostered executor
     reviewer: str | None          # an available reviewer that blocked the latest round
@@ -73,7 +74,7 @@ def _human(f: Facts, reason: str, effect: str) -> Step:
                      "--option", shlex.quote("decline|keep the current review loop"),
                      "--recommendation apply --recommendation-reason", shlex.quote("no agent command would succeed"),
                      "--default decline"])
-    return Step("blocked", cmd, f"blocked: {reason}")
+    return Step("blocked", cmd, f"blocked: {reason}; publish the open question on integration")
 
 
 def _rca_why(f: Facts) -> str:
@@ -103,10 +104,10 @@ STATES: list[State] = [
                               "that neither implemented nor reviewed the leaf can write one",
                            "make an independent reviewer available, or stop the loop by hand")),
     State("spent_defer_unapplied", lambda f: f.rca == DEFER_UNAPPLIED and f.refused is None,
-          lambda f: Step("command", f"specy-road review defer {f.node_id} --rca {shlex.quote(str(f.record.path))}",
+          lambda f: Step("command", f"specy-road decisions accept-deferral {f.node_id} --rca {shlex.quote(str(f.record.path))}",
                          _rca_why(f))),
     State("spent_defer_refused", lambda f: f.rca == DEFER_UNAPPLIED,
-          lambda f: _human(f, f"{_rca_why(f)}; `review defer` would refuse it: {' '.join(f.refused.split())}",
+          lambda f: _human(f, f"{_rca_why(f)}; `decisions accept-deferral` would refuse it: {' '.join(f.refused.split())}",
                            "decide what the leaf does with these findings")),
     State("spent_defer_applied", lambda f: f.rca == DEFER_APPLIED and f.executor is not None,
           lambda f: _executor(f, f"{f.record.path.name} is applied; {_SPENT}, so the blocks it did not defer are "
@@ -135,6 +136,7 @@ def _available(repo_root: Path, config: dict[str, Any], role: str, exclude: set[
     """Rostered ids with ``role`` that :func:`orchestrate_plan.is_available` allows and the guidance-bypass rule does
     not exclude (:func:`orchestrate_plan.guidance_problem`, M21.44): the rules prompt applies."""
     return [e["id"] for e in config.get("roster") or [] if role in (e.get("roles") or [])
+            and (role != "reviewer" or is_rostered_reviewer(config, e["id"]))
             and e.get("id") not in exclude and e.get("id") != HUMAN and is_available(e)
             and not guidance_problem(repo_root, config, e)]
 
@@ -153,7 +155,7 @@ def facts(repo_root: Path, config: dict[str, Any], loop: LoopState, node_id: str
         rca = NON_DEFER
     elif record is not None and (not_in_effect := rca_deferral(repo_root, node_id, record.path.name)) == []:
         rca = DEFER_APPLIED
-    elif record is not None:   # no marker, or one not in effect (its problems join the refusal)
+    elif record is not None:   # no qualifying decision published for this record
         why = [applicable_record(repo_root, node_id, str(record.path))[1], *(not_in_effect or [])]
         rca, refused = DEFER_UNAPPLIED, "; ".join(w for w in why if w) or None
     ready = latest_ready(repo_root, node_id) if budget is not None else None

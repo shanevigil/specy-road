@@ -29,7 +29,7 @@ unless `HEAD` is that leaf's branch.
 
 A conflict on any other path is not bookkeeping: the merge is aborted, the
 paths are named, the branch is left where it was and the command exits 1.
-Merge the integration branch by hand, resolve, have the result reviewed, then
+Merge the integration branch by hand, resolve, have an independent agent review the result, then
 push.
 
 ## Why a command, not a merge driver

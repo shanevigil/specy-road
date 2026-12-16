@@ -23,10 +23,10 @@ from specy_road import __version__
 from specy_road.agent_guide_block import render_guide_lines
 from specy_road.agents_md_block import LOCAL_MD, RULES_MD, TEAM_MD, agents_md_block_state, render_rules
 from specy_road.bundled_scripts.digest_cli import cmd_digest
-from specy_road.bundled_scripts.export_roadmap_md import export_markdown
-from specy_road.bundled_scripts.export_roadmap_md import main as export_main
+from specy_road.bundled_scripts.export_roadmap_md import export_markdown, main as export_main
 from specy_road.roadmap_load import load_roadmap
-from specy_road.bundled_scripts.upgrade import copy_missing_docs, run_upgrade
+from specy_road.bundled_scripts.upgrade import run_upgrade
+from specy_road.bundled_scripts.upgrade_templates import copy_missing_docs
 from specy_road.digest import render_digest
 from specy_road.init_project import run_init_project
 from specy_road.managed_block import HTML_COMMENT, render_block
@@ -146,8 +146,8 @@ def _state(path: Path) -> object:
 
 @pytest.mark.slow
 @pytest.mark.parametrize(("setup", "dry_run", "rendered", "said", "unsaid", "exit_code"), [
-    pytest.param(None, False, {DIGEST, INDEX}, [WROTE_DIGEST, WROTE_INDEX], [NEXT_DIGEST], 0,
-                 id="missing-digest-and-roadmap-md"),
+    pytest.param(None, False, {DIGEST, INDEX}, [WROTE_DIGEST, WROTE_INDEX, "Inspect `git diff` and `git status`"],
+                 [NEXT_DIGEST], 0, id="missing-digest-and-roadmap-md"),
     pytest.param(_finished_leaf, False, {DIGEST, INDEX}, [WROTE_DIGEST], [NEXT_DIGEST], 0,
                  id="drifted-after-finished-leaf"),
     pytest.param(_tracked_index, False, {DIGEST, INDEX}, [WROTE_DIGEST, WROTE_INDEX], [NEXT_DIGEST], 0,
@@ -401,8 +401,9 @@ def _work_rules(root: Path) -> list[str]:
 
 
 @pytest.mark.parametrize("sub", ["", "sr"], ids=["git-root", "nested"])
+@pytest.mark.parametrize("mode", ["commit", "local"])
 def test_upgrade_notices_tracked_files_under_work_besides_the_scaffold(
-    tmp_path: Path, capsys, sub: str,
+    tmp_path: Path, capsys, sub: str, mode: str,
 ) -> None:
     """M22.90: one notices line, the work path from the git root, for tracked files under work/ other
     than the scaffold. A top-level template the project added is counted; the bundled templates are
@@ -410,6 +411,16 @@ def test_upgrade_notices_tracked_files_under_work_besides_the_scaffold(
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     project = tmp_path / sub if sub else tmp_path
     assert run_init_project(project) == 0
+    if mode == "commit":
+        config = project / GIT_WORKFLOW
+        config.write_text(config.read_text().replace("implementation_summary: local",
+                                                      "implementation_summary: commit"))
+        assert run_upgrade(project) == 0
+        for rel in ("work/implementation-summary-M1.md", "work/done/implementation-summary-M1.md"):
+            path = project / rel
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("evidence")
+            git(project, "add", "--", rel)
     commit(tmp_path, "scaffold")
     capsys.readouterr()
     prefix = f"{sub}/" if sub else ""
@@ -436,6 +447,11 @@ def test_upgrade_notices_tracked_files_under_work_besides_the_scaffold(
     assert one in _notice_section(dry_out) and dry_out.count(one) == 1
 
     track(f"{prefix}work/brief-M1.md", "b\n")
+    if mode == "commit":
+        two = f"{prefix}work/: 2 tracked files; new files there will not show in git status"
+        assert run_upgrade(project, dry_run=True) == 0
+        assert two in _notice_section(capsys.readouterr().out)
+        return
     track(f"{prefix}work/nested/extra.template.md", "n\n")
     capsys.readouterr()
     three = f"{prefix}work/: 3 tracked files; new files there will not show in git status"
@@ -457,3 +473,22 @@ def test_upgrade_notices_tracked_files_under_work_besides_the_scaffold(
     capsys.readouterr()
     run_upgrade(project, dry_run=True)
     assert "will not show in git status" not in capsys.readouterr().out
+
+
+def test_upgrade_excludes_a_lone_ignored_active_summary_from_tracked_work(tmp_path, capsys):
+    git(tmp_path, "init", "-q")
+    assert run_init_project(tmp_path) == 0
+    config = tmp_path / GIT_WORKFLOW
+    config.write_text(config.read_text().replace("implementation_summary: local",
+                                                 "implementation_summary: commit"))
+    assert run_upgrade(tmp_path) == 0
+    active = "work/implementation-summary-M1.md"
+    (tmp_path / active).write_text("tracked evidence")
+    git(tmp_path, "add", "--", active)
+    with (tmp_path / ".gitignore").open("a") as rules:
+        rules.write(f"{active}\n")
+    commit(tmp_path, "scaffold and summary")
+    capsys.readouterr()
+    for dry in (True, False):
+        assert run_upgrade(tmp_path, dry_run=dry) == 0
+        assert "will not show in git status" not in capsys.readouterr().out

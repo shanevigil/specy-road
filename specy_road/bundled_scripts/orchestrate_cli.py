@@ -63,7 +63,7 @@ def render(plan: OrchestrationPlan, needs_approach: str | None = None) -> list[s
             coord = a.coordinator or ("this session" if a.coordinator_is_session else "-")
             lines.append(f"    coordinator: {coord}   executor: {a.executor or '-'}   "
                          f"reviewers: {', '.join(a.reviewers) or '-'}")
-            lines += [f"    strong review {s['item']}: one approval from {', '.join(s['require_one_of'])}; "
+            lines += [f"    strong review {s['item']}: one passing review from {', '.join(s['require_one_of'])}; "
                       f"can satisfy it: {', '.join(s['can_satisfy']) or 'none'}" for s in a.strong_review]
             lines += [f"    {n}" for n in a.notes]
             lines += [f"    ! {p}" for p in a.problems]

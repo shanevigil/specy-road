@@ -44,6 +44,7 @@ from specy_road.archive_index import (
     load_archive_index,
     write_archive_index,
 )
+from specy_road.fs_atomic import read_text_exact
 from specy_road.roadmap_json import render_canonical_json
 
 CAPSULE_VERSION = 1
@@ -114,7 +115,7 @@ def build_capsule(root: Path, record: dict[str, Any]) -> dict[str, Any] | None:
         origin = str(move.get("origin", "")).strip()
         if not origin or not stored.is_file():
             continue
-        sheets.append({"origin": origin, "body": stored.read_text(encoding="utf-8")})
+        sheets.append({"origin": origin, "body": read_text_exact(stored)})
 
     return {
         "capsule_version": CAPSULE_VERSION,
@@ -272,6 +273,6 @@ def _restore_planning(
         if not origin:
             continue
         dest = dest_dir / Path(origin).name
-        dest.write_text(str(sheet.get("body", "")), encoding="utf-8")
+        dest.write_text(str(sheet.get("body", "")), encoding="utf-8", newline="")
         moves.append({"origin": origin, "stored": _rel(root, dest)})
     return moves

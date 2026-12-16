@@ -13,7 +13,7 @@ output (``review delegate`` and ``prompt --channel cli`` pass the log after the 
   text message, text before the last top-level object is ignored. Only whitespace may follow.
   When other text follows, every top-level object that passes :func:`output_schema` and names
   a commit is collected. If any is a block, the last block is filed and its notes say text followed.
-  An approve is the answer only when it ends the message. Empty text, no object, or text after one
+  A passing review is the answer only when it ends the message. Empty text, no object, or text after one
   (a fence's closing line included) is a rerun request. So is an unfinished object, unless a block
   before it is kept, and so is excessive nesting.
   An object nested in another value is never the answer;
@@ -44,9 +44,9 @@ from specy_road.orchestration.workers.worker_adapter_parsers import loads_untrus
 
 #: Record fields ``review record`` writes itself; a reviewer's output never carries them.
 FILLED_BY_SPECY_ROAD = ("family", "independence", "notes_sha256", "signature", "launch_mode", "sibling_heads",
-                        "harness_model", "model_mismatch", "human_filed")
-NOTES_DESCRIPTION = ("Your review notes in Markdown: findings with evidence, the commands you re-ran and their "
-                     "results, and `## Excess` when it applies. specy-road writes them below the record's front matter.")
+                        "sibling_checkout", "harness_model", "model_mismatch", "human_filed", "filed_by_hand")
+NOTES_DESCRIPTION = ("Your review notes in Markdown: findings with evidence "
+                     "and `## Excess` when it applies. specy-road writes them below the record's front matter.")
 RERUN = "rerun requested: "
 
 
@@ -55,6 +55,7 @@ def output_schema() -> dict[str, Any]:
     """The review-record schema without the fields specy-road fills, plus the reviewer's ``notes``."""
     base = json.loads((specy_road_package_dir() / "schemas" / "review-record.schema.json").read_text(encoding="utf-8"))
     props = {k: v for k, v in base["properties"].items() if k not in FILLED_BY_SPECY_ROAD}
+    props["verdict"] = {"enum": ["pass", "block"]}
     props["notes"] = {"type": "string", "minLength": 1, "description": NOTES_DESCRIPTION}
     return {"$schema": base["$schema"], "title": "specy-road reviewer output",
             "description": "One reviewer's verdict as its final message; specy-road files it as REVIEW-<model>.md.",
@@ -258,14 +259,19 @@ def _cut_short(texts: list[str], start: int) -> bool:
 TRAILING_TEXT_NOTE = "Text followed this JSON object; this block was kept."
 
 
-def _verdict(body: dict[str, Any]) -> dict[str, Any] | Rerun:
+def _verdict(body: dict[str, Any], *,
+             validator: Draft202012Validator | None = None) -> dict[str, Any] | Rerun:
     """``body`` against :func:`output_schema`, null optional fields removed first.
 
+    ``validator`` is that check when the caller already built one for this scan.
     A lone surrogate still raises ``UnicodeEncodeError``. A filed answer cannot
     carry one, and :func:`final_answer` turns that into the unreadable rerun."""
     data = drop_nulls(body)
+    check = validator if validator is not None else Draft202012Validator(output_schema())
+    # Preserve the input spelling for the filing command to report a deprecated input once.
+    candidate = {**data, "verdict": "pass"} if data.get("verdict") == "approve" else data
     errors = [f"{'/'.join(map(str, e.path)) or '(root)'}: {e.message}"
-              for e in Draft202012Validator(output_schema()).iter_errors(data)]
+              for e in check.iter_errors(candidate)]
     if errors:
         detail = "; ".join(sorted(errors)[:5])
         reason = RERUN + "the final JSON does not match the review output schema: "
@@ -277,20 +283,21 @@ def _verdict(body: dict[str, Any]) -> dict[str, Any] | Rerun:
 def _kept_block(objects: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The last top-level object that passes :func:`_verdict` (so it names a commit) and is a block.
 
-    Notes gain :data:`TRAILING_TEXT_NOTE`. An approve, or a failed check, is skipped.
-    A value that cannot be encoded is skipped. None when nothing is kept; the caller
-    then returns today's rerun for that trailing text."""
-    kept: dict[str, Any] | None = None
-    for obj in objects:
+    One schema validator for this call. The scan starts at the last object and keeps the
+    first block that passes. Notes gain :data:`TRAILING_TEXT_NOTE`. A passing review, or a failed
+    check, is skipped. A value that cannot be encoded is skipped. None when nothing is kept;
+    the caller then returns today's rerun for that trailing text."""
+    validator = Draft202012Validator(output_schema())
+    for obj in reversed(objects):
         try:
-            data = _verdict(obj)
+            data = _verdict(obj, validator=validator)
         except UnicodeEncodeError:
             continue
         if isinstance(data, Rerun) or data.get("verdict") != "block":
             continue
         notes = str(data["notes"]).rstrip("\n")
-        kept = {**data, "notes": f"{notes}\n\n{TRAILING_TEXT_NOTE}\n"}
-    return kept
+        return {**data, "notes": f"{notes}\n\n{TRAILING_TEXT_NOTE}\n"}
+    return None
 
 
 def _after_scan(last: dict[str, Any] | None, end: int, objects: list[dict[str, Any]], cut: bool,
@@ -336,7 +343,8 @@ def _last_object(text: str) -> dict[str, Any] | Rerun:
             i = m.start() + 1
             continue
         if isinstance(value, dict):
-            last, end, objects = value, i, [*objects, value]
+            last, end = value, i
+            objects.append(value)
     return _after_scan(last, end, objects, cut, text)
 
 

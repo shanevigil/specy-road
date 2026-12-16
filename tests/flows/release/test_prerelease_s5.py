@@ -56,7 +56,10 @@ def test_finish_refuses_before_bookkeeping_when_that_worktree_is_dirty(
 def test_abort_from_a_delegated_leaf_refuses_cleanly_while_the_base_is_held_elsewhere(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
-    # §5 re-check F-R2: abort from the leaf's worktree crashed in `git checkout dev`.
+    """Commits not on the remote are refused before any commit or push.
+
+    The refusal names --park and --force.
+    """
     from specy_road.bundled_scripts import abort_task_pickup
 
     repo, leaf, bare = delegate_layout(tmp_path, monkeypatch)
@@ -64,5 +67,9 @@ def test_abort_from_a_delegated_leaf_refuses_cleanly_while_the_base_is_held_else
     with pytest.raises(SystemExit) as e:
         abort_task_pickup.main(["--repo-root", str(leaf)])
     err = capsys.readouterr().err
-    assert e.value.code == 1 and f"'dev' is checked out in {repo}" in err and "git worktree remove" in err
-    assert git(leaf, "branch", "--show-current") == "feature/rm-thing" and git(bare, "rev-parse", "dev") == before
+    assert e.value.code == 1
+    assert "--park" in err and "--force" in err
+    assert "is checked out in" not in err
+    assert git(repo, "branch", "--show-current") == "dev"
+    assert git(leaf, "branch", "--show-current") == "feature/rm-thing"
+    assert git(bare, "rev-parse", "dev") == before

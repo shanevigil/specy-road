@@ -13,47 +13,17 @@ The review gate reads a ``cursor`` entry's ``channels.cli`` the same way (``orch
 
 from __future__ import annotations
 
-import re
-import shlex
 from pathlib import Path
 from typing import Any
 
+from specy_road.orchestration.roster_profile_check import command_model
 from specy_road.orchestration.model_names import roster_match, same_model
 from specy_road.orchestration.workers.worker_adapter_parsers import (
-    _WORD,
     ROSTER_PRICED,
     model_from_argv,
     usage_text,
 )
 from specy_road.orchestration.workers.worker_state import WorkerEvent
-
-#: Spans ``sh`` reads literally: single-quoted, double-quoted without a substitution inside, a backslash escape.
-_LITERAL = re.compile(r"""'[^']*'|"(?:[^"\\`$]|\\.|\$(?!\())*"|\\.""", re.S)
-_REDIRECT_AMP = re.compile(r"[<>]&|&>")   # 2>&1, <&3, &>file: redirections, not a list or a background job
-#: Outside those spans: a list, pipeline, background job, subshell, newline or command substitution.
-_CONTROL = re.compile(r"[;&|()`\n]|\$\(")
-#: A shell word the shell passes on unchanged: model-id characters, bare, single-quoted or in plain double quotes.
-_LITERAL_WORD = re.compile(r"""(?:[\w.:/@+=,-]+|'[^']*'|"[\w.:/@+=,-]*")+""")
-
-
-def command_model(command: str) -> str | None:
-    """The ``--model`` / ``-m`` a shell command passes when it is one simple command (redirections allowed) and the
-    value's shell word is literal, else ``None``: in ``printf --model x; agent -p {prompt}`` the flag never reaches
-    the harness, and ``--model "$MODEL"`` passes whatever the shell expands, so the model is unknown."""
-    if _CONTROL.search(_REDIRECT_AMP.sub(" ", _LITERAL.sub(" ", command))) or _WORD.sub("", command).strip():
-        return None   # a list or pipeline, or an unbalanced quote
-    raw = _WORD.findall(command)   # shell words, quotes kept
-    try:
-        words = [shlex.split(w)[0] for w in raw]
-    except ValueError:   # a trailing backslash: the last word cannot be read
-        return None
-    model = model_from_argv(words)
-    if not model:
-        return None
-    at = next(i for i, w in enumerate(words) if w in ("--model", "-m") or w.startswith("--model="))
-    value = raw[at] if words[at].startswith("--model=") else raw[at + 1]
-    return model if _LITERAL_WORD.fullmatch(value) else None
-
 
 def launch_model(argv: list[str]) -> str | None:
     """The model a launch asks for: its argv's ``--model`` / ``-m``, else :func:`command_model` of the command a

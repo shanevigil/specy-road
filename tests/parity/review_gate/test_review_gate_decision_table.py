@@ -18,8 +18,8 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.support.review import commit_file, make_review_repo, review_output, git
-from tests.support.extracted.review_defer import bound_ledger
+from tests.support.cli import run_cli
+from tests.support.review import NODE, commit_file, make_review_repo, review_output, git
 
 from specy_road.bundled_scripts import review_cli
 from specy_road.registration_pickup_commit import registration_commit_message
@@ -27,7 +27,7 @@ from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
 from specy_road.review_answer import final_answer
 from specy_road.review_files import archive_review, load_ready, load_review, render_front_matter, reviews_dir
 from specy_road.review_gate import GateResult, evaluate_gate
-from specy_road.review_policy_pin import pinned_message
+from specy_road.review_policy_pin import FINGERPRINT_EXCLUDED_POLICY_KEYS, pinned_message
 from specy_road.review_record_write import file_review
 from specy_road.review_signing import notes_digest, notes_problem, sign
 from specy_road.review_target import resolve_target
@@ -97,6 +97,12 @@ class Leaf:
         commit_file(self.repo, path, text, f"dev edits {path}")
         git(self.repo, "checkout", "-q", "feature/rm-thing")
 
+    def contract(self, nodes: list[dict], side: str = "integration") -> None:
+        """Replace one committed graph, using the fixture node as each row's starting point."""
+        write = self.dev if side == "integration" else self.commit
+        graph = {"nodes": [NODE | overrides for overrides in nodes]}
+        write("roadmap/phases/M1.json", json.dumps(graph))
+
     def claim(self) -> None:
         git(self.repo, "checkout", "-q", "dev")
         message = pinned_message(self.repo, registration_commit_message("thing", include_ci_skip=True))
@@ -104,12 +110,21 @@ class Leaf:
         git(self.repo, "checkout", "-q", "feature/rm-thing")
         git(self.repo, "rebase", "-q", "dev")
 
+    def accept_policy(self) -> None:
+        """Confirm the claim change in a terminal and leave the clone free of local receipts."""
+        with pytest.MonkeyPatch.context() as mp, pytest.raises(SystemExit) as result:
+            mp.setattr("sys.stdin.isatty", lambda: True)
+            mp.setattr("builtins.input", lambda prompt: "accept")
+            review_cli.main(["review", "accept-policy", NODE_ID, "--repo-root", str(self.repo)])
+        assert result.value.code == 0
+        assert not (self.reviews() / "POLICY-ACCEPTED.yaml").exists()
+
     def record_data(self, model: str, verdict: str = "approve", at: str = "head", a1: str = "pass",
                     drop: str | None = None, fields: dict[str, Any] | None = None) -> dict[str, Any]:
         data = {"node_id": NODE_ID, "model": model, "date": "2026-10-26", "verdict": verdict, "commit": self.sha(at),
                 "acceptance": {"A1": a1, "A2": "pass"},
                 "findings": {"correctness": [], "regression": [], "boundary": [], "test_integrity": []},
-                "commands_rerun": [], "required_changes": [] if verdict == "approve" else ["fix"],
+                "commands_rerun": [], "required_changes": ["fix"] if verdict == "block" else [],
                 "fresh_session": True, "authored_fix": False, "is_coordinator": False, **(fields or {})}
         if "delta_from" in data:
             data["delta_from"] = self.sha(data["delta_from"])
@@ -129,7 +144,8 @@ class Leaf:
         if history:
             archive_review(self.repo, NODE_ID, model, text)
 
-    def record(self, model: str, verdict: str, a1: str = "pass", boundary: list[str] | None = None) -> None:
+    def record(self, model: str, verdict: str, a1: str = "pass", boundary: list[str] | None = None,
+               refused: bool = False) -> None:
         data = self.record_data(model, verdict, a1=a1)
         data["findings"]["boundary"] = boundary or []
         notes = self.repo.parent / f"notes-{model}.md"
@@ -137,7 +153,8 @@ class Leaf:
         with pytest.raises(SystemExit) as e:
             review_cli.main(["review", "record", NODE_ID, "--model", model, "--verdict", verdict,
                              "--file", str(notes), "--repo-root", str(self.repo)])
-        assert e.value.code == 0
+        assert e.value.code == int(refused)
+        assert (self.reviews() / f"REVIEW-{model}.md").exists() != refused
 
     def ready(self, agent: str, exit: int = 0, blocked_on: str | None = None) -> None:
         data = {"node_id": NODE_ID, "agent": agent, "branch": "feature/rm-thing", "commit": self.sha(),
@@ -148,7 +165,7 @@ class Leaf:
         (self.reviews() / f"READY-{agent}.md").write_text(render_front_matter(data), encoding="utf-8")
 
     def defer(self, **finding: str) -> None:
-        """RCA-2 proposing to defer opus's block at HEAD, the decision ``review defer`` closes, and its marker."""
+        """Confirm the deferral in a terminal and publish the decision and follow-up on dev."""
         item = {**finding, "reviewer": "opus", "commit": self.sha()}
         rca = {"node_id": NODE_ID, "model": "sol", "date": "2026-11-04",
                "trigger": {"rule": "forced", "acceptance_ids": [], "round": 2, "reason": "fix-round budget spent"},
@@ -158,17 +175,61 @@ class Leaf:
                                       "requires_human_approval": True},
                "deferred_findings": [{**item, "follow_up_title": "Handle it", "follow_up_acceptance": "It works"}]}
         (self.reviews() / "RCA-2.md").write_text(render_front_matter(rca, "reasoning\n"), encoding="utf-8")
-        (self.repo / "roadmap" / "decisions.yaml").write_text(yaml.safe_dump(bound_ledger("RCA-2.md", [item])))
-        (self.reviews() / "DEFERRAL-2.yaml").write_text(yaml.safe_dump(
-            {"node_id": NODE_ID, "rca": "RCA-2.md", "round": 2, "decision": "D9", "deferred": [item]}))
+        with pytest.MonkeyPatch.context() as mp, pytest.raises(SystemExit) as result:
+            mp.setattr("sys.stdin.isatty", lambda: True)
+            mp.setattr("builtins.input", lambda prompt: "y")
+            review_cli.main(["review", "defer", NODE_ID, "--rca", "RCA-2.md", "--repo-root", str(self.repo)])
+        assert result.value.code == 0
+        ledger = yaml.safe_load(git(self.repo, "show", "dev:roadmap/decisions.yaml"))
+        assert ledger["entries"][-1]["approval"]["action"] == "defer-findings"
 
-    def operator(self, quote: str = "approved") -> None:
+    def operator(self, quote: str = "approved", historical: bool = False) -> None:
         """The coordinator records the operator's ``approve`` for the commit at HEAD (role unset)."""
         with pytest.MonkeyPatch.context() as mp, pytest.raises(SystemExit) as e:
             mp.delenv(ROLE_ENV, raising=False)
+            status = run_cli(["review", "status", NODE_ID, "--json", "--repo-root", str(self.repo)],
+                             cwd=self.repo)
+            groups = json.loads(status.stdout)["groups"]
+            if historical:
+                from specy_road.review_override import leaf_member, outcome_group
+
+                assert not groups
+                member = leaf_member(self.repo, NODE_ID, "refs/heads/dev", git(self.repo, "rev-parse", "dev"), "approve")
+                digest = outcome_group(self.repo, [member], "approve")["request_digest"]
+            else:
+                digest = groups[0]["request_digest"]
             review_cli.main(["review", "operator-decision", NODE_ID, "--decision", "approve", "--quote", quote,
-                             "--session", "table", "--repo-root", str(self.repo)])
+                             "--expect", digest, "--session", "table",
+                             "--repo-root", str(self.repo)])
         assert e.value.code == 0
+        ledger = yaml.safe_load(git(self.repo, "show", "dev:roadmap/decisions.yaml"))
+        assert ledger["entries"][-1]["approval"]["action"] == "leaf-outcome"
+        assert not list(self.reviews().glob("OPERATOR-*.yaml"))
+
+    def replay_moved_decision(self) -> None:
+        """Retry the originally published command after only its candidate has changed."""
+        published = git(self.repo, "rev-parse", "dev")
+        status = run_cli(["review", "status", NODE_ID, "--json"], cwd=self.repo)
+        receipt, = json.loads(status.stdout)["quoted_decisions"]
+        assert receipt["publication"] == published
+        retry = run_cli(["review", "operator-decision", NODE_ID, "--decision", "approve",
+                         "--quote", receipt["quote"], "--session", receipt["locator"],
+                         "--expect", receipt["request_digest"]], cwd=self.repo)
+        assert retry.returncode == 1 and git(self.repo, "rev-parse", "dev") == published
+
+    def mark(self, decision: str | None = None) -> None:
+        """Stamp the earned gate without changing the published decisions."""
+        integration = git(self.repo, "rev-parse", "dev")
+        result = run_cli(["finish-this-task", "--delegated-mark-for-closure", "--allow-missing-summary",
+                          "--repo-root", str(self.repo)], cwd=self.repo)
+        assert result.returncode == 0, result.stdout + result.stderr
+        authority = (f"approved (person decision {decision})" if decision else
+                     "gate met by agent reviews under the review policy (no person approved)")
+        assert authority in result.stdout
+        assert git(self.repo, "rev-parse", "dev") == integration
+
+    def merge_integration(self) -> None:
+        git(self.repo, "merge", "--no-ff", "--no-edit", "refs/heads/dev")
 
     def run(self, step: dict[str, Any]) -> None:
         (op, arg), = step.items()
@@ -179,7 +240,7 @@ class Leaf:
 
 def assert_outcome(gate: GateResult, row: dict[str, Any]) -> None:
     want = row["expect"]
-    got = {"passed": gate.passed, "approvals": gate.approval_count, "problems": len(gate.problems()),
+    got = {"settlements": len(gate.settlements), "passed": gate.passed, "approvals": gate.approval_count, "problems": len(gate.problems()),
            "required": gate.required, "distinct_families": gate.distinct_families, "carry": gate.bookkeeping_carry}
     assert {k: got[k] for k in want} == want, gate.problems()
     for sentence in row.get("says") or {}:
@@ -218,6 +279,7 @@ def test_every_policy_key_is_classified_and_every_gate_input_has_a_row() -> None
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     keys = set(schema["$defs"]["policy"]["properties"])
     gate, other = set(KEYS["gate_inputs"]), set(KEYS["non_gate"])
+    assert FINGERPRINT_EXCLUDED_POLICY_KEYS <= set(KEYS["non_gate"])
     assert not gate & other
     assert gate | other == keys
     rows_set = {k for r in GATE["rows"] if (text := orchestration(r))

@@ -7,6 +7,11 @@ on the `PATH` a non-interactive shell sees. specy-road handles both before it ru
 (executor, reviewer, rca) and every launch path (`worker delegate`, `worker message`, `review delegate`,
 `prompt --channel cli`).
 
+Each launched turn and each roster `preflight` runs with `SPECY_ROAD_ORCHESTRATION_ROLE` set to its role,
+applied after the adapter's own environment (Codex's `CODEX_HOME`, Claude's avoid-list) so neither can
+replace it; the rest of each path's environment is as before
+([orchestration.md](orchestration.md#person-only-commands)).
+
 ## The prompt never travels as an argument
 
 Linux caps one command-line argument at 128 KiB (`MAX_ARG_STRLEN`). Review packets run past 130 KB and a root-cause
@@ -41,12 +46,12 @@ The default commands run `claude`, `codex` or `agent`. Before launching, specy-r
 
 1. The roster entry's `harness_bin`, when set: a path (`~` is expanded) or a name looked up on `PATH`.
 2. Otherwise `PATH`.
-3. Otherwise the directories the harness's installer uses: `~/.local/bin` (Cursor's agent CLI, Claude Code's native
+3. Otherwise the directories the harness's installer uses: `~/.local/bin` (the agent CLI (Grok Build; formerly the Cursor CLI), Claude Code's native
    installer, Codex), and `~/.claude/local` for Claude Code's older local install.
 
 ```yaml
 roster:
-  - id: composer-2.5
+  - id: composer-2
     family: cursor
     harness: cursor
     harness_bin: ~/.local/bin/agent   # optional: only when agent is on neither PATH nor ~/.local/bin
@@ -58,7 +63,7 @@ launch, `worker message`'s resume, a reviewer's fresh or resumed turn, and the d
 without `{session}` falls back to all run the same binary.
 
 When nothing is found the launch is refused, naming the directories searched and `harness_bin`, instead of the harness
-failing with exit 127. The absolute path is what runs: Cursor's `agent create-chat` uses it too, a worker's
+failing with exit 127. The absolute path is what runs: the agent CLI's `agent create-chat` uses it too, a worker's
 `launched` event records it (`detail.argv0`), and a reviewer's `RUN-<model>.log` names it on its first line.
 
 A custom `channels.cli` runs as written: put the path in the command itself if the program is off `PATH`.

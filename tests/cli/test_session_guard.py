@@ -11,6 +11,10 @@ from pathlib import Path
 
 import pytest
 
+from tests.helpers import REPO, script_subprocess_env
+from tests.support.harness import make_worker_repo, wait_for_worker
+from specy_road.bundled_scripts import chore_cli
+from specy_road.orchestration.workers import worker_ops
 from tests.support.guard_cases import (
     BROAD_PATHSPECS,
     DYNAMIC_SHELL_FORMS,
@@ -21,7 +25,7 @@ from tests.support.guard_cases import (
     EXPLICIT_PATHSPECS,
 )
 from tests.support.review import make_review_repo
-from tests.support.extracted.hook_adapters import DENY, PAYLOADS, run
+from tests.support.extracted.hook_adapters import DENY, PAYLOADS
 
 from specy_road.orchestration.guard import session_presence as sp
 from specy_road.orchestration.guard import tool_call_guard as g
@@ -42,16 +46,75 @@ def test_env_config_check_leaves_ordinary_commands_alone(command: str) -> None:
 
 
 @pytest.mark.parametrize("fmt", ["claude-code", "codex", "cursor"])
-def test_every_harness_form_denies_env_alias_with_a_live_peer(tmp_path: Path, fmt: str) -> None:
+@pytest.mark.parametrize(("caller", "peer"), [("alice", "bob"), ("bob", "alice")])
+def test_every_harness_form_denies_env_alias_with_a_live_peer(
+    tmp_path: Path, fmt: str, caller: str, peer: str
+) -> None:
     repo = make_review_repo(tmp_path)
     sp.start_session(repo, "alice", paths=["src"])
-    r = run(repo, fmt, PAYLOADS[fmt](ENV_ALIAS))
+    sp.start_session(repo, "bob", paths=["src"])
+    env = {**script_subprocess_env(), "SPECY_ROAD_AGENT_ID": caller}
+    # Run each hook under its coordinator's environment in the same POSIX session.
+    r = run_cli(
+        ["session", "guard", "--format", fmt], cwd=repo, env=env,
+        input=json.dumps(PAYLOADS[fmt](ENV_ALIAS)),
+    )
     code, channel = DENY[fmt]
     assert r.returncode == code, (fmt, r.stdout, r.stderr)
     text = r.stdout if channel == "stdout" else r.stderr
     assert "refused in a shared checkout" in text and "GIT_CONFIG" in text
+    assert f"(live sessions: {peer})" in text
     if channel == "stdout":
         assert json.loads(r.stdout)["permission"] == "deny"
+
+
+@pytest.mark.slow
+def test_delegated_workers_own_their_shell_and_hook_presence(tmp_path: Path, monkeypatch) -> None:
+    repo, harness = make_worker_repo(tmp_path)
+    # Every fresh tool shell and hook sees SID 1, as in independent PID namespaces.
+    (tmp_path / "sitecustomize.py").write_text("import os\nos.getsid = lambda pid: 1\n")
+    monkeypatch.setenv("PYTHONPATH", f"{tmp_path}:{REPO}")
+    monkeypatch.setenv("USER", "erin")
+    harness.write_text('''
+import json, os, subprocess, sys
+from pathlib import Path
+agent = os.environ["SPECY_ROAD_WORKER_ID"]
+cli = [sys.executable, "-m", "specy_road.bundled_scripts.session_cli", "session"]
+for command in (["touch", "--note", agent], ["start", "--path", "src"], ["touch"]):
+    subprocess.run(cli + command, check=True, stdout=subprocess.DEVNULL)
+listed = subprocess.run(cli + ["list", "--json"], check=True, text=True, capture_output=True)
+payload = {"tool_name": "Bash", "tool_input": {"command": "git stash"}}
+hook = subprocess.run(cli + ["guard", "--format", "claude-code"], input=json.dumps(payload),
+                      text=True, capture_output=True)
+report = dict(source=listed.stderr, records=json.loads(listed.stdout), hook=hook.stderr,
+              code=hook.returncode)
+(Path("work") / (agent + ".json")).write_text(json.dumps(report))
+''' + harness.read_text())
+
+    workers = []
+    previous = {}
+    for coordinator in ("east", "west"):
+        monkeypatch.setenv("SPECY_ROAD_AGENT_ID", coordinator)
+        session = sp.start_session(repo, coordinator, paths=["src"], worktree=repo)
+        previous[session.path] = session.path.read_bytes()
+        chore_cli.start(repo, coordinator, task="check presence", zones=["src"])
+        worker, created = worker_ops.delegate(repo, coordinator, "opus", offline=True)
+        assert created
+        workers.append(worker.worker_id)
+        assert wait_for_worker(repo, worker.worker_id, timeout=30).state == "idle"
+        assert {path: path.read_bytes() for path in previous} == previous
+        path = sp.session_path(repo, worker.worker_id)
+        previous[path] = path.read_bytes()
+
+    # The first worker now sees the second in a fresh hook too.
+    worker_ops.message(repo, workers[0], "check again", offline=True)
+    assert wait_for_worker(repo, workers[0], timeout=30).state == "idle"
+    for worker, peer in zip(workers, reversed(workers)):
+        report = json.loads((repo / "work" / f"{worker}.json").read_text())
+        assert f"Caller: {worker} (source: SPECY_ROAD_WORKER_ID)" in report["source"]
+        assert {row["agent"] for row in report["records"]} == {"east", "west", *workers}
+        peers = report["hook"].split("live sessions: ")[1].split(")")[0].split(", ")
+        assert report["code"] == 2 and peer in peers and worker not in peers
 
 
 # --- B15: process substitution and dynamic git verbs -------------------------
@@ -77,8 +140,6 @@ def test_non_object_payload_raises(text: str) -> None:
 @pytest.mark.parametrize("fmt", ["claude-code", "codex", "cursor"])
 @pytest.mark.parametrize("text", ["[]", '"x"', "3"])
 def test_non_object_payload_denies_at_the_adapter(tmp_path: Path, fmt: str, text: str) -> None:
-    from tests.helpers import script_subprocess_env
-
     repo = make_review_repo(tmp_path)
     r = run_cli(
         ["session", "guard", "--format", fmt, "--repo-root", str(repo)],
@@ -136,7 +197,8 @@ def test_codex_non_denials_stay_silent() -> None:
 def test_cursor_non_denial_is_an_explicit_allow_pending_ide_confirmation() -> None:
     """Cursor fails open on empty output, so the answer stays `allow`; runbook §3 confirms its effect in a real IDE."""
     assert json.loads(ADAPTERS["cursor"].on_allow(None)[0]) == {"permission": "allow"}
-    assert "unverified" in ADAPTERS["cursor"].notes or "runbook" in ADAPTERS["cursor"].notes
+    notes = ADAPTERS["cursor"].notes
+    assert "Grok Build's CLI" in notes and "unverified" in notes and ".cursor/hooks.json" in notes
 
 
 # --- B17: broad commit / add pathspecs ----------------------------------------

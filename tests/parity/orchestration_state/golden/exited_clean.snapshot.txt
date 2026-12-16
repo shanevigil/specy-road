@@ -44,6 +44,11 @@ exit: 0
       "gate": {
         "state": "in-review",
         "approvals": 0,
+        "need": 1,
+        "problems": [
+          "need 1 reviews at this commit, have 0"
+        ],
+        "settlements": [],
         "blocks": 0,
         "fresh_for_head": true
       },

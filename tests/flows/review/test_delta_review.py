@@ -17,6 +17,7 @@ from specy_road.review_files import PACKET_NAME, archive_review, reviews_dir
 from specy_road.review_gate import delta_basis, evaluate_gate, is_doc_or_test
 from specy_road.review_target import resolve_target
 from tests.support.same.gate_9f3572d00caf import gate
+from tests.support.line_breaks import BREAKS
 from tests.support.extracted.delta_review import (
     FINDING,
     ROSTER,
@@ -50,6 +51,24 @@ def _fix(repo: Path, files: dict[str, str]) -> str:
 
 def _why(repo: Path, model: str) -> str:
     return " ".join(why for r, why in gate(repo).ineligible if r.data["model"] == model)
+
+
+@pytest.mark.parametrize("path", [
+    "roadmap/decisions.yaml", "roadmap/manifest.json", ".specyrd/manifest.json",
+    "roadmap/orchestration.local.yaml", "roadmap/git-workflow.yaml", "src/a.py",
+])
+def test_reverting_a_substantive_step_requires_fresh_evidence(tmp_path: Path, path: str) -> None:
+    repo = make_review_repo(tmp_path, orchestration=ROSTER % "")
+    reviewed = commit_file(repo, NODE["planning_dir"], SHEET % "plain", "classify leaf")
+    for model in ("opus", "sol"):
+        file(repo, model, reviewed)
+    assert gate(repo).passed
+    changed = repo / path
+    content = changed.read_text() if changed.exists() else ""
+    commit_file(repo, path, content + "\n", "intervening change")
+    git(repo, "revert", "--no-edit", "HEAD")
+    assert git(repo, "rev-parse", "HEAD^{tree}") == git(repo, "rev-parse", reviewed + "^{tree}")
+    assert not gate(repo).passed
 
 
 def test_doc_and_test_paths() -> None:
@@ -101,9 +120,9 @@ def test_a_reviewer_that_did_not_approve_the_earlier_commit_gets_no_delta(tmp_pa
     repo, approved = _repo(tmp_path)
     file(repo, "sol", approved, verdict="block")
     head = _fix(repo, {"src/NOTES.md": "# n\n"})
-    assert delta_basis(repo, NODE, "sol", head) == (None, "no earlier approval")
+    assert delta_basis(repo, NODE, "sol", head) == (None, "no earlier passing review")
     file(repo, "sol", head, delta_from=approved)
-    assert f"a delta review from {approved}, which sol did not approve" in _why(repo, "sol")
+    assert f"a delta review from {approved}, for which sol did not file a passing review" in _why(repo, "sol")
     file(repo, "sol", head)   # the same verdict from a full review counts
     assert [a.model for a in gate(repo).approvals] == ["sol"]
 
@@ -116,7 +135,7 @@ def test_an_ineligible_delta_approval_is_no_basis_for_a_later_delta(tmp_path: Pa
     # The basis is P, not C1: from C1 the docs-only change would qualify and hide src/b.py.
     assert delta_basis(repo, NODE, "opus", c2) == (None, "src/b.py is not a documentation or test file")
     file(repo, "opus", c2, delta_from=c1)
-    assert f"a delta review from {c1}, which opus did not approve" in _why(repo, "opus")
+    assert f"a delta review from {c1}, for which opus did not file a passing review" in _why(repo, "opus")
     assert not gate(repo).approvals
 
 
@@ -125,12 +144,12 @@ def test_an_earlier_approval_missing_an_acceptance_result_is_no_delta_basis(tmp_
     approved = commit_file(repo, TEST_FILE, TEST_SRC, "first round")
     file(repo, "opus", approved, drop="A2")   # would not have counted at its own commit
     head = _fix(repo, {"src/NOTES.md": "# n\n"})
-    assert delta_basis(repo, NODE, "opus", head) == (None, "no earlier approval")
+    assert delta_basis(repo, NODE, "opus", head) == (None, "no earlier passing review")
     rp.main(["M1.1", "--repo-root", str(repo)])
     packet, _ = reviewer_packet(repo, "M1.1", "opus", resolve_target(repo, "M1.1"))
     assert packet == (reviews_dir(repo, "M1.1") / PACKET_NAME).read_text()   # no delta packet
     file(repo, "opus", head, delta_from=approved)
-    assert f"a delta review from {approved}, which opus did not approve" in _why(repo, "opus")
+    assert f"a delta review from {approved}, for which opus did not file a passing review" in _why(repo, "opus")
     assert not gate(repo).approvals
 
 
@@ -152,9 +171,9 @@ def test_a_later_block_rescinds_an_approval_as_delta_basis_and_a_later_approval_
     repo, approved = _repo(tmp_path)   # opus approves P ...
     file(repo, "opus", approved, verdict="block")   # ... then blocks P
     head = _fix(repo, {"src/NOTES.md": "# n\n"})
-    assert delta_basis(repo, NODE, "opus", head) == (None, "no earlier approval")
+    assert delta_basis(repo, NODE, "opus", head) == (None, "no earlier passing review")
     file(repo, "opus", head, delta_from=approved)
-    assert f"a delta review from {approved}, which opus did not approve" in _why(repo, "opus")
+    assert f"a delta review from {approved}, for which opus did not file a passing review" in _why(repo, "opus")
     assert not gate(repo).approvals
     file(repo, "opus", approved)   # approves P again: the basis is back
     assert delta_basis(repo, NODE, "opus", head)[0].data["commit"] == approved
@@ -165,12 +184,12 @@ def test_a_later_block_rescinds_an_approval_as_delta_basis_and_a_later_approval_
 def test_a_delta_approval_stops_counting_when_its_basis_does_and_comes_back_with_it(tmp_path: Path) -> None:
     repo, approved = _repo(tmp_path)   # opus approves P
     c1 = _fix(repo, {"src/NOTES.md": "# n\n"})
-    file(repo, "opus", c1, delta_from=approved)   # a delta approval of C1 from P
+    file(repo, "opus", c1, delta_from=approved)   # a passing delta review of C1 from P
     file(repo, "opus", approved, verdict="block")   # P no longer counts, so neither does C1
     c2 = _fix(repo, {"src/MORE.md": "# m\n"})
-    assert delta_basis(repo, NODE, "opus", c2) == (None, "no earlier approval")   # C1 is no basis
+    assert delta_basis(repo, NODE, "opus", c2) == (None, "no earlier passing review")   # C1 is no basis
     file(repo, "opus", c2, delta_from=c1)
-    assert f"a delta review from {c1}, which opus did not approve" in _why(repo, "opus")
+    assert f"a delta review from {c1}, for which opus did not file a passing review" in _why(repo, "opus")
     assert not gate(repo).approvals
     file(repo, "opus", approved)   # an eligible approval of P again restores the chain
     assert delta_basis(repo, NODE, "opus", c2)[0] is not None   # the latest filing, P, is the basis now
@@ -203,6 +222,26 @@ def test_the_prompt_hands_each_reviewer_its_own_packet(tmp_path: Path) -> None:
     assert "+print('a')" in full and "## Delta review" not in full
     assert reviewer_packet(repo, "M1.1", "sol", t)[0] == full   # sol approved nothing
     assert not (reviews_dir(repo, "M1.1") / "PACKET-sol.md").exists()
+
+
+def test_a_full_packet_reaches_the_reviewer_with_each_line_break_kept(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in PACKET.md (a title copied into its
+    heading) reach the reviewer's packet text unchanged."""
+    repo, _ = _repo(tmp_path)
+    text = f"# Review packet: {BREAKS}\n"
+    (reviews_dir(repo, "M1.1") / PACKET_NAME).write_bytes(text.encode("utf-8"))
+    assert reviewer_packet(repo, "M1.1", "sol", resolve_target(repo, "M1.1"))[0] == text
+
+
+def test_a_delta_packet_keeps_each_line_break(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in a line changed since the passing review reach the delta
+    packet the reviewer gets and the ``PACKET-<model>.md`` written for it, byte for byte."""
+    repo, _ = _repo(tmp_path)
+    _fix(repo, {"src/NOTES.md": BREAKS + "\n"})
+    rp.main(["M1.1", "--repo-root", str(repo)])
+    delta, _ = reviewer_packet(repo, "M1.1", "opus", resolve_target(repo, "M1.1"))
+    assert "\n+" + BREAKS.replace("\n", "\n+") + "\n" in delta
+    assert (reviews_dir(repo, "M1.1") / "PACKET-opus.md").read_bytes().decode("utf-8") == delta
 
 
 def test_review_packet_full_stops_delta_packets(tmp_path: Path) -> None:
@@ -263,6 +302,16 @@ def test_the_trust_tier_is_read_from_the_integration_branch_not_the_branch(tmp_p
     assert not _carried(repo) and "names tier 'trust boundary'" in _refused(repo)
 
 
+def test_fix_uses_the_sheet_named_in_the_committed_graph(tmp_path: Path) -> None:
+    repo, _, _ = fix_round(tmp_path)
+    graph = "roadmap/phases/M1.json"
+    chunk = json.loads((repo / graph).read_text())
+    chunk["nodes"][0]["planning_dir"] = "planning/authority.md"
+    advance_dev(repo, "planning/authority.md", SHEET % "trust")
+    advance_dev(repo, graph, json.dumps(chunk))
+    assert not _carried(repo) and "planning/authority.md" in _refused(repo)
+
+
 def _no_sheet_on_dev(repo: Path) -> None:
     git(repo, "checkout", "-q", "dev")
     git(repo, "rm", "-q", NODE["planning_dir"])
@@ -272,6 +321,7 @@ def _no_sheet_on_dev(repo: Path) -> None:
 
 @pytest.mark.parametrize(("tier", "after", "why"), [
     (None, None, "has no ## Tier"),
+    ("plain-ish", None, "names tier 'plain-ish'"),
     ("medium", None, "names tier 'medium'"),
     ("plain", _no_sheet_on_dev, "no planning sheet"),
     ("plain", lambda r: git(r, "branch", "-m", "dev", "trunk"), "integration branch could not be resolved"),
@@ -330,7 +380,7 @@ def _summary_only(repo: Path) -> None:
     (None, None, None, False),                                                         # absent
     ("sol", None, _malformed, False),                                                  # not <model>@<sha>
     ("sol", None, lambda r: commit_file(r, "src/c.py", "z = 3\n", "later"), False),   # READY no longer at HEAD
-    ("opus", None, None, False),                                                       # names an approver
+    ("opus", None, None, False),                                                       # names a passing reviewr
     ("sonnet", _summary_only, lambda r: file(r, "sol", git(r, "rev-parse", "HEAD")), True),   # bookkeeping carry
 ])
 def test_a_missing_or_unusable_fix_of_gives_todays_result(tmp_path: Path, fix_of, fix, after, carried) -> None:

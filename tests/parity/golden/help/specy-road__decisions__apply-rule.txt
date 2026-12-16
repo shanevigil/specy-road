@@ -1,0 +1,23 @@
+$ specy-road decisions apply-rule --help
+exit: 0
+--- stdout ---
+usage: specy-road decisions apply-rule [-h] --rule ID --session LOCATOR [--rca MODEL=PATH]
+                                       [--alignment MODEL=PATH] [--limit TEXT] [--repo-root DIR]
+                                       NODE_ID
+
+positional arguments:
+  NODE_ID
+
+options:
+  -h, --help            show this help message and exit
+  --rule ID             Open standing-rule decision
+  --session LOCATOR     Session applying the rule
+  --rca MODEL=PATH      Coordinator form: a root-cause analysis; give two, of two roster families
+  --alignment MODEL=PATH
+                        Coordinator form: an alignment review; give two, of two roster families
+  --limit TEXT          Coordinator form: an accepted limit; each counted finding is named in
+                        exactly one
+  --repo-root DIR       Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
+                        .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git
+                        root, else the current directory).
+--- stderr ---

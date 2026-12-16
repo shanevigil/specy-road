@@ -1,7 +1,7 @@
 """Resolve what a review is about: node, branch, commit under review, and base.
 
 Shared by ``review packet``, ``prompt``, ``review status``, ``review record``
-and the ``mark-implementation-reviewed`` gate so all of them
+and the ``finish-this-task --delegated-mark-for-closure`` gate so all of them
 agree on which commit a review binds to.
 
 The commit under review is the tip of the node's registered feature branch —
@@ -22,15 +22,17 @@ from __future__ import annotations
 import json
 import sys
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from specy_road.errors import SpecyError, inherited_init
 from specy_road.roadmap_chunk_utils import find_chunk_path
 from specy_road.roadmap_graph import load_roadmap
-from specy_road.git_subprocess import git_stdout, git_text, local_branch_exists
+from specy_road.git_changed_paths import diff_paths
+from specy_road.git_subprocess import git_stdout, git_text, local_branch_exists, run_bytes
 from specy_road.git_workflow_config import resolve_integration_defaults
-from specy_road.registry_yaml import REGISTRY_REL, read_registry, registry_path
+from specy_road.registry_yaml import REGISTRY_REL, dump_registry_text, read_registry, registry_path
 from specy_road.roadmap_json import nodes_from_chunk_doc
 from specy_road.runtime_paths import project_prefix
 
@@ -38,6 +40,14 @@ class ReviewTargetError(SpecyError):
     """The node, branch, or commit to review cannot be resolved."""
 
     __init__ = inherited_init
+
+
+def review_target_nodes(root: Path) -> list[dict]:
+    """Read the selected checkout's graph or report its missing manifest to the caller."""
+    try:
+        return load_roadmap(root)["nodes"]
+    except FileNotFoundError as exc:
+        raise ReviewTargetError(str(exc)) from exc
 
 
 @dataclass
@@ -132,21 +142,151 @@ def _changed_by(repo_root: Path, sha: str) -> list[str]:
     return (out or "").split()
 
 
-def reviewed_commit(repo_root: Path, ref: str, base: str | None) -> str | None:
+#: finish-this-task --delegated-mark-for-closure's commit: chore(rm-<codename>): ...
+MARK_SUBJECT = "mark implementation reviewed"
+AGENT_GATE_AUTHORITY = "gate met by agent reviews under the review policy (no person approved)"
+
+
+def _is_mark_stamp(repo_root: Path, sha: str, registry: str, codename: str) -> bool:
+    """Whether ``sha`` is ``codename``'s own mark stamp.
+
+    One parent, only the registry changed, and exactly the subject
+    ``finish-this-task --delegated-mark-for-closure`` writes.
+    """
+    header = git_text(["log", "-1", "--format=%s%n%P", sha], repo_root) or ""
+    subject, _, parents = header.partition("\n")
+    stamp = f"chore(rm-{codename}): {MARK_SUBJECT}"
+    return (subject == stamp and len(parents.split()) == 1
+            and diff_paths(repo_root, parents, sha) == [registry])
+
+
+def _stamp_row(doc: dict | None, node: dict) -> dict | None:
+    """The unique row that the mark command updates for this claimed leaf."""
+    rows = (doc or {}).get("entries")
+    if not isinstance(rows, list):
+        return None
+    matches = [row for row in rows if isinstance(row, dict) and (
+        row.get("codename") == node["codename"] or row.get("node_id") == node.get("id"))]
+    if len(matches) != 1:
+        return None
+    row = matches[0]
+    if (row.get("codename"), row.get("node_id"), row.get("branch")) == (
+        node["codename"], node.get("id", row.get("node_id")), f"feature/rm-{node['codename']}"
+    ):
+        return row
+    return None
+
+
+def is_mark_stamp(root: Path, sha: str, node: dict) -> bool:
+    """Recognize the mark command's exact registry rewrite, including its unchanged file mode."""
+    from specy_road.registry_remote_overlay_merge import PER_SHOW_TIMEOUT_S, read_registry_at_ref
+
+    registry = project_prefix(root) + REGISTRY_REL.as_posix()
+    if not _is_mark_stamp(root, sha, registry, node.get("codename")):
+        return False
+    modes = git_text(["diff", "--raw", "--no-abbrev", f"{sha}^", sha], root)
+    if not modes or modes.split()[:2] not in ([":100644", "100644"], [":100755", "100755"]):
+        return False
+    before, after = (read_registry_at_ref(root, rev, PER_SHOW_TIMEOUT_S)
+                     for rev in (f"{sha}^", sha))
+    original, stamped = _stamp_row(before, node), _stamp_row(after, node)
+    if original is None or stamped is None or original == stamped:
+        return False
+    trailer = git_text(["log", "-1", "--format=%(trailers:key=Review-tally,valueonly)", sha], root)
+    if not trailer or not trailer.startswith(f"{original.get('node_id')} "):
+        return False
+    when = stamped.get("implementation_review_at")
+    if not isinstance(when, str) or not when.endswith("+00:00"):
+        return False
+    try:
+        if datetime.fromisoformat(when).isoformat(timespec="seconds") != when:
+            return False
+    except ValueError:
+        return False
+    original.update(implementation_review="approved", implementation_review_at=when)
+    blob = run_bytes(["cat-file", "blob", f"{sha}:{registry}"], root)
+    return blob.ok and blob.out == dump_registry_text(before).encode("utf-8")
+
+
+def current_stamp(root: Path, node: dict, branch: str, candidate: str) -> bool:
+    """Prove the current registry row was introduced by this claim's recognized stamp."""
+    from specy_road.registry_remote_overlay_merge import PER_SHOW_TIMEOUT_S, read_registry_at_ref
+
+    row = _stamp_row(read_registry_at_ref(root, branch, PER_SHOW_TIMEOUT_S), node)
+    if not row or row.get("implementation_review") != "approved":
+        return False
+    revisions = git_text(["log", "--first-parent", "--format=%H", f"{candidate}..{branch}",
+                          "--", REGISTRY_REL.as_posix()], root)
+    return any(is_mark_stamp(root, sha, node) and
+               _stamp_row(read_registry_at_ref(root, sha, PER_SHOW_TIMEOUT_S), node) == row
+               for sha in (revisions or "").splitlines())
+
+
+def shortfall_text(need: int, have: int) -> str:
+    """How a decision's answer names the approval shortfall it settles."""
+    return f"approval shortfall: need {need}, have {have}"
+
+
+def receipt_authority(entry: dict) -> str:
+    """Describe the authority and effect recorded in this implementation receipt."""
+    approval = entry["approval"]
+    effect = approval["effect"]
+    if entry.get("decided_by") == "coordinator" or "rule_id" in approval:
+        return f"approved by coordinator under standing rule {approval['rule_id']} (decision {entry['id']})"
+    if approval["action"] == "leaf-signoff" or effect["disposition"] in ("signoff", "disabled"):
+        disabled = "; full review disabled" if effect["disposition"] == "disabled" else ""
+        return f"a person signed off (decision {entry['id']}{disabled})"
+    settled = [f"{block['reviewer']}: {', '.join(block['findings'])}" for block in effect.get("blocks", [])]
+    if effect.get("need", 0) > effect.get("have", 0):
+        settled.append(shortfall_text(effect["need"], effect["have"]))
+    return f"approved (person decision {entry['id']}); settled: {', '.join(settled)}"
+
+
+def _claimed_candidate(root: Path, node: dict, tip: str, base: str | None) -> str | None:
+    """Keep the merge itself visible and strip only genuine, trailing stamps."""
+    while tip and tip != base and is_mark_stamp(root, tip, node):
+        tip = full_sha(root, f"{tip}^")
+    return tip
+
+
+def reviewed_commit(
+    repo_root: Path, ref: str, base: str | None, codename: str | None = None, *,
+    node: dict | None = None,
+) -> str | None:
     """The newest commit on ``ref`` that changed more than ``roadmap/registry.yaml``.
 
     Claim bookkeeping — the registration commit, and the commit
-    ``mark-implementation-reviewed`` itself writes — touches only the registry.
+    ``finish-this-task --delegated-mark-for-closure`` itself writes — touches only the registry.
     Skipping those keeps a review bound to the implementation it read, so the
     gate's own commit does not turn every review stale. Falls back to the tip
     when nothing past ``base`` changed real files.
+
+    Given the claimed node or its codename in a project, only its verified trailing stamps
+    are removed. For a codename in a standalone registry without a graph,
+    the trailing run of that leaf's own mark stamps is dropped first and the
+    rule applies to what is left, so the target is the
+    same before and after ``finish-this-task --delegated-mark-for-closure`` even when nothing
+    past registration changed real files (a leaf whose code lives only in
+    sibling repositories). Dropping stamps down to ``base`` returns ``base``.
     """
     tip = full_sha(repo_root, ref)
     if not tip:
         return None
+    if node is None and codename and git_text(
+        ["cat-file", "-e", f"{tip}:./roadmap/manifest.json"], repo_root
+    ) is not None:
+        node = {"codename": codename}
+    if node is not None:
+        return _claimed_candidate(repo_root, node, tip, base)
     # git names changed paths from the repository root; the registry sits
     # under the project prefix in the nested layout.
     registry = project_prefix(repo_root) + REGISTRY_REL.as_posix()
+    if codename:
+        base_sha = full_sha(repo_root, base)
+        while tip != base_sha and _is_mark_stamp(repo_root, tip, registry, codename):
+            tip = full_sha(repo_root, f"{tip}^1") or tip
+        if tip == base_sha:
+            return tip
     span = [f"{base}..{tip}"] if base else ["-n", "20", tip]
     shas = (git_text(["log", "--first-parent", "--format=%H", *span], repo_root) or "").split()
     for sha in shas:
@@ -282,7 +422,7 @@ def resolve_target(
     if not full_sha(repo_root, use_ref):
         raise ReviewTargetError(f"cannot resolve {use_ref!r} to a commit")
     base = git_text(["merge-base", bref, use_ref], repo_root) if bref else None
-    commit = reviewed_commit(repo_root, use_ref, base)
+    commit = reviewed_commit(repo_root, use_ref, base, node=node)
     return ReviewTarget(node, nodes, entry, use_ref, commit, bref, base,
                         committed_zones=_zones_at(repo_root, node_id, commit))
 
@@ -315,9 +455,11 @@ def milestone_status(t: ReviewTarget, state: str) -> tuple[str, list[str]]:
     if state not in ("approved", "blocked", "escalated"):
         state = "awaiting_full_review"
     if state == "approved":
-        return state, [f"milestone full review met: specy-road mark-implementation-reviewed {t.node_id} sets it Complete"]
+        return state, [f"milestone full review met: specy-road finish-this-task --delegated-close {t.node_id} "
+                       "immediately closes the earned milestone"]
     return state, [f"milestone full review pending (policy.milestone_full_review): specy-road review packet {t.node_id}; "
-                   f"approval releases the rollup with specy-road mark-implementation-reviewed {t.node_id}"]
+                   "once the review policy is met, immediately close the earned milestone with "
+                   f"specy-road finish-this-task --delegated-close {t.node_id}"]
 
 
 def milestone_packet_lines(t: ReviewTarget) -> list[str]:
@@ -326,8 +468,8 @@ def milestone_packet_lines(t: ReviewTarget) -> list[str]:
         return []
     ids = ", ".join(f"`{i}`" for i in t.leaf_ids) or "none"
     return [f"- **Milestone full review:** the combined change of its leaves ({ids}) from the first leaf's branch "
-            f"point to the integration tip (`policy.milestone_full_review`); approval closes it with "
-            f"`specy-road mark-implementation-reviewed {t.node_id}`"]
+            f"point to the integration tip (`policy.milestone_full_review`); once the review policy is met, immediately close it with "
+            f"`specy-road finish-this-task --delegated-close {t.node_id}`"]
 
 
 def milestone_open_problem(t: ReviewTarget) -> str | None:
@@ -350,7 +492,7 @@ def milestone_packet_or_exit(t: ReviewTarget) -> None:
 
 
 def milestone_close_problem(repo_root: Path, t: ReviewTarget) -> str | None:
-    """Why ``mark-implementation-reviewed <MILESTONE_ID>`` must not write: open leaves, or the wrong checkout.
+    """Why ``finish-this-task --delegated-close <MILESTONE_ID>`` must not write: open leaves, or the wrong checkout.
 
     Closure commits to the checked-out branch, so that must be the integration
     branch with ``HEAD`` at the commit whose gate passed; a local branch behind

@@ -4,6 +4,8 @@
 
 Root `constitution/` here describes the **toolkit**; consumer application repos get their own scaffold from `specy-road init project` (see [`specy_road/templates/project/`](specy_road/templates/project/)).
 
+In ordinary conversation and roadmap work, agents review and only people approve or decline. Ask a person to "take a look" for informal input or to "approve or decline" for a recorded decision. Quote ambiguous terms and wait for clarification. File an explicit chat decision with the person's exact words and report it only after the command succeeds.
+
 **Docs win:** prefer tracked repo docs over chat history.
 
 ### Load order
@@ -16,7 +18,7 @@ Always (keep context small):
 
 By task, only what it needs:
 
-- **Orchestration or review** (workers, roster, review gate, grind): [`docs/orchestration.md`](docs/orchestration.md) and the `docs/orchestration-*.md` page it points to.
+- **Orchestration or review** (workers, roster, review gate, grind): [the terminology glossary](docs/terminology.md), [`docs/orchestration.md`](docs/orchestration.md) and the `docs/orchestration-*.md` page it points to.
 - **Roadmap data** (graph shape, registry, planning sheets, `init project` layout): [`docs/roadmap-authoring.md`](docs/roadmap-authoring.md) and [`docs/git-workflow.md`](docs/git-workflow.md); keep [`suggested_prompts/`](suggested_prompts/) in step with any format change.
 - **Dependencies or release:** [`docs/supply-chain-security.md`](docs/supply-chain-security.md) for any dependency change; [`docs/release-runbook.md`](docs/release-runbook.md) to cut a release (see [Cutting a release](#cutting-a-release)).
 - **The dogfood fixture** (validation and sample data only, not the toolkit's product roadmap): [`tests/fixtures/specy_road_dogfood/roadmap/`](tests/fixtures/specy_road_dogfood/roadmap/), its [flat `planning/*.md` sheets](tests/fixtures/specy_road_dogfood/planning/README.md), then its [`shared/README.md`](tests/fixtures/specy_road_dogfood/shared/README.md) and only the cited contracts. Brief: `specy-road brief <NODE_ID> -o work/brief-<NODE_ID>.md --repo-root tests/fixtures/specy_road_dogfood`.
@@ -72,7 +74,7 @@ Please confirm the exact version/tag. I will not edit version files until you re
 When the user asks to publish (RC or final), follow [`docs/release-runbook.md`](docs/release-runbook.md) verbatim. Do **not** improvise. Two examples:
 
 - *"Publish v0.3.1-rc1 to TestPyPI"* → runbook §A (RC flow). Tag form `v0.3.1-rc1`; pyproject `0.3.1rc1`; routes to TestPyPI.
-- *"Publish v0.3.1 to PyPI"* → runbook §B (final flow). Tag form `v0.3.1`; pyproject `0.3.1`; routes to PyPI; back-merge to `dev` is mandatory.
+- *"Publish v0.3.1 to PyPI"* → runbook §B (final flow). Tag form `v0.3.1`; pyproject `0.3.1`; routes to PyPI; after publish, private `dev` is fast-forwarded to the published source commit only when `dev` is its ancestor; otherwise stop and follow A.4.
 
 A line's first tag is `x.y.1-rc1` and later candidates count up (`-rc2`, `-rc3`); `x.y.0` is never used. The maintainer chooses the number; the form above is fixed.
 

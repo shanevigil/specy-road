@@ -1,4 +1,4 @@
-"""READY-adjacent gate helpers: the interactive human approval, the trial merge, ``specy-road
+"""READY-adjacent gate helpers: the trial merge and ``specy-road
 ready``.
 
 ``specy-road ready`` writes the executor's READY hand-off. After a successful write it warns when
@@ -14,15 +14,14 @@ import shlex
 import sys
 import tempfile
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 from typing import Any
 
-from specy_road import review_lock
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.checks_config import check_commands
 from specy_road.cli_args import add_model_arg
 from specy_road.finish_implementation_check import base_ref, in_zones
+from specy_road.fs_atomic import split_lines
 from specy_road.git_changed_paths import diff_paths
 from specy_road.git_subprocess import (
     commits_behind, current_branch_name, git_stdout, git_text, is_worktree_root, merge_conflicts,
@@ -32,65 +31,17 @@ from specy_road.git_workflow_config import resolve_integration_defaults
 from specy_road.nested_repos import (
     NestedRepo, branch_tip, covers, in_nested, nested_base_ref, nested_prefixes, nested_repos,
 )
-from specy_road.orchestration_config import effective_config, roster_entry
 from specy_road.planning_artifacts import resolve_planning_path
 from specy_road.ready_run_checks import prepare_live_runs, run_argv, run_check
 from specy_road.review_files import (
-    HUMAN, READY_PREFIX, load_ready, render_front_matter, review_path, reviews_dir, write_review,
+    READY_PREFIX, load_ready, render_front_matter, reviews_dir, write_review,
 )
 from specy_road.review_policy_pin import policy_source
-from specy_road.review_signing import NOTES_KEY, SigningError, notes_digest, sign, verify
 from specy_road.review_target import ReviewTargetError, full_sha, resolve_target, same_commit
 from specy_road.runtime_paths import (
     add_repo_root_arg, project_prefix, rebase_to_project, resolve_repo_root,
 )
 from specy_road.sibling_repos import sibling_heads_field
-from specy_road.toolkit_version import stamp_review_toolkit_version
-
-
-def write_human_approval(repo_root: Path, node: dict[str, Any], commit: str,
-                         sign_key: Path | None = None) -> Path:
-    """File the interactive approval as ``REVIEW-human.md`` at ``commit``, signed when a key is
-    given.
-
-    A signature is verified against the roster's ``human`` ``public_key``
-    before anything is written: a wrong key raises :class:`SigningError` and
-    leaves no record behind, as ``review record --sign-key`` does. While a reviewer run on the leaf
-    holds its hand-off directory past :data:`~specy_road.review_lock.FILING_WAIT`, raises
-    :class:`~specy_road.review_lock.ReviewRunBusy` and writes nothing.
-    """
-    body = "Approved interactively with `specy-road mark-implementation-reviewed`.\n"
-    data = {
-        "node_id": node["id"],
-        "model": HUMAN,
-        "family": HUMAN,
-        "date": date.today().isoformat(),
-        "verdict": "approve",
-        "commit": commit,
-        "acceptance": {aid: "pass" for aid in acceptance_ids(node)},
-        "findings": {"correctness": [], "regression": [], "boundary": [], "test_integrity": []},
-        "commands_rerun": [],
-        "required_changes": [],
-        "fresh_session": True,
-        "authored_fix": False,
-        # Whoever runs mark-implementation-reviewed is coordinating; say so.
-        "is_coordinator": True,
-        NOTES_KEY: notes_digest(body),
-    }
-    data = stamp_review_toolkit_version(data)
-    if sign_key is not None:
-        data["signature"] = sign(data, sign_key)
-        config, _err = effective_config(repo_root, policy_source(repo_root)[0])
-        pub = (roster_entry(config, HUMAN) or {}).get("public_key")
-        ok, why = verify(data, data["signature"], str(pub or ""), HUMAN)
-        if not ok:
-            raise SigningError(f"the signature does not verify against the roster public_key for "
-                               f"{HUMAN!r} ({why}); wrong key?")
-    path = review_path(repo_root, node["id"], HUMAN)
-    with review_lock.review_run_lock(path.parent, wait=review_lock.FILING_WAIT):
-        # replaces a case variant such as review-human.md
-        write_review(path, render_front_matter(data, body))
-    return path
 
 
 #: Project-relative bookkeeping, where a trial-merge conflict blocks nothing; ``x/`` covers below x,
@@ -140,7 +91,7 @@ def trial_merge_or_exit(repo_root: Path) -> None:
     if tm is None or tm.problem() is None:
         return
     print(f"error: {tm.problem()}.", file=sys.stderr)
-    print(f"  Run `git merge {tm.base_ref}`, resolve, commit, and have the result reviewed.",
+    print(f"  Run `git merge {tm.base_ref}`, resolve, commit, and send the result to the agent reviewers.",
           file=sys.stderr)
     raise SystemExit(1)
 
@@ -202,7 +153,7 @@ def ready_body(red_green: list[tuple[str, int]], note: str | None) -> str:
 def _ready_errors(text: str, node_id: str, t: Any) -> list[str]:
     """The same checks ``handoff status`` makes, on ``text`` before anything is written."""
     with tempfile.TemporaryDirectory() as td:
-        (Path(td) / "READY.md").write_text(text, encoding="utf-8")
+        (Path(td) / "READY.md").write_text(text, encoding="utf-8", newline="")
         return load_ready(Path(td) / "READY.md", node_id, (t.entry or {}).get("branch"),
                           acceptance_ids(t.node)).errors
 
@@ -506,7 +457,7 @@ def add_ready_parser(sub: argparse._SubParsersAction) -> None:
                         "notes, not verify")
     r.add_argument("--fix-of", metavar="MODEL@SHA",
                    help="The one block this commit fixes: the blocking reviewer and the commit it "
-                        "blocked, which must be HEAD's sole parent; another family's approval of "
+                        "blocked, which must be HEAD's sole parent; another family's passing review of "
                         "that commit may then count here, and the blocker checks the fix")
     r.add_argument("--note",
                    help="Notes for the coordinator: anything you could not finish, and why")
@@ -653,8 +604,9 @@ def _display_path(path: str) -> str:
 
 
 def _unreleased_nonblank(text: str) -> int | None:
-    """Non-blank lines under ``## [Unreleased]`` until the next ``## `` heading, or None."""
-    lines = text.splitlines()
+    """Non-blank lines under ``## [Unreleased]`` until the next ``## `` heading, or None. Lines are split on
+    ``\\n`` only, so a ``## `` after a lone CR, U+0085, U+2028 or U+2029 inside a line is not a heading."""
+    lines = split_lines(text)
     start = next((i + 1 for i, line in enumerate(lines) if _unreleased_heading(line)), None)
     if start is None:
         return None

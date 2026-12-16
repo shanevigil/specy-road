@@ -2,7 +2,7 @@
 #
 # Each row builds the claimed leaf of tests.support.review.make_review_repo (M1.1 on feature/rm-thing,
 # acceptance A1 and A2, touch zone src), runs its steps in order, then evaluates the gate the way
-# finish-this-task, mark-implementation-reviewed, `handoff status` and `review list` do:
+# finish-this-task, approve-implementation, `handoff status` and `review list` do:
 # resolve_target(repo, "M1.1", "HEAD"), then evaluate_gate(..., branch=<the registry branch>).
 # `expect` holds `passed`, the approval count and the number of problems; `says` asserts a problem sentence
 # only where a test at pickup asserts it (the value names that test).
@@ -10,21 +10,23 @@
 # Step vocabulary (implemented in test_review_gate_decision_table.py):
 #   commit: {path, text?, label?}     commit on the feature branch; `label` names the new commit
 #   dev: {path, text}                 commit on the integration branch (dev); the feature branch stays put
+#   contract: {nodes, side?}          write node overrides to the integration (default) or reviewed graph
 #   claim: {}                         pickup's registration commit on dev with the Review-policy pin, then rebase
 #   review: {model, verdict?, at?, a1?, drop?, history?, sign?, fields?}
 #                                     a REVIEW-<model>.md written with review_files.render_front_matter;
 #                                     `at` a label (default HEAD), `drop` leaves out an acceptance result,
 #                                     `history` also archives it, `sign` signs it with that key,
 #                                     `fields` adds record fields (a `delta_from` value is a label)
-#   record: {model, verdict, a1?, boundary?}
+#   record: {model, verdict, a1?, boundary?, refused?}
 #                                     filed with `specy-road review record` (it keeps the history copy)
 #   ready: {agent, exit?, blocked_on?}
 #                                     a READY-<agent>.md at HEAD written with render_front_matter
 #   defer: {finding, category, acceptance_id, input_class}
-#                                     an RCA-2 defer_findings record, the closed decision `review defer` records
-#                                     and its DEFERRAL-2 marker, for opus's block at HEAD
-#   operator: {quote?}                `specy-road review operator-decision --decision approve` (role unset): the
-#                                     closed decision and its OPERATOR-<commit> marker, for the commit at HEAD
+#                                     publish the typed deferral and its follow-up on integration
+#                                     for the RCA-2 record of opus's block at HEAD
+#   replay_moved_decision: {}          retry the original receipt after a candidate move; integration stays put
+#   operator: {quote?}                `specy-road review operator-decision --decision approve` (bound to the digest from review status, role unset): the
+#                                     typed decision published on integration, for the commit at HEAD
 # A roster entry's `public_key: "@key:<name>"` is the public half of a key the test generates.
 
 # Every field GateResult.passed and GateResult.problems() read at pickup. The test derives the same set from the
@@ -37,12 +39,15 @@ branches:
   - {branch: invalid, reads: [invalid], can_pass: true}
   - {branch: ineligible, reads: [ineligible], can_pass: true}
   - {branch: too_few_approvals, reads: [approval_count, required, distinct_families], can_pass: true}
+  - {branch: contract_agreement, reads: [contract_problem], can_pass: true}
   - {branch: verifier, reads: [verifier_problems], can_pass: true}
   - {branch: strong_unmet, reads: [strong_unmet], can_pass: true}
   - {branch: policy_pin, reads: [policy_pin], can_pass: true}
   - {branch: shortfall_settled, reads: [shortfall_settled], can_pass: true}   # an operator decision (M22.51)
 
 rosters:
+  agent:
+    - {id: opus, family: anthropic, roles: [reviewer]}
   human:
     - {id: human, family: human, roles: [coordinator, reviewer]}
   team:
@@ -56,67 +61,134 @@ rosters:
     - {id: sol, family: openai, roles: [reviewer]}
 
 rows:
+  - id: contract-equal
+    branch: contract_agreement
+    roster: agent
+    steps: [{review: {model: opus}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+
+  - id: contract-renumbered-on-integration
+    branch: contract_agreement
+    roster: agent
+    steps:
+      - contract: {nodes: [{id: M2.1}]}
+      - review: {model: opus}
+    expect: {passed: true, approvals: 1, problems: 0}
+
+  - id: contract-changed
+    branch: contract_agreement
+    roster: agent
+    steps:
+      - contract: {side: reviewed, nodes: [{acceptance: [relaxed, nothing else breaks]}]}
+      - record: {model: opus, verdict: approve, refused: true}
+      - review: {model: opus}
+    expect: {passed: false, approvals: 1, problems: 1}
+    says: [contract_problem, relaxed, a.py exists]
+
+  - id: contract-reordered
+    branch: contract_agreement
+    roster: agent
+    steps:
+      - contract: {nodes: [{acceptance: [nothing else breaks, a.py exists]}]}
+      - review: {model: opus}
+    expect: {passed: false, approvals: 1, problems: 1}
+    says: [contract_problem, A1]
+
+  - id: contract-missing-on-integration
+    branch: contract_agreement
+    roster: agent
+    steps: [{contract: {nodes: []}}, {review: {model: opus}}]
+    expect: {passed: false, approvals: 1, problems: 1}
+    says: [contract_problem]
+
+  - id: contract-key-without-display-id
+    branch: contract_agreement
+    roster: agent
+    steps: [{contract: {nodes: [{id: null}]}}, {review: {model: opus}}]
+    expect: {passed: false, approvals: 1, problems: 1}
+    says: [contract_problem, "identity on integration"]
+
+  - id: contract-ambiguous-on-integration
+    branch: contract_agreement
+    roster: agent
+    steps: [{contract: {nodes: [{}, {id: M1.2}]}}, {review: {model: opus}}]
+    expect: {passed: false, approvals: 1, problems: 1}
+    says: [contract_problem]
+
+  - id: reconciled-implementation-needs-fresh-evidence
+    branch: contract_agreement
+    roster: agent
+    steps:
+      - review: {model: opus}
+      - contract: {nodes: [{acceptance: [revised, nothing else breaks]}]}
+      - contract: {side: reviewed, nodes: [{acceptance: [revised, nothing else breaks]}]}
+      - commit: {path: src/a.py, text: "print('revised')"}
+    expect: {passed: false, approvals: 0, problems: 2}
+    says: [re-review]
+
   # --- defaults (no roadmap/orchestration.yaml) and too few approvals ---
   - id: defaults-no-review
     branch: too_few_approvals
     roster: null
     steps: []
     expect: {passed: false, approvals: 0, problems: 1, required: 1, distinct_families: false}
-    says: {"need 1 approvals at this commit, have 0": tests/flows/review/test_review_gate.py::test_no_reviews_fails_default_policy}
-  - id: defaults-one-human-approval
+    says: {"need 1 reviews at this commit, have 0": tests/flows/review/test_review_gate.py::test_no_reviews_fails_default_policy}
+  - id: defaults-human-vote-excluded
     branch: too_few_approvals
     roster: null
     steps: [{review: {model: human}}]
-    expect: {passed: true, approvals: 1, problems: 0, required: 1, distinct_families: false}
+    expect: {passed: false, approvals: 0, problems: 2, required: 1, distinct_families: false}
 
   # --- config error ---
   - id: config-error
     branch: config_error
     orchestration: "version: 1\npolicy: {reviewers_required: 0}\n"
     steps: [{review: {model: human}}]
-    expect: {passed: false, approvals: 1, problems: 1}
+    expect: {passed: false, approvals: 0, problems: 3}
+    says: ["orchestration config:", "need 1 reviews at this commit, have 0"]
 
   # --- no commit under review ---
   - id: no-commit
     branch: no_commit
     target: unresolvable
-    roster: null
-    steps: [{review: {model: human}}]
-    expect: {passed: false, approvals: 0, problems: 3}
+    roster: agent
+    steps: [{review: {model: opus}}]
+    expect: {passed: false, approvals: 0, problems: 4}
+    says: [contract_problem]
 
   # --- a block ---
   - id: block-at-head
     branch: block
     roster: team
     policy: {reviewers_required: 2, reviewers_distinct_families: true}
-    steps: [{review: {model: opus}}, {review: {model: sol}}, {review: {model: human, verdict: block, a1: fail}}]
+    steps: [{review: {model: opus, verdict: pass}}, {review: {model: sol}}, {review: {model: sonnet, verdict: block, a1: fail}}]
     expect: {passed: false, approvals: 2, problems: 1}
-    says: {"human blocks this commit": tests/flows/review/test_review_gate.py::test_block_at_head_fails_even_with_enough_approvals}
+    says: {"sonnet blocks this commit": tests/flows/review/test_review_gate.py::test_block_at_head_fails_even_with_enough_approvals}
 
   # --- a stale record; stale vs current commit ---
   - id: stale-only
     branch: stale
-    roster: null
-    steps: [{review: {model: human}}, {commit: {path: src/b.py}}]
+    roster: agent
+    steps: [{review: {model: opus}}, {commit: {path: src/b.py}}]
     expect: {passed: false, approvals: 0, problems: 2}
     says: {"re-review": tests/flows/review/test_review_gate.py::test_a_new_commit_makes_reviews_stale}
   - id: stale-beside-a-current-approval
     branch: stale
     roster: team
-    steps: [{review: {model: opus}}, {commit: {path: src/b.py}}, {review: {model: human}}]
+    steps: [{review: {model: opus}}, {commit: {path: src/b.py}}, {review: {model: sol}}]
     expect: {passed: true, approvals: 1, problems: 1}
 
   # --- an invalid record ---
   - id: invalid-only
     branch: invalid
-    roster: null
-    steps: [{review: {model: human, drop: A2}}]
+    roster: agent
+    steps: [{review: {model: opus, drop: A2}}]
     expect: {passed: false, approvals: 0, problems: 2}
     says: {"no result for A2": tests/flows/review/test_review_gate.py::test_invalid_record_is_reported}
   - id: invalid-beside-a-valid-approval
     branch: invalid
     roster: team
-    steps: [{review: {model: opus, drop: A2}}, {review: {model: human}}]
+    steps: [{review: {model: opus, drop: A2}}, {review: {model: sol}}]
     expect: {passed: true, approvals: 1, problems: 1}
 
   # --- an ineligible record ---
@@ -128,27 +200,27 @@ rows:
     says: {"not a rostered reviewer": tests/flows/review/test_review_gate.py::test_unrostered_model_does_not_count_under_default_roster}
   - id: ineligible-beside-a-valid-approval
     branch: ineligible
-    roster: null
-    steps: [{review: {model: opus}}, {review: {model: human}}]
+    roster: agent
+    steps: [{review: {model: sol}}, {review: {model: opus}}]
     expect: {passed: true, approvals: 1, problems: 1}
 
   # --- a verifier problem ---
   - id: verifier-failing
     branch: verifier
-    roster: null
-    steps: [{review: {model: human}}, {ready: {agent: exec, exit: 1}}]
+    roster: agent
+    steps: [{review: {model: opus}}, {ready: {agent: exec, exit: 1}}]
     expect: {passed: false, approvals: 1, problems: 1}
     says: {"verifier `false` exited 1": tests/flows/review/test_mark_implementation_reviewed_gate.py::test_yes_refuses_a_failing_ready_verifier}
   - id: verifier-blocked-on
     branch: verifier
-    roster: null
-    steps: [{review: {model: human}}, {ready: {agent: exec, exit: 0, blocked_on: A1}}]
+    roster: agent
+    steps: [{review: {model: opus}}, {ready: {agent: exec, exit: 0, blocked_on: A1}}]
     expect: {passed: false, approvals: 1, problems: 1}
     says: {"blocked on A1": tests/flows/review/test_mark_implementation_reviewed_gate.py::test_yes_refuses_while_ready_declares_blocked_on}
   - id: verifier-passing
     branch: verifier
-    roster: null
-    steps: [{review: {model: human}}, {ready: {agent: exec, exit: 0}}]
+    roster: agent
+    steps: [{review: {model: opus}}, {ready: {agent: exec, exit: 0}}]
     expect: {passed: true, approvals: 1, problems: 0}
 
   # --- an unmet strong-review item ---
@@ -168,32 +240,72 @@ rows:
   # --- the policy pinned at claim ---
   - id: pin-changed-after-claim
     branch: policy_pin
-    roster: human
+    roster: agent
     steps:
       - claim: {}
-      - dev: {path: roadmap/orchestration.yaml, text: "version: 1\nroster:\n  - {id: human, family: human, roles: [coordinator, reviewer]}\npolicy: {reviewers_required: 1}\n"}
-      - review: {model: human}
+      - dev: {path: roadmap/orchestration.yaml, text: "version: 1\nroster:\n  - {id: opus, family: anthropic, roles: [reviewer]}\npolicy: {reviewers_required: 1}\n"}
+      - review: {model: opus}
     expect: {passed: false, approvals: 1, problems: 1}
+  - id: committed-policy-without-local-receipt
+    branch: policy_pin
+    roster: team
+    steps:
+      - claim: {}
+      - dev: {path: roadmap/orchestration.yaml, text: "version: 1\nroster:\n  - {id: opus, family: anthropic, roles: [reviewer]}\n  - {id: sol, family: openai, roles: [reviewer]}\npolicy: {reviewers_required: 2}\n"}
+      - review: {model: opus}
+      - review: {model: sol}
+      - accept_policy: {}
+    expect: {passed: true, approvals: 2, problems: 0}
+  - id: scheduling-change-preserves-pin
+    branch: policy_pin
+    roster: agent
+    steps:
+      - claim: {}
+      - dev: {path: roadmap/orchestration.yaml, text: "version: 1\nroster:\n  - {id: opus, family: anthropic, roles: [reviewer], available: false}\npolicy: {max_workers: 6}\n"}
+      - review: {model: opus}
+    expect: {passed: true, approvals: 1, problems: 0}
   - id: pin-holds
     branch: policy_pin
-    roster: human
-    steps: [{claim: {}}, {review: {model: human}}]
+    roster: agent
+    steps: [{claim: {}}, {review: {model: opus}}]
     expect: {passed: true, approvals: 1, problems: 0}
 
   # --- an approval shortfall an operator decision names (M22.51) ---
-  - id: operator-decision-settles-the-shortfall
+  - id: published-operator-decision-settles-the-shortfall
     branch: shortfall_settled
     roster: team
     policy: {reviewers_required: 2}
     steps: [{review: {model: opus}}, {operator: {}}]
     expect: {passed: true, approvals: 1, problems: 0, required: 2}
-  - id: operator-decision-under-signed-reviews
+  - id: explicit-solo-decision
+    branch: shortfall_settled
+    roster: null
+    steps: [{operator: {quote: accept}}]
+    expect: {passed: true, approvals: 0, problems: 0}
+  - id: quoted-replay-refuses-a-moved-candidate
+    branch: shortfall_settled
+    roster: team
+    policy: {reviewers_required: 2}
+    steps: [{operator: {}}, {commit: {path: src/moved.py}}, {replay_moved_decision: {}}]
+    expect: {passed: false, approvals: 0, problems: 1, required: 2}
+  - id: delegated-mark-earned-from-agent-review
+    branch: shortfall_settled
+    roster: agent
+    steps: [{review: {model: opus}}, {mark: {}}]
+    expect: {passed: true, approvals: 1, problems: 0, settlements: 0}
+  - id: operator-decision-carries-across-the-registry-stamp
+    branch: shortfall_settled
+    roster: team
+    policy: {reviewers_required: 2}
+    steps: [{operator: {}}, {mark: {decision: D1}}, {merge_integration: {}}]
+    expect: {passed: true, approvals: 0, problems: 0, required: 2, settlements: 1}
+  - id: published-operator-decision-under-signed-reviews
     branch: shortfall_settled
     roster: human
     policy: {reviewers_required: 1, signed_reviews: true}
-    steps: [{operator: {}}]
+    steps: [{operator: {historical: true}}]
     expect: {passed: false, approvals: 0, problems: 1}
-    says: {"need 1 approvals at this commit, have 0": tests/flows/review/test_review_override.py::test_other_gate_failures_still_fail}
+    says: {"need 1 reviews at this commit, have 0": tests/flows/review/test_review_override.py::test_other_gate_failures_still_fail}
 
   # --- exclusions: executor, coordinator, fresh session ---
   - id: executor-excluded
@@ -206,21 +318,21 @@ rows:
     roster: team
     steps: [{review: {model: opus, fields: {is_coordinator: true}}}]
     expect: {passed: false, approvals: 0, problems: 2}
-  - id: coordinator-human-counts
+  - id: coordinator-human-vote-excluded
     branch: invalid
     roster: null
     steps: [{review: {model: human, fields: {is_coordinator: true}}}]
-    expect: {passed: true, approvals: 1, problems: 0}
+    expect: {passed: false, approvals: 0, problems: 2}
   - id: fresh-session-excluded
     branch: ineligible
-    roster: null
-    steps: [{review: {model: human, fields: {fresh_session: false}}}]
+    roster: agent
+    steps: [{review: {model: opus, fields: {fresh_session: false}}}]
     expect: {passed: false, approvals: 0, problems: 2}
   - id: fresh-session-off
     branch: ineligible
-    roster: human
+    roster: agent
     policy: {reviewer_fresh_session: false}
-    steps: [{review: {model: human, fields: {fresh_session: false}}}]
+    steps: [{review: {model: opus, fields: {fresh_session: false}}}]
     expect: {passed: true, approvals: 1, problems: 0}
 
   # --- signatures: missing, invalid, valid; hand-filed records ---
@@ -252,6 +364,72 @@ rows:
     policy: {count_human_filed_reviews: true}
     steps: [{review: {model: opus, fields: {human_filed: "T, filing by hand for the table"}}}]
     expect: {passed: true, approvals: 1, problems: 0}
+  - id: filed-by-hand-unsigned-policy-false
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: false}
+    steps: [{review: {model: opus, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: filed-by-hand-unsigned-policy-true
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true}
+    steps: [{review: {model: opus, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: filed-by-hand-unsigned-policy-true-signature-required
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true, signed_reviews: true}
+    steps: [{review: {model: opus, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: human-filed-opus-policy-false
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: false}
+    steps: [{review: {model: opus, sign: opus, fields: {human_filed: "Operator transcribed agent notes"}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: human-filed-opus-policy-true
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true}
+    steps: [{review: {model: opus, sign: opus, fields: {human_filed: "Operator transcribed agent notes"}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: human-filed-stranger-policy-false
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: false}
+    steps: [{review: {model: opus, sign: stranger, fields: {human_filed: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: human-filed-stranger-policy-true
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true}
+    steps: [{review: {model: opus, sign: stranger, fields: {human_filed: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: filed-by-hand-opus-policy-false
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: false}
+    steps: [{review: {model: opus, sign: opus, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: filed-by-hand-opus-policy-true
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true}
+    steps: [{review: {model: opus, sign: opus, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: filed-by-hand-stranger-policy-false
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: false}
+    steps: [{review: {model: opus, sign: stranger, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: filed-by-hand-stranger-policy-true
+    branch: ineligible
+    roster: keyed
+    policy: {count_unsigned_hand_filed_evidence: true}
+    steps: [{review: {model: opus, sign: stranger, fields: {filed_by_hand: "Operator transcribed agent notes"}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
   - id: reruns-required-missing
     branch: ineligible
     roster: team
@@ -262,6 +440,17 @@ rows:
     branch: ineligible
     roster: team
     policy: {reviewer_reruns_required: true}
+    steps: [{review: {model: opus, fields: {command_evidence: [{kind: executed, command: pytest, exit_code: 0}]}}}]
+    expect: {passed: true, approvals: 1, problems: 0}
+  - id: reruns-required-legacy-unclassified
+    branch: ineligible
+    roster: team
+    policy: {reviewer_reruns_required: true}
+    steps: [{review: {model: opus, fields: {commands_rerun: [pytest -q]}}}]
+    expect: {passed: false, approvals: 0, problems: 2}
+  - id: reruns-off-legacy-unclassified
+    branch: ineligible
+    roster: team
     steps: [{review: {model: opus, fields: {commands_rerun: [pytest -q]}}}]
     expect: {passed: true, approvals: 1, problems: 0}
 
@@ -270,20 +459,20 @@ rows:
     branch: too_few_approvals
     roster: team
     policy: {reviewers_required: 2, reviewers_distinct_families: true}
-    steps: [{review: {model: opus}}, {review: {model: sonnet}}]
+    steps: [{review: {model: opus, verdict: pass}}, {review: {model: sonnet}}]
     expect: {passed: false, approvals: 1, problems: 1, required: 2, distinct_families: true}
-    says: {"need 2 distinct-family approvals": tests/flows/review/test_mark_implementation_reviewed_gate.py::test_human_cannot_stand_in_for_a_missing_second_family}
+    says: {"need 2 distinct-family reviews": tests/flows/review/test_mark_implementation_reviewed_gate.py::test_human_cannot_stand_in_for_a_missing_second_family}
   - id: families-two
     branch: too_few_approvals
     roster: team
     policy: {reviewers_required: 2, reviewers_distinct_families: true}
-    steps: [{review: {model: opus}}, {review: {model: sol}}]
+    steps: [{review: {model: opus, verdict: pass}}, {review: {model: sol}}]
     expect: {passed: true, approvals: 2, problems: 0}
   - id: count-two-of-one-family
     branch: too_few_approvals
     roster: team
     policy: {reviewers_required: 2}
-    steps: [{review: {model: opus}}, {review: {model: sonnet}}]
+    steps: [{review: {model: opus, verdict: pass}}, {review: {model: sonnet}}]
     expect: {passed: true, approvals: 2, problems: 0, required: 2, distinct_families: false}
   - id: reviewers-disagree
     branch: block
@@ -295,10 +484,10 @@ rows:
   # --- an approval carried across commits ---
   - id: approval-carried-over-bookkeeping
     branch: stale
-    roster: null
+    roster: agent
     steps:
       - commit: {path: planning/M1.1_thing_11111111-1111-5111-8111-111111111111.md, text: "# M1.1 Thing\n\n## Tier\n\ntrust boundary: the gate\n\n## Intent\n\nDo the thing.\n\n## References\n"}
-      - review: {model: human}
+      - review: {model: opus}
       - commit: {path: planning/M1.1_thing_11111111-1111-5111-8111-111111111111.md, text: "# M1.1 Thing\n\n## Tier\n\ntrust boundary: the gate\n\n## Intent\n\nDo the thing, said better.\n\n## References\n"}
     expect: {passed: true, approvals: 1, problems: 0, carry: true}
 
@@ -309,7 +498,7 @@ rows:
     policy: {reviewers_required: 2, reviewers_distinct_families: true}
     steps: &delta
       - commit: {path: src/tests/test_a.py, text: "def test_a():\n    assert 1\n", label: approved}
-      - review: {model: opus, history: true}
+      - review: {model: opus, history: true, verdict: pass}
       - commit: {path: src/tests/test_a.py, text: "def test_a():\n    assert 1\n\n\ndef test_b():\n    assert 2\n"}
       - review: {model: opus, history: true, fields: {delta_from: approved}}
       - review: {model: sol}
@@ -332,7 +521,7 @@ rows:
     policy: {reviewers_required: 2, reviewers_distinct_families: true, reviewer_resumed_delta: true}
     steps: &resumed
       - commit: {path: src/tests/test_a.py, text: "def test_a():\n    assert 1\n", label: approved}
-      - review: {model: opus, history: true}
+      - review: {model: opus, history: true, verdict: pass}
       - commit: {path: src/tests/test_a.py, text: "def test_a():\n    assert 1\n\n\ndef test_b():\n    assert 2\n"}
       - review: {model: opus, history: true, fields: {delta_from: approved, fresh_session: false}}
       - review: {model: sol}
@@ -347,21 +536,21 @@ rows:
   # --- test integrity and ratchet paths ---
   - id: integrity-undeclared-finding
     branch: verifier
-    roster: human
+    roster: agent
     policy: {integrity_gate: true}
-    steps: [{commit: {path: src/c.py, text: "x = 1  # noqa\n"}}, {review: {model: human}}]
+    steps: [{commit: {path: src/c.py, text: "x = 1  # noqa\n"}}, {review: {model: opus}}]
     expect: {passed: false, approvals: 1, problems: 1}
   - id: integrity-clean
     branch: verifier
-    roster: human
+    roster: agent
     policy: {integrity_gate: true}
-    steps: [{review: {model: human}}]
+    steps: [{review: {model: opus}}]
     expect: {passed: true, approvals: 1, problems: 0}
   - id: ratchet-path-widened
     branch: verifier
-    roster: human
+    roster: agent
     policy: {integrity_gate: true, ratchet_paths: [src/baseline.txt]}
-    steps: [{commit: {path: src/baseline.txt, text: "one\ntwo\n"}}, {review: {model: human}}]
+    steps: [{commit: {path: src/baseline.txt, text: "one\ntwo\n"}}, {review: {model: opus}}]
     expect: {passed: false, approvals: 1, problems: 1}
 
   # --- deferral with strong review ---
@@ -375,7 +564,7 @@ rows:
       - commit: {path: src/r2.py}
       - record: {model: opus, verdict: block, a1: fail, boundary: [CRLF input still warns]}
       - defer: {finding: "round 2/opus: CRLF input still warns", category: boundary, acceptance_id: A1, input_class: CRLF line endings}
-      - review: {model: human}
+      - review: {model: sonnet}
     expect: {passed: false, approvals: 1, problems: 2}
   - id: deferral-strong-met
     branch: block

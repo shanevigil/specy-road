@@ -18,6 +18,7 @@ from tests.support.review import (
     make_review_repo,
     git,
 )
+from tests.support.line_breaks import BREAKS
 from tests.support.extracted.nested_repo_worktrees import COVERED, add_nested_repo
 
 from specy_road.bundled_scripts import review_packet as rp
@@ -33,12 +34,18 @@ _GIT_DAY = "2020-01-15T00:00:00+00:00"
 
 def test_packet_names_commit_base_and_acceptance(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path)
+    chunk = "roadmap/phases/M1.json"
+    commit_file(repo, chunk, json.dumps({"nodes": [{**NODE, "acceptance": ["reviewed text"]}]}),
+                "change the reviewed criterion")
+    (repo / chunk).write_text(json.dumps({"nodes": [{**NODE, "acceptance": ["dirty criterion"]}]}))
     head = git(repo, "rev-parse", "HEAD")
     base = git(repo, "rev-parse", "dev")
     text = rp.build_packet(repo, "M1.1", ref=None, verify_cmds=[])
     assert f"**Commit under review:** `{head}` (`feature/rm-thing`)" in text
     assert f"**Base:** `{base}`" in text
-    assert "- **A1:** a.py exists" in text
+    assert f"Reviewed at `{head}`; integration at `{base}`" in text
+    assert "- **A1:** reviewed text" in text and "dirty criterion" not in text
+    assert "- **A1:** a.py exists\n- **A2:** nothing else breaks" in text
     assert "+print('a')" in text
 
 
@@ -246,6 +253,20 @@ def test_main_passes_max_diff_lines_through(tmp_path: Path, capsys) -> None:
     assert "**Diff capped at 1 lines**" in text and "the first 0 of 2 changed file(s)" in text
     assert "- `docs/x.md` (+1 -0) — not inlined" in text and "- `src/a.py` (+1 -0) — not inlined" in text
     assert (reviews_dir(repo, "M1.1") / rp.DIFF_NAME).is_file()
+
+
+def test_the_packet_and_its_patch_keep_line_breaks(tmp_path: Path) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in the title and in a changed file's line reach the
+    packet, its inlined diff and DIFF.patch unchanged."""
+    repo = make_review_repo(tmp_path)
+    commit_file(repo, "roadmap/phases/M1.json", json.dumps({"nodes": [{**NODE, "title": BREAKS}]}), "title")
+    commit_file(repo, "src/b.txt", BREAKS + "\n", "breaks")
+    rp.main(["M1.1", "--repo-root", str(repo)])
+    packet = (reviews_dir(repo, "M1.1") / PACKET_NAME).read_bytes().decode("utf-8")
+    assert f"**Title:** {BREAKS}" in packet   # the brief's lines are split on \n only
+    assert f"# Review packet: `M1.1` — {BREAKS}" in packet and "\n+" + BREAKS.replace("\n", "\n+") + "\n" in packet
+    rp.main(["M1.1", "--max-diff-lines", "1", "--repo-root", str(repo)])
+    assert "\n+" + BREAKS.replace("\n", "\n+") + "\n" in (reviews_dir(repo, "M1.1") / rp.DIFF_NAME).read_bytes().decode("utf-8")
 
 
 def test_a_few_long_minified_lines_past_the_byte_budget_are_listed_with_their_size(tmp_path: Path) -> None:
@@ -465,9 +486,8 @@ def _nested_leaf(tmp_path: Path) -> Path:
     bare = tmp_path / "remote.git"
     git(tmp_path, "clone", "-q", "--bare", str(repo), str(bare))
     git(repo, "remote", "add", "origin", str(bare))
-    # Leave refs/remotes/origin/HEAD absent. Git 2.48 and later creates it on
-    # fetch; this key is ignored on older git, so the recorded goldens stay put.
-    git(repo, "-c", "remote.origin.followRemoteHEAD=never", "fetch", "-q", "origin")
+    git(repo, "fetch", "-q", "origin")
+    git(repo, "remote", "set-head", "origin", "dev")
     git(nested, "checkout", "-q", "-b", "feature/rm-thing")
     commit_file(nested, "core.py", "x = 2\n", "leaf work in the nested repo")
     git(nested, "checkout", "-q", "dev")

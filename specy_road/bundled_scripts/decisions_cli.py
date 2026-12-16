@@ -10,34 +10,27 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
+from functools import partial
 from pathlib import Path
 
+from specy_road.bundled_scripts.finish_task import TERMINAL
 from specy_road.cli_args import add_json_arg, add_model_arg
-from specy_road.bundled_scripts.finish_task import TERMINAL, human_criteria
-from specy_road.review_override import OPERATOR, recorder, role_refusal
-from specy_road.roadmap_load import load_roadmap
+from specy_road.operator_decision import criterion_material, human_criteria
 from specy_road.orchestration import (
-    PREFERENCE,
-    STANDING_RULE,
-    active_preferences,
-    add_entry,
-    add_preference,
-    close_entry,
-    decisions_path,
-    format_open_entry,
-    format_preference,
-    open_questions,
-)
-from specy_road.orchestration import LOCAL, SHARED, load_merged, next_free_id
-from specy_road.orchestration import ROLES
-from specy_road.orchestration import (
-    LESSONS_REL,
-    add_lesson,
-    format_lesson,
-    lessons_path,
+    LESSONS_REL, LOCAL, PREFERENCE, ROLES, SHARED, STANDING_RULE,
+    active_preferences, add_entry, add_lesson, add_preference, close_entry, close_shared_criterion,
+    committed_decisions, decision_by_id, decisions_path, format_lesson, format_open_entry,
+    format_preference, integration_destination, lessons_path, load_checked_decisions,
+    load_local_decisions, load_merged, open_questions, preview_ledger_entry, read_decisions,
     read_lessons,
 )
+from specy_road.review_caller import direct_person_refusal
+from specy_road.review_override import OPERATOR, commit_ledger_entry, free_decision_id, recorder, role_refusal
+from specy_road.review_policy_pin import policy_source
+from specy_road.review_target import full_sha
+from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
 
 
@@ -59,16 +52,13 @@ def _criterion_text(root: Path, node_id: str | None, criterion: str) -> str | No
     return human_criteria(node).get(criterion) if node else None
 
 
-def _criterion_error(root: Path, ns: argparse.Namespace) -> str | None:
+def _criterion_error(root: Path, ns: argparse.Namespace, doc: dict) -> str | None:
     """``--criterion`` needs a human-action entry for a ``human:`` criterion of the node, at most one open in the
     merged ledger; a ledger that does not read or fails the schema refuses, since no open entry can be ruled out."""
     if ns.kind != "human-action":
         return "--criterion applies only to --kind human-action"
     if _criterion_text(root, ns.node, ns.criterion) is None:
         return f"{ns.criterion} is not a `human:` acceptance criterion of {ns.node}"
-    doc, _local_ids, errs = load_merged(root)
-    if errs:
-        return f"{errs[0]}; fix it first: an open entry for {ns.node} {ns.criterion} cannot be ruled out"
     if any(e.get("node") == ns.node and e.get("criterion") == ns.criterion for e in open_questions(doc)):
         return f"{ns.node} {ns.criterion} already has an open entry; a person closes that one"
     return None
@@ -107,22 +97,6 @@ def _kind_flag_error(ns: argparse.Namespace) -> str | None:
     return f"{', '.join(bad)} apply only to --kind preference" if bad else None
 
 
-def _add_preference(root: Path, ns: argparse.Namespace) -> int:
-    """A preference, or a standing rule (the same write with ``kind``)."""
-    try:
-        entry = add_preference(
-            root, summary=ns.summary, role=ns.role, models=ns.model, applies_to=ns.applies_to,
-            expires=ns.expires, why=ns.why, node_id=ns.node, preference_id=ns.id,
-            supersedes=ns.supersedes, asked=ns.asked, local=ns.local, kind=ns.kind,
-        )
-    except ValueError as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 1
-    tail = f"; closed {ns.supersedes}" if ns.supersedes else ""
-    print(f"added {entry['id']} ({ns.kind}){tail} → {decisions_path(root, ns.local)}")
-    return 0
-
-
 def add_lesson_entry(root: Path, *, rule: str, example: str | None, from_node: str | None) -> int:
     """Append one review lesson (``decisions add --kind lesson``, and ``lessons add``)."""
     try:
@@ -154,37 +128,51 @@ def list_lessons(root: Path) -> int:
     return 0
 
 
+# Shared entries that steer later runs: only the coordinator adds or closes them on integration.
+_AUTHORIZING = (PREFERENCE, STANDING_RULE)
+
+
 def cmd_add(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
-    if err := _kind_flag_error(ns) or (ns.criterion and _criterion_error(root, ns)):
+    if err := _kind_flag_error(ns):
         print(f"error: {err}", file=sys.stderr)
         return 1
-    # One id sequence across both ledgers: a new entry must not shadow, or be shadowed by, the other's.
-    ns.id = ns.id or next_free_id(root, {PREFERENCE: "P", STANDING_RULE: "R"}.get(ns.kind, "D"))
-    if ns.kind in (PREFERENCE, STANDING_RULE):
-        return _add_preference(root, ns)
-    options = [_parse_option(o) for o in ns.option]
-    try:
-        entry = add_entry(
-            root,
-            node_id=ns.node,
-            kind=ns.kind,
-            summary=ns.summary,
-            why_now=ns.why,
-            options=options,
-            recommendation=ns.recommendation,
-            recommendation_reason=ns.recommendation_reason,
-            default_if_unanswered=ns.default,
-            decision_id=ns.id,
-            needed_by=ns.needed_by,
-            asked=ns.asked,
-            local=ns.local,
+
+    def write(project: Path) -> dict:
+        shared_project = None if ns.local else project
+        prefix = {PREFERENCE: "P", STANDING_RULE: "R"}.get(ns.kind, "D")
+        check = partial(_criterion_error, project, ns) if ns.criterion else None
+        entry_id = free_decision_id(shared_project, root, prefix, requested=ns.id,
+                                    check=check, validate_overlay=True)
+        if ns.kind in (PREFERENCE, STANDING_RULE):
+            return add_preference(
+                project, summary=ns.summary, role=ns.role, models=ns.model, applies_to=ns.applies_to,
+                expires=ns.expires, why=ns.why, node_id=ns.node, preference_id=entry_id,
+                supersedes=ns.supersedes, asked=ns.asked, local=ns.local, kind=ns.kind,
+            )
+        return add_entry(
+            project, node_id=ns.node, kind=ns.kind, summary=ns.summary, why_now=ns.why,
+            options=[_parse_option(o) for o in ns.option], recommendation=ns.recommendation,
+            recommendation_reason=ns.recommendation_reason, default_if_unanswered=ns.default,
+            decision_id=entry_id, needed_by=ns.needed_by, asked=ns.asked, local=ns.local,
             criterion=ns.criterion,
         )
+
+    try:
+        if ns.local or not full_sha(root, "HEAD"):
+            entry = write(root)
+            where = decisions_path(root, ns.local)
+        else:
+            ref = integration_destination(root, coordinator=ns.kind in _AUTHORIZING)
+            landed = commit_ledger_entry(root, ref, write, lambda e: f"roadmap: open {ns.kind} {e['id']}")
+            if landed.error:
+                raise ValueError(landed.error)
+            entry, where = landed.entry, landed.where
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    print(f"added {entry['id']} (open) → {decisions_path(root, ns.local)}")
+    tail = f"; closed {ns.supersedes}" if ns.supersedes else ""
+    print(f"added {entry['id']} ({ns.kind}, open){tail} → {where}")
     return 0
 
 
@@ -219,10 +207,10 @@ def cmd_list_any(ns: argparse.Namespace) -> int:
 
 def cmd_list(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
-    doc, local_ids, errs = load_merged(root)
-    if errs:
-        for line in errs:
-            print(f"decisions.schema: {line}", file=sys.stderr)
+    doc, local_ids, errors = load_merged(root, listed=True)
+    if errors:
+        for error in errors:
+            print(f"decisions.schema: {error}", file=sys.stderr)
         return 1
     prefs, questions = active_preferences(doc), open_questions(doc)
     if ns.json:
@@ -239,58 +227,199 @@ def cmd_list(ns: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_close(ns: argparse.Namespace) -> int:
-    root = resolve_repo_root(ns)
-    doc, local_ids, errs = load_merged(root)
-    if errs:
-        print(f"error: {errs[0]}", file=sys.stderr)
-        return 1
-    target = next((e for e in doc["entries"] if e.get("id") == ns.decision_id), None)
-    if not target:
-        print(f"error: no decision {ns.decision_id!r} in roadmap/decisions.yaml or roadmap/decisions.local.yaml",
-              file=sys.stderr)
-        return 1
-    if target.get("criterion"):
-        return _close_criterion(root, ns, target, local=ns.decision_id in local_ids)
-    close_entry(root, ns.decision_id, ns.answer, local=ns.decision_id in local_ids)
-    print(f"closed {ns.decision_id!r}")
-    return 0
-
-
-def _close_criterion(root: Path, ns: argparse.Namespace, target: dict, *, local: bool) -> int:
-    """A person's decision on a ``human:`` criterion: an interactive terminal, not a launched worker, a git
-    identity, and a ``y`` to the prompt; there is no non-interactive override (M22.69)."""
-    if not sys.stdin.isatty():
-        print(f"error: {ns.decision_id} decides {target['node']} {target['criterion']}, which only a person "
-              "records: run decisions close yourself in an interactive terminal (there is no --yes), or answer "
-              "it in the PM GUI's Status window", file=sys.stderr)
-        return 1
-    if why := role_refusal():
-        print(f"error: {why}", file=sys.stderr)
-        return 1
+def _require_person(root: Path, decision_id: str) -> str:
+    """Require a person at their own terminal before a criterion operation."""
+    why = direct_person_refusal(root)
+    if why or not sys.stdin.isatty():
+        raise ValueError(f"{decision_id} is a person's decision: use your interactive terminal "
+                         "or the PM GUI's Status window")
     who = recorder(root)
     if not who:
-        print("error: set git user.name and user.email: the entry names who recorded the decision", file=sys.stderr)
+        raise ValueError("set git user.name and user.email to record a criterion decision")
+    return who
+
+
+def cmd_close(ns: argparse.Namespace) -> int:
+    root = resolve_repo_root(ns)
+    try:
+        if ns.expect is not None or ns.answer is None:
+            _require_person(root, ns.decision_id)
+        local, errors = load_local_decisions(root)
+        if errors:
+            raise ValueError(errors[0])
+        target = decision_by_id(local["entries"], ns.decision_id)
+        if target:
+            return _close_target(root, ns, target, local=True)
+        ref = oid = None
+        if full_sha(root, "HEAD"):
+            # Classify the entry from the committed local integration view. Publication
+            # fetches and rechecks the entry after any required person confirmation.
+            ref, problem = policy_source(root)
+            if problem:
+                raise ValueError(problem)
+            oid = full_sha(root, ref)
+            doc = committed_decisions(root, oid)
+        else:
+            doc = load_checked_decisions(root) or {"entries": []}
+        target = decision_by_id(doc["entries"], ns.decision_id)
+        if not target or target["status"] != "open":
+            raise ValueError(f"no open decision {ns.decision_id!r} on integration; "
+                             "if it was just published elsewhere, fetch and retry")
+        if target["kind"] in _AUTHORIZING and (why := role_refusal()):
+            raise ValueError(why)
+        return _close_target(root, ns, target, ref=ref, oid=oid)
+    except (ValueError, EOFError) as e:
+        print(f"error: {e or 'no confirmation received'}", file=sys.stderr)
         return 1
-    text = _criterion_text(root, target["node"], target["criterion"]) or "(not a `human:` criterion of the node)"
-    print(f"node: {target['node']}\n{target['criterion']}: {text}\nanswer: {ns.answer.strip()}")
-    if input("Record this as your decision? [y/N] ").strip().lower() != "y":
-        print(f"nothing recorded; {ns.decision_id} stays open", file=sys.stderr)
-        return 1
-    close_entry(root, ns.decision_id, f"{ns.answer.strip()} (recorded by {who})", local=local,
-                decided_by=OPERATOR, channel=TERMINAL)
-    print(f"closed {ns.decision_id!r} as your decision (channel terminal)")
+
+
+def _confirm_criterion(root: Path, target: dict, proposed: str | None, expect: str | None,
+                       ref: str | None, oid: str | None) -> tuple[dict | None, str, str]:
+    """Validate and display the exact question before collecting or confirming the answer."""
+    who = _require_person(root, target["id"])
+    material = criterion_material(root, target, oid) if ref else None
+    digest = None
+    if material:
+
+        def preview(_tree: Path, project: Path) -> None:
+            nonlocal digest
+            words = proposed or "interactive answer"
+            entry = close_shared_criterion(project, target, f"{words} (recorded by {who})",
+                                           channel=TERMINAL, recorder=who, ref=ref, expected_material=material,
+                                           quote=words, prefilled=proposed is not None, origin=root)
+            digest = entry["approval"]["request_digest"]
+
+        preview_ledger_entry(root, oid, preview)
+        print(f"Integration: {ref}  Request: {digest}")
+    elif expect is not None:
+        raise ValueError("--expect needs a shared criterion on integration")
+    if material is None:
+        material = {"criterion_text": _criterion_text(root, target["node"], target["criterion"])}
+    from specy_road.operator_prompt import criterion_card
+
+    card = criterion_card(root, target, material, proposed, digest, ref)
+    print(*card["lines"], sep="\n")
+    if expect is not None and expect != digest:
+        raise ValueError("the criterion request digest differs; inspect the current offer")
+    return material, who, _criterion_reply(proposed, target["id"])
+
+
+def _criterion_reply(proposed: str | None, decision_id: str) -> str:
+    """Collect a new answer once or confirm the words supplied on the command line."""
+    if proposed is None:
+        reply = input("Type accept followed by your answer, or press Enter to cancel: ").strip()
+        accepted, _, answer = reply.partition(" ")
+        if accepted == "accept" and answer.strip():
+            return answer.strip()
+    elif proposed:
+        print(f"answer: {proposed}")
+        if input("Record your words in the ledger? [y/N, Enter cancels] ").strip().lower() == "y":
+            return proposed
+    raise ValueError(f"nothing recorded; {decision_id} stays open")
+
+
+def _close_target(root: Path, ns: argparse.Namespace, target: dict, *, local: bool = False,
+                  ref: str | None = None, oid: str | None = None) -> int:
+    """Confirm a criterion once, then compare its question on each publication attempt."""
+    words = ns.answer.strip() if ns.answer is not None else None
+    material, who = None, None
+    if target.get("criterion"):
+        material, who, words = _confirm_criterion(root, target, words, ns.expect, ref, oid)
+    elif words is None or ns.expect is not None:
+        raise ValueError("ordinary decisions close with --answer; --expect applies only to a shared criterion")
+    answer = f"{words} (recorded by {who})" if who else words
+
+    def close(project: Path) -> dict:
+        if who and _require_person(root, target["id"]) != who:
+            raise ValueError("caller identity changed during confirmation")
+        if material and ref:
+            return close_shared_criterion(project, target, answer, channel=TERMINAL, recorder=who,
+                                          ref=ref, expected_material=material, quote=words,
+                                          prefilled=ns.answer is not None, origin=root)
+        if material and material["criterion_text"] != _criterion_text(project, target["node"], target["criterion"]):
+            raise ValueError("the criterion changed during confirmation")
+        doc = read_decisions(decisions_path(project, local))
+        if target not in doc["entries"]:
+            raise ValueError(f"{ns.decision_id} changed since it was read")
+        return close_entry(project, ns.decision_id, answer, local=local,
+                           decided_by=OPERATOR if who else None, channel=TERMINAL if who else None)
+
+    result = f"closed {ns.decision_id!r}"
+    if ref is None:
+        close(root)
+    else:
+        landed = commit_ledger_entry(root, ref, close, lambda e: f"roadmap: close decision {e['id']}")
+        if landed.error:
+            raise ValueError(landed.error)
+        result = (f"Recorded {ns.decision_id} | {landed.where} @ {landed.commit} | "
+                  f"{target['node']} {target['criterion']} answered" if material else result)
+    print(result)
     return 0
+
+
+def cmd_approve_implementation(ns: argparse.Namespace) -> int:
+    """Publish a person's selected decision or settle the outstanding claimed leaf."""
+    from specy_road.bundled_scripts.review_cli import cmd_operator_decision
+
+    if ns.decision == "accept-with-limits" and (len(ns.node_ids) != 1 or ns.quote is None):
+        target = ns.node_ids[0] if ns.node_ids else "NODE_ID"
+        root = str(resolve_repo_root(ns).resolve())
+        status = shlex.join(["specy-road", "review", "status", target, "--decision", ns.decision, "--repo-root", root])
+        record = shlex.join(["specy-road", "approve-implementation", target, "--with-limits", "--expect", "HASH",
+                             "--quote", "WORDS", "--session", "LOCATOR", "--repo-root", root])
+        print(f"error: --with-limits requires one explicit quoted leaf. Display its own digest: {status}. "
+              f"Record its confirming words and session locator: {record}", file=sys.stderr)
+        return 2
+    if not ns.node_ids:
+        if ns.quote is not None or ns.session is not None:
+            print("error: a chat decision requires explicit leaf IDs", file=sys.stderr)
+            return 2
+        from specy_road.bundled_scripts.mark_implementation_reviewed import approve_claimed
+
+        approve_claimed(ns)
+        return 0
+    return cmd_operator_decision(ns)
+
+
+def add_approval_commands(sub, dsub) -> None:
+    """Expose the personal approval, standing-rule, policy and deferral commands."""
+    from specy_road.bundled_scripts.review_cli import add_accept_policy_parser, add_rule_evidence, cmd_operator_decision
+    from specy_road.review_defer_cli import add_parser as add_deferral_parser
+
+    add_accept_policy_parser(dsub)
+    add_deferral_parser(dsub, name="accept-deferral")
+    rule = dsub.add_parser("apply-rule", help="Apply one existing standing rule to one eligible leaf")
+    rule.add_argument("node_ids", metavar="NODE_ID", nargs=1)
+    rule.add_argument("--rule", required=True, metavar="ID", help="Open standing-rule decision")
+    rule.add_argument("--session", required=True, metavar="LOCATOR", help="Session applying the rule")
+    add_rule_evidence(rule)
+    add_repo_root_arg(rule)
+    rule.set_defaults(func=cmd_operator_decision, decision="accept-with-limits", quote=None, expect=None)
+
+    approval = sub.add_parser("approve-implementation", description="Confirm an outstanding implementation offer. "
+                              "Without IDs, decide and attempt the stamp in the claimed checkout. With explicit IDs, "
+                              "publish the displayed selection on integration.")
+    approval.add_argument("node_ids", nargs="*", metavar="NODE_ID")
+    approval.add_argument("--expect", metavar="HASH", help="Require this displayed digest; required for chat")
+    approval.add_argument("--quote", metavar="WORDS", help="quote the words that confirm the displayed offer")
+    approval.add_argument("--session", metavar="LOCATOR", help="Locator for the quoted confirmation")
+    approval.add_argument("--with-limits", action="store_const", dest="decision", const="accept-with-limits",
+                          default="approve", help="One quoted leaf only. Display its terms with "
+                          "review status NODE_ID --decision accept-with-limits")
+    add_repo_root_arg(approval)
+    approval.set_defaults(func=cmd_approve_implementation, rule=None, rca=[], alignment=[], limit=[])
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="specy-road")
     sub = p.add_subparsers(dest="cmd", required=True)
-    dec = sub.add_parser("decisions", help="Tracked open human decisions in roadmap/decisions.yaml; "
+    dec = sub.add_parser("decisions", help="Shared decisions published on integration; "
                                            "--kind lesson: review lessons in constraints/review-lessons.md")
     dsub = dec.add_subparsers(dest="decisions_cmd", required=True)
 
-    add = dsub.add_parser("add", help="Open a self-contained human decision, record a routing preference, or "
+    add_approval_commands(sub, dsub)
+
+    add = dsub.add_parser("add", help="Publish an open question on integration, record a routing preference, or "
                                       "append a review lesson")
     add.add_argument("node", metavar="NODE", nargs="?",
                      help="Roadmap node id this entry belongs to (optional for a preference or standing rule); "
@@ -336,12 +465,12 @@ def build_parser() -> argparse.ArgumentParser:
     add_repo_root_arg(lst)
     lst.set_defaults(func=cmd_list_any)
 
-    close = dsub.add_parser("close", help="Close an entry with its answer; an entry with a criterion closes only "
-                                          "at a person's interactive terminal, after a y/N prompt")
+    close = dsub.add_parser("close", help="Publish an answer on integration; a person can enter a criterion "
+                                          "answer at the terminal")
     close.add_argument("decision_id", metavar="ID")
-    close.add_argument("--answer", required=True,
-                       help="The answer; for an entry with a criterion, shown to you with the criterion for y/N, "
-                            "then recorded with your git identity")
+    close.add_argument("--answer", help="Required for an ordinary question; optional for an interactive "
+                                        "criterion, where a supplied answer is shown for confirmation")
+    close.add_argument("--expect", metavar="HASH", help="Require this shared criterion request digest")
     add_repo_root_arg(close)
     close.set_defaults(func=cmd_close)
     return p

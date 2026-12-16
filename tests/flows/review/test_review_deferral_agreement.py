@@ -62,24 +62,15 @@ CASES = ["eligible", "earlier_class", "later_round", "crossed_category", "unboun
 
 @pytest.mark.slow
 @pytest.mark.parametrize("case", CASES)
-def test_review_defer_and_the_gate_agree(tmp_path: Path, capsys, human, case: str) -> None:
-    """The agreement table: each item set is accepted by both, or refused by both."""
+def test_confirmed_deferral_settles_only_eligible_findings(tmp_path: Path, capsys, human, case: str) -> None:
+    """The writer checks eligibility. Only a published confirmation settles the block."""
     applied = make_review_repo(tmp_path / "defer", orchestration=ROSTER + BUDGET)
     covers, items = _case(applied, case)
     rca = write_rca(applied, record(covers, items))
     defer_ok = run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(applied)) == 0
 
-    forged = make_review_repo(tmp_path / "gate", orchestration=ROSTER + BUDGET)
-    covers, items = _case(forged, case)
-    write_rca(forged, record(covers, items))
-    commits = {x["commit"]: git(forged, "rev-parse", x["commit"]) for x in items if x["reviewer"] == "opus"}
-    deferred = [{k: x[k] for k in ("reviewer", "finding", "category", "acceptance_id", "input_class")}
-                | {"commit": commits.get(x["commit"], x["commit"])} for x in items]
-    (forged / "roadmap" / "decisions.yaml").write_text(yaml.safe_dump(bound_ledger(f"RCA-{covers}.md", deferred)))
-    (reviews_dir(forged, "M1.1") / f"DEFERRAL-{covers}.yaml").write_text(yaml.safe_dump({
-        "node_id": "M1.1", "rca": f"RCA-{covers}.md", "round": covers, "decision": "D9", "deferred": deferred}))
-    head = git(forged, "rev-parse", "HEAD")
-    gate_ok = "opus" not in [b.model for b in evaluate_gate(forged, NODE, head).blocks]
+    head = git(applied, "rev-parse", "HEAD")
+    gate_ok = "opus" not in [b.model for b in evaluate_gate(applied, NODE, head).blocks]
     assert (defer_ok, gate_ok) == ((case == "eligible"),) * 2, capsys.readouterr().err
 
 

@@ -234,13 +234,13 @@ def delegate_layout(tmp_path: Path, monkeypatch) -> tuple[Path, Path, Path]:
     return repo, leaf, bare
 
 
-def review_text(commit: str, *, model: str = "human", verdict: str = "approve",
+def review_text(commit: str, *, model: str, verdict: str = "approve",
                 fresh: bool = True, a1: str = "pass", **extra) -> str:
     data = {
         "node_id": "M1.1", "model": model, "date": "2026-10-26", "verdict": verdict,
         "commit": commit, "acceptance": {"A1": a1, "A2": "pass"},
         "findings": {"correctness": [], "regression": [], "boundary": [], "test_integrity": []},
-        "commands_rerun": [], "required_changes": [] if verdict == "approve" else ["fix"],
+        "commands_rerun": [], "required_changes": ["fix"] if verdict == "block" else [],
         "fresh_session": fresh, "authored_fix": False, "is_coordinator": False,
         **extra,
     }
@@ -248,7 +248,7 @@ def review_text(commit: str, *, model: str = "human", verdict: str = "approve",
     return "---\n" + yaml.safe_dump(data, sort_keys=False) + f"---\n# {model} notes\n"
 
 
-def review_output(commit: str, *, model: str, verdict: str = "approve", a1: str = "pass") -> dict:
+def review_output(commit: str, *, model: str, verdict: str = "pass", a1: str = "pass") -> dict:
     """A reviewer's final JSON (``review_record_write.output_schema``): the record fields plus ``notes``."""
     data = yaml.safe_load(review_text(commit, model=model, verdict=verdict, a1=a1).split("---\n")[1])
     notes = f"## Findings\n\n# {model} notes\n"

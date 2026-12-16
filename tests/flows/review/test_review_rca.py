@@ -44,11 +44,21 @@ def test_three_rounds_blocking_on_one_id_escalate_status_and_list(tmp_path: Path
 
 
 @pytest.mark.slow
-def test_total_rounds_threshold_comes_from_policy(tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize(("model", "recorded_family"), [("opus", "human"), ("former", "anthropic")])
+def test_total_rounds_threshold_comes_from_policy(
+    tmp_path: Path, capsys, model: str, recorded_family: str,
+) -> None:
     policy = "policy: {escalate_same_acceptance_blocks: 3, escalate_review_rounds: 2}\n"
-    repo = make_review_repo(tmp_path, orchestration=ROSTER + policy)
+    roster = ROSTER + "  - {id: former, family: human, roles: [reviewer]}\n"
+    repo = make_review_repo(tmp_path, orchestration=roster + policy)
+    directory = reviews_dir(repo, "M1.1") / "history"
+    directory.mkdir(parents=True, exist_ok=True)
+    legacy = review_text(git(repo, "rev-parse", "HEAD"), model=model, family=recorded_family)
+    (directory / "001.md").write_text(legacy)
     block_round(repo, 1, a1="pass")
     assert status(repo, capsys)[1]["state"] == "blocked"
+    err = role_prompt.build_prompt(repo, "M1.1", role="rca", model="sol")[2]
+    assert "not escalated; no root-cause analysis is due" in err
     block_round(repo, 2, a1="pass")
     st = status(repo, capsys)[1]
     assert st["state"] == "escalated" and st["escalation"]["rule"] == "review_rounds"

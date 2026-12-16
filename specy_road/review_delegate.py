@@ -37,6 +37,7 @@ import argparse
 import contextlib
 import json
 import math
+import os
 import subprocess
 import sys
 import time
@@ -45,6 +46,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from specy_road.archive_deep import sha256_file
 from specy_road.cli_args import add_json_arg, add_model_arg, add_ref_arg
 from specy_road.errors import SpecyError, inherited_init
 from specy_road import safe_write
@@ -52,14 +54,16 @@ from specy_road.clock import utc_now_iso
 from specy_road.orchestration.records.chore_records import chore_prompt, chore_target, load_chore
 from specy_road.bundled_scripts.role_prompt import build_prompt
 from specy_road.git_subprocess import git_root
+from specy_road.orchestration.guard.orchestration_role_env import role_env
 from specy_road.orchestration.orchestrate_assign import (
     guidance_bypass_refusal, guidance_bypass_warning,
 )
+from specy_road.orchestration_config import OPERATOR_ROLE_MESSAGE, human_identity
 from specy_road.orchestration_pinned import pinned_config, pinned_profile_for_entry
 from specy_road.review_delegate_harness import HarnessSetupError, _Harness
 from specy_road.review_delegate_packet import ensure_packet
 from specy_road.review_gate import writers
-from specy_road.review_files import reviews_dir, reviews_listing
+from specy_road.review_files import PACKET_NAME, reviews_dir, reviews_listing
 from specy_road.review_answer import stream_lines
 from specy_road.review_model_check import check_note, check_run, rostered
 from specy_road.review_answer import Rerun
@@ -111,6 +115,8 @@ def _entry(repo_root: Path, model: str) -> dict[str, Any]:
     entry = next((e for e in config.get("roster") or [] if e.get("id") == model), None)
     if entry is None:
         raise DelegateError(f"{model!r} is not in the roster (roadmap/orchestration.yaml)")
+    if human_identity(model, entry.get("family")):
+        raise DelegateError(OPERATOR_ROLE_MESSAGE)
     return entry
 
 
@@ -126,7 +132,8 @@ def _guidance_check(repo_root: Path, entry: dict[str, Any]) -> None:
 
 def _preflight(entry: dict[str, Any], cwd: Path) -> None:
     cmd = entry.get("preflight")
-    if cmd and subprocess.run(str(cmd), shell=True, cwd=cwd, check=False).returncode != 0:
+    if cmd and subprocess.run(str(cmd), shell=True, cwd=cwd, check=False,
+                              env=role_env(os.environ, "reviewer")).returncode != 0:
         raise DelegateError(f"preflight failed: {cmd}; nothing was launched")
 
 
@@ -147,7 +154,7 @@ def _model_check(repo_root: Path, model: str, log: Path, attempt: dict[str, Any]
     text_out = _span_text(owned, log, attempt)
     rev_entry, prof = rostered(repo_root, model)
     reported, state = check_run(text_out, rev_entry, prof)
-    if note := check_note(state, reported, model):
+    if note := check_note(state, reported, model, rev_entry, prof):
         print(note, file=sys.stderr)
     return reported, (reported, state)
 
@@ -160,17 +167,16 @@ def _reviewer_prompt(repo_root: Path, t: ReviewTarget, model: str, ref: str | No
 
 
 def _start(repo_root: Path, t: ReviewTarget, model: str, ref: str | None, h: _Harness,
-           resume: bool) -> tuple[str, str | None, tuple[str, str] | None]:
+           prev: dict | None) -> tuple[str, str | None, tuple[str, str] | None]:
     """``(prompt text, session to resume, stored (refusal, kind))``; refuses a resume the record cannot support. A
     resume of an incomplete run that kept a refusal (M21.35, M21.42) is the repair turn's: the stored refusal and its
     ``refusal_kind`` (``record`` when missing) are returned and the prompt text is the full prompt."""
-    if not resume and t.node.get("chore"):
+    if prev is None and t.node.get("chore"):
         return chore_prompt(t.node["chore"], "reviewer", model, repo_root, commit=t.commit), None, None
-    if not resume:
+    if prev is None:
         return _reviewer_prompt(repo_root, t, model, ref), None, None
     if not h.can_resume:
         raise Unsupported(f"unsupported by {h.harness}: resume")
-    prev = load_run(repo_root, t.node["id"], model) or {}
     if not prev.get("session_id") or prev.get("harness") != h.harness:
         raise DelegateError(f"no recorded {h.harness} reviewer session for {model!r} on {t.node['id']}; "
                             "delegate without --resume")
@@ -182,7 +188,7 @@ def _start(repo_root: Path, t: ReviewTarget, model: str, ref: str | None, h: _Ha
     if prev.get("state") == "incomplete" and isinstance(refusal, str):
         kind = "parse" if prev.get("refusal_kind") == "parse" else "record"
         return _reviewer_prompt(repo_root, t, model, ref), session, (refusal, kind)
-    return RESUME_PROMPT, session, None
+    return (RESUME_PROMPT if t.node.get("chore") else _reviewer_prompt(repo_root, t, model, ref)), session, None
 
 
 def _attempts(h: _Harness, run: dict[str, Any], path: Path, prompts: tuple[Path, Path], session: str | None,
@@ -269,7 +275,7 @@ def _file(repo_root: Path, node_id: str, model: str, reviews: Path, h: _Harness,
     return file_review(repo_root, node_id, model, reviews, answer=Rerun("") if attempt.get("capacity") else
                        final_answer(h.adapter, _span_text(before.owned, h.log, attempt), answer),
         before=before, after=snapshot(cwd, reviews, model, before).with_symlinks(h.replaced), ref=ref,
-        launch_mode=h.launch_mode, sign_key=sign_key, model_check=model_check)
+        launch_mode=h.launch_mode, sign_key=sign_key, model_check=model_check, cwd=cwd)
 
 
 def _answer_failure(filed: Outcome | None) -> tuple[str, str] | None:
@@ -322,9 +328,12 @@ def _delegate_locked(repo_root: Path, t: ReviewTarget, node_id: str, model: str,
                      retries: int, backoff: float, sleep: Callable[[float], None], sign_key: Path | None,
                      answer: Path) -> dict[str, Any]:
     h.output = None if chore else answer
-    if not chore and not resume:   # M15.17: a missing or other-commit packet is built, not refused
+    prev = (load_run(repo_root, node_id, model) or {}) if resume else None
+    packet_state = {}
+    if not chore:
         ensure_packet(repo_root, t, ref)
-    text, session, stored = _start(repo_root, t, model, ref, h, resume)
+        packet_state["packet_sha256"] = sha256_file(reviews / PACKET_NAME)
+    text, session, stored = _start(repo_root, t, model, ref, h, prev)
     _preflight(entry, cwd)   # M8.3: after the lock, before the RUN record is saved
     if h.note:   # bare mode and the subscription login, same sentence prompt prints
         print(h.note, file=sys.stderr)
@@ -333,12 +342,14 @@ def _delegate_locked(repo_root: Path, t: ReviewTarget, node_id: str, model: str,
     resume_text = CHORE_RESUME_PROMPT if chore else RESUME_PROMPT
     prompts = (_repair_prompts(repo_root, node_id, model, text, *stored) if stored is not None else
                _prompt_pair(repo_root, node_id, model, ("", text), ("-resume", resume_text)))
+    if prev and packet_state and prev.get("packet_sha256") != packet_state["packet_sha256"]:
+        prompts = (prompts[0], prompts[0])   # this session needs the updated packet
     archive_round(repo_root, node_id, model)   # M14.6: the previous round's RUN json, log and notes, kept in history/
     run = {"node_id": node_id, "model": model, "harness": h.harness, "ref": t.ref, "commit": t.commit,
            "state": "running", "session_id": session, "resumed": resume, "source": "review-delegate",
            "started_at": utc_now_iso(), "ended_at": None, "attempts": [], "events": [], "reason": None,
            "launch_mode": h.launch_mode, "requested_model": h.api_id, "reported_model": None,
-           "log": str(path.with_suffix(".log"))}
+           "log": str(path.with_suffix(".log")), **packet_state}
     if stored is not None:   # this resume is the repair turn: it gets no second one
         run["refusal"], run["refusal_kind"] = stored
     _save(path, run)

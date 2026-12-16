@@ -37,6 +37,7 @@ from jsonschema import Draft202012Validator
 from specy_road import safe_write
 from specy_road.clock import utc_now
 from specy_road.git_subprocess import git_text
+from specy_road.orchestration_config import family_of, human_identity
 from specy_road.runtime_paths import specy_road_package_dir
 from specy_road.schema_revision import accepted_at_revision
 
@@ -46,12 +47,16 @@ REVIEW_PREFIX = "REVIEW-"
 RCA_PREFIX = "RCA-"
 HISTORY_DIRNAME = "history"
 PACKET_NAME = "PACKET.md"
-#: The interactive approver. A solo maintainer both coordinates and reviews, so
-#: only this model may attest ``is_coordinator: true``.
+#: Historical operator records used this id and could carry is_coordinator: true.
 HUMAN = "human"
 #: How a reviewer's harness was started (``review record --launch-mode``): ``full`` loads the
 #: repository's hooks and MCP servers, ``bare`` none (Claude Code ``--bare``), ``explicit`` only what the command names.
 REVIEW_LAUNCH_MODES = ("full", "bare", "explicit")
+
+
+def canonical_verdict(value: str | None) -> str | None:
+    """The public spelling of an agent verdict. Signed evidence retains its original spelling."""
+    return "pass" if value == "approve" else value
 
 
 @dataclass
@@ -61,6 +66,13 @@ class ReviewFile:
     body: str
     errors: list[str] = field(default_factory=list)
     on_disk: Path | None = None   # the file itself, when its name differs from ``path`` only in case
+
+    stale_reason: str | None = None   # evaluation result, separate from signed front matter
+
+    @property
+    def verdict(self) -> str | None:
+        """The displayed verdict, including for records whose signed spelling is historical."""
+        return canonical_verdict(self.data.get("verdict"))
 
     @property
     def ok(self) -> bool:
@@ -284,12 +296,12 @@ def review_semantic_errors(data: dict[str, Any], acceptance_ids: list[str] | Non
     if data.get("is_coordinator") and data.get("model") != HUMAN:
         errs.append("is_coordinator: the coordinator's own session is never a reviewer")
     results = data.get("acceptance") or {}
-    if data.get("verdict") == "approve":
+    if canonical_verdict(data.get("verdict")) == "pass":
         failed = sorted(k for k, v in results.items() if v == "fail")
         if failed:
-            errs.append(f"verdict: approve with failing acceptance {', '.join(failed)}")
+            errs.append(f"verdict: pass with failing acceptance {', '.join(failed)}")
         if data.get("required_changes"):
-            errs.append("verdict: approve with required_changes listed; use block")
+            errs.append("verdict: pass with required_changes listed; use block")
     if acceptance_ids is not None:
         missing = [a for a in acceptance_ids if a not in results]
         # An `n/a` on an id the brief lacks (a criterion moved to another leaf and still named in the summary)
@@ -302,8 +314,14 @@ def review_semantic_errors(data: dict[str, Any], acceptance_ids: list[str] | Non
     return errs
 
 
-def load_review(path: Path, acceptance_ids: list[str] | None = None) -> ReviewFile:
+def load_review(path: Path, acceptance_ids: list[str] | None = None, *, filing_notes: bool = False) -> ReviewFile:
+    """Read a stored record, or strip filer-owned attestations from incoming notes before validation."""
     data, body, errs = _read(path)
+    if filing_notes:
+        data.pop("human_filed", None)
+        data.pop("filed_by_hand", None)
+        data.pop("sibling_checkout", None)
+        data.pop("sibling_heads", None)
     if not errs:
         errs = _schema_errors(data, "review-record.schema.json", path)
     if not errs:
@@ -375,27 +393,50 @@ def archive_review(repo_root: Path, node_id: str, model: str, text: str) -> Path
     return safe_write.write(owned, path, text)
 
 
-def list_review_history(repo_root: Path, node_id: str) -> list[ReviewFile]:
-    """Every record ``review record`` has filed for the node, oldest first; a symlinked ``history/`` is not listed."""
+def list_review_history(repo_root: Path, node_id: str, config: dict[str, Any] | None = None,
+                        *, include_live: bool = False) -> list[ReviewFile]:
+    """Agent history and invalid records in filing order, optionally followed by live records.
+
+    Resolve the roster from the integration project when the caller has no gate configuration.
+    """
+    from specy_road.review_policy_pin import policy_source, project_config
+
     d = reviews_listing(repo_root, node_id) / HISTORY_DIRNAME
-    return [load_review(p) for p in sorted(d.glob("*.md"))] if d.is_dir() and not d.is_symlink() else []
+    paths = sorted(d.glob("*.md")) if d.is_dir() and not d.is_symlink() else []
+    records = [load_review(path) for path in paths]
+    if include_live:
+        records.extend(list_reviews(repo_root, node_id))
+    if not records:
+        return []
+    if config is None:
+        ref, error = policy_source(repo_root)
+        config, error = ({}, error) if error else project_config(repo_root, ref)
+        if error:
+            return [r for r in records if not r.ok]
+    return [r for r in records if not r.ok or agent_record(config, r)]
 
 
-def round_span(repo_root: Path, node_id: str) -> dict[str, Any]:
+def agent_record(config: dict[str, Any], record: ReviewFile) -> bool:
+    """A roster reassignment cannot turn a recorded operator decision into agent evidence."""
+    model = record.data["model"]
+    return not (human_identity(model, record.data.get("family"))
+                or human_identity(model, family_of(config, model)))
+
+
+def round_span(repo_root: Path, node_id: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
     """Review rounds (distinct reviewed commits) and the time from the first filed review to the latest.
 
     Read from ``history/`` (each copy is written once, so its mtime is its filing
-    time) plus each ``REVIEW-*.md`` with no copy there: ``REVIEW-human.md``, or one
-    written by hand.
+    time) plus each live agent record with no copy there.
     """
     seen, times = set(), []
-    for r, in_history in ([(r, True) for r in list_review_history(repo_root, node_id)]
-                          + [(r, False) for r in list_reviews(repo_root, node_id)]):
+    for r in list_review_history(repo_root, node_id, config, include_live=True):
         if not r.ok or r.data.get("node_id") != node_id:
             continue
         raw = r.data["commit"]   # a short and a full SHA of one commit are one round
         sha = git_text(["rev-parse", "--verify", "--quiet", f"{raw}^{{commit}}"], repo_root) or raw
-        if in_history or (r.data["model"], sha) not in seen:   # not the live copy of an archived record
+        # Count the live copy only when its archived record is absent.
+        if r.path.parent.name == HISTORY_DIRNAME or (r.data["model"], sha) not in seen:
             seen.add((r.data["model"], sha))
             times.append((r.on_disk or r.path).stat().st_mtime)
     rounds = len({sha for _model, sha in seen})
@@ -430,7 +471,7 @@ def failing_verifier_entries(ready: ReviewFile) -> list[dict[str, Any]]:
 
 
 def pre_existing_cmds_from_approvals(approvals: list[Any]) -> set[str]:
-    """Verifier command names marked pre-existing on counted approving reviews."""
+    """Verifier command names marked pre-existing on counted passing reviews."""
     covered: set[str] = set()
     for counted in approvals:
         for cmd in counted.review.data.get("verify_pre_existing") or []:
@@ -439,7 +480,7 @@ def pre_existing_cmds_from_approvals(approvals: list[Any]) -> set[str]:
 
 
 def verifier_gate_problems(ready: ReviewFile | None, approvals: list[Any]) -> list[str]:
-    """Failing READY verifiers not cleared by an approving review's *verified* pre-existing claim.
+    """Failing READY verifiers not cleared by a passing review's *verified* pre-existing claim.
 
     A claim counts once ``review check-pre-existing`` reproduced it on the current
     integration tip (:mod:`specy_road.review_pre_existing`).

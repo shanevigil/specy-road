@@ -1,25 +1,30 @@
-"""What a reviewer is told to probe, and the check ``review record`` makes on an approve (M11.75).
+"""What a reviewer is told to probe, and the check ``review record`` makes on a passing review (M11.75).
 
-An evaluation of reviewer effectiveness found approving reviewers re-running only the executor's own
+An evaluation of reviewer effectiveness found reviewers filing passing verdicts re-running only the executor's own
 tests, reading loose acceptance text in the leaf's favour, and naming real defects in their notes as
-"advisory" or "non-blocking", or describing a crash, lost data or refused valid input, while approving.
+"advisory" or "non-blocking", or describing a crash, lost data or refused valid input, in a passing review.
 :data:`PROBE_RULES_LINES` goes into every reviewer prompt; :func:`check_record` is the record check for
-``specy-road review record``, which also refuses an approve with a findings entry, or notes that name a
+``specy-road review record``, which also refuses a passing review with a findings entry, or notes that name a
 defect or describe a concrete failure, with neither a ``required_changes`` entry nor a :data:`NOT_A_DEFECT` line,
-and an approve with no ``acceptance`` entry for an unplanned test removal (:mod:`specy_road.integrity_removals`).
+and a passing review with no ``acceptance`` entry for an unplanned test removal (:mod:`specy_road.integrity_removals`).
 """
 
 from __future__ import annotations
 
 import argparse
 import re
+import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from specy_road.brief_acceptance import acceptance_ids
 from specy_road.integrity_removals import REQUIRED_HEADING, missing_removal_entries, target_unplanned_removals
-from specy_road.review_files import HUMAN, load_review
-from specy_road.review_target import ReviewTarget, milestone_open_problem, same_commit
+from specy_road.operator_decision import ReviewContract, compare_contract
+from specy_road.review_command_evidence import filing_evidence_problem
+from specy_road.review_policy_pin import policy_source
+from specy_road.review_files import canonical_verdict, load_review
+from specy_road.review_target import ReviewTarget, full_sha, milestone_open_problem, same_commit
 
 NOT_A_DEFECT = "not a defect because"
 PROBE_RULES_LINES = [
@@ -27,11 +32,10 @@ PROBE_RULES_LINES = [
     "",
     "1. Run the tests that import each changed module, not only the executor's selection or the READY's "
     "verifiers (search the tests directory for the module's import name). If the sandbox prevents a test from "
-    "running, name the command and its error as not run in the notes; on an approve, include the existing "
-    f"'{NOT_A_DEFECT} <reason>' explanation. Do not put the command in `commands_rerun`; the absence of that run "
-    "alone is no block.",
+    "running, record the command and refusal reason as attempted in `command_evidence`. "
+    "The absence of that run alone is no block.",
     "2. For each changed public function, try at least one input that the diff's tests do not use, and report "
-    "it, with what it returned, under `commands_rerun`.",
+    "the command and integer exit code as executed in `command_evidence`.",
     "3. Fail an acceptance item whose observed behaviour differs from its text, even when the difference looks "
     "minor; do not read a loose criterion in the leaf's favour.",
     "4. List every defect your notes or findings describe under `required_changes` (and block), or explain on "
@@ -44,11 +48,11 @@ PROBE_RULES_LINES = [
 NOTES_RULES_LINES = [
     "### How `review record` checks your notes",
     "",
-    "specy-road files your review from your final message in one shot; `review record` refuses an approve that "
+    "specy-road files your review from your final message in one shot; `review record` refuses a passing review that "
     "breaks these rules, and a refused answer is a rerun. Before you send it, check every line:",
     "",
     "- Write one observation per line.",
-    "- On an approve, every `findings` entry, and every notes line of two words or more other than a heading, a bare "
+    "- On a passing review, every `findings` entry, and every notes line of two words or more other than a heading, a bare "
     "acceptance result (`A1: pass` with no words after it), a `>` quote, fenced code or a table separator, either "
     "matches a `required_changes` entry (and then the verdict is block) or carries, on that same line, "
     f"'{NOT_A_DEFECT} <reason>'. Write that phrase as plain text outside backticks, and let the reason name no "
@@ -58,7 +62,7 @@ NOTES_RULES_LINES = [
     "yet, plus), is checked on its own: give each observation its own line and its own reason.",
     "- A comma list (\"no X, Y or Z were added\") is several observations: split it into separate lines, each with "
     "its own reason.",
-    "- Evidence (commands and their results) goes in `commands_rerun`, not in the notes; fewer notes lines mean "
+    "- Record inspections, refused attempts and executed commands in `command_evidence`. Fewer notes lines mean "
     "fewer refusals. Quote code or test output in backticks, a `>` line or fenced code.",
     "",
 ]
@@ -116,7 +120,7 @@ def explained(text: str) -> bool:
     return bool(_EXPLAINED.search(_CODE_SPAN.sub("", text)))
 
 
-# Lines of approve notes that carry no observation: a bare acceptance result ("- **A1:** pass", "| A1 | pass |")
+# Lines of passing review notes that carry no observation: a bare acceptance result ("- **A1:** pass", "| A1 | pass |")
 # and a table separator row or horizontal rule. Any other line of two words or more is an observation and needs a
 # NOT_A_DEFECT reason.
 _ACCEPTANCE_RESULT = re.compile(r"^[-*+|\s]*[*_]*A[1-9]\d*[*_\s]*[:|\u2014\u2013-]?[*_\s]*(?:pass|n/a)"
@@ -231,7 +235,7 @@ def clause_problem(text: str) -> str | None:
 
 
 def note_problem(line: str) -> str | None:
-    """Why one line of approve notes needs a :data:`NOT_A_DEFECT` reason, or ``None``: ``says "<word>"`` when
+    """Why one line of passing review notes needs a :data:`NOT_A_DEFECT` reason, or ``None``: ``says "<word>"`` when
     a clause names a defect, else ``is an observation`` when a clause has two words or more outside code spans
     and is not a bare acceptance result or a table separator row or horizontal rule (:func:`clause_problem`).
     Headings and ``>`` quotes are skipped."""
@@ -270,53 +274,115 @@ def unexplained_defects(data: dict[str, Any], body: str) -> list[str]:
     return [where for where, _text in offending_lines(data, body)]
 
 
-# The rule an approve's refusal states, in one sentence.
-NOT_A_DEFECT_RULE = (f"each line below has no required_changes entry and no '{NOT_A_DEFECT}' line, and on an "
-                     "approve every findings entry and every observation line of the notes needs that line: say on "
+# The rule a passing review's refusal states, in one sentence.
+NOT_A_DEFECT_RULE = (f"each line below has no required_changes entry and no '{NOT_A_DEFECT}' line, and in "
+                     "a passing review every findings entry and every observation line of the notes needs that line: say on "
                      f"it why it is not a defect ('{NOT_A_DEFECT} <reason>', one explanation per observation), or "
                      "list the defect under required_changes and block.")
 
 
 def approve_defect_problem(data: dict[str, Any], body: str) -> str | None:
-    """Why an approve may not be filed as written, or ``None``: the rule in one sentence, then each offending line
+    """Why a passing review may not be filed as written, or ``None``: the rule in one sentence, then each offending line
     with its number (or findings entry) and text."""
-    if data.get("verdict") != "approve":
+    if canonical_verdict(data.get("verdict")) != "pass":
         return None
     named = offending_lines(data, body)
     if not named:
         return None
-    return (f"verdict: approve refused: {NOT_A_DEFECT_RULE}\n"
+    return (f"verdict: pass refused: {NOT_A_DEFECT_RULE}\n"
             + "\n".join(f"  {where}: {text.strip()}" for where, text in named))
 
 
+OWNER_TOKEN = re.compile(r"^owner-decision\b")
+OWNER_ENTRY = re.compile(r"owner-decision[ \t]+(A[1-9][0-9]*):[ \t]*(.+)")
+
+
+def owner_entries(t: ReviewTarget, data: dict[str, Any]):
+    """Yield reserved changes with their parsed question, or None for a malformed entry."""
+    ids = acceptance_ids(t.node)
+    for change in data.get("required_changes", []):
+        if OWNER_TOKEN.match(change.strip()):
+            match = OWNER_ENTRY.fullmatch(change.strip())
+            question = None
+            if (match and not t.milestone and data["verdict"] == "block"
+                    and match[1] in ids and data["acceptance"].get(match[1]) == "fail"):
+                question = {"reviewer": data["model"], "acceptance": match[1],
+                            "reason": match[2].strip(), "next_actor": "owner"}
+            yield change, question
+
+
+def criterion_disputes(target: ReviewTarget, blocks) -> list[dict[str, str]]:
+    """Read only the blocks still outstanding after gate adjudication."""
+    return [question for block in blocks for _, question in owner_entries(target, block.review.data)
+            if question]
+
+
+def owner_question(question: dict[str, str]) -> str:
+    return "{reviewer} requests an owner decision on {acceptance}: {reason}".format(**question)
+
+
+def review_status_problem_lines(status: dict[str, Any]) -> list[str]:
+    """Render owner questions, executor blockers and remaining review problems in status order."""
+    lines = ["  " + owner_question(q) for q in status.get("criterion_disputes", [])]
+    lines.extend(f"  {line}" for line in status.get("executor_blocked") or [])
+    lines.extend(f"  - {problem}" for problem in status["problems"])
+    return lines
+
+
+def selected_contract(root: Path, target: ReviewTarget) -> ReviewContract:
+    """Read a target's contract at the same integration authority used by the gate."""
+    source, _ = policy_source(root)
+    return compare_contract(root, target.node, target.commit, full_sha(root, source))
+
+
+def filing_verdict(flag: str, record: str | None = None) -> str:
+    """Report legacy input once per filing and return the canonical flag value."""
+    if "approve" in (flag, record):
+        print("warning: verdict 'approve' is deprecated; use 'pass'", file=sys.stderr)
+    return canonical_verdict(flag)
+
+
 def check_record(ns: argparse.Namespace, root: Path, t: ReviewTarget) -> tuple[dict | None, str | None]:
-    if ns.model == HUMAN or milestone_open_problem(t):   # a milestone with an open leaf takes no record yet
-        return None, milestone_open_problem(t) or ("a human review is filed only by the interactive approve in "
-                                                   "specy-road mark-implementation-reviewed, so an agent cannot file one")
-    rec = load_review(Path(ns.file), acceptance_ids(t.node))
+    if why := milestone_open_problem(t):
+        return None, why
+    contract = selected_contract(root, t)
+    if why := contract.hold(root):
+        return None, why
+    t = replace(t, node={**t.node, "acceptance": (contract.reviewed or {}).get("acceptance", [])})
+    rec = load_review(Path(ns.file), acceptance_ids(t.node), filing_notes=True)
+    verdict = filing_verdict(ns.verdict, rec.data.get("verdict"))
     if not rec.ok:
         return None, f"{ns.file}: " + "; ".join(rec.errors)
-    for key, want in (("node_id", ns.node_id), ("model", ns.model), ("verdict", ns.verdict)):
-        if rec.data.get(key) != want:
-            return None, f"{ns.file}: {key} is {rec.data.get(key)!r}, the command says {want!r}"
+    expected = {"node_id": ns.node_id, "model": ns.model, "verdict": verdict}
+    normalized = {**rec.data, "verdict": canonical_verdict(rec.data["verdict"])}
+    for key, want in expected.items():
+        if normalized[key] != want:
+            return None, (f"{ns.file}: {key} is {rec.data[key]!r}, "
+                          f"the command says {getattr(ns, key)!r}")
+    rec.data["verdict"] = verdict
     if not same_commit(root, rec.data["commit"], t.commit):
         return None, (f"the record reviews {rec.data['commit']}, but the commit under review is "
                       f"{t.commit} ({t.ref}). Re-review the current commit.")
-    why = approve_defect_problem(rec.data, rec.body) or unplanned_removal_problem(root, t, rec.data)
+    for change, question in owner_entries(t, rec.data):
+        if question is None:
+            return None, (f"{ns.file}: invalid {change!r}; use owner-decision A#: <reason> "
+                          "for a failed acceptance item on a blocked leaf")
+    why = (filing_evidence_problem(rec.data) or approve_defect_problem(rec.data, rec.body)
+           or unplanned_removal_problem(root, t, rec.data))
     if why:
         return None, f"{ns.file}: {why}"
     return {"data": rec.data, "body": rec.body}, None
 
 
 def unplanned_removal_problem(root: Path, t: ReviewTarget, data: dict[str, Any]) -> str | None:
-    """Why an approve has no acceptance entry for an unplanned test removal, or ``None``; ``policy.integrity_gate``
+    """Why a passing review has no acceptance entry for an unplanned test removal, or ``None``; ``policy.integrity_gate``
     plays no part."""
-    if data.get("verdict") != "approve":
+    if canonical_verdict(data.get("verdict")) != "pass":
         return None
     missing = missing_removal_entries(data.get("acceptance") or {}, target_unplanned_removals(root, t))
     if not missing:
         return None
     keys = ", ".join(f'"{line}": pass' for line in missing)
-    return (f"verdict: approve without the packet's '{REQUIRED_HEADING}' entries: {'; '.join(missing)} "
+    return (f"verdict: pass without the packet's '{REQUIRED_HEADING}' entries: {'; '.join(missing)} "
             f"(not in {t.node_id}'s planned_test_changes). Add {keys} to acceptance if the acceptance and the "
             "diff justify each, or block with a required_changes entry")

@@ -10,6 +10,45 @@
 #   new: the invocation after it ("specy-road doctor --prune"); empty for a removal
 #   allowed: the difference this row allows, in one line
 rows:
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road approve-implementation
+    allowed: "Hidden deprecated alias retains the passing-leaf and milestone menus; the canonical command refuses those targets."
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road finish-this-task --delegated-mark-for-closure
+    allowed: "The explicit delegated switch stamps the claimed leaf without prompting."
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road finish-this-task --delegated-close
+    allowed: "Close an earned milestone immediately."
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road finish-this-task --recorded-batch
+    allowed: "Retry the published group with its full commit ID."
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road finish-this-task --allow-missing-summary
+    allowed: "Allow the missing summary on delegated leaf and batch marks."
+  - old: specy-road review accept-policy
+    new: specy-road decisions accept-policy
+    allowed: "Hidden deprecated alias for accepting the displayed policy."
+  - old: specy-road review defer
+    new: specy-road decisions accept-deferral
+    allowed: "Hidden deprecated alias for accepting the displayed deferral."
+  - old: ""
+    new: specy-road decisions apply-rule
+    allowed: "Apply a standing rule with its evidence and limits."
+  - old: specy-road review accept-policy
+    new: specy-road review accept-policy --quote --session
+    allowed: Record the operator’s words and session for the displayed policy digest.
+  - old: specy-road review accept-policy
+    new: specy-road review accept-policy --expect
+    allowed: Select multiple claims and confirm their displayed digest.
+  - old: specy-road finish-this-task
+    new: specy-road finish-this-task --migrate-open-questions
+    allowed: "Recover legacy feature-branch questions in a separate, non-landing mode."
+  - old: specy-road decisions close
+    new: specy-road decisions close --expect
+    allowed: "Confirm the displayed criterion-answer digest and prompt for an omitted criterion answer."
+  - old: specy-road review defer
+    new: specy-road review defer --expect
+    allowed: "Confirm the displayed deferral digest and publish the follow-ups on integration."
   - old: ""
     new: specy-road worker recover
     allowed: "M22.39: new `worker recover W` subcommand (end a stalled worker, keep its work, resume its session)"
@@ -21,25 +60,25 @@ rows:
     allowed: "M22.35: upgrade --help says the mirror leaves gitignored files out"
   - old: ""
     new: specy-road review operator-decision
-    allowed: "M22.51: new `review operator-decision` subcommand (the coordinator records an operator's review decision)"
+    allowed: "Hidden deprecated alias retains direct and quoted decisions, personal limits and standing rules; --session is required for quote/rule, --expect for recorder-attested quotes"
   - old: specy-road review
     new: specy-road review
-    allowed: "M22.51: `review --help` lists the new operator-decision subcommand"
+    allowed: "Describe grouped status and publication on integration for operator-decision, accept-policy and defer"
   - old: specy-road decisions add
     new: specy-road decisions add
-    allowed: "M22.51: `decisions add --kind` gains standing-rule; --why, --id and --expires help name it"
+    allowed: "M22.51: `decisions add --kind` gains standing-rule; --why, --id and --expires help name it, and shared questions are published on integration"
   - old: specy-road ready
     new: specy-road ready --fix-of
     allowed: "M22.52: `ready --fix-of MODEL@SHA` names the one block a fix commit answers"
   - old: specy-road grind-session
     new: specy-road grind-session --status --watch
-    allowed: "M22.68: `grind-session --status [--watch [MINUTES]]` read-only status report (scope, buckets, estimate, decisions, sessions)"
+    allowed: "M22.68: `grind-session --status [--watch [MINUTES]]` read-only status report (scope, buckets, estimate, grouped operator handoffs, decisions, sessions)"
   - old: specy-road decisions add
     new: specy-road decisions add --criterion
     allowed: "M22.69: `decisions add --criterion A#` opens a human-action entry for a leaf's `human:` acceptance criterion"
   - old: specy-road decisions
     new: specy-road decisions
-    allowed: "M22.69: `decisions --help`'s close line says an entry with a criterion closes only at a person's terminal"
+    allowed: "M22.69: `decisions --help`'s add and close descriptions identify shared publication on integration and interactive answers to human criteria"
   - old: specy-road doctor --fix
     new: specy-road doctor --prune --kind
     allowed: "M16.4.1: `doctor --prune` (with `--kind branches|worktrees|registry|stashes`) is the one cleanup path; `--fix` is a hidden deprecated alias of `--prune`"
@@ -97,6 +136,12 @@ rows:
   - old: specy-road
     new: specy-road
     allowed: "M16.4.2: top-level help drops refresh-schemas, refresh-profiles and refresh-stubs, names upgrade --only, and lists update as self-update"
+  - old: ""
+    new: specy-road review status
+    allowed: "Read-only offers for multiple IDs and the selected --decision, including registered claims"
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road mark-implementation-reviewed --recorded-batch
+    allowed: "Stamp the published leaf group by full integration commit ID"
   - old: specy-road handoff status
     new: specy-road review status
     allowed: "M16.4.3: `handoff status` is a hidden deprecated alias of `review status` (same output, one deprecation line on stderr); its help says so"
@@ -202,3 +247,24 @@ rows:
   - old: specy-road finish-this-task
     new: specy-road finish-this-task
     allowed: "M16.8.16: the description names `milestone start` and `milestone status` instead of start-milestone-session and reconcile-milestone-status"
+  - old: specy-road abort-task-pickup
+    new: specy-road abort-task-pickup --park
+    allowed: "M16.8.31: abort-task-pickup gains --park (rename feature/rm-<codename> to parked/rm-<codename>); --help may say so. No other option is added or removed."
+  - old: specy-road finish-this-task
+    new: specy-road finish-this-task
+    allowed: "M16.8.49: --push help explains that strict merge publishes the feature after integration lands and refuses an explicit push with local landing"
+  - old: specy-road
+    new: specy-road
+    allowed: "Only agents file reviews. An operator can decide whether to accept a leaf."
+  - old: specy-road mark-implementation-reviewed
+    new: specy-road mark-implementation-reviewed --expect
+    allowed: "Pin a terminal leaf decision to the offer shown. Signing belongs to review record."
+  - old: specy-road review
+    new: specy-road review
+    allowed: "Describe the operator decision as a published leaf outcome."
+  - old: specy-road review record --human-filed
+    new: specy-road review record --filed-by-hand
+    allowed: "Keep --human-filed as a hidden deprecated alias for --filed-by-hand."
+  - old: specy-road worker delegate
+    new: specy-road worker delegate --note
+    allowed: "M16.8.68 A2 and A3: include an explicit coordinator note in the executor's first turn on delegation or rework."

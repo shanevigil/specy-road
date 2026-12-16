@@ -40,7 +40,7 @@ TWO = """version: 1
 roster:
   - {id: human, family: human, roles: [reviewer]}
   - {id: opus, family: anthropic, roles: [reviewer]}
-  - {id: sol, family: openai, roles: [reviewer]}
+  - {id: sonnet, family: anthropic, roles: [reviewer]}
 policy: {reviewers_required: 2, reviewers_distinct_families: true}
 """
 NOT_UTF8 = b"\xff\xfe"
@@ -54,7 +54,7 @@ READY_BLOCKED_TYPE = (
 )
 REVIEW_ACCEPTANCE_LIST = b"""---
 node_id: M1.1
-model: human
+model: opus
 date: '2026-10-26'
 verdict: approve
 commit: abc1234abc1234abc1234abc1234abc1234abc12
@@ -110,8 +110,12 @@ def _ready_value(repo: Path, commit: str, blocked: list | None) -> dict:
     return row
 
 
-def _gate(state: str, approvals: int = 0, blocks: int = 0, fresh: bool = True) -> dict:
-    return {"state": state, "approvals": approvals, "blocks": blocks, "fresh_for_head": fresh}
+MISSING_APPROVAL = "need 1 reviews at this commit, have 0"
+
+
+def _gate(state: str, *problems: str, approvals: int = 0, blocks: int = 0, need: int = 1) -> dict:
+    return {"state": state, "approvals": approvals, "need": need, "settlements": [],
+            "problems": list(problems), "blocks": blocks, "fresh_for_head": True}
 
 
 def _handoff_state(repo: Path) -> str:
@@ -142,7 +146,8 @@ def test_counted_block_matches_handoff_status(tmp_path: Path) -> None:
     _ready(repo, commit)
     _review(repo, commit, verdict="block", a1="fail")
     leaf = _leaf(repo)
-    assert leaf["gate"] == _gate("blocked", blocks=1)
+    assert leaf["gate"] == _gate("blocked", "REVIEW-opus.md: opus blocks this commit",
+                                 MISSING_APPROVAL, blocks=1)
     assert leaf["ready"] == _ready_value(repo, commit, [])
     assert leaf["gate"]["state"] == _handoff_state(repo)
 
@@ -155,20 +160,27 @@ def test_stale_only_review_omits_blocked_on(tmp_path: Path) -> None:
     _review(repo, old, verdict="block", a1="fail")
     commit_file(repo, "src/b.py", "x\n", "move on")
     leaf = _leaf(repo)
-    assert leaf["gate"] == _gate("stale")
+    assert leaf["gate"] == _gate(
+        "stale", f"REVIEW-opus.md: reviewed {old}, not the current commit — re-review",
+        MISSING_APPROVAL,
+    )
     assert leaf["ready"] == _ready_value(repo, old, None)
     assert "blocked_on" not in leaf["ready"]
     assert leaf["gate"]["state"] == _handoff_state(repo)
 
 
 def test_insufficient_approvals(tmp_path: Path) -> None:
-    """One approval where the policy wants two distinct families stays ``in-review``."""
+    """Two passing reviews from one family count once against a two-family policy."""
     repo = make_review_repo(tmp_path, orchestration=TWO)
     commit = _tip(repo)
     _ready(repo, commit)
     _review(repo, commit)
+    _review(repo, commit, model="sonnet")
     leaf = _leaf(repo)
-    assert leaf["gate"] == _gate("in-review", approvals=1)
+    assert len(leaf["reviews"]) == 2
+    assert leaf["gate"] == _gate(
+        "in-review", "need 2 distinct-family reviews at this commit, have 1", approvals=1, need=2
+    )
     assert leaf["ready"] == _ready_value(repo, commit, [])
     assert leaf["gate"]["state"] == _handoff_state(repo)
 
@@ -180,7 +192,9 @@ def test_executor_blocker_keeps_blocked_on(tmp_path: Path) -> None:
     _ready(repo, commit, "blocked_on:\n  - {acceptance: A1, reason: needs a path outside the zones}\n")
     leaf = _leaf(repo)
     blocked = [{"acceptance": "A1", "reason": "needs a path outside the zones"}]
-    assert leaf["gate"] == _gate("executor_blocked")
+    assert leaf["gate"] == _gate(
+        "executor_blocked", MISSING_APPROVAL, "READY-composer.md (executor-blocked): blocked on A1"
+    )
     assert leaf["ready"] == _ready_value(repo, commit, blocked)
     assert leaf["gate"]["state"] == _handoff_state(repo)
 
@@ -192,7 +206,7 @@ def test_policy_error_keeps_the_ready(tmp_path: Path) -> None:
     _ready(repo, commit)
     (repo / "roadmap" / "orchestration.yaml").write_text("roster: [\n", encoding="utf-8")
     leaf = _leaf(repo)
-    assert leaf["gate"] == _gate("in-review")
+    assert leaf["gate"] == _gate("in-review", MISSING_APPROVAL)
     assert leaf["ready"] == _ready_value(repo, commit, [])
     assert leaf["gate"]["state"] == _handoff_state(repo)
 
@@ -201,7 +215,7 @@ def test_absent_ready_is_null(tmp_path: Path) -> None:
     """No READY file is ``ready: null`` and ``waiting``."""
     repo = make_review_repo(tmp_path, orchestration=ONE)
     leaf = _leaf(repo)
-    assert leaf["ready"] is None and leaf["gate"] == _gate("waiting")
+    assert leaf["ready"] is None and leaf["gate"] == _gate("waiting", MISSING_APPROVAL)
     assert leaf["gate"]["state"] == _handoff_state(repo)
 
 
@@ -212,9 +226,11 @@ def test_unreadable_ready_is_unknown_and_keeps_a_sibling_review(tmp_path: Path) 
     _review(repo, commit)
     (reviews_dir(repo, NODE) / "READY-composer.md").write_bytes(NOT_UTF8)
     leaf = _leaf(repo)
-    assert leaf["ready"] == "unknown" and leaf["gate"] == _gate("waiting", approvals=1)
+    problem, = leaf["gate"]["problems"]
+    assert "READY-composer.md is unreadable" in problem
+    assert leaf["ready"] == "unknown" and leaf["gate"] == _gate("waiting", problem, approvals=1)
     assert leaf["reviews"] == [{
-        "model": "opus", "verdict": "approve", "commit": commit, "fresh_for_head": True,
+        "model": "opus", "verdict": "pass", "commit": commit, "fresh_for_head": True,
     }]
     assert leaf["gate"]["state"] == _handoff_state(repo)
 

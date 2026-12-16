@@ -1,15 +1,20 @@
 $ specy-road decisions --help
 exit: 0
 --- stdout ---
-usage: specy-road decisions [-h] {add,list,close} ...
+usage: specy-road decisions [-h] {accept-policy,accept-deferral,apply-rule,add,list,close} ...
 
 positional arguments:
-  {add,list,close}
-    add             Open a self-contained human decision, or record a routing preference
-    list            List active preferences, then open entries ordered by needed-by
-    close           Close an entry with its answer; an entry with a criterion closes only at a
-                    person's interactive terminal, after a y/N prompt
+  {accept-policy,accept-deferral,apply-rule,add,list,close}
+    accept-policy       Accept the displayed policy directly or record a quoted decision
+    accept-deferral     Human-only: apply an RCA's defer_findings record (publish the decision and
+                        follow-ups on integration)
+    apply-rule          Apply one existing standing rule to one eligible leaf
+    add                 Publish an open question on integration, record a routing preference, or
+                        append a review lesson
+    list                List active preferences, then open entries ordered by needed-by
+    close               Publish an answer on integration; a person can enter a criterion answer at
+                        the terminal
 
 options:
-  -h, --help        show this help message and exit
+  -h, --help            show this help message and exit
 --- stderr ---

@@ -26,7 +26,7 @@ def _add_mode_and_stop_args(p: argparse.ArgumentParser) -> None:
         help=(
             "Read-only: the scope's leaves by state (held, active, ready, waiting,\n"
             "finished awaiting merge, not pickable), a completion range from\n"
-            "history, the decisions and held leaves waiting on a person, and open\n"
+            "history, grouped operator handoffs, decisions, held leaves, and open\n"
             "sessions. Scope: --until, --under, both, or the parent in\n"
             "work/.milestone-session.yaml. No fetch, no git writes."
         ),

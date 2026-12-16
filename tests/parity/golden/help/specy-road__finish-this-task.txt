@@ -1,11 +1,13 @@
 $ specy-road finish-this-task --help
 exit: 0
 --- stdout ---
-usage: specy-road finish-this-task [-h] [--push] [--remote NAME] [--on-complete MODE]
-                                   [--override-on-complete] [--delete-branch]
-                                   [--land-check-cmd CMD] [--repo-root DIR] [--no-cleanup-work]
-                                   [--allow-empty-implementation] [--allow-scaffold-planning]
-                                   [--no-milestone-rollup]
+usage: specy-road finish-this-task [-h] [--migrate-open-questions]
+                                   [--delegated-mark-for-closure | --delegated-close MILESTONE_ID]
+                                   [--recorded-batch FULL_OID] [--allow-missing-summary] [--push]
+                                   [--remote NAME] [--on-complete MODE] [--override-on-complete]
+                                   [--delete-branch] [--land-check-cmd CMD] [--repo-root DIR]
+                                   [--no-cleanup-work] [--allow-empty-implementation]
+                                   [--allow-scaffold-planning] [--no-milestone-rollup]
 
 Mark the current roadmap task complete, validate, export, digest, commit.
 
@@ -17,8 +19,26 @@ The exception is a node carrying a milestone_execution block (written by milesto
 
 options:
   -h, --help            show this help message and exit
-  --push                After the bookkeeping commit, run git push -u <remote> <branch>. Does not
-                        open the PR — the gh/glab line is printed for you.
+  --migrate-open-questions
+                        Publish legacy leaf questions and restore the leaf ledger, then exit.
+  --delegated-mark-for-closure
+                        Mark the claimed leaf or a recorded batch for closure. Uses the review
+                        policy the person set. It records no decision by a person; a chat reply is
+                        never a delegation. Record a chat approval with approve-implementation
+                        --quote. Workers and reviewers never run this switch.
+  --delegated-close MILESTONE_ID
+                        Close an earned milestone immediately. Uses the review policy the person
+                        set. It records no decision by a person; a chat reply is never a
+                        delegation. Record a chat approval with approve-implementation --quote.
+                        Workers and reviewers never run this switch.
+  --recorded-batch FULL_OID
+                        With --delegated-mark-for-closure, stamp the published group.
+  --allow-missing-summary
+                        Allow delegated leaf or batch marking without an implementation summary
+                        (warns).
+  --push                Push the feature branch to --remote. Strict merge pushes it after
+                        integration lands; land: local refuses --push. Does not open the PR — the
+                        gh/glab line is printed for you.
   --remote NAME         Remote for --push (default: origin).
   --on-complete MODE    Override completion workflow: pr, merge, or auto. merge lands on the
                         integration branch and pushes it. Default: session file from do-next-

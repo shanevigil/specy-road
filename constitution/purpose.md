@@ -4,7 +4,7 @@
 
 - **Its plan** — a canonical roadmap graph, contracts and planning narrative that live alongside the code.
 - **Its multi-agent execution** — workers launched on the team's agent CLIs, a roster naming which harnesses and models may fill each role, review delegation to fresh sessions, and grind sessions that work through ready leaves. These are part of the product, not add-ons.
-- **Its review trail** — recorded review bound to a commit, and whoever implements does not approve.
+- **Its review trail** — independent agent reviews bound to a commit and decisions made by people.
 
 The team picks its IDE, agent CLIs and models; specy-road records the choice in the roster, and model profiles are data the team chooses from.
 

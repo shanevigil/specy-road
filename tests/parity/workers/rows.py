@@ -41,7 +41,7 @@ NODE = "M1.1"
 _VOLATILE = frozenset({
     "pid", "pgid", "harness_pid", "harness_start", "wrapper_token", "started_head", "contract_hash",
     "created", "updated", "last_output_at", "at", "git_head", "toolkit_version", "duration_ms",
-    "duration_api_ms", "inputs",
+    "duration_api_ms", "inputs", "process_scope",
 })
 _PID = re.compile(r"\b((?:pid|pgid|group)\\?\"?:?) \d+")
 #: A digest of the prompt, which names the fixture's temp paths.

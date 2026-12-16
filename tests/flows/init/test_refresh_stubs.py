@@ -652,3 +652,25 @@ def test_a_skipped_canonical_skill_is_never_adopted_or_overwritten(tmp_path: Pat
     written, _o = rs.refresh_stubs(tmp_path)
     assert mine.read_text() == "CUSTOM USER SKILL\n"
     assert ".agents/skills/specyrd-validate/SKILL.md (skipped (not ours))" in written
+
+
+@pytest.mark.parametrize("prefix", ["", "sr/"])
+def test_diff_previews_the_configured_summary_exceptions(tmp_path, capsys, prefix):
+    from specy_road.bundled_scripts.upgrade import main as upgrade_main
+    from specy_road.init_project import run_init_project
+
+    _git(tmp_path)
+    project = tmp_path / prefix
+    assert run_init_project(project, profiles="none") == 0
+    config = project / "roadmap/git-workflow.yaml"
+    config.write_text(config.read_text().replace("implementation_summary: local", "implementation_summary: commit"))
+    before = (tmp_path / ".gitignore").read_bytes()
+    capsys.readouterr()
+    upgrade_main(["--only", "stubs", "--diff", "--repo-root", str(project)])
+    diff = _diff_sections(capsys.readouterr().out)[".gitignore"]
+    assert [line for line in diff if line.startswith("+")] == [
+        f"+!{prefix}work/implementation-summary-*.md", f"+!{prefix}work/done/",
+    ]
+    assert (tmp_path / ".gitignore").read_bytes() == before
+    upgrade_main(["--only", "stubs", "--repo-root", str(project)])
+    assert (tmp_path / ".gitignore").read_bytes() != before

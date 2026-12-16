@@ -211,6 +211,7 @@ def _kept(data: dict) -> dict:
 
 
 # Text after the last top-level object: a schema-valid block is kept; an approve is not.
+LATER = {**BLOCK, "notes": "the later block's own notes"}
 SALVAGE = [
     ("block then only whitespace", BT + "\n\n  \t", BLOCK),
     ("block then prose", BT + "\nLet me know if you need more.", _kept(BLOCK)),
@@ -231,6 +232,8 @@ SALVAGE = [
      VT + '\nDetails: {"issue":', "rerun requested: " + UNFINISHED),
     ("a block nested in an unfinished object",
      '{"x": ' + BT, "rerun requested: " + UNFINISHED),
+    ("two blocks, then an approve, then prose",
+     "\n".join((BT, json.dumps(LATER), VT, "Thanks.")), _kept(LATER)),
 ]
 
 

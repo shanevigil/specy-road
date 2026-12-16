@@ -19,7 +19,7 @@ from specy_road.orchestration.role_prompt_rework import (
 from specy_road.review_files import reviews_dir
 from specy_road.orchestration.workers.worker_state import WorkerError
 import json
-from tests.support.profiles import make_profile_repo
+from tests.support.profiles import commit_profile, make_profile_repo
 from tests.support.harness import wait_for_worker
 from tests.support.extracted.rework_rca import executor_prompt, file_review, stopped_worker
 from specy_road.orchestration.workers import worker_state as ws
@@ -224,16 +224,21 @@ def test_no_blocking_record_and_no_stopped_worker_means_no_rework_section(tmp_pa
 
 def test_blocking_records_at_the_tip_and_an_earlier_commit_are_inlined(tmp_path: Path) -> None:
     repo = make_profile_repo(tmp_path)
-    tip, earlier = git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "HEAD~1")
+    roster = repo / "roadmap/orchestration.yaml"
+    reviewer = "  - {id: sonnet, family: anthropic, roles: [reviewer]}\n"
+    roster.write_text(roster.read_text() + reviewer)
+    commit_profile(repo)
+    earlier = git(repo, "rev-parse", "HEAD")
+    tip = commit_file(repo, "src/a.py", "fixed = True\n", "rework")
     file_review(repo, "sol", tip, "block", ["Restore the docstring removed from a.py", "Add a test for the empty case"])
-    file_review(repo, "human", earlier, "block", ["Name the new module in the summary"])
+    file_review(repo, "sonnet", earlier, "block", ["Name the new module in the summary"])
     file_review(repo, "opus", tip, "approve")
     text = executor_prompt(repo)
     rework = text[text.index("## Rework"):text.index("\n---\n", text.index("## Rework"))]
     assert "Build on the commits already on `feature/rm-thing`: do not reset, revert, squash or rewrite them" in rework
     assert f"### `sol` blocks `{tip}` (the branch tip)" in rework
     assert "- Restore the docstring removed from a.py\n- Add a test for the empty case" in rework
-    assert f"### `human` blocks `{earlier}` (an earlier commit)" in rework
+    assert f"### `sonnet` blocks `{earlier}` (an earlier commit)" in rework
     assert "- Name the new module in the summary" in rework
     assert "`opus` blocks" not in rework and "previous worker" not in rework
     assert text.index("## Rework") < text.index("# Work-packet brief")

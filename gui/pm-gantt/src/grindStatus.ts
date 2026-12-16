@@ -8,6 +8,8 @@
  * the server sends is shown as sent.
  */
 
+import { gateStateLabel } from "./orchestrationSnapshot";
+
 export type GrindScope = { until: string; under: string };
 
 export type GrindWorker = { id: string; harness: string; state: string; lease: string | null; flags: string[] };
@@ -46,12 +48,21 @@ export type GrindLedgerEntry = {
   needed_by: string | null;
   pros_cons: string;
   ledger: string;
+  request_digest?: string | null;
 };
 
 /** A decision made in the PM GUI that no coordinator has processed yet (M17.15). */
 export type GrindGuiPending = { id: string; node: string; kind: string; answer: string; next: string[] };
 
 export type GrindStatusReport = {
+  groups?: {
+    request: unknown;
+    request_digest: string;
+    member_digests?: Record<string, string>;
+    argv: string[];
+    lines: string[];
+  }[];
+  offer_errors?: string[];
   generated_at: string;
   source: { branch: string | null; head: string | null; fetched: boolean };
   goal: string;
@@ -298,7 +309,7 @@ function leafSection<T>(title: string, items: T[], fmt: (item: T) => string): Gr
 }
 
 function activeLine(a: GrindActive): string {
-  const parts = [`review ${a.review ?? a.review_error ?? "none (no claim)"}`];
+  const parts = [`review ${gateStateLabel(a.review ?? a.review_error ?? "none (no claim)")}`];
   if (a.worker) parts.push(`worker ${a.worker.id} (${a.worker.harness}, ${a.worker.state})`);
   if (a.note) parts.push(a.note);
   return `${a.id} ${a.title}: ${parts.join("; ")}`;
@@ -363,6 +374,8 @@ export function grindStatusSections(r: GrindStatusReport): GrindSection[] {
     { title: "Estimate", lines: estimateLines(r.estimate) },
     { title: "Decisions waiting on a person", lines: decisionLines(r.decisions) },
     ...guiPendingSections(r.decisions.gui_pending),
+    ...(r.groups ?? []).map((group, i) => ({ title: `Decision handoff ${i + 1}`, lines: group.lines })),
+    ...(r.offer_errors?.length ? [{ title: "Pending offers", lines: r.offer_errors }] : []),
     leafSection("Open brainstorm sessions", r.sessions.brainstorm, (b) => `${b.slug} (${b.mode}, ${b.ideas} ideas)`),
     leafSection(
       "Live sessions",

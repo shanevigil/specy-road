@@ -51,7 +51,7 @@ type Props = {
   onMinimize?: () => void;
 };
 
-/** Roughly eight lines: enough to review a long message, not enough to bury the chat. */
+/** Roughly eight lines: enough to read a long message, not enough to bury the chat. */
 const COMPOSER_MAX_PX = 160;
 
 const MODE_HELP: Record<string, string> = {

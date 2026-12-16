@@ -74,7 +74,7 @@ def chore_prompt(chore: dict[str, Any], role: str, model: str, repo_root: Path, 
         "touch zones. Edit nothing in the worktree. Write your verdict to", "", f"`{dest}`", "",
         "in exactly this form (`block` with `required_changes` when the task is not done or a path is outside "
         "the zones), then stop:", "",
-        "```", "---", f"node_id: {chore['slug']}", f"model: {model}", "date: 'YYYY-MM-DD'", "verdict: approve",
+        "```", "---", f"node_id: {chore['slug']}", f"model: {model}", "date: 'YYYY-MM-DD'", "verdict: pass",
         f"commit: '{commit}'", "acceptance: {A1: pass}",
         "findings: {correctness: [], regression: [], boundary: [], test_integrity: []}",
         "fresh_session: true", "authored_fix: false", "is_coordinator: false", "---", "",
