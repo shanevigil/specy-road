@@ -150,7 +150,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.75` Let finish wait for the landing push and recover the checked commit `landing-push-recovery` — task — **Not Started**
     - `M16.8.76` Require a person-confirmed receipt to defer review blocks `deferral-needs-person-receipt` — task — **Complete**
     - `M16.8.77` Pass the release container's git version and clean identity `ci-shaped-test-fixes` — task — **Complete**
-    - `M16.8.78` Hold a review contract when the committed policy cannot be read `unreadable-policy-holds` — task — **Not Started**
+    - `M16.8.78` Hold a review contract when the committed policy cannot be read `unreadable-policy-holds` — task — **Complete**
     - `M16.8.79` Keep a person's tracked edits when a landing fails `failed-land-keeps-edits` — task — **Not Started**
     - `M16.8.80` Narrow or state the Codex linked-worktree write access `codex-linked-write-scope` — task — **Not Started**
     - `M16.8.81` Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status `adopter-rc67-rules-documented` — task — **Not Started**
@@ -443,7 +443,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.78` on `feature/rm-unreadable-policy-holds` since 2026-12-16
 - `M16.8.79` on `feature/rm-failed-land-keeps-edits` since 2026-12-16
 
 ## Quality by area
@@ -459,7 +458,6 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 4 | 0 | 2.00 | 75% | 17 | 0 |
-| `docs` **flagged** | 41 | 0 | 2.29 | 51% | 45 | 1 |
 | `gui` **flagged** | 4 | 0 | 1.75 | 75% | 2 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 7 | 0 | 2.14 | 71% | 23 | 0 |
@@ -467,10 +465,11 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `suggested_prompts` **flagged** | 15 | 0 | 2.07 | 67% | 25 | 0 |
 | `tools` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
 | `.github` | 4 | 0 | 2.50 | 50% | 8 | 0 |
+| `docs` | 41 | 0 | 2.15 | 49% | 45 | 1 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
-| `specy_road` | 46 | 0 | 2.07 | 46% | 39 | 2 |
-| `tests` | 46 | 0 | 2.20 | 48% | 46 | 2 |
-| `work` | 13 | 0 | 1.85 | 38% | 4 | 0 |
+| `specy_road` | 47 | 0 | 2.06 | 45% | 39 | 2 |
+| `tests` | 47 | 0 | 2.19 | 47% | 46 | 2 |
+| `work` | 14 | 0 | 1.86 | 36% | 4 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 
