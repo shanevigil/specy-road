@@ -629,7 +629,10 @@ A# criteria from the reviewed commit. If the contracts differ, it also shows the
 criteria. For a leaf requiring implementation review, a missing or ambiguous stable key at
 either commit, or a difference in the ordered text, raises `contract_problem` and holds
 record filing, a passing gate and operator settlement. Matching text establishes agreement
-between the two Git objects. Authorization for an amendment comes from the owner.
+between the two Git objects. Authorization for an amendment comes from the owner. When the
+checkout review flag is off and the committed integration policy or project layout cannot be
+read, or the policy cannot be parsed as a mapping, a contract problem still holds record filing,
+the gate and settlement; the reason names `roadmap/git-workflow.yaml` and the failure.
 
 When the owner authorizes a criterion correction, update the roadmap graph on the integration
 branch, reconcile the planning sheet, and merge that change into the leaf. Rebuild the review

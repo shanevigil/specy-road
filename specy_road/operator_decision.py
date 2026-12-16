@@ -245,14 +245,27 @@ class ReviewContract:
 
     def hold(self, root: Path) -> str | None:
         """Enforce agreement for leaves subject to implementation review."""
-        from specy_road.git_workflow_config import GIT_WORKFLOW_REL, require_implementation_review_before_finish
+        from specy_road.git_workflow_config import require_implementation_review_before_finish
 
         if self.milestone or not self.problem:
             return None
         if self.integration_oid is None or require_implementation_review_before_finish(root):
             return self.problem
-        policy = committed_yaml(root, self.integration_oid, GIT_WORKFLOW_REL.as_posix())
-        return self.problem if policy.get("require_implementation_review_before_finish") else None
+        return self.committed_policy_hold(root, self.integration_oid)
+
+    def committed_policy_hold(self, root: Path, oid: str) -> str | None:
+        """Hold the contract if the integration policy is enabled or unreadable."""
+        from specy_road.git_workflow_config import GIT_WORKFLOW_REL
+
+        try:
+            cwd, tree = committed_project_tree(root, oid)
+            content = committed_blob(cwd, tree, GIT_WORKFLOW_REL.as_posix())
+            policy = yaml.safe_load(content) if content else None
+            if policy is not None and not isinstance(policy, dict):
+                raise ValueError("expected a mapping")
+        except (ValueError, yaml.YAMLError) as exc:
+            return f"{self.problem}; {GIT_WORKFLOW_REL}: {exc}"
+        return self.problem if policy and policy.get("require_implementation_review_before_finish") else None
 
 
 def _contract_side(root: Path, oid: str | None, expected: dict) -> tuple[dict | None, bool]:

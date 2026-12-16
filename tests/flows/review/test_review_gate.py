@@ -178,3 +178,56 @@ def test_with_a_remote_only_the_remote_tracking_integration_ref_is_read(tmp_path
     git(repo, "commit", "-qm", "wide", "--", "roadmap/orchestration.yaml")
     git(repo, "update-ref", "refs/heads/dev", "HEAD")
     assert policy_source(repo) == ("refs/remotes/origin/dev", None)
+
+
+@pytest.mark.parametrize(("policy", "failure"), [
+    ("directory", "expected a regular file"),
+    ("invalid", "while parsing"),
+    ("false", "expected a mapping"),
+    ("zero", "expected a mapping"),
+    ("list", "expected a mapping"),
+    ("layout", "invalid project_root"),
+    ("absent", None),
+    ("empty", None),
+    ("null", None),
+    ("disabled", None),
+    ("enabled", "A1 differs"),
+])
+def test_contract_problem_holds_when_committed_policy_is_unreadable(
+    tmp_path: Path, policy: str, failure: str | None
+) -> None:
+    repo = make_review_repo(tmp_path)
+    workflow = "roadmap/git-workflow.yaml"
+    commit_file(repo, workflow, "integration_branch: main\n", "checkout review off")
+    git(repo, "branch", "main", "dev")
+    git(repo, "checkout", "-q", "main")
+    graph = repo / "roadmap/phases/M1.json"
+    graph.write_text(graph.read_text().replace("a.py exists", "changed criterion"))
+    git(repo, "add", "roadmap/phases/M1.json")
+    if policy == "directory":
+        (repo / workflow).unlink()
+        (repo / workflow).mkdir()
+        (repo / workflow / "entry").write_text("x")
+    elif policy == "absent":
+        (repo / workflow).unlink()
+    elif policy == "layout":
+        manifest = repo / ".specyrd/manifest.json"
+        manifest.parent.mkdir()
+        manifest.write_text('{"project_root": "../invalid"}')
+    else:
+        (repo / workflow).write_text({
+            "invalid": "value: [\n", "false": "false\n", "zero": "0\n", "list": "[]\n",
+            "empty": "", "null": "null\n", "disabled": "require_implementation_review_before_finish: false\n",
+            "enabled": "require_implementation_review_before_finish: true\n",
+        }[policy])
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "integration policy")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    problem = _gate(repo).contract_problem
+    if failure is None:
+        assert problem is None
+    else:
+        assert problem and "contract_problem" in problem and failure in problem
+        if policy != "enabled":
+            assert "roadmap/git-workflow.yaml" in problem
+        assert ("missing or ambiguous node identity" if policy == "layout" else "A1 differs") in problem
