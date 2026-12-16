@@ -388,7 +388,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.77_ci-shaped-test-fixes_277254b1-cf4b-4dcf-86cd-5d083d278847.md",
       "sibling_order": 70,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Pass the release container's git version and clean identity",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_adapter_codex.py",

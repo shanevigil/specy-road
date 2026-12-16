@@ -58,14 +58,3 @@ entries:
     started: '2026-12-15'
     owner: savigil
     implementation_review: pending
-  - codename: ci-shaped-test-fixes
-    node_id: M16.8.77
-    branch: feature/rm-ci-shaped-test-fixes
-    touch_zones:
-      - specy_road/orchestration/workers/worker_adapter_codex.py
-      - tests/flows/worker/test_worker_handoff_writable.py
-      - tests/flows/review/test_mark_implementation_reviewed_gate.py
-      - sr/work/implementation-summary-M16.8.77.md
-    started: '2026-12-15'
-    owner: savigil
-    implementation_review: pending
