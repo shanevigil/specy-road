@@ -146,10 +146,23 @@ def _worker_json(root, capsys, *args):
 def test_bystander_preserves_owner_session_and_capacity(bystander, monkeypatch, capsys,
                                                         creation, state):
     repo, lane, remote = bystander
+    wrappers = []
+    popen = subprocess.Popen
+
+    def capture_wrapper(*args, **kwargs):
+        process = popen(*args, **kwargs)
+        if "specy_road.orchestration.workers.worker_runner" in args[0]:
+            wrappers.append(process)
+        return process
+
+    monkeypatch.setattr(subprocess, "Popen", capture_wrapper)
     delegate = ("delegate", "M1.1", "--model", "opus")
     args = (("adopt", "--node", "M1.1", "--harness", "codex", "--session",
              "11111111-2222-4333-8444-555555555555") if creation == "adopt" else delegate)
     wid = _worker_json(repo, capsys, *args)["worker_id"]
+    if creation == "delegate":
+        assert len(wrappers) == 1
+        wrappers[0].wait(timeout=30)
     rec = wait_for_worker(repo, wid)
     ws.set_state(repo, rec, state, pid=None)
     holder = rec.lease["holder"]
