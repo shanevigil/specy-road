@@ -113,7 +113,8 @@ def forge_closed_deferral(repo: Path, items: list[dict], round_: int = 2) -> Non
         "type": "task", "sibling_order": 2, "status": "Not Started", "planning_dir": sheet,
         "acceptance": list(dict.fromkeys(x["follow_up_acceptance"] for x in items)),
     }]}
-    (repo / sheet).write_text("# Follow-up\n")
+    (repo / sheet).write_text(f"# M1.2 {items[0]['follow_up_title']}\n\n## Intent\n\n"
+                              f"{items[0]['follow_up_acceptance']}\n\n## References\n")
     (repo / "roadmap/phases/M1.json").write_text(json.dumps(graph))
     (repo / "roadmap/decisions.yaml").write_text(yaml.safe_dump(bound_ledger(f"RCA-{round_}.md", resolved)))
     git(repo, "add", sheet, "roadmap/phases/M1.json", "roadmap/decisions.yaml")

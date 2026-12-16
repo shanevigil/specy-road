@@ -10,12 +10,16 @@ checkout's copy.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
 from tests.support.pickup import FEATURE, make_pickup_project, run_specy_road
-from tests.support.review import commit_file, git
+from tests.support.extracted.doctor import graph_and_registry
+from tests.support.review import (
+    commit_file, git, make_layout_finish_repo, prepare_layout_merge_mode_remote, review_text,
+)
 from tests.support.extracted.nested_repo_worktrees import COVERED, UNCOVERED, add_nested_repo
 
 from specy_road.nested_repos import add_nested_worktrees
@@ -174,14 +178,36 @@ def test_unsaved_work_in_the_worktree_is_refused(tmp_path: Path, make, why: str)
 def test_clean_prune_lists_ignored_files_and_removes_only_with_yes(tmp_path: Path) -> None:
     root, wt = _leaf(tmp_path)
     _land(root, wt)
+    with (root / ".git/info/exclude").open("a") as exclude:
+        exclude.write("work/reviews/\n")
+    source = wt / "work/reviews"
+    history = source / "M1/history/round.md"
+    history.parent.mkdir(parents=True)
+    history.write_bytes(b"round\x00\xff")
+    (source / "READY.md").write_text("loose")
+    (source / "M99").mkdir()
+    (source / "M99/local.md").write_text("unknown ID")
+    destination = root / "work/reviews"
     (wt / "build.log").write_text("x\n")
     listed = run_specy_road(root, "worktree", "prune", "M1")
     assert listed.returncode == 0, listed.stderr
     assert "build.log" in listed.stdout and "Re-run with --yes" in listed.stdout
+    preserved, deleted = listed.stdout.split("Removing it deletes these ignored files:")
+    assert "preserves" in preserved and "work/reviews/M1/history/round.md" in preserved
+    assert "history/round.md" not in deleted
+    assert all(name in deleted for name in ("build.log", "work/reviews/READY.md", "M99/local.md"))
+    assert not destination.exists()
+    assert str(wt) in git(root, "worktree", "list")
+    assert history.read_bytes() == b"round\x00\xff"
     assert wt.is_dir()
     done = run_specy_road(root, "worktree", "prune", "M1", "--yes")
     assert done.returncode == 0, done.stderr
     assert not wt.exists()
+    recovered = destination / "M1/recovered" / wt.name / "history/round.md"
+    assert recovered.read_bytes() == b"round\x00\xff"
+    assert not (destination / "M1/history").exists()
+    assert not (destination / "M99").exists()
+    assert not (destination / "READY.md").exists()
     assert git(root, "branch", "--list", FEATURE)   # the branch is left for `branches prune`
 
 
@@ -415,3 +441,98 @@ def test_a_nested_clone_that_cannot_be_deleted_is_an_error_not_a_traceback(tmp_p
     plan = PrunePlan(root, wt, FEATURE, nested=[(root / "lib", wt / "lib", False)])
     assert remove(plan) == f"cannot remove {wt / 'lib'}: [Errno 13] Permission denied: '{wt / 'lib'}'"
     assert wt.is_dir()
+
+
+@pytest.mark.parametrize("command", [
+    ("worktree", "prune", "M1"), ("doctor", "--prune", "--kind", "worktrees"),
+])
+def test_obstructed_recovery_keeps_worktree_and_retries_collisions(tmp_path, command):
+    if command[0] == "worktree":
+        root, wt = _nested_leaf(tmp_path)
+    else:
+        root, wt = _leaf(tmp_path)
+        _land(root, wt)
+        git(wt, "checkout", "-q", "--detach")
+    with (root / ".git/info/exclude").open("a") as exclude:
+        exclude.write("work/reviews/\n")
+    source = wt / "work/reviews/M1"
+    (source / "z").mkdir(parents=True)
+    (source / "z/last.md").write_bytes(b"last")
+    (source / "a.md").write_bytes(b"first")
+    (source / "b.md").write_bytes(b"identical")
+    recovered = root / "work/reviews/M1/recovered" / wt.name
+    recovered.mkdir(parents=True)
+    (recovered / "a.md").write_bytes(b"original")
+    (recovered / "b.md").write_bytes(b"identical")
+    obstruction = recovered / "z"
+    obstruction.write_bytes(b"obstruction")
+
+    # Two interrupted attempts occupy both the requested name and an alternate.
+    for contents in (b"first", b"second"):
+        (source / "a.md").write_bytes(contents)
+        failed = run_specy_road(root, *command, "--yes")
+        assert failed.returncode != 0 and str(obstruction) in failed.stderr
+        assert str(wt) in git(root, "worktree", "list")
+        assert (source / "z/last.md").read_bytes() == b"last"
+        assert (source / "a.md").read_bytes() == contents
+        assert contents in [p.read_bytes() for p in recovered.iterdir()]
+        if command[0] == "worktree":
+            for rel in (COVERED, UNCOVERED):
+                assert str(wt / rel) in git(root / rel, "worktree", "list")
+    saved = {p.name: p.read_bytes() for p in recovered.iterdir() if p != obstruction}
+    assert sorted(saved.values()) == [b"first", b"identical", b"original", b"second"]
+    assert saved["a.md"] == b"original" and saved["b.md"] == b"identical"
+
+    obstruction.unlink()
+    done = run_specy_road(root, *command, "--yes")
+    assert done.returncode == 0, done.stderr
+    assert not wt.exists()
+    assert {p.name: p.read_bytes() for p in recovered.iterdir() if p.is_file()} == saved
+    assert (recovered / "z/last.md").read_bytes() == b"last"
+
+
+@pytest.mark.parametrize("command", [
+    ("worktree", "prune", "M1.2"), ("doctor", "--prune", "--kind", "worktrees"),
+])
+def test_pruning_preserves_another_leafs_files_outside_gate_evidence(tmp_path, command):
+    top, project = make_layout_finish_repo(tmp_path, "nested")
+    prepare_layout_merge_mode_remote(top, project, tmp_path)
+    git(top, "checkout", "-q", "dev")
+    graph_and_registry(project)
+    git(top, "push", "-q", "origin", "dev")
+    wt = project / "work/.worktrees/finished"
+    git(top, "worktree", "add", "-q", "-b", "feature/rm-finished", str(wt), "dev")
+    if command[0] == "doctor":
+        git(wt, "checkout", "-q", "--detach")
+    head = git(top, "rev-parse", "feature/rm-thing")
+    files = {
+        "REVIEW-opus.md": review_text(head, model="opus").encode(),
+        "READY-composer.md": (
+            f"---\nnode_id: M1.1\nagent: composer\nbranch: feature/rm-thing\ncommit: {head}\n"
+            f"base: {git(top, 'rev-parse', 'dev')}\nchanged_paths: [src/a.py]\n---\n"
+        ).encode(),
+        "PRE-EXISTING.md": b"Local verification failed.\n",
+    }
+    source = wt / "sr/work/reviews/M1.1"
+    source.mkdir(parents=True)
+    for name, data in files.items():
+        (source / name).write_bytes(data)
+
+    def gate_snapshot():
+        listing = run_specy_road(project, "review", "list", "M1.1", "--json")
+        assert listing.returncode == 0, listing.stderr
+        status = run_specy_road(project, "review", "status", "M1.1", "--json")
+        node = json.loads(status.stdout)["nodes"][0]
+        assert status.returncode == int(not node["policy_met"])
+        return json.loads(listing.stdout), node["ready"], node["state"], node["policy_met"]
+
+    baseline = gate_snapshot()
+    assert not baseline[1] and not baseline[3]
+    done = run_specy_road(project, *command, "--yes")
+    assert done.returncode == 0, done.stderr
+    assert not wt.exists()
+    live = project / "work/reviews/M1.1"
+    for name, data in files.items():
+        assert (live / "recovered" / wt.name / name).read_bytes() == data
+        assert not (live / name).exists()
+    assert gate_snapshot() == baseline

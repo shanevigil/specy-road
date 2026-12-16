@@ -57,6 +57,9 @@ KEPT_WORKTREES = ("wt-wip", "wt-locked", "wt-thing")
 
 def test_dry_run_lists_every_kind_and_changes_nothing(doctor_repo, capsys) -> None:
     repo, bare = doctor_repo
+    unknown = repo.parent / "wt-done/work/reviews/M99"
+    unknown.mkdir()
+    (unknown / "notes.md").write_text("not a roadmap ID")
 
     assert _exit(["--repo-root", str(repo)]) == 0
 
@@ -212,9 +215,28 @@ def test_detached_worktrees_are_listed_and_fix_removes_only_clean_ones(doctor_re
     git(repo, "worktree", "add", "-q", "--detach", str(wt / "wt-review"), "feature/rm-finished")
     git(repo, "worktree", "add", "-q", "--detach", str(wt / "wt-orphan"), "dev")
     commit_file(wt / "wt-orphan", "src/orphan.py", "x\n", "on no branch")
+    reviews = wt / "wt-detached/work/reviews"
+    history = reviews / "M1.1/history/round.md"
+    history.parent.mkdir(parents=True)
+    history.write_bytes(b"detached\xff")
+    (reviews / "M99").mkdir()
+    (reviews / "M99/local.md").write_text("unknown ID")
+    (reviews / "READY.md").write_text("loose")
+    with (repo / ".git/info/exclude").open("a") as exclude:
+        exclude.write("*.log\n")
+    (wt / "wt-detached/build.log").write_text("build")
+    destination = repo / "work/reviews"
 
     assert _exit(["--repo-root", str(repo)]) == 0
     out = capsys.readouterr().out
+    row = next(line for line in out.splitlines() if "wt-detached  —" in line)
+    preserved, deleted = row.split("removing it deletes ignored")
+    assert "preserves" in preserved and "M1.1/history/round.md" in preserved
+    assert "history/round.md" not in deleted
+    assert all(name in deleted for name in ("build.log", "M99/local.md", "work/reviews/READY.md"))
+    assert history.read_bytes() == b"detached\xff"
+    assert not destination.exists()
+    assert str(wt / "wt-detached") in git(repo, "worktree", "list")
     head = git(repo, "rev-parse", "feature/rm-finished")[:12]
     assert any(line.endswith(f"wt-review  — detached at {head}") for line in out.splitlines())
     assert "wt-orphan  — detached at" in out and "commits no branch holds, so --prune leaves it" in out
@@ -224,7 +246,12 @@ def test_detached_worktrees_are_listed_and_fix_removes_only_clean_ones(doctor_re
     assert any(line.startswith("[ok] removed worktree ") and line.endswith("wt-review")
                for line in out.splitlines())
     worktrees = git(repo, "worktree", "list")
-    assert "wt-review" not in worktrees
+    assert "wt-review" not in worktrees and "wt-detached" not in worktrees
+    recovered = destination / "M1.1/recovered/wt-detached/history/round.md"
+    assert recovered.read_bytes() == b"detached\xff"
+    assert not (destination / "M1.1/history").exists()
+    assert not (destination / "M99").exists()
+    assert not (destination / "READY.md").exists()
     for name in ("wt-wip", "wt-orphan"):
         assert name in worktrees
         assert any(line.startswith("[kept] ") and f"{name}: detached at" in line for line in out.splitlines())

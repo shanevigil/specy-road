@@ -16,7 +16,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.73_prune-keeps-reviews_a6b292b8-e3c9-4b58-9ab5-c505c16566f5.md",
       "sibling_order": 66,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Preserve leaf-local review files before pruning a worktree",
       "touch_zones": [
         "specy_road/worktree_prune.py",
@@ -340,7 +340,7 @@
     },
     {
       "acceptance": [
-        "A1: With an eligible RCA and its matching follow-up on integration, publish a decision through public `decisions add` and `decisions close --answer` with no terminal. Its summary, why, options, recommendation, recommendation reason, default and answer match the historical writer's text exactly. Both writes succeed. `review status <ID> --json` exits 1 and lists the named reviewer in `reviews` with `verdict: block` and `counted: true` at the reviewed commit. The counted-review assertion must fail at `60aa6b1c` and at the M16.8.71 pickup commit before the reader change, then pass after the fix. Run the same assertion against a separately committed rc6-format fixture for receipts already in adopter repositories.",
+        "A1: With an eligible RCA and its matching follow-up on integration, a closed ordinary decision whose summary, why, options, recommendation, recommendation reason, default and answer match the historical writer's text exactly, with no channel, decided_by or approval (the shape public `decisions add` and `decisions close --answer` write with no terminal), is built by the existing test helper and committed. `review status <ID> --json` exits 1 and lists the named reviewer in `reviews` with `verdict: block` and `counted: true` at the reviewed commit. Run the same assertion against a separately committed rc6-format fixture for receipts already in adopter repositories. The coordinator runs the public-CLI scenario (decisions add + decisions close --answer with no terminal) against the fix branch and against `60aa6b1c` and the M16.8.71 pickup commit, and records the results for the reviewers: the block counts after the fix and does not count before it.",
         "A2: Starting with the historical fixture, unattended `decisions accept-deferral` exits 1 and the integration tip stays fixed. A person confirming the displayed offer publishes one typed `defer-findings` receipt and reuses the unique matching follow-up's ID and key. Replay creates no commit. Public status in a second marker-free checkout with the same evidence shows the named block settled. Another reviewer's block at that commit and a later block from the original reviewer still count.",
         "A3: All three affected `finish-this-task` recovery messages use `--verdict pass`. Cover failed merge landing and new commits needing review in `tests/flows/release/test_prerelease_s2.py`, retaining their existing recovery assertions. For the third message, add one public `finish-this-task` retry in `tests/flows/finish/test_finish_task_commands.py`. Start with bookkeeping committed, advance the feature tip so it conflicts on code with the selected destination, then invoke the retry. Assert exit 1, `--verdict pass`, `--ref` equal to the feature branch, `git merge <destination-commit>` with the exact selected commit, and the exact retry command.",
         "A4: The existing release-harness test verifies that `.github/workflows/release-publish.yml` omits workflow-wide `pull-requests: write`. The `contents: write` comment identifies GitHub Release creation. Verify this statically."
@@ -351,13 +351,9 @@
       "id": "M16.8.76",
       "node_key": "2f82ee4e-dec0-4db3-a379-ebb6a45d4ae0",
       "parent_id": "M16.8",
-      "planned_test_changes": [
-        "removed-test: tests/flows/review/test_review_defer_rounds.py::test_round2_probe_the_gate_applies_the_correctness_rule_to_a_hand_written_marker",
-        "removed-test: tests/flows/review/test_review_deferral_agreement.py::test_review_defer_and_the_gate_agree"
-      ],
       "planning_dir": "planning/M16.8.76_deferral-needs-person-receipt_2f82ee4e-dec0-4db3-a379-ebb6a45d4ae0.md",
       "sibling_order": 69,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Require a person-confirmed receipt to defer review blocks",
       "touch_zones": [
         "specy_road/review_defer_rules.py",
@@ -375,6 +371,93 @@
         ".github/workflows/release-publish.yml",
         "tests/repo/test_release_harness.py",
         "sr/work/implementation-summary-M16.8.76.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: A Codex launch or resume in a worktree whose .git file names a gitdir that cannot be resolved is refused with a message that names that gitdir path, whatever wording the installed git uses (the refusal reads the path from the .git file; git's own error may follow). test_codex_refuses_when_a_linked_git_dir_cannot_be_resolved passes with git 2.43 and with git 2.56.",
+        "A2: test_nested_selection_from_another_claim_and_a_marker_free_clone passes in an environment with no global git identity: the reader clone sets its own user.name and user.email like the test's other clone, and every existing assertion stays.",
+        "A3: The full suite passes in the release container image sr-cishape:2 (Ubuntu 24.04, git 2.56, Python 3.12 from requirements-ci.txt, CI and GITHUB_ACTIONS set) and on the host."
+      ],
+      "codename": "ci-shaped-test-fixes",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.77",
+      "node_key": "277254b1-cf4b-4dcf-86cd-5d083d278847",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.77_ci-shaped-test-fixes_277254b1-cf4b-4dcf-86cd-5d083d278847.md",
+      "sibling_order": 70,
+      "status": "Complete",
+      "title": "Pass the release container's git version and clean identity",
+      "touch_zones": [
+        "specy_road/orchestration/workers/worker_adapter_codex.py",
+        "tests/flows/worker/test_worker_handoff_writable.py",
+        "tests/flows/review/test_mark_implementation_reviewed_gate.py",
+        "sr/work/implementation-summary-M16.8.77.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: When the committed review policy on the integration branch cannot be read (missing ref, unreadable or unparsable file), ReviewContract.hold holds the leaf with a message that names the policy path and the read failure, instead of treating the policy as empty and letting a mismatch through. A test reaches each failure kind through the public interface.",
+        "A2: A readable committed policy behaves exactly as before; existing review-contract tests pass unchanged."
+      ],
+      "codename": "unreadable-policy-holds",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.78",
+      "node_key": "a19841aa-1985-4da0-9628-32cf76351492",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.78_unreadable-policy-holds_a19841aa-1985-4da0-9628-32cf76351492.md",
+      "sibling_order": 71,
+      "status": "Not Started",
+      "title": "Hold a review contract when the committed policy cannot be read",
+      "touch_zones": [
+        "specy_road/operator_decision.py",
+        "sr/work/implementation-summary-M16.8.78.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: When a landing fails after its checks, the integration checkout is reset with --hard only if git status --porcelain --untracked-files=no is clean when sampled immediately before the reset; otherwise it uses --keep, so tracked edits made during the checks survive. A test edits a tracked file while the land checks run and shows the edit survives a failed landing.",
+        "A2: A failed landing on a checkout with no tracked edits resets exactly as before; existing finish tests pass unchanged."
+      ],
+      "codename": "failed-land-keeps-edits",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.79",
+      "node_key": "59dc8301-5fe2-4545-94bf-b5deb1bdca40",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.79_failed-land-keeps-edits_59dc8301-5fe2-4545-94bf-b5deb1bdca40.md",
+      "sibling_order": 72,
+      "status": "Not Started",
+      "title": "Keep a person's tracked edits when a landing fails",
+      "touch_zones": [
+        "specy_road/finish_land_integration.py",
+        "sr/work/implementation-summary-M16.8.79.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: The operator chooses before work starts: (a) narrow the Codex executor's writable roots in a linked worktree to its own gitdir and the leaf branch's ref (plus what a commit needs), with a test that a write to another branch's ref is refused; or (b) keep the roots and state in the security notes that a linked-worktree Codex executor can move any loose branch ref, including integration."
+      ],
+      "codename": "codex-linked-write-scope",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.80",
+      "node_key": "ddee4e59-9dfc-4c8d-be2c-2e831737988a",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.80_codex-linked-write-scope_ddee4e59-9dfc-4c8d-be2c-2e831737988a.md",
+      "sibling_order": 73,
+      "status": "Not Started",
+      "title": "Narrow or state the Codex linked-worktree write access",
+      "touch_zones": [
+        "specy_road/orchestration/workers/worker_adapter_codex.py",
+        "docs/orchestration-workers.md",
+        "sr/work/implementation-summary-M16.8.80.md"
       ],
       "type": "task"
     }

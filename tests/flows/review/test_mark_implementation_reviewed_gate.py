@@ -785,6 +785,8 @@ def test_nested_selection_from_another_claim_and_a_marker_free_clone(tmp_path, m
     clone = tmp_path / "reader"
     git(tmp_path, "clone", "-q", "-b", "dev", str(top), str(clone))
     git(clone, "remote", "set-head", "origin", "dev")
+    git(clone, "config", "user.name", "Reader")
+    git(clone, "config", "user.email", "reader@example.com")
     reader = clone / prefix
     assert not (reader / "work/reviews").exists()
     cli.run(["review", "status", "M1.1", "--json", "--repo-root", str(reader)])

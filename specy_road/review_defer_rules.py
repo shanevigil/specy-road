@@ -14,7 +14,7 @@ from jsonschema import Draft202012Validator
 from specy_road.operator_decision import (
     canonical_digest, committed_claim, committed_project_tree, committed_root_commit, integration, request_item,
 )
-from specy_road.orchestration.records.decisions import committed_decisions, decision_by_id, decision_publication_commit
+from specy_road.orchestration.records.decisions import committed_decisions, decision_by_id
 from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
 from specy_road.review_policy_pin import policy_source
 from specy_road.review_files import RCA_PREFIX, ReviewFile, reviews_dir, reviews_listing
@@ -258,8 +258,7 @@ def write_marker(path: Path, data: dict[str, Any]) -> None:
 
 
 def answer_item(x: dict[str, Any]) -> str:
-    """How ``review defer`` names one deferred item in its decision's answer (``commit`` already
-    full), and what :func:`deferral_in_effect` looks for there."""
+    """Format one deferred item with its full reviewed commit for the published answer."""
     return (f"{x['finding']} (reviewer {x['reviewer']!r}, commit {x['commit']}, {x['category']} on "
             f"{x['acceptance_id']}, input class {x['input_class']!r})")
 
@@ -346,41 +345,6 @@ def _typed_receipt(root: Path, node_id: str, oid: str, source: str, entry: dict,
             and effect["findings"] == [effect_finding(root, x, follows[t]) for x, t in zip(items, titles, strict=True)])
 
 
-def _legacy_receipt(root: Path, node_id: str, oid: str, entry: dict, rca: ReviewFile) -> bool:
-    """Match the historical writer's entire disposition, including the published sibling contracts."""
-    if "channel" in entry or "decided_by" in entry:
-        return False
-    options = [{"label": "defer", "effect": "the follow-up leaf owns the findings; the gate stops counting "
-                "those blocks at their commit"}, {"label": "keep fixing", "effect": "the findings stay "
-                "must-fix in this leaf"}]
-    expected = {"options": options, "recommendation": "defer", "default_if_unanswered": "keep fixing",
-                "recommendation_reason": "the findings name input classes no earlier round named",
-                "why_now": f"{rca.path.name} recommends defer_findings: {rca.data['recommended_action']['instructions']}"}
-    if any(entry.get(k) != v for k, v in expected.items()):
-        return False
-    items = rca.data["deferred_findings"]
-    prefix, sep, rest = entry["answer"].partition(f" from {rca.path.name}: ")
-    if not sep or not prefix.startswith("Deferred by ") or not prefix.removeprefix("Deferred by ").strip():
-        return False
-    ids = {}
-    for index, item in enumerate(items):
-        full = {**item, "commit": full_sha(root, item["commit"])}
-        start = f"{answer_item(full)} -> "
-        if not full["commit"] or not rest.startswith(start):
-            return False
-        dest, separator, rest = rest[len(start):].partition("; ")
-        title = " ".join(item["follow_up_title"].split())
-        if ids.setdefault(title, dest) != dest or bool(separator) != (index + 1 < len(items)):
-            return False
-    expected_summary = f"Defer {len(items)} review finding(s) of {node_id} to {', '.join(sorted(set(ids.values())))}"
-    if entry["summary"] != expected_summary or not (published := decision_publication_commit(root, oid, entry)):
-        return False
-    original, prior = _followups_at(root, node_id, published, items, ids)
-    leaf, current = _followups_at(root, node_id, oid, items, ids)
-    return (original["node_key"] == leaf["node_key"]
-            and all(prior[t]["node_key"] == current[t]["node_key"] for t in ids))
-
-
 def deferral_receipt(root: Path, node_id: str, rca: ReviewFile, ev: Evidence, ref: str,
                      oid: str, entries: list[dict] | None = None) -> dict | None:
     """Return the committed disposition which still qualifies this RCA at the named destination."""
@@ -391,13 +355,11 @@ def deferral_receipt(root: Path, node_id: str, rca: ReviewFile, ev: Evidence, re
     if entries is None:
         entries = committed_decisions(root, oid)["entries"]
     for entry in entries:
-        if (entry.get("node"), entry.get("kind"), entry.get("status")) != (node_id, "decision", "closed"):
+        if ("approval" not in entry or (entry.get("node"), entry.get("kind"), entry.get("status"))
+                != (node_id, "decision", "closed")):
             continue
         try:
-            if "approval" in entry:
-                valid = _typed_receipt(root, node_id, oid, ref, entry, entries, ev, rca)
-            else:
-                valid = _legacy_receipt(root, node_id, oid, entry, rca)
+            valid = _typed_receipt(root, node_id, oid, ref, entry, entries, ev, rca)
         except (OSError, ValueError):
             continue   # missing/ambiguous node or unreadable qualification evidence
         if valid:

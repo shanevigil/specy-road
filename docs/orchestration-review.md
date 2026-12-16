@@ -438,7 +438,7 @@ An RCA record of type `defer_findings` lists `deferred_findings`: each blocking 
 
 Run `specy-road decisions accept-deferral <NODE> --rca <RCA file>` in your own terminal. Check the RCA, findings, their reviewer and commit, the prior rounds and the proposed follow-up criteria. You can pass the displayed digest with `--expect` to bind the confirmation to that offer. The command rechecks the evidence and destination after input. It publishes the closed decision, follow-up tasks, planning sheets and generated roadmap views in one validated commit on integration. Replaying the same deferral creates no further task or decision.
 
-The gate reads the committed decision and checks its RCA, findings and follow-ups. Independent checkouts with the same integration commit and review evidence agree without a local `DEFERRAL-<round>.yaml`. The decision settles only the named reviewer’s block at that commit. Other reviewers’ blocks and strong-review requirements still apply. For older deferrals, the historical decision, RCA, reviewer, commit, round and follow-ups must agree. When the evidence is ambiguous, inspect the offer again before deciding.
+The gate reads the committed decision and checks its RCA, findings and follow-ups. Independent checkouts with the same integration commit and review evidence agree without a local `DEFERRAL-<round>.yaml`. The decision settles only the named reviewer’s block at that commit. Other reviewers’ blocks and strong-review requirements still apply. An older, untyped decision stays in the ledger for audit. Its block counts again until a person confirms the displayed offer and publishes a typed `defer-findings` receipt. See [Reconfirm an older review deferral](upgrading.md#reconfirm-an-older-review-deferral).
 
 ## Operator decision
 
@@ -486,7 +486,9 @@ worktree a command runs in. `review packet`, `review record`, `review status`,
 one function, which reads the linked worktree's `.git` file (and the
 `commondir` it points to) instead of running git, so a sandboxed process that
 git refuses to serve still finds the same directory. A worktree's own
-`work/reviews/` is never read. A project nested below the git root (`sr/`)
+`work/reviews/` is never read. Before removing a worktree, the cleanup commands preserve its local
+review files under the coordinating checkout's `work/reviews/<ID>/recovered/<worktree-name>/<relpath>`,
+a subtree that no review gate or list command reads. A project nested below the git root (`sr/`)
 keeps its directory at the same place under the main checkout; a separate
 clone has its own.
 
