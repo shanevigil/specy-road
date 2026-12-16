@@ -145,6 +145,30 @@
       "title": "0.3.2 earmark: review packets and the operator queue as private reading pages, with Claude artifacts as one place to publish them",
       "touch_zones": [],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: After a failed landing, the bookkeeping undo does not overwrite a person's edits to the registry, manifest chunks or generated views made during the land check; it reports them.",
+        "A2: auto mode prints the same recovery as merge mode when the integration reset is refused; the printed recovery restores the person's exact bytes in both checkout layouts and a test runs it.",
+        "A3: Generated views replaced by a directory count as edited; untracked files created during the check at paths the merge deleted are not overwritten. Scope from the M16.8.79 plan rounds 1-5 (sr/work/final-fixes-plans), deferred by the maintainer."
+      ],
+      "codename": "failed-land-full-rollback",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M23.18",
+      "node_key": "27d534da-b817-4ad3-9d1e-370f27374401",
+      "parent_id": "M23",
+      "planning_dir": "planning/M23.18_failed-land-full-rollback_27d534da-b817-4ad3-9d1e-370f27374401.md",
+      "sibling_order": 13,
+      "status": "Not Started",
+      "title": "A failed landing keeps a person's edits in every rollback step, with exact recovery commands",
+      "touch_zones": [
+        "specy_road/finish_land_integration.py",
+        "specy_road/finish_modes.py",
+        "specy_road/finish_bookkeeping_undo.py",
+        "sr/work/implementation-summary-M23.18.md"
+      ],
+      "type": "task"
     }
   ]
 }

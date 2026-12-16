@@ -153,6 +153,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.78` | Hold a review contract when the committed policy cannot be read | task | Agentic-led | Not Started |
 | `M16.8.79` | Keep a person's tracked edits when a landing fails | task | Agentic-led | Not Started |
 | `M16.8.80` | Narrow or state the Codex linked-worktree write access | task | Agentic-led | Not Started |
+| `M16.8.81` | Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status | task | Agentic-led | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
@@ -370,5 +371,6 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M23.14` | Remove the stale vulture whitelist entry left by the private-to-public renames | task | Agentic-led | Not Started |
 | `M23.16` | 0.3.2 earmark: a coordination API service for several developers' orchestrators and their PMs, alongside git | task | Human-led | Not Started |
 | `M23.17` | 0.3.2 earmark: review packets and the operator queue as private reading pages, with Claude artifacts as one place to publish them | task | Human-led | Not Started |
+| `M23.18` | A failed landing keeps a person's edits in every rollback step, with exact recovery commands | task | Agentic-led | Not Started |
 
 Chunk files (authoritative definitions): see [`roadmap/manifest.json`](roadmap/manifest.json) `includes` (e.g. [`roadmap/phases/`](roadmap/phases/)).
