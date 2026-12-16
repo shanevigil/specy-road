@@ -397,6 +397,26 @@
         "docs/orchestration-workers.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A Codex executor launched or resumed by worker delegate or worker message in a linked worktree can run git commit --only on its own files, shown by a real-harness check on the coordinator machine's Codex version; or, where an older Codex build refuses the worktree's index.lock, docs/orchestration-workers.md names the minimum supported Codex version and the refusal adopters see",
+        "The fix does not widen the executor's write access beyond what a commit needs (pairs with M16.8.80)"
+      ],
+      "codename": "codex-linked-commit",
+      "dependencies": [],
+      "id": "M16.8.82",
+      "node_key": "9debf9ee-c46a-4120-b292-74ba3092e276",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.82_codex-linked-commit_9debf9ee-c46a-4120-b292-74ba3092e276.md",
+      "sibling_order": 75,
+      "status": "Not Started",
+      "title": "A Codex worker in a linked worktree can commit on the Codex versions specy-road supports, or the docs name the minimum version",
+      "touch_zones": [
+        "specy_road/orchestration/workers/worker_adapter_codex.py",
+        "docs/orchestration-workers.md"
+      ],
+      "type": "task"
     }
   ]
 }

@@ -154,6 +154,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.79` Keep a person's tracked edits when a landing fails `failed-land-keeps-edits` — task — **Not Started**
     - `M16.8.80` Narrow or state the Codex linked-worktree write access `codex-linked-write-scope` — task — **Not Started**
     - `M16.8.81` Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status `adopter-rc67-rules-documented` — task — **Not Started**
+    - `M16.8.82` A Codex worker in a linked worktree can commit on the Codex versions specy-road supports, or the docs name the minimum version `codex-linked-commit` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
