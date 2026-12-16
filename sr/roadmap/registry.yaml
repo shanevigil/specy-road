@@ -17,3 +17,44 @@ entries:
     started: '2026-12-15'
     owner: savigil
     implementation_review: pending
+  - codename: prune-keeps-reviews
+    node_id: M16.8.73
+    branch: feature/rm-prune-keeps-reviews
+    touch_zones:
+      - specy_road/worktree_prune.py
+      - specy_road/bundled_scripts/worktree_cli.py
+      - specy_road/doctor_worktrees.py
+      - specy_road/worktree_handoffs.py
+      - docs/git-workflow.md
+      - docs/orchestration-review.md
+      - specy_road/templates/specyrd/commands/specyrd-finish.md
+      - tests/parity/golden/help/specy-road__worktree__prune.txt
+      - tests/flows/worker/test_worktree_prune.py
+      - tests/flows/doctor/test_doctor.py
+      - sr/work/implementation-summary-M16.8.73.md
+    started: '2026-12-15'
+    owner: savigil
+    implementation_review: pending
+  - codename: alt-line-policy-pickup
+    node_id: M16.8.74
+    branch: feature/rm-alt-line-policy-pickup
+    touch_zones:
+      - specy_road/bundled_scripts/do_next_task.py
+      - specy_road/bundled_scripts/do_next_task_args.py
+      - specy_road/review_policy_pin.py
+      - specy_road/operator_prompt.py
+      - specy_road/bundled_scripts/review_cli.py
+      - docs/git-workflow.md
+      - docs/orchestration-review.md
+      - specy_road/templates/specyrd/commands/specyrd-do-next-task.md
+      - specy_road/templates/specyrd/commands/specyrd-handoff-status.md
+      - tests/flows/pickup/test_do_next_task_pickup.py
+      - tests/flows/review/test_review_policy_pin.py
+      - tests/parity/golden/help/specy-road__do-next-available-task.txt
+      - tests/parity/golden/help/specy-road__review__accept-policy.txt
+      - tests/parity/command_map.yaml
+      - tests/parity/golden/help/specy-road__decisions__accept-policy.txt
+      - sr/work/implementation-summary-M16.8.74.md
+    started: '2026-12-15'
+    owner: savigil
+    implementation_review: pending

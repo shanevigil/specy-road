@@ -90,28 +90,30 @@ def thread_model(line: str, homes: Iterable[Path] = ()) -> str | None:
 _WRITABLE_ROOTS = "sandbox_workspace_write.writable_roots"
 
 
-def _is_linked_admin(worktree: Path) -> bool:
-    """True when ``worktree``'s ``.git`` file names a linked-worktree admin directory.
+def _linked_admin(worktree: Path) -> Path | None:
+    """The linked-worktree admin directory named by the worktree's ``.git`` file.
 
     Read from the file, not from a successful ``rev-parse``: a gitdir git cannot
     resolve is still a linked worktree, and construction then refuses.
     """
     dot = worktree / ".git"
     if not dot.is_file():
-        return False
+        return None
     line = dot.read_text(encoding="utf-8").strip()
     if not line.startswith("gitdir:"):
-        return False
-    return Path(line.removeprefix("gitdir:").strip()).parent.name == "worktrees"
+        return None
+    admin = Path(line.removeprefix("gitdir:").strip())
+    return admin if admin.parent.name == "worktrees" else None
 
 
-def _resolved_git_path(worktree: Path, args: list[str]) -> Path:
+def _resolved_git_path(worktree: Path, args: list[str], admin: Path) -> Path:
     """The absolute path git prints, or a refusal carrying git's own error."""
     found = git_path(args, worktree)
     if found is not None:
         return found
     detail = run_bytes(args, worktree).message
-    raise Unsupported(detail or f"{worktree}: git {' '.join(args)} failed")
+    message = detail or f"git {' '.join(args)} failed"
+    raise Unsupported(f"{admin}: {message}")
 
 
 def _prepare_coordination(path: Path) -> None:
@@ -134,11 +136,11 @@ def _linked_roots(worktree: Path, repo_root: Path | None, node_id: str | None) -
     directory, the common ``objects``, ``refs`` and ``logs``, the shared sessions
     directory and that leaf's review directory.
     """
-    if not repo_root or not node_id or not _is_linked_admin(worktree):
+    if not repo_root or not node_id or (admin := _linked_admin(worktree)) is None:
         return []
-    gitdir = _resolved_git_path(worktree, ["rev-parse", "--absolute-git-dir"])
+    gitdir = _resolved_git_path(worktree, ["rev-parse", "--absolute-git-dir"], admin)
     common_args = ["rev-parse", "--path-format=absolute", "--git-common-dir"]
-    common = _resolved_git_path(worktree, common_args)
+    common = _resolved_git_path(worktree, common_args, admin)
     from specy_road.orchestration.guard.session_presence import sessions_dir  # noqa: PLC0415
     from specy_road.review_files import reviews_dir  # noqa: PLC0415
 

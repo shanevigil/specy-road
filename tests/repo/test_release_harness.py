@@ -210,6 +210,8 @@ def test_two_repo_release_flow_has_no_readme_followup() -> None:
     """Publish stays on the public repository, and the README follow-up job is gone."""
     workflow = (WORKFLOWS / "release-publish.yml").read_text(encoding="utf-8")
     assert "followup-readme-cleanup" not in workflow
+    assert yaml.safe_load(workflow)["permissions"].get("pull-requests") != "write"
+    assert re.search(r"^  contents: write\s+#.*GitHub Release", workflow, re.MULTILINE)
 
     runbook = (REPO / "docs" / "release-runbook.md").read_text(encoding="utf-8")
     assert "After the release: README cleanup" not in runbook

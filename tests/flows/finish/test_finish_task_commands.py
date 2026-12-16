@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.support.review import diverge, make_review_repo, git
+from tests.support.review import commit_file, delegate_layout, diverge, make_review_repo, git
 
 from specy_road.bundled_scripts import finish_task as ft
 from specy_road.bundled_scripts import mark_implementation_reviewed as mir
@@ -250,3 +250,24 @@ def test_finish_refuses_while_a_trial_merge_conflicts_on_code(
     assert ("trial merge conflicts on src/a.py" in err) == (case == "code")
     assert ("implementation review is required" in err) == (case == "bookkeeping")
     assert git(repo, "rev-parse", "HEAD") == head and git(repo, "status", "--porcelain") == ""
+
+
+def test_finish_retry_reports_selected_conflicting_commit(tmp_path, monkeypatch) -> None:
+    """A changed feature tip needs conflict recovery against the selected integration commit."""
+    from tests.support.cli import run_cli
+
+    holder, leaf, _ = delegate_layout(tmp_path, monkeypatch)
+    prepared = run_cli(
+        ["finish-this-task", "--on-complete", "pr", "--override-on-complete"], cwd=leaf,
+    )
+    assert prepared.returncode == 0, prepared.stderr
+    destination = commit_file(holder, "src/late.py", "value = 1\n", "integration change")
+    git(holder, "push", "-q", "origin", "dev")
+    commit_file(leaf, "src/late.py", "value = 2\n", "feature change after finish")
+
+    result = run_cli(["finish-this-task", "--on-complete", "merge"], cwd=leaf)
+    assert result.returncode == 1, result.stderr
+    assert "trial merge conflicts on src/late.py" in result.stderr
+    assert f"`git merge {destination}`" in result.stderr
+    assert "--ref feature/rm-thing --model MODEL --verdict pass" in result.stderr
+    assert "then run `specy-road finish-this-task --on-complete merge`" in result.stderr

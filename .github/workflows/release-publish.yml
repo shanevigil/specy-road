@@ -44,8 +44,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write       # creating GitHub Release + tag refs for follow-up PR
-  pull-requests: write  # opening the post-publish README cleanup PR
+  contents: write       # Create the GitHub Release
   id-token: write       # OIDC -> PyPI trusted publishing
   attestations: write   # sigstore PEP 740 provenance
 

@@ -38,6 +38,20 @@ Keep the original record and its signature intact. With the default
 With strict reruns enabled, a historical passing review needs a fresh review at
 the same commit with an executed command and its integer exit code.
 
+## Reconfirm an older review deferral
+
+An untyped rc6 deferral remains in the decision ledger for audit. Its active
+block counts again. If the project still uses the rc6 schema, run
+`specy-road upgrade --only schemas`, inspect the refreshed schema and publish
+it on integration.
+
+From a checkout holding the leaf's RCA and review records, run
+`specy-road decisions accept-deferral <NODE> --rca <RCA file>` in your
+terminal. Review the displayed findings and follow-ups before confirming.
+A unique sibling with the matching parent, title and acceptance keeps its
+ID and key. If an edit removed the exact match, the offer proposes a new
+follow-up. Resolve multiple exact matches before retrying.
+
 ## Recover implementation summaries after rc6
 
 With omitted or explicit `implementation_summary: commit`, rc6 could hide both
