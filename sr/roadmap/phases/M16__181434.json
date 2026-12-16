@@ -405,6 +405,26 @@
         "sr/work/implementation-summary-M16.8.81.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "docs/orchestration-review.md, beside the approve-implementation paragraph, says the interactive-terminal and harness-marker check stops accidental agent use but is not a security boundary: an agent process that clears the markers and supplies a pseudo-terminal can pass it, so a decision's authority rests on who ran the command, as recorded in the published entry",
+        "No other doc states or implies that approve-implementation can only be run by a person (checked by grep for the guard's wording across docs/)"
+      ],
+      "codename": "approve-guard-claim",
+      "dependencies": [],
+      "id": "M16.8.83",
+      "node_key": "609575b6-2d0c-4843-a420-d7201de6b694",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.83_approve-guard-claim_609575b6-2d0c-4843-a420-d7201de6b694.md",
+      "sibling_order": 76,
+      "status": "Not Started",
+      "title": "The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary",
+      "touch_zones": [
+        "docs/orchestration-review.md",
+        "sr/work/implementation-summary-M16.8.83.md"
+      ],
+      "type": "task"
     }
   ]
 }
