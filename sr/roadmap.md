@@ -146,7 +146,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.71` | Approve selected implementations from any project checkout | task | Agentic-led | Complete |
 | `M16.8.72` | Judge held workers against their own integration refs | task | Agentic-led | Not Started |
 | `M16.8.73` | Preserve leaf-local review files before pruning a worktree | task | Agentic-led | Complete |
-| `M16.8.74` | Refuse alternate-line pickup when its review rules differ from the trusted policy | task | Agentic-led | Not Started |
+| `M16.8.74` | Refuse alternate-line pickup when its review rules differ from the trusted policy | task | Agentic-led | Complete |
 | `M16.8.75` | Let finish wait for the landing push and recover the checked commit | task | Agentic-led | Not Started |
 | `M16.8.76` | Require a person-confirmed receipt to defer review blocks | task | Agentic-led | Complete |
 | `M16.8.77` | Pass the release container's git version and clean identity | task | Agentic-led | Complete |

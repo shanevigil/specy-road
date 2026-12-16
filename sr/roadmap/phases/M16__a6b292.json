@@ -49,7 +49,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.74_alt-line-policy-pickup_5c738047-1a60-4060-a511-4713db1e0711.md",
       "sibling_order": 67,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Refuse alternate-line pickup when its review rules differ from the trusted policy",
       "touch_zones": [
         "specy_road/bundled_scripts/do_next_task.py",

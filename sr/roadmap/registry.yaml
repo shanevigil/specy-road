@@ -17,27 +17,3 @@ entries:
     started: '2026-12-15'
     owner: savigil
     implementation_review: pending
-  - codename: alt-line-policy-pickup
-    node_id: M16.8.74
-    branch: feature/rm-alt-line-policy-pickup
-    touch_zones:
-      - specy_road/bundled_scripts/do_next_task.py
-      - specy_road/bundled_scripts/do_next_task_args.py
-      - specy_road/review_policy_pin.py
-      - specy_road/operator_prompt.py
-      - specy_road/bundled_scripts/review_cli.py
-      - docs/git-workflow.md
-      - docs/orchestration-review.md
-      - specy_road/templates/specyrd/commands/specyrd-do-next-task.md
-      - specy_road/templates/specyrd/commands/specyrd-handoff-status.md
-      - tests/flows/pickup/test_do_next_task_pickup.py
-      - tests/flows/review/test_review_policy_pin.py
-      - tests/parity/golden/help/specy-road__do-next-available-task.txt
-      - tests/parity/golden/help/specy-road__review__accept-policy.txt
-      - tests/parity/command_map.yaml
-      - tests/parity/golden/help/specy-road__decisions__accept-policy.txt
-      - sr/work/implementation-summary-M16.8.74.md
-    started: '2026-12-15'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-16T21:35:44+00:00'

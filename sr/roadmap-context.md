@@ -146,7 +146,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.71` Approve selected implementations from any project checkout `approve-any-checkout` — task — **Complete**
     - `M16.8.72` Judge held workers against their own integration refs `worker-own-refs` — task — **Not Started**
     - `M16.8.73` Preserve leaf-local review files before pruning a worktree `prune-keeps-reviews` — task — **Complete**
-    - `M16.8.74` Refuse alternate-line pickup when its review rules differ from the trusted policy `alt-line-policy-pickup` — task — **Not Started**
+    - `M16.8.74` Refuse alternate-line pickup when its review rules differ from the trusted policy `alt-line-policy-pickup` — task — **Complete**
     - `M16.8.75` Let finish wait for the landing push and recover the checked commit `landing-push-recovery` — task — **Not Started**
     - `M16.8.76` Require a person-confirmed receipt to defer review blocks `deferral-needs-person-receipt` — task — **Complete**
     - `M16.8.77` Pass the release container's git version and clean identity `ci-shaped-test-fixes` — task — **Complete**
@@ -442,7 +442,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.72` on `feature/rm-worker-own-refs` since 2026-12-15
-- `M16.8.74` on `feature/rm-alt-line-policy-pickup` since 2026-12-15
 
 ## Quality by area
 
@@ -450,25 +449,25 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
+| `.github` **flagged** | 3 | 0 | 3.00 | 67% | 6 | 0 |
 | `.specyrd` **flagged** | 6 | 0 | 1.83 | 67% | 17 | 0 |
 | `AGENTS.md` **flagged** | 4 | 0 | 3.00 | 100% | 8 | 0 |
-| `CHANGELOG.md` **flagged** | 11 | 0 | 3.36 | 64% | 7 | 2 |
+| `CHANGELOG.md` **flagged** | 14 | 0 | 3.29 | 57% | 7 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 4 | 0 | 2.00 | 75% | 17 | 0 |
-| `docs` **flagged** | 41 | 0 | 2.29 | 54% | 45 | 1 |
+| `docs` **flagged** | 41 | 0 | 2.27 | 54% | 43 | 1 |
 | `gui` **flagged** | 4 | 0 | 1.75 | 75% | 2 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 7 | 0 | 2.14 | 71% | 23 | 0 |
 | `scripts` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
 | `suggested_prompts` **flagged** | 15 | 0 | 2.07 | 67% | 25 | 0 |
+| `tests` **flagged** | 46 | 0 | 2.30 | 52% | 44 | 2 |
 | `tools` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
-| `.github` | 4 | 0 | 2.50 | 50% | 8 | 0 |
+| `work` **flagged** | 8 | 0 | 1.88 | 62% | 2 | 0 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
-| `specy_road` | 46 | 0 | 2.07 | 48% | 39 | 2 |
-| `tests` | 46 | 0 | 2.20 | 50% | 46 | 2 |
-| `work` | 11 | 0 | 1.73 | 45% | 4 | 0 |
+| `specy_road` | 46 | 0 | 2.17 | 50% | 37 | 2 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 
