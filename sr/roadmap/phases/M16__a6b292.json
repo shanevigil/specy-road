@@ -411,7 +411,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.78_unreadable-policy-holds_a19841aa-1985-4da0-9628-32cf76351492.md",
       "sibling_order": 71,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Hold a review contract when the committed policy cannot be read",
       "touch_zones": [
         "specy_road/operator_decision.py",
