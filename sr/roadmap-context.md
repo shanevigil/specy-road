@@ -150,6 +150,9 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.75` Let finish wait for the landing push and recover the checked commit `landing-push-recovery` — task — **Not Started**
     - `M16.8.76` Require a person-confirmed receipt to defer review blocks `deferral-needs-person-receipt` — task — **Complete**
     - `M16.8.77` Pass the release container's git version and clean identity `ci-shaped-test-fixes` — task — **Complete**
+    - `M16.8.78` Hold a review contract when the committed policy cannot be read `unreadable-policy-holds` — task — **Not Started**
+    - `M16.8.79` Keep a person's tracked edits when a landing fails `failed-land-keeps-edits` — task — **Not Started**
+    - `M16.8.80` Narrow or state the Codex linked-worktree write access `codex-linked-write-scope` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**

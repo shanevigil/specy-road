@@ -397,6 +397,69 @@
         "sr/work/implementation-summary-M16.8.77.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: When the committed review policy on the integration branch cannot be read (missing ref, unreadable or unparsable file), ReviewContract.hold holds the leaf with a message that names the policy path and the read failure, instead of treating the policy as empty and letting a mismatch through. A test reaches each failure kind through the public interface.",
+        "A2: A readable committed policy behaves exactly as before; existing review-contract tests pass unchanged."
+      ],
+      "codename": "unreadable-policy-holds",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.78",
+      "node_key": "a19841aa-1985-4da0-9628-32cf76351492",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.78_unreadable-policy-holds_a19841aa-1985-4da0-9628-32cf76351492.md",
+      "sibling_order": 71,
+      "status": "Not Started",
+      "title": "Hold a review contract when the committed policy cannot be read",
+      "touch_zones": [
+        "specy_road/operator_decision.py",
+        "sr/work/implementation-summary-M16.8.78.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: When a landing fails after its checks, the integration checkout is reset with --hard only if git status --porcelain --untracked-files=no is clean when sampled immediately before the reset; otherwise it uses --keep, so tracked edits made during the checks survive. A test edits a tracked file while the land checks run and shows the edit survives a failed landing.",
+        "A2: A failed landing on a checkout with no tracked edits resets exactly as before; existing finish tests pass unchanged."
+      ],
+      "codename": "failed-land-keeps-edits",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.79",
+      "node_key": "59dc8301-5fe2-4545-94bf-b5deb1bdca40",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.79_failed-land-keeps-edits_59dc8301-5fe2-4545-94bf-b5deb1bdca40.md",
+      "sibling_order": 72,
+      "status": "Not Started",
+      "title": "Keep a person's tracked edits when a landing fails",
+      "touch_zones": [
+        "specy_road/finish_land_integration.py",
+        "sr/work/implementation-summary-M16.8.79.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: The operator chooses before work starts: (a) narrow the Codex executor's writable roots in a linked worktree to its own gitdir and the leaf branch's ref (plus what a commit needs), with a test that a write to another branch's ref is refused; or (b) keep the roots and state in the security notes that a linked-worktree Codex executor can move any loose branch ref, including integration."
+      ],
+      "codename": "codex-linked-write-scope",
+      "dependencies": [],
+      "execution_milestone": "Agentic-led",
+      "id": "M16.8.80",
+      "node_key": "ddee4e59-9dfc-4c8d-be2c-2e831737988a",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.80_codex-linked-write-scope_ddee4e59-9dfc-4c8d-be2c-2e831737988a.md",
+      "sibling_order": 73,
+      "status": "Not Started",
+      "title": "Narrow or state the Codex linked-worktree write access",
+      "touch_zones": [
+        "specy_road/orchestration/workers/worker_adapter_codex.py",
+        "docs/orchestration-workers.md",
+        "sr/work/implementation-summary-M16.8.80.md"
+      ],
+      "type": "task"
     }
   ]
 }
