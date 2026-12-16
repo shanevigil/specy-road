@@ -400,8 +400,8 @@
     },
     {
       "acceptance": [
-        "A1: When the committed review policy on the integration branch cannot be read (missing ref, unreadable or unparsable file), ReviewContract.hold holds the leaf with a message that names the policy path and the read failure, instead of treating the policy as empty and letting a mismatch through. A test reaches each failure kind through the public interface.",
-        "A2: A readable committed policy behaves exactly as before; existing review-contract tests pass unchanged."
+        "A1: For a non-milestone leaf with a contract problem, when the checkout review flag is off and the integration commit resolves, a committed policy that cannot be read or parsed, a non-mapping YAML document other than null, or an unreadable committed project layout causes the public review gate to report contract_problem. The reason retains the contract problem and names roadmap/git-workflow.yaml and the failure. An unresolved integration commit continues to hold with its existing contract-problem reason. An absent policy file retains its existing meaning: review is off.",
+        "A2: A readable committed policy behaves exactly as before; existing review-contract tests pass unchanged. Empty YAML and null retain their existing meaning. Matching contracts and milestones retain their existing behavior."
       ],
       "codename": "unreadable-policy-holds",
       "dependencies": [],
@@ -415,7 +415,9 @@
       "title": "Hold a review contract when the committed policy cannot be read",
       "touch_zones": [
         "specy_road/operator_decision.py",
-        "sr/work/implementation-summary-M16.8.78.md"
+        "sr/work/implementation-summary-M16.8.78.md",
+        "tests/flows/review/test_review_gate.py",
+        "docs/orchestration-review.md"
       ],
       "type": "task"
     },
