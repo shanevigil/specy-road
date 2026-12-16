@@ -15,12 +15,14 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import os
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from specy_road import safe_write
 from specy_road.brief_generation import index, render_brief
 from specy_road.bundled_scripts.role_prompt import build_prompt
 from specy_road.orchestration.records.chore_records import (
@@ -30,11 +32,13 @@ from specy_road.orchestration.records.chore_records import (
     open_chore,
 )
 from specy_road.clock import utc_now
+from specy_road.fs_atomic import read_text_exact
 from specy_road.git_subprocess import current_branch_name, git_root, head_sha, is_worktree_root, run
 from specy_road.nested_repos import (
     NestedRepoError, add_nested_worktrees, align_nested_checkouts, in_nested, nested_prefixes,
     nested_worktree_dirs,
 )
+from specy_road.orchestration.guard.orchestration_role_env import role_env
 from specy_road.orchestration.orchestrate_plan import (
     ANY, guidance_bypass_refusal, guidance_bypass_warning, is_available, may_handle,
     node_eligibility, node_sensitivity, unavailability_reason,
@@ -48,7 +52,7 @@ from specy_road.orchestration.workers.worker_lease import (
     acquire_lease, foreign_leases, handoff, interventions_path, lease_adopted, max_workers, reclaim,
     record_hook_prompt, release_lease, slot_error,
 )
-from specy_road.orchestration.workers.worker_orphans import holding_slots
+from specy_road.orchestration.workers.worker_orphans import end_worker_session, holding_slots
 from specy_road.orchestration.workers.worker_process import (
     kill_group, process_alive, require_branch, wrapper_alive, wrapper_gone,
 )
@@ -60,7 +64,8 @@ from specy_road.orchestration.workers.worker_runner import spawn
 from specy_road.orchestration.workers.worker_runner_ready import READY_ONLY_PROMPT
 from specy_road.orchestration.workers.worker_sessions import check_session_id
 from specy_road.orchestration.workers.worker_state import (
-    FLAG_NEEDS_PERSON, FLAG_ORPHAN, FLAG_STALLED, FLAG_UNDELIVERED, WorkerError, WorkerRecord,
+    FLAG_NEEDS_PERSON, FLAG_ORPHAN, FLAG_STALLED, FLAG_UNDELIVERED, WORKERS_DIRNAME,
+    WorkerError, WorkerRecord,
     active_for_node, add_flag, append_event, clear_flag, create_record, events_since, list_records,
     load_record, mutate, require_writer, set_state, status_entries, take_checkpoint, workers_dir,
     workers_lock,
@@ -72,11 +77,10 @@ from specy_road.review_files import reviews_dir, reviews_root
 from specy_road.review_target import ReviewTargetError, resolve_target
 from specy_road.reviewer_auth import claude_worker_refusal
 from specy_road.orchestration.role_prompt_rework import (
-    CLASS_AUDIT_LINES, _review_lines, blocking_reviews,
+    CLASS_AUDIT_LINES, _review_lines, blocking_reviews, check_rework_target, coordinator_note_lines,
 )
 from specy_road.roadmap_load import load_roadmap
 from specy_road.runtime_paths import REPO_ROOT_ENV, project_prefix
-from specy_road.orchestration.guard.session_presence import current_user, end_session, list_sessions
 from specy_road.worktree_env import EnvSetupError, linked_status_paths, setup_worktree_env
 
 def _target(repo_root: Path, node_id: str):
@@ -215,7 +219,8 @@ def preflight(entry: dict[str, Any], repo_root: Path) -> None:
     if not cmd:
         return
     # adopter's own roster
-    rc = subprocess.run(str(cmd), shell=True, cwd=repo_root, check=False).returncode  # noqa: S602
+    rc = subprocess.run(str(cmd), shell=True, cwd=repo_root, check=False,  # noqa: S602
+                        env=role_env(os.environ, "executor")).returncode
     if rc != 0:
         raise WorkerError(f"preflight failed (exit {rc}): {cmd}; nothing was launched")
 
@@ -297,10 +302,10 @@ def _brief_into(wt: Path, repo_root: Path, node_id: str, t) -> None:
     src = repo_root / "work" / f"brief-{node_id}.md"
     dest.parent.mkdir(parents=True, exist_ok=True)
     if src.is_file():
-        dest.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+        dest.write_text(read_text_exact(src), encoding="utf-8", newline="")
     else:
         dest.write_text(render_brief(node_id, index(t.nodes), repo_root=repo_root,
-                                     include_history=False), encoding="utf-8")
+                                     include_history=False), encoding="utf-8", newline="")
 
 
 def worker_env(launch, leaf_root: Path):
@@ -359,7 +364,7 @@ def _existing_unless_rework(repo_root: Path, node_id: str, *, foreign: list[str]
 
 def delegate(repo_root: Path, node_id: str, model: str | None, *, harness: str | None = None,
              worktree: Path | None = None, offline: bool = False,
-             rework: bool = False) -> tuple[WorkerRecord, bool]:
+             rework: bool = False, note: str | None = None) -> tuple[WorkerRecord, bool]:
     """``(record, created)``: an active worker on the leaf is returned, not duplicated.
 
     The existing-worker check, the cap and the launch happen under the workers lock, so two
@@ -389,11 +394,7 @@ def delegate(repo_root: Path, node_id: str, model: str | None, *, harness: str |
     t = chore_target(repo_root, chore) if chore else _target(repo_root, node_id)
     # before --rework or a launch writes state
     _launch_checks(repo_root, entry, harness, t.node, model)
-    text, _prof, err = (chore_prompt(chore, "executor", model, repo_root), None,
-                        None) if chore else \
-        build_prompt(repo_root, node_id, role="executor", model=model)
-    if err:
-        raise WorkerError(err)
+    text = _first_turn_text(repo_root, node_id, model, chore, note)
     with workers_lock(repo_root):
         existing = _existing_after_rework(repo_root, node_id, foreign=foreign, rework=rework,
                                           offline=offline)
@@ -402,6 +403,39 @@ def delegate(repo_root: Path, node_id: str, model: str | None, *, harness: str |
         return _launch_locked(repo_root, node_id, model, harness, entry, t, text,
                               worktree or (Path(chore["worktree"]) if chore else None),
                               offline), True
+
+
+def _first_turn_text(root: Path, node_id: str, model: str, chore: dict | None,
+                     note: str | None) -> str:
+    """Compose the first turn from this launch's inputs, before replacing a completed worker."""
+    if chore:
+        parts = [chore_prompt(chore, "executor", model, root), *coordinator_note_lines(note)]
+        return "\n".join(parts)
+    text, _profile, err = build_prompt(root, node_id, role="executor", model=model, note=note)
+    if err:
+        raise WorkerError(err)
+    return text
+
+
+def _executor_artifact(node_id: str, model: str, digest: str | None = None) -> Path:
+    """The invoking project's conventional prompt, or the worker's content-addressed launch copy."""
+    if digest:
+        return Path("work", WORKERS_DIRNAME, "launch-inputs", f"{digest}.md")
+    return Path("work") / f"prompt-{node_id}-executor-{model}.md"
+
+
+def delegate_input(repo_root: Path, rec: WorkerRecord) -> dict:
+    """Describe the recorded launch, including older launches written in the invoking checkout."""
+    work = Path(rec.worktree) / project_prefix(repo_root)
+    prompt = work / _executor_artifact(rec.node_id, rec.model, rec.contract_hash)
+    if not prompt.is_file():
+        prompt = repo_root / _executor_artifact(rec.node_id, rec.model)
+    result = {"prompt_path": str(prompt) if rec.contract_hash else None,
+              "contract_hash": rec.contract_hash}
+    pickup = work / "work" / f"prompt-{rec.node_id}.md"
+    if rec.contract_hash and pickup.is_file():
+        result["pickup_path"] = str(pickup)
+    return result
 
 
 def _launch_locked(repo_root: Path, node_id: str, model: str, harness: str, entry: dict[str, Any],
@@ -449,9 +483,11 @@ def _launch_locked(repo_root: Path, node_id: str, model: str, harness: str, entr
         raise WorkerError(f"{wt} has uncommitted changes the worker could overwrite: "
                           f"{', '.join(dirty)}; commit or stash them, then delegate again")
     # written only once the tree is clean
-    prompt = repo_root / "work" / f"prompt-{node_id}-executor-{model}.md"
-    prompt.parent.mkdir(parents=True, exist_ok=True)
-    prompt.write_text(text, encoding="utf-8")
+    data = text.encode("utf-8")
+    digest = hashlib.sha256(data).hexdigest()
+    prompt = safe_write.write(wt, Path(prefix) / _executor_artifact(node_id, model, digest), data)
+    # Existing callers read the conventional copy in the invoking project.
+    safe_write.write(repo_root, _executor_artifact(node_id, model), data)
     if not t.node.get("chore"):   # a chore's task is in its prompt; it has no brief
         _brief_into(wt, repo_root, node_id, t)
     cli, api_id, mode, effort = _cli_for(repo_root, entry, harness)
@@ -464,7 +500,7 @@ def _launch_locked(repo_root: Path, node_id: str, model: str, harness: str, entr
                                                     harness_bin=entry.get("harness_bin"),
                                                     **launch_options(entry, harness)), wt / prefix)
     rec = create_record(repo_root, node_id, harness, model, wt, branch=branch,
-                        contract_hash=hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                        contract_hash=digest,
                         billing_route=entry.get("billing_route"))
     try:
         # before the harness: another checkout may hold the slot
@@ -680,15 +716,13 @@ def _end_turn(repo_root: Path, rec: WorkerRecord) -> None:
     """End the stalled turn as ``terminate`` does, minus closing the record: signal the process
     group (when anything of it lives) and, only once it is confirmed gone (``kill_group`` raises
     otherwise), drop what that turn left behind: the ``wrapper_gone_harness_alive`` flag and the
-    worker's own presence session (``<user>-s<pgid>``). The worktree, its commits and its
+    worker's own presence session. The worktree, its commits and its
     uncommitted files are untouched."""
-    # read before the new turn replaces the pgid
-    agent = f"{current_user()}-s{rec.pgid}" if rec.pgid else None
+    turn = dataclasses.replace(rec)  # preserve a historical turn's PGID through shutdown
     if process_alive(rec, repo_root):
         kill_group(rec, repo_root)
     clear_flag(repo_root, rec, FLAG_ORPHAN)
-    if agent:
-        _end_worker_session(repo_root, agent, Path(rec.worktree))
+    end_worker_session(repo_root, turn)
 
 
 def recover_stalled(repo_root: Path) -> list[dict]:
@@ -762,7 +796,7 @@ def _turn_prompt(repo_root: Path, rec: WorkerRecord, kind: str, text: str) -> Pa
     n = rec.last_event_seq + 1
     prompt = repo_root / "work" / f"prompt-{rec.worker_id}-{kind}-{n}.md"
     prompt.parent.mkdir(parents=True, exist_ok=True)   # a linked worktree may have no work/ yet
-    prompt.write_text(text, encoding="utf-8")
+    prompt.write_text(text, encoding="utf-8", newline="")
     return prompt
 
 
@@ -849,6 +883,7 @@ def _send(repo_root: Path, rec: WorkerRecord, text: str, kind: str, offline: boo
 def fix_round_text(repo_root: Path, rec: WorkerRecord, text: str | None) -> str:
     """``worker message --fix-round``: the leaf's current blocking findings and the executor
     prompt's class-audit block, then ``text`` when given."""
+    check_rework_target(repo_root, rec.node_id)
     blocks = blocking_reviews(repo_root, rec.node_id)
     if not blocks:
         raise WorkerError(f"no blocking review on {rec.node_id}: nothing for a fix round; send a "
@@ -903,10 +938,7 @@ def _terminate_locked(repo_root: Path, rec: WorkerRecord) -> WorkerRecord:
         return rec
     if rec.lease.get("holder") == "human":
         raise WorkerError(f"{rec.worker_id} is handed off to a human; `worker reclaim` first")
-    # The wrapper leads its own POSIX session and drops SPECY_ROAD_AGENT_ID, so a `session start`
-    # the harness ran
-    # is named `<user>-s<pgid>`; read before anything clears the pgid.
-    agent = f"{current_user()}-s{rec.pgid}" if rec.pgid else None
+    turn = dataclasses.replace(rec)  # shutdown can clear the historical PGID
     summary = "terminated by the coordinator"
     if rec.lease.get("holder") == "native":
         summary = "record closed; the adopted native session was not signalled (observe-only lease)"
@@ -920,24 +952,11 @@ def _terminate_locked(repo_root: Path, rec: WorkerRecord) -> WorkerRecord:
         rec, summary = load_record(repo_root, rec.worker_id), f"{summary}; dropped queued follow-up"
     if FLAG_UNDELIVERED in rec.flags:
         clear_flag(repo_root, rec, FLAG_UNDELIVERED)
-    if agent:
-        _end_worker_session(repo_root, agent, Path(rec.worktree))
+    end_worker_session(repo_root, turn)
     set_state(repo_root, rec, "terminated", pid=None)
     append_event(repo_root, rec, "terminated", source="orchestrator", authority="orchestrator",
                  summary=summary)
     return rec
-
-
-def _end_worker_session(repo_root: Path, agent: str, worktree: Path) -> None:
-    """End the worker's own live presence record in its worktree; a peer's, or another worktree's,
-    stays."""
-    for s in list_sessions(repo_root):
-        if (
-            s.agent == agent
-            and isinstance(s.worktree, str)
-            and Path(s.worktree).resolve() == worktree.resolve()
-        ):
-            end_session(repo_root, agent)
 
 
 def adopt(repo_root: Path, node_id: str, harness: str, session_id: str, *,

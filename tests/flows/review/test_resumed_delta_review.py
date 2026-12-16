@@ -85,7 +85,7 @@ def test_resumed_delta_refused_when_policy_off(tmp_path: Path, capsys) -> None:
     head = _fix(repo)
     _file(repo, "opus", head, fresh=False, delta_from=approved)
     assert evaluate_gate(repo, NODE, head).approvals == []
-    note = f"{ONLY}; with policy.reviewer_resumed_delta: true this resumed delta approval would count"
+    note = f"{ONLY}; with policy.reviewer_resumed_delta: true this resumed passing delta review would count"
     assert _why(repo) == note
     assert f"REVIEW-opus.md: does not count — {note}" in _status_problems(repo, capsys)
 
@@ -103,7 +103,7 @@ def test_resumed_full_review_still_needs_fresh_session(tmp_path: Path, capsys) -
     head = _fix(repo)
     _file(repo, "opus", head, fresh=False)
     assert evaluate_gate(repo, NODE, head).approvals == []
-    note = f"{ONLY}; a resumed delta approval naming delta_from: {approved} would count"
+    note = f"{ONLY}; a resumed passing delta review naming delta_from: {approved} would count"
     assert _why(repo) == note
     assert f"REVIEW-opus.md: does not count — {note}" in _status_problems(repo, capsys)
 
@@ -112,14 +112,14 @@ def test_resumed_full_review_names_the_key_when_policy_off(tmp_path: Path) -> No
     repo, approved = _repo(tmp_path)
     head = _fix(repo)
     _file(repo, "opus", head, fresh=False)
-    assert _why(repo) == (f"{ONLY}; a resumed delta approval naming delta_from: {approved} would count "
+    assert _why(repo) == (f"{ONLY}; a resumed passing delta review naming delta_from: {approved} would count "
                           "with policy.reviewer_resumed_delta: true")
 
 
 def test_resumed_review_without_an_earlier_approval_needs_a_fresh_full_review(tmp_path: Path) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER % ON)
     _file(repo, "opus", git(repo, "rev-parse", "HEAD"), fresh=False)
-    assert _why(repo) == (f"{ONLY}; a resumed delta approval would not count either (no earlier approval): "
+    assert _why(repo) == (f"{ONLY}; a resumed passing delta review would not count either (no earlier passing review): "
                           "a fresh full review is needed")
 
 
@@ -128,7 +128,7 @@ def test_another_failing_check_is_not_reported_as_fresh_session_only(tmp_path: P
     head = _fix(repo)
     _file(repo, "opus", head, fresh=False)
     assert _why(repo) == ("policy requires a fresh reviewer session (fresh_session: true); "
-                          "approved without re-running a command (policy.reviewer_reruns_required)")
+                          "passed without re-running a command (policy.reviewer_reruns_required)")
 
 
 def test_resumed_delta_approval_is_a_basis_for_the_next_delta(tmp_path: Path) -> None:
@@ -141,7 +141,7 @@ def test_resumed_delta_approval_is_a_basis_for_the_next_delta(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize("policy, said", [
-    (ON, "You may read it in the session that approved"),
+    (ON, "You may read it in the session that filed a passing review of"),
     ("", "Read it in a fresh session (`fresh_session: true`); a resumed session counts only when"),
 ])
 def test_delta_packet_says_whether_a_resumed_session_may_approve(tmp_path: Path, policy: str, said: str) -> None:
@@ -153,7 +153,7 @@ def test_delta_packet_says_whether_a_resumed_session_may_approve(tmp_path: Path,
     assert err is None
     assert "## Delta review" in text and said in text and f'delta_from: "{approved}"' in text
     assert ("set `fresh_session: false`" in text) == bool(policy)
-    resumed = "If you are the session that approved the commit this delta starts from, resumed for this round"
+    resumed = "If you are the session that filed a passing review of the commit this delta starts from, resumed for this round"
     assert (resumed in text) == bool(policy) and ("This is a fresh session;" in text) != bool(policy)
 
 

@@ -20,6 +20,7 @@ from specy_road.orchestration.workers import worker_state as ws
 from specy_road.bundled_scripts import review_cli, session_cli
 from specy_road.bundled_scripts.do_next_prompt import print_pickup_header
 from tests.support.same.cli_9a8b40e70510 import cli
+from tests.support.cli import run_worker_cli
 from tests.support import REPO
 
 
@@ -115,6 +116,60 @@ def test_cli_start_warns_on_overlap_and_list_shows_sessions(tmp_path: Path, caps
     assert cli("session", "list", "--json", "--repo-root", str(repo)) == 0
     rows = json.loads(capsys.readouterr().out)
     assert [r["agent"] for r in rows] == ["alice", "bob"] and rows[1]["note"] == "fix"
+
+
+@pytest.mark.parametrize(("override", "sid", "agent", "source"), [
+    ("coord-a", 1, "coord-a", "SPECY_ROAD_AGENT_ID"),
+    ("../invalid", 1, "erin-s1", "POSIX SID"),
+    ("", 42, "erin-s42", "POSIX SID"),
+    ("", None, None, "PID"),
+])
+def test_empty_list_identifies_caller(tmp_path, monkeypatch, capsys, override, sid, agent, source):
+    repo = make_review_repo(tmp_path)
+    monkeypatch.setenv("USER", "erin")
+    monkeypatch.setenv("SPECY_ROAD_AGENT_ID", override)
+    if sid is None:
+        monkeypatch.delattr(os, "getsid", raising=False)
+        agent = f"erin-s{os.getpid()}"
+    else:
+        monkeypatch.setattr(os, "getsid", lambda pid: sid, raising=False)
+    assert cli("session", "list", "--repo-root", str(repo)) == 0
+    output = capsys.readouterr().out
+    diagnostic = f"Caller: {agent} (source: {source}"
+    assert diagnostic in output and "No live sessions" in output
+    assert ("independent sandboxes" in output) == (source == "POSIX SID" and sid == 1)
+    assert cli("session", "list", "--json", "--repo-root", str(repo)) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == [] and diagnostic in captured.err
+
+
+def test_coordinators_with_equal_sid_own_separate_sessions(tmp_path, monkeypatch, capsys):
+    repo = make_review_repo(tmp_path)
+    monkeypatch.setenv("USER", "erin")
+    monkeypatch.setattr(os, "getsid", lambda pid: 1, raising=False)
+    agents = ("coord-a", "coord-b")
+    for agent in agents:
+        monkeypatch.setenv("SPECY_ROAD_AGENT_ID", agent)
+        assert cli("session", "start", "--path", "src", "--repo-root", str(repo)) == 0
+    for agent, peer in zip(agents, reversed(agents)):
+        monkeypatch.setenv("SPECY_ROAD_AGENT_ID", agent)
+        assert cli("session", "touch", "--note", agent, "--repo-root", str(repo)) == 0
+        capsys.readouterr()
+        assert cli("session", "list", "--json", "--repo-root", str(repo)) == 0
+        captured = capsys.readouterr()
+        rows = {row["agent"]: row for row in json.loads(captured.out)}
+        assert set(rows) == set(agents) and rows[agent]["note"] == agent
+        assert f"Caller: {agent} (source: SPECY_ROAD_AGENT_ID)" in captured.err
+        assert cli("session", "check", "--path", "src/x", "--repo-root", str(repo)) == 1
+        err = capsys.readouterr().err
+        assert f"overlap live session '{peer}'" in err and f"live session '{agent}'" not in err
+        assert cli("session", "end", peer, "--repo-root", str(repo)) == 1
+        assert f"(you are {agent})" in capsys.readouterr().err
+    for agent in agents:
+        monkeypatch.setenv("SPECY_ROAD_AGENT_ID", agent)
+        assert cli("session", "end", "--repo-root", str(repo)) == 0
+        assert f"session {agent}: ended" in capsys.readouterr().out
+    assert sp.list_sessions(repo) == []
 
 
 def test_pickup_header_warns_on_session_overlap(tmp_path: Path, capsys) -> None:
@@ -314,6 +369,44 @@ def test_terminate_ends_only_the_workers_own_session(tmp_path: Path, monkeypatch
     assert sp.session_path(repo, "peer").read_bytes() == peer_bytes
     assert sorted(s.agent for s in sp.list_sessions(repo)) == sorted(["peer", own.replace("-s", "-x")])
 
+
+@pytest.mark.parametrize("turn", ["legacy-wrong-tree", "legacy-no-pgid", "running",
+                                  "exited", "unknown", "wrong-tree"])
+def test_named_termination_preserves_unrelated_presence(tmp_path: Path, monkeypatch, turn) -> None:
+    repo = make_review_repo(tmp_path)
+    git(repo, "checkout", "-q", "dev")
+    wt = tmp_path / "wt"
+    git(repo, "worktree", "add", "-q", str(wt), "feature/rm-thing")
+    rec = ws.create_record(repo, "M1.1", "claude-code", "opus", wt)
+    legacy = turn.startswith("legacy")
+    here = repo if turn.endswith("wrong-tree") else wt
+    with subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True) as wrapper:
+        assert wrapper.wait(timeout=60) == 0
+    own = f"{sp.current_user()}-s{wrapper.pid}" if legacy else rec.worker_id
+    sp.start_session(here, own, paths=["src"], worktree=here)
+    for agent, tree in [("w-0002", wt), ("coord-east", repo), ("coord-west", wt)]:
+        sp.start_session(tree, agent, paths=["docs"], worktree=tree)
+    records = {s.agent: s.path.read_bytes() for s in sp.list_sessions(repo)}
+    assert own in records
+    pgid = None if turn in {"legacy-no-pgid", "exited"} else wrapper.pid
+    fields = {"pgid": pgid}
+    if not legacy:
+        fields["presence_id"] = rec.worker_id
+    if turn == "unknown":
+        fields.update(pid=wrapper.pid, state="running", wrapper_token="turn-a",
+                      process_scope={**ws.current_process_scope(), "namespace": "foreign"})
+    ws.mutate(repo, rec, lambda r: r.__dict__.update(fields))
+    cmd = ("worker", "terminate", rec.worker_id, "--repo-root", str(repo))
+    if turn == "unknown":
+        monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+        monkeypatch.setattr("builtins.input", lambda: "")
+        assert run_worker_cli(*cmd) == 1
+        assert {s.agent: s.path.read_bytes() for s in sp.list_sessions(repo)} == records
+        monkeypatch.setattr("builtins.input", lambda: f"close {rec.worker_id} turn turn-a")
+    assert run_worker_cli(*cmd) == 0
+    if here == wt and turn != "legacy-no-pgid":
+        del records[own]
+    assert {s.agent: s.path.read_bytes() for s in sp.list_sessions(repo)} == records
 
 
 # --- B5 -----------------------------------------------------------------------

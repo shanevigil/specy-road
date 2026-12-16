@@ -9,16 +9,16 @@ coordinates.
 
 from __future__ import annotations
 
-import shlex
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 from specy_road.orchestration.model_profiles import Profile
-from specy_road.orchestration_config import active_substitutions, harness_model
-from specy_road.orchestration_pinned import (
-    GuidanceSource, bundled_flags, flags_of, guidance_source, pinned_config, pinned_profile_for_entry,
+from specy_road.orchestration_config import active_substitutions, is_rostered_reviewer
+from specy_road.orchestration_pinned import pinned_profile_for_entry
+from specy_road.orchestration.roster_profile_check import (
+    OPT_IN_REMEDY, GuidanceHit, guidance_bypass_lines as guidance_bypass_lines, guidance_hit,
 )
 from specy_road.orchestration.roster_local import GUIDANCE_OPT_IN
 
@@ -105,150 +105,23 @@ def unavailable_prompt_error(model: str, entry: dict[str, Any]) -> str:
     return f"{model!r} is unavailable ({unavailability_reason(entry) or 'availability'})"
 
 
-#: Roster keys that make an entry launch a model; a ``family: human`` entry without any of them (and with no profile
-#: found for it) is a person and keeps its exemption. ``channels.paste`` / ``subagent`` and ``preflight`` launch none.
-LAUNCH_KEYS = ("harness", "harness_model", "harness_bin", "profile")
-LAUNCH_CHANNELS = ("cli", "cli_resume")
-
-
-def _channels(entry: dict[str, Any]) -> dict[str, Any]:
-    return entry.get("channels") if isinstance(entry.get("channels"), dict) else {}
-
-
-def _copies(entry: dict[str, Any], profiles: tuple[Profile | None, ...]) -> list[Profile]:
-    return [p.for_id(entry.get("id")) or p for p in profiles if p is not None]
-
-
-def _launch_models(entry: dict[str, Any], *profiles: Profile | None) -> list[str]:
-    """Every model the entry can launch, for each copy of its profile given: the profile's ``api_id`` (or the alias the
-    entry's id matches), the id a default command passes (:func:`harness_model`: ``harness_model``, else that
-    ``api_id``, else the roster id), and the literal ``--model`` / ``-m`` of ``channels.cli`` / ``cli_resume`` and of
-    each copy's ``access.cli`` (read, never run; ``worker delegate`` and ``prompt --channel cli`` run it)."""
-    # The worker stack, only with a roster to read.
-    from specy_road.orchestration.workers.worker_models import command_model
-
-    channels = _channels(entry)
-    names = [command_model(str(channels[k])) or "" for k in LAUNCH_CHANNELS if channels.get(k)]
-    copies = _copies(entry, profiles)
-    for prof in copies:
-        names += [prof.api_id, str(prof.data.get("api_id") or ""), command_model(prof.cli() or "") or ""]
-    names += [harness_model(entry, prof.api_id) or "" for prof in copies] or [harness_model(entry) or ""]
-    return [n for n in dict.fromkeys(names) if n]
-
-
-def _model_unreadable(command: str) -> bool:
-    """True when ``command`` passes a model flag :func:`command_model` cannot read: split as
-    ``role_prompt_cli.bypass_problem`` splits (backslash-newlines removed, POSIX ``shlex`` with ``punctuation_chars``
-    and no comment character; a command that cannot be split is unreadable), it has a ``--model``, ``--model=…``,
-    ``-m`` or ``-m<value>`` word and no literal model is read, or it has more than one such word."""
-    from specy_road.orchestration.workers.worker_models import command_model
-
-    lexer = shlex.shlex(command.replace("\\\n", ""), posix=True, punctuation_chars=True)
-    lexer.whitespace_split, lexer.commenters = True, ""
-    try:
-        words = list(lexer)
-    except ValueError:
-        return True
-    flags = [w for w in words if w in ("--model", "-m") or w.startswith("--model=")
-             or w.startswith("-m") and not w.startswith("--")]
-    return bool(flags) and (len(flags) > 1 or command_model(command) is None)
-
-
-def _unreadable_field(entry: dict[str, Any], *profiles: Profile | None) -> str | None:
-    """The first of ``channels.cli``, ``channels.cli_resume`` and each profile copy's ``access.cli`` whose model flag
-    cannot be read (:func:`_model_unreadable`), else ``None``."""
-    channels = _channels(entry)
-    fields = [(f"channels.{k}", str(channels[k])) for k in LAUNCH_CHANNELS if channels.get(k)]
-    fields += [("access.cli", p.cli()) for p in _copies(entry, profiles) if p.cli()]
-    return next((name for name, cmd in fields if _model_unreadable(cmd)), None)
-
-
-def _is_person(entry: dict[str, Any], profile: Profile | None) -> bool:
-    """A ``family: human`` entry that launches nothing: no :data:`LAUNCH_KEYS`, no launch channel, no profile."""
-    return (entry.get("family") == "human" and profile is None and not any(entry.get(k) for k in LAUNCH_KEYS)
-            and not any(_channels(entry).get(k) for k in LAUNCH_CHANNELS))
-
-
-def _by_id(entry: dict[str, Any], src: GuidanceSource) -> Profile | None:
-    """The committed profile in ``src`` that answers to the entry's id: whether a human entry has a profile is read
-    from the same listing as the flags, never from a routing lookup that returns no profile when git fails."""
-    return next((p for p in src.profiles.values() if p.for_id(entry.get("id"))), None)
-
-
-def _source(config: dict[str, Any], profile: Profile | None, repo_root: Path | None) -> GuidanceSource:
-    """:func:`guidance_source` of ``repo_root``; without one (no integration branch to read), the bundled flags and
-    ``profile``'s own, with ``config`` taken as the committed roster."""
-    if repo_root is not None:
-        return guidance_source(repo_root)
-    roster = config.get("roster") or []
-    return GuidanceSource(Path("."), {**flags_of([profile] if profile is not None else []), **bundled_flags()}, {},
-                          frozenset(str(e.get("id")) for e in roster if e.get(GUIDANCE_OPT_IN) is True))
-
-
-class _Hit(NamedTuple):
-    """``label``: ``model <name>`` or ``model unreadable in <field>``; ``record``: the flag's, when flagged."""
-    label: str
-    record: dict[str, Any] | None
-    error: str | None
-    opted_in: bool
-    field: str | None = None
-
-
-def _flagged(names: list[str], flags: dict[str, dict[str, Any]]) -> tuple[str, dict[str, Any]] | None:
-    """The first name with a flag, exactly or after
-    :func:`~specy_road.orchestration.model_names.same_model` (case, separators, Cursor's
-    ``cursor-`` prefix), and the matched key's record."""
-    from specy_road.orchestration.model_names import same_model
-
-    for n in names:
-        key = n if n in flags else next((k for k in flags if same_model(n, k)), None)
-        if key is not None:
-            return n, flags[key]
-    return None
-
-
-def _guidance_hit(config: dict[str, Any], entry: dict[str, Any], profile: Profile | None,
-                  repo_root: Path | None) -> _Hit | None:
-    """A :class:`_Hit` when signed reviews are on (in ``config`` or on the integration branch, whichever turns them
-    on) and a model the entry launches, by its routed profile or that profile's committed copy, is flagged, or a
-    model flag it passes cannot be read (``field``); or when the integration branch cannot be read while ``config``
-    has them on (``error``). The opt-in is the committed roster's, never ``config``'s. ``None`` otherwise, and for a
-    human entry that launches nothing (:func:`_is_person`).
-
-    One bounded rule for the human exemption: it is decided only from a successful read of the integration branch.
-    A read that fails refuses every entry, a person included, since whether a committed profile answers to its id
-    is then unknown. A routed profile, or a committed one answering to the id (:func:`_by_id`), makes it a model
-    entry, and that profile's models are its launch names."""
-    src = _source(config, profile, repo_root)
-    if not ((config.get("policy") or {}).get("signed_reviews") or src.signed):
-        return None
-    found = _by_id(entry, src)   # src.profiles is empty when the read failed
-    copies = (profile, src.committed(profile), found)
-    names = _launch_models(entry, *copies)
-    if src.error:
-        return _Hit(f"model {names[0]}", None, src.error, False) if names else None
-    if _is_person(entry, profile or found):
-        return None
-    opted = str(entry.get("id")) in src.opt_ins
-    if hit := _flagged(names, src.flags):
-        return _Hit(f"model {hit[0]}", hit[1], None, opted)
-    if bad := _unreadable_field(entry, *copies):
-        return _Hit(f"model unreadable in {bad}", None, None, opted, bad)
-    return None
-
-
 def guidance_bypass_refusal(config: dict[str, Any], entry: dict[str, Any], profile: Profile | None,
                             repo_root: Path | None = None) -> str | None:
     """Why ``entry`` may not take the executor or reviewer role (``rca`` is a reviewer's; never the coordinator's):
-    signed reviews are on, a model it launches has a profile recording guidance bypass or passes a model flag that
-    cannot be read, and its committed roster entry does not set :data:`GUIDANCE_OPT_IN`. ``None`` otherwise, and for
+    a model it launches has a profile recording guidance bypass, or signing requires a readable model flag,
+    and its committed roster entry does not set :data:`GUIDANCE_OPT_IN`. ``None`` otherwise, and for
     a human entry that launches nothing. ``repo_root``: read the flags, opt-ins and policy from its integration
     branch (every toolkit caller passes it); without it, the bundled flags and ``profile``'s own decide, with
     ``config`` as the committed roster (M21.44)."""
-    hit = _guidance_hit(config, entry, profile, repo_root)
+    return _refusal(entry, guidance_hit(config, entry, profile, repo_root))
+
+
+def _refusal(entry: dict[str, Any], hit: GuidanceHit | None) -> str | None:
     if hit is None or hit.opted_in:
         return None
     head = f"{entry.get('id')} ({hit.label})"
+    if hit.error and hit.record is not None:
+        return f"{head} has recorded guidance bypass: {hit.error}. Restore the pinned profile read before routing."
     if hit.error:
         return (f"{head} cannot be checked for recorded guidance bypass while policy.signed_reviews is on: "
                 f"{hit.error}; nothing is launched or counted until the integration branch's model profiles can be "
@@ -260,10 +133,9 @@ def guidance_bypass_refusal(config: dict[str, Any], entry: dict[str, Any], profi
                 f"bypass. Pass the model as one literal --model <id>, or set {GUIDANCE_OPT_IN}: true on its "
                 "committed roster entry to use it at your own risk.")
     record = hit.record   # set on every hit that has neither error nor field (_flagged's dict)
-    return (f"{head} is excluded from executor and reviewer roles while policy.signed_reviews is on: its profile "
+    return (f"{head} is excluded from executor and reviewer roles: its profile "
             f"records guidance bypass observed ({record.get('date')}, {record.get('harness')}: "
-            f"{str(record.get('evidence') or '').strip()}). Set {GUIDANCE_OPT_IN}: true on its roster entry to use "
-            "it at your own risk.")
+            f"{str(record.get('evidence') or '').strip()}). {OPT_IN_REMEDY}")
 
 
 def guidance_problem(repo_root: Path, config: dict[str, Any], entry: dict[str, Any]) -> str | None:
@@ -277,7 +149,10 @@ def guidance_problem(repo_root: Path, config: dict[str, Any], entry: dict[str, A
 def guidance_bypass_warning(config: dict[str, Any], entry: dict[str, Any], profile: Profile | None,
                             repo_root: Path | None = None) -> str | None:
     """The line an executor or reviewer launch prints, once, for an opted-in flagged entry; else ``None``."""
-    hit = _guidance_hit(config, entry, profile, repo_root)
+    return _warning(entry, guidance_hit(config, entry, profile, repo_root))
+
+
+def _warning(entry: dict[str, Any], hit: GuidanceHit | None) -> str | None:
     if hit is None or hit.error or not hit.opted_in:
         return None
     head = f"warning: {entry.get('id')} ({hit.label}) opted in at its own risk"
@@ -287,26 +162,6 @@ def guidance_bypass_warning(config: dict[str, Any], entry: dict[str, Any], profi
     return f"{head}: its profile records guidance bypass observed ({record.get('date')}, {record.get('harness')})"
 
 
-def guidance_bypass_lines(repo_root: Path) -> list[str]:
-    """``validate`` / ``doctor``: one warning per executor or reviewer entry of the pinned roster that a model it
-    launches is flagged for (or whose model flag cannot be read), while signed reviews are on. An unreadable roster is
-    left to the other checks."""
-    config, err = pinned_config(repo_root)
-    if err:
-        return []
-    out = []
-    for entry in config.get("roster") or []:
-        if not {"executor", "reviewer"} & set(entry.get("roles") or []):
-            continue
-        hit = _guidance_hit(config, entry, pinned_profile_for_entry(repo_root, entry), repo_root)
-        if hit is None or hit.error:
-            continue
-        head = f"warning: {entry.get('id')} ({hit.label})"
-        out.append(f"{head} opted in at its own risk" if hit.opted_in else
-                   f"{head} is excluded: set {GUIDANCE_OPT_IN}: true on its roster entry to use it at your own risk")
-    return out
-
-
 @dataclass
 class Candidate:
     entry: dict[str, Any]
@@ -314,6 +169,16 @@ class Candidate:
     local: bool = False   # added by this clone's roster_add (roster_local), not committed
     guidance_refusal: str | None = None   # guidance_bypass_refusal: kept out of the executor and reviewer pools
     guidance_warning: str | None = None   # guidance_bypass_warning: an opted-in flagged entry, noted when picked
+    recorded_bypass: bool = False
+
+    @classmethod
+    def from_entry(cls, root: Path, config: dict[str, Any], entry: dict[str, Any], local: bool,
+                   worktree: bool) -> Candidate:
+        """Resolve a routing candidate with its pinned guidance decision."""
+        prof = pinned_profile_for_entry(root, entry, worktree=worktree)
+        hit = guidance_hit(config, entry, prof, root)
+        return cls(entry, prof, local, _refusal(entry, hit), _warning(entry, hit),
+                   hit is not None and hit.record is not None)
 
     @property
     def id(self) -> str:
@@ -408,7 +273,19 @@ def _guidance_pool(pool: list[Candidate], a: Assignment) -> list[Candidate]:
 
 
 def _guidance_note(c: Candidate) -> str:
-    return f"; {c.guidance_warning.removeprefix('warning: ')}" if c.guidance_warning else ""
+    if not c.guidance_warning:
+        return ""
+    reason = "; needed because no eligible unflagged candidate meets this requirement" if c.recorded_bypass else ""
+    return f"; {c.guidance_warning.removeprefix('warning: ')}{reason}"
+
+
+def _prefer_unflagged(pool: list[Candidate], a: Assignment, requirement: str) -> list[Candidate]:
+    """Preserve ranking within the eligible pool for this particular requirement."""
+    plain = [c for c in pool if not c.recorded_bypass]
+    if plain:
+        a.notes.extend(f"{requirement}: {c.id} has recorded guidance bypass; skipped in favour of an "
+                       "eligible unflagged candidate" for c in pool if c.recorded_bypass)
+    return plain or pool
 
 
 def _pick_executor(cands: list[Candidate], a: Assignment, today: date | None, drift: str | None = None,
@@ -431,6 +308,7 @@ def _pick_executor(cands: list[Candidate], a: Assignment, today: date | None, dr
             need += f" and class {a.eligibility!r}"
         a.problems.append(f"no eligible executor: needs a rostered executor with {need}")
         return
+    capable = _prefer_unflagged(capable, a, "executor")
     pick = capable[0] if spread_index is None else capable[spread_index % len(capable)]
     a.executor = pick.id
     tags = [f"{k} {pick.entry[k]}" for k in ("class", "billing_route") if pick.entry.get(k)]
@@ -445,7 +323,7 @@ def _pick_reviewers(cands: list[Candidate], a: Assignment, config: dict[str, Any
     distinct = bool(policy["reviewers_distinct_families"])
     substitutes = {s.get("use") for s in active_substitutions(config, a.node_id, today)}
     pool = _valid(_guidance_pool([c for c in cands
-                                  if ("reviewer" in (c.entry.get("roles") or []) or c.id in substitutes)
+                                  if (is_rostered_reviewer(config, c.id) or c.id in substitutes)
                                   and _usable(c, a.sensitivity, today) and c.id != a.executor], a), a)
     pool.sort(key=lambda c: (-c.score("reviewer"), c.cost if c.cost is not None else float("inf")))
     _pick_strong(pool, a, substitutes)
@@ -454,11 +332,11 @@ def _pick_reviewers(cands: list[Candidate], a: Assignment, config: dict[str, Any
     def count() -> int:   # distinct families when the policy asks for them; strong picks may share one
         return len(seen) if distinct else len(a.reviewers)
 
-    for c in pool:
-        if count() >= required:
+    while count() < required:
+        eligible = [c for c in pool if c.id not in a.reviewers and (not distinct or c.family not in seen)]
+        if not eligible:
             break
-        if c.id in a.reviewers or distinct and c.family in seen:
-            continue
+        c = _prefer_unflagged(eligible, a, "reviewer")[0]
         a.reviewers.append(c.id)
         seen.add(c.family)
         a.notes.append("reviewer: " + c.describe("reviewer") + (" [substitute]" if c.id in substitutes else "")
@@ -471,7 +349,7 @@ def _pick_reviewers(cands: list[Candidate], a: Assignment, config: dict[str, Any
 
 def _pick_strong(pool: list[Candidate], a: Assignment, substitutes: set[Any]) -> None:
     """Record who can satisfy each of ``a.strong_review`` and pick the best-ranked one first: the gate needs one
-    approval per item whatever the families, so an item already met by an earlier pick adds no one."""
+    passing review per item whatever the families, so an item already met by an earlier pick adds no one."""
     for s in a.strong_review:
         s["can_satisfy"] = [c.id for c in pool if c.id in s["require_one_of"]]
         if not s["can_satisfy"]:
@@ -479,7 +357,8 @@ def _pick_strong(pool: list[Candidate], a: Assignment, substitutes: set[Any]) ->
                               f"(a rostered reviewer or active substitute, available, that may process "
                               f"{a.sensitivity!r}, other than the executor)")
         elif not set(s["can_satisfy"]) & set(a.reviewers):
-            c = next(c for c in pool if c.id == s["can_satisfy"][0])
+            eligible = [c for c in pool if c.id in s["can_satisfy"]]
+            c = _prefer_unflagged(eligible, a, s["item"])[0]
             a.reviewers.append(c.id)
             a.notes.append("reviewer: " + c.describe("reviewer") + (" [substitute]" if c.id in substitutes else "")
                            + f" [strong review: {s['item']}]" + _guidance_note(c))

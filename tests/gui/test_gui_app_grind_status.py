@@ -50,6 +50,9 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         node("M2", typ="phase"), node("M2.1", parent="M2"),
     ]
     root = make_repo(tmp_path, nodes, entries=(claim("M1.3"),), unauthored=("M1.7",))
+    with (root / "roadmap/git-workflow.yaml").open("a") as workflow:
+        workflow.write("require_implementation_review_before_finish: true\n")
+    commit(root, "require review for the pending decision")
     branch_with(root, "m1-3", path="src/M1.3.py")
     branch_with(root, "m1-6", complete="M1.6")
     set_status(root, "M1.1", "Complete")
@@ -80,12 +83,19 @@ def key_paths(v, prefix: str = "") -> set[str]:
     return out
 
 
-def test_route_body_is_the_builders_object_byte_for_byte(repo: Path) -> None:
+def test_route_body_is_the_builders_object_byte_for_byte(repo: Path, capsys) -> None:
     r = client().get("/api/grind-status", params={"until": "M1"})
     assert r.status_code == 200
     report = build_report(repo, "M1", None, NOW)
     assert r.content == json.dumps(report, ensure_ascii=False, separators=(",", ":")).encode()
     assert report["generated_at"] == NOW.isoformat()
+    argv = ["--status", "--json", "--until", "M1", "--repo-root", str(repo)]
+    assert gs.run_session(parse_grind_session_args(argv)) == 0
+    assert json.loads(capsys.readouterr().out)["groups"] == report["groups"]
+    card, = report["groups"]
+    assert card["member_digests"] == {"M1.3": card["request_digest"]}
+    assert card["argv"][-2:] == ["--expect", card["request_digest"]]
+    assert report["active"][0]["can_approve_over_block"] is False
 
 
 def test_no_parameters_is_the_milestone_session_parent(repo: Path) -> None:

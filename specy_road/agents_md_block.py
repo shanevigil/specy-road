@@ -91,7 +91,7 @@ AGENTS_FILES = (AGENTS_MD, RULES_MD, TEAM_MD)
 MINIMAL = "minimal"
 _MINIMAL_LINE = (
     "Written by specy-road {v} (minimum {v}); `specy-road upgrade` rewrites only this section. "
-    "**Read `.specyrd/AGENTS.md` before any roadmap, registry or git work:** "
+    "**Read `.specyrd/AGENTS.md` before responding to a person or doing roadmap, registry or git work:** "
     "it holds specy-road's rules. "
     "Then read `.specyrd/AGENTS.team.md` and `.specyrd/AGENTS.local.md` when present; "
     "they add to the rules, never relax them."
@@ -544,7 +544,7 @@ def print_injected_context(project_root: Path) -> None:
             print(f"context: {harness} reads {'; '.join(f.describe() for f in meter[harness])} — "
                   f"no documented limit; {_totals(meter[harness])} per session")
         if harness == "Cursor" and (nested := cursor_nested_agents(root, top)):
-            print("context: note — Cursor also applies "
+            print("context: note — Grok Build also applies "
                   f"{'; '.join(f.describe() for f in _measured(nested, top))} "
                   "when the agent edits a file below it; not counted per session")
     _print_machine_local(root, top)

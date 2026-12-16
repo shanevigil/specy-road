@@ -16,16 +16,19 @@ import pytest
 import yaml
 
 from tests.support.review import NODE, commit_file, make_review_repo, review_text, git
-from tests.support.extracted.review_policy_pin import SUBJECT
+from tests.support.extracted.review_policy_pin import SUBJECT, fixture_digest, historical_block_approval
 
 from specy_road.bundled_scripts import decisions_cli, mark_implementation_reviewed, review_cli
+from specy_road.bundled_scripts.grind_session_args import parse_grind_session_args
+from specy_road.orchestration.grind.grind_session import run_session
 from specy_road.orchestration.guard.orchestration_role_env import ROLE_ENV
 from specy_road.review_files import reviews_dir
 from specy_road.review_gate import evaluate_gate
 from specy_road.review_override import block_item, shortfall_text
+from specy_road import cli
 from specy_road.review_policy_pin import pinned_message
 from tests.support.same.head_efa27b25c0a5 import head as head_fn
-from tests.support.extracted.review_override import ROSTER, STRONG
+from tests.support.extracted.review_override import ROSTER, STRONG, rebind
 
 LEDGER = Path("roadmap") / "decisions.yaml"
 SHEET = NODE["planning_dir"]
@@ -71,8 +74,18 @@ def _ready(repo: Path) -> None:
 
 
 def _decide(repo: Path, *extra: str, quote: str | None = "approved", decision: str = "approve") -> int:
+    import contextlib
+    import io
+
+    expect = ()
+    if quote is not None:
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            _cli(review_cli, "review", "status", "M1.1", "--decision", decision, "--json",
+                 "--repo-root", str(repo))
+        groups = json.loads(output.getvalue())["groups"]
+        expect = ("--expect", groups[0]["request_digest"] if groups else "0" * 64)
     return _cli(review_cli, "review", "operator-decision", "M1.1", "--decision", decision, "--session", "chat-7",
-                *(("--quote", quote) if quote is not None else ()), *extra, "--repo-root", str(repo))
+                *(("--quote", quote) if quote is not None else ()), *expect, *extra, "--repo-root", str(repo))
 
 
 def _status(repo: Path, capsys) -> tuple[int, dict, str]:
@@ -86,7 +99,7 @@ def _status(repo: Path, capsys) -> tuple[int, dict, str]:
 
 
 def _ledger(repo: Path) -> list[dict]:
-    return yaml.safe_load((repo / LEDGER).read_text())["entries"]
+    return yaml.safe_load(git(repo, "show", f"dev:{LEDGER}"))["entries"]
 
 
 def _blockers(repo: Path) -> list[str]:
@@ -100,19 +113,23 @@ def _on_dev(repo: Path, rel: str, text: str) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(("policy", "block", "role"), [
-    ("{reviewers_required: 1}", True, None),            # block: a counted correctness block, role unset
-    ("{reviewers_required: 2}", False, "coordinator"),  # shortfall: none approved
+@pytest.mark.parametrize(("policy", "block", "role", "disposition"), [
+    ("{reviewers_required: 1}", True, None, "approve"),            # block: a counted correctness block, role unset
+    ("{reviewers_required: 1}", True, None, "accept-with-limits"),
+    ("{reviewers_required: 2}", False, "coordinator", "approve"),  # shortfall: none approved
 ])
 def test_the_operator_form_records_the_decision_and_the_gate_honours_it(tmp_path: Path, capsys, monkeypatch,
-                                                                        policy: str, block: bool, role) -> None:
-    repo = make_review_repo(tmp_path, orchestration=ROSTER.replace("{reviewers_required: 1}", policy))
+                                                                        policy: str, block: bool, role, disposition) -> None:
+    rules = ROSTER.replace("{reviewers_required: 1}", policy)
+    scheduled = rules.replace("policy: {", "policy: {max_workers: 4, ").replace(
+        "id: sonnet,", "id: sonnet, available: false,")
+    repo = make_review_repo(tmp_path, orchestration=scheduled)
     if block:
         _block(repo)
     if role:
         monkeypatch.setenv(ROLE_ENV, role)
     head = head_fn(repo)
-    assert _decide(repo, quote="accept as-is") == 0
+    assert _decide(repo, quote="accept as-is", decision=disposition) == 0
     (entry,) = _ledger(repo)
     assert (entry["kind"], entry["status"], entry["node"], entry["decided_by"]) == (
         "decision", "closed", "M1.1", "operator")
@@ -120,12 +137,77 @@ def test_the_operator_form_records_the_decision_and_the_gate_honours_it(tmp_path
     for part in (f"for commit {head},", "T <t@e.com>", '"accept as-is"', shortfall_text(need, 0)):
         assert part in entry["answer"]
     assert (block_item("opus", head, {"correctness": ["A1 regressed"]}) in entry["answer"]) is block
-    assert "chat-7" not in (repo / LEDGER).read_text()
-    marker = yaml.safe_load((reviews_dir(repo, "M1.1") / f"OPERATOR-{head}.yaml").read_text())
-    assert (marker["decision"], marker["session"], marker["commit"]) == (entry["id"], "chat-7", head)
+    assert entry["approval"]["effect"]["disposition"] == disposition
+    assert entry["approval"]["locator"] == "chat-7"
+    assert entry["approval"]["effect"]["candidate"] == head
+    assert not list(reviews_dir(repo, "M1.1").glob("OPERATOR-*.yaml"))
     code, st, text = _status(repo, capsys)
     assert (code, st["state"]) == (0, "approved")
-    assert f"0/{need} approvals" in st["policy"] and text.count(f"accepted by operator decision {entry['id']}") >= 2
+    (receipt,) = st["operator_decisions"]
+    assert receipt["publication"] == git(repo, "rev-parse", "dev")
+    assert receipt["offer"]["effect"] == entry["approval"]["effect"]
+    assert f"0/{need} reviews" in st["policy"] and text.count(f"accepted by operator decision {entry['id']}") >= 2
+    assert run_session(parse_grind_session_args(["--status", "--until", "M1.1", "--repo-root", str(repo)])) == 0
+    assert "review gate met" in capsys.readouterr().out
+
+    # Historical writers hashed all committed fields, including this pause and capacity.
+    if disposition == "accept-with-limits":
+        observed = git(repo, "rev-parse", "dev^")
+        entry["approval"] = historical_block_approval(head, observed, fixture_digest(scheduled))
+        _on_dev(repo, LEDGER, yaml.safe_dump({"version": 1, "entries": [entry]}))
+        published = git(repo, "rev-parse", "dev")
+    else:
+        published = receipt["publication"]
+        assert receipt["offer"]["material"]["policy_digest"] == fixture_digest(rules)
+        _on_dev(repo, "roadmap/orchestration.yaml", scheduled.replace("max_workers: 4", "max_workers: 6"))
+        tip = git(repo, "rev-parse", "dev")
+        assert _cli(review_cli, "review", "operator-decision", "M1.1", "--decision", disposition,
+                    "--expect", receipt["request_digest"], "--quote", "accept as-is", "--session", "chat-7",
+                    "--repo-root", str(repo)) == 0
+        assert git(repo, "rev-parse", "dev") == tip and _ledger(repo) == [entry]
+    _on_dev(repo, "roadmap/orchestration.yaml", rules.replace("policy: {", "policy: {max_workers: 6, "))
+    clone = tmp_path / "reader"
+    git(repo, "clone", "-q", "-b", "dev", str(repo), str(clone))
+    git(clone, "remote", "set-head", "origin", "dev")
+    if block:
+        shutil.copytree(reviews_dir(repo, "M1.1"), reviews_dir(clone, "M1.1"), dirs_exist_ok=True)
+    capsys.readouterr()
+    _cli(review_cli, "review", "status", "M1.1", "--json", "--repo-root", str(clone))
+    carried, = json.loads(capsys.readouterr().out)["nodes"][0]["operator_decisions"]
+    assert (carried["id"], carried["publication"], carried["effect"]) == (
+        entry["id"], published, entry["approval"]["effect"])
+    _on_dev(repo, "roadmap/orchestration.yaml", rules.replace("policy: {", "policy: {max_fix_rounds: 3, "))
+    assert not _status(repo, capsys)[1]["operator_decisions"]
+
+
+def test_publication_reports_the_receipt_even_when_an_earlier_question_quotes_its_digest(
+        tmp_path: Path, capsys) -> None:
+    repo = make_review_repo(tmp_path, orchestration=ROSTER)
+    _block(repo)
+    assert _decide(repo) == 0
+    (entry,) = _ledger(repo)
+    git(repo, "checkout", "-qb", "publication-history", "dev^")
+    question = {k: v for k, v in entry.items() if k not in
+                ("approval", "answer", "closed", "channel", "decided_by")}
+    question.update(id="Dother", status="open", summary=entry["approval"]["item_digest"])
+    doc = {"version": 1, "entries": [question]}
+    commit_file(repo, LEDGER.as_posix(), yaml.safe_dump(doc), "publish unrelated question")
+    doc["entries"].append(entry)
+    published = commit_file(repo, LEDGER.as_posix(), yaml.safe_dump(doc), "publish the receipt")
+    doc["entries"][0]["summary"] = "clarified question"
+    commit_file(repo, LEDGER.as_posix(), yaml.safe_dump(doc), "edit unrelated question")
+    git(repo, "branch", "-f", "dev", "HEAD")
+    git(repo, "checkout", "-q", "feature/rm-thing")
+    (receipt,) = _status(repo, capsys)[1]["operator_decisions"]
+    assert receipt["publication"] == published
+
+    from specy_road.orchestration.records.decisions import decision_publication_commit
+
+    git(repo, "checkout", "-q", "publication-history")
+    (repo / "project").mkdir()
+    git(repo, "mv", "roadmap", "schemas", "project/")
+    moved = commit_file(repo, ".specyrd/manifest.json", '{"project_root":"project"}', "relocate project")
+    assert decision_publication_commit(repo / "project", moved, entry) == published
 
 
 @pytest.mark.slow
@@ -134,7 +216,7 @@ def test_the_decision_holds_across_bookkeeping_only(tmp_path: Path, capsys, path
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
     _block(repo)
     assert _decide(repo) == 0
-    commit_file(repo, SHEET, PLAIN, "sheet only")   # bookkeeping: the decision still holds
+    commit_file(repo, SHEET, (repo / SHEET).read_text().replace("Do the thing.", "Clarified."), "sheet only")   # bookkeeping: the decision still holds
     assert _status(repo, capsys)[1]["state"] == "approved"
     commit_file(repo, path, (repo / path).read_text() + "# more\n" if (repo / path).exists() else "b = 1\n", "code")
     assert _status(repo, capsys)[1]["state"] != "approved"
@@ -142,11 +224,20 @@ def test_the_decision_holds_across_bookkeeping_only(tmp_path: Path, capsys, path
     assert _blockers(repo) == ["opus"]
 
 
+def test_tier_change_revokes_operator_decision(tmp_path: Path, capsys) -> None:
+    repo = make_review_repo(tmp_path, orchestration=ROSTER)
+    assert _decide(repo) == 0
+    assert _status(repo, capsys)[1]["state"] == "approved"
+    commit_file(repo, SHEET, PLAIN, "assign a tier")
+    assert _status(repo, capsys)[1]["state"] != "approved"
+
+
 @pytest.mark.slow
 def test_a_later_block_still_counts_until_a_new_decision_names_it(tmp_path: Path, capsys) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
     _block(repo)
-    assert _decide(repo) == 0
+    quoted = block_item("sonnet", head_fn(repo), {"boundary": ["CRLF input still warns"]})
+    assert _decide(repo, quote=f"accept opus only, even if a later review says {quoted}") == 0
     _block(repo, "sonnet", {"boundary": ["CRLF input still warns"]})
     assert _blockers(repo) == ["sonnet"]
     assert _decide(repo, quote="both are fine") == 0   # replaces the marker, so it names opus's block again
@@ -154,29 +245,40 @@ def test_a_later_block_still_counts_until_a_new_decision_names_it(tmp_path: Path
     assert (code, st["state"]) == (0, "approved") and _blockers(repo) == []
 
 
-def _drop_decided_by(repo: Path) -> None:
-    doc = yaml.safe_load((repo / LEDGER).read_text())
-    del doc["entries"][0]["decided_by"]
-    (repo / LEDGER).write_text(yaml.safe_dump(doc))
-
-
-def _marker_text(repo: Path, text: str) -> None:
-    next(reviews_dir(repo, "M1.1").glob("OPERATOR-*.yaml")).write_text(text)
-
-
-@pytest.mark.parametrize("undo", [
-    lambda repo: (repo / LEDGER).unlink(),              # marker only: the entry is gone
-    lambda repo: (repo / LEDGER).write_text("{"),        # the ledger cannot be read
-    _drop_decided_by,                                    # another closed decision of the node, no decided_by
-    lambda repo: _marker_text(repo, "{"),               # an unreadable marker
-    lambda repo: _marker_text(repo, "- not a mapping\n"),
-], ids=["marker_only", "unreadable_ledger", "no_decided_by", "unreadable_marker", "marker_not_a_mapping"])
-def test_a_decision_settles_nothing_without_its_entry_and_marker(tmp_path: Path, undo: Callable) -> None:
+@pytest.mark.parametrize("change", ["missing", "invalid", "unattributed", "private", "feature-only", "uncommitted",
+                                    "other-project", "other-source", "missing-observation", "unrelated-observation", "later-merge", "wrong-policy"])
+def test_only_an_attributed_integration_entry_settles_a_block(tmp_path: Path, change: str) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
     _block(repo)
     assert _decide(repo) == 0
-    undo(repo)
-    assert _blockers(repo) == ["opus"]
+    candidate = head_fn(repo)
+    doc = {"version": 1, "entries": _ledger(repo)}
+    if change == "unattributed":
+        del doc["entries"][0]["decided_by"]
+    elif change in ("private", "feature-only"):
+        path = "roadmap/decisions.local.yaml" if change == "private" else LEDGER
+        commit_file(repo, path, yaml.safe_dump(doc), "copy decision")
+        doc["entries"] = []
+    elif change == "uncommitted":
+        (repo / LEDGER).write_text(yaml.safe_dump(doc))
+        git(repo, "update-ref", "refs/heads/dev", git(repo, "rev-parse", "dev^"))
+        assert [b.model for b in evaluate_gate(repo, NODE, candidate).blocks] == ["opus"]
+        return
+    elif change == "missing":
+        doc["entries"] = []
+    elif change in ("missing-observation", "unrelated-observation", "later-merge"):
+        observations = {"missing-observation": "f" * 40, "unrelated-observation": candidate, "later-merge": candidate}
+        doc["entries"][0]["approval"]["observed_oid"] = observations[change]
+    elif change in ("other-source", "wrong-policy", "other-project"):
+        replacements = {"other-project": {"project": "f" * 40}, "wrong-policy": {"policy_digest": "0" * 64},
+                        "other-source": {"source_ref": "refs/heads/other-branch"}}
+        doc["entries"][0] = rebind(doc["entries"][0], **replacements[change])
+    _on_dev(repo, LEDGER, "{" if change == "invalid" else yaml.safe_dump(doc))
+    if change == "later-merge":
+        git(repo, "checkout", "-q", "dev")
+        git(repo, "merge", "-q", "--no-ff", "-s", "ours", candidate, "-m", "merge candidate after publication")
+        git(repo, "checkout", "-q", "feature/rm-thing")
+    assert [b.model for b in evaluate_gate(repo, NODE, candidate).blocks] == ["opus"]
 
 
 def _git_identity_unset(key: str) -> Callable:
@@ -201,9 +303,14 @@ def _branch_gone(repo: Path, _mp) -> None:
     reg.write_text(reg.read_text().replace("feature/rm-thing", "feature/rm-gone"))
 
 
+def _changed_contract(repo: Path, _mp) -> None:
+    node = {**NODE, "acceptance": list(reversed(NODE["acceptance"]))}
+    _on_dev(repo, "roadmap/phases/M1.json", json.dumps({"nodes": [node]}))
+
+
 def _old_schema(repo: Path, _mp) -> None:
-    shutil.copy(REPO / "tests" / "parity" / "fixtures" / "rc3_consumer" / "schemas" / "decisions.schema.json",
-                repo / "schemas" / "decisions.schema.json")
+    schema = REPO / "tests/parity/fixtures/rc3_consumer/schemas/decisions.schema.json"
+    _on_dev(repo, "schemas/decisions.schema.json", schema.read_text())
 
 
 def _role(value: str) -> Callable:
@@ -212,6 +319,7 @@ def _role(value: str) -> Callable:
 
 NONE = lambda _repo, _mp: None  # noqa: E731
 REFUSED = {   # setup, operator-decision arguments
+    "worker": (lambda _repo, mp: mp.setenv("SPECY_ROAD_WORKER_ID", "w-01"), {}),
     "role_executor": (_role("executor"), {}),
     "role_reviewer": (_role("reviewer"), {}),
     "role_rca": (_role("rca"), {}),
@@ -229,6 +337,7 @@ REFUSED = {   # setup, operator-decision arguments
     "rule_and_quote": (NONE, {"extra": ("--rule", "R1")}),
     "rule_with_approve": (NONE, {"quote": None, "extra": ("--rule", "R1")}),
     "node_with_children": (_with_child, {}),
+    "contract_problem": (_changed_contract, {}),
     "commit_does_not_resolve": (_branch_gone, {}),
     "schema_copied_before_decided_by": (_old_schema, {}),
 }
@@ -236,13 +345,16 @@ REFUSED = {   # setup, operator-decision arguments
 
 @pytest.mark.slow
 @pytest.mark.parametrize("case", sorted(REFUSED))
-def test_refusals_write_nothing(tmp_path: Path, monkeypatch, case: str) -> None:
+def test_refusals_write_nothing(tmp_path: Path, monkeypatch, capsys, case: str) -> None:
     repo = make_review_repo(tmp_path, orchestration=ROSTER)
     _block(repo)
     setup, kw = REFUSED[case]
     setup(repo, monkeypatch)
     before = sorted(p.name for p in reviews_dir(repo, "M1.1").iterdir())
     assert _decide(repo, *kw.get("extra", ()), quote=kw.get("quote", "approved")) == 1
+    if case == "contract_problem":
+        assert case in capsys.readouterr().err
+        assert not git(repo, "ls-tree", "dev", "--", str(LEDGER))
     assert not (repo / LEDGER).exists()
     assert sorted(p.name for p in reviews_dir(repo, "M1.1").iterdir()) == before
 
@@ -274,19 +386,22 @@ def _coordinator_repo(tmp_path: Path) -> Path:
 
 
 def _coordinate(repo: Path, rule: str = "R1", rcas=("sol", "gem"), aligns=("sonnet", "grok"),
-                limits=tuple(LIMITS)) -> int:
+                limits=tuple(LIMITS), canonical=False) -> int:
     args = ["--rule", rule]
     args += [x for m in rcas for x in ("--rca", _evidence(repo, "rca", m))]
     args += [x for m in aligns for x in ("--alignment", _evidence(repo, "alignment", m))]
     args += [x for lim in limits for x in ("--limit", lim)]
+    if canonical:
+        return cli.run(["decisions", "apply-rule", "M1.1", *args, "--session", "chat-7", "--repo-root", str(repo)])
     return _decide(repo, *args, quote=None, decision="accept-with-limits")
 
 
 @pytest.mark.slow
-def test_the_coordinator_form_accepts_with_limits_under_a_standing_rule(tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize("canonical", [False, True])
+def test_the_coordinator_form_accepts_with_limits_under_a_standing_rule(tmp_path: Path, capsys, canonical) -> None:
     repo = _coordinator_repo(tmp_path)
     head = head_fn(repo)
-    assert _coordinate(repo) == 0
+    assert _coordinate(repo, canonical=canonical) == 0
     entry = next(e for e in _ledger(repo) if e["kind"] == "decision")
     assert entry["decided_by"] == "coordinator"
     for part in ("under rule R1 by coordinator", f"for commit {head},", block_item("opus", head, FINDINGS),
@@ -295,6 +410,27 @@ def test_the_coordinator_form_accepts_with_limits_under_a_standing_rule(tmp_path
     code, st, text = _status(repo, capsys)
     assert (code, st["state"]) == (0, "approved")
     assert f"accepted with limits under rule R1 by coordinator, decision {entry['id']}" in text
+    assert _blockers(repo) == []
+    # A rule settlement bound to a trust-boundary sheet settles nothing, even with matching digests.
+    plain_ledger = yaml.safe_dump({"version": 1, "entries": _ledger(repo)})
+    trust = PLAIN.replace("plain: a small change.", "trust boundary: the gate.")
+    ledger = [rebind(e, tier="trust boundary") if e["kind"] == "decision" else e for e in _ledger(repo)]
+    _on_dev(repo, SHEET, trust)
+    _on_dev(repo, str(LEDGER), yaml.safe_dump({"version": 1, "entries": ledger}))
+    assert _blockers(repo) == ["opus"]
+    # Historical standing-rule evidence attributed to the operator contributes no agent family.
+    _on_dev(repo, SHEET, PLAIN)
+    evidence = entry["approval"]["request"]["items"][0]["material"]["evidence"]
+    historical = rebind(entry, evidence=[{**evidence[0], "model": "human"}, *evidence[1:]])
+    _on_dev(repo, str(LEDGER), yaml.safe_dump({"version": 1, "entries": [
+        historical if e["kind"] == "decision" else e for e in _ledger(repo)]}))
+    assert _blockers(repo) == ["opus"]
+    # With valid agent evidence restored, withdrawing R1 reinstates the block.
+    _on_dev(repo, str(LEDGER), plain_ledger)
+    assert _blockers(repo) == []
+    assert _cli(decisions_cli, "decisions", "close", "R1", "--answer", "withdrawn", "--repo-root", str(repo)) == 0
+    assert _blockers(repo) == ["opus"]
+
 
 
 def test_a_standing_rule_is_no_question_nor_preference_and_closes_with_an_answer(tmp_path: Path, capsys) -> None:
@@ -318,11 +454,15 @@ def _tier_on_dev(text: str) -> Callable:
 
 COORDINATOR_REFUSED = {   # setup, _coordinate keyword arguments
     "tier_trust_boundary": (_tier_on_dev(PLAIN.replace("plain: a small change.", "trust boundary: the gate.")), {}),
+    "tier_trust_short": (_tier_on_dev(PLAIN.replace("plain:", "trust.")), {}),
+    "tier_unclosed_emphasis": (_tier_on_dev(PLAIN.replace("plain:", "**plain:")), {}),
+    "tier_unknown": (_tier_on_dev(PLAIN.replace("plain:", "plain-ish:")), {}),
     "no_tier_value": (_tier_on_dev(PLAIN.split("## Tier")[0]), {}),
     "rule_missing": (None, {"rule": "R9"}),
     "rule_expired": (lambda repo: _add_rule(repo, "--expires", "2020-01-01"), {"rule": "R2"}),
     "rule_is_a_preference": (lambda repo: _cli(decisions_cli, "decisions", "add", "--kind", "preference",
                                                "--summary", "use sol", "--repo-root", str(repo)), {"rule": "P1"}),
+    "alignment_by_operator": (None, {"aligns": ("human", "grok")}),
     "one_rca": (None, {"rcas": ("sol",)}),
     "two_rcas_of_one_family": (None, {"rcas": ("sol", "astra")}),
     "rca_by_a_party": (None, {"rcas": ("composer", "gem")}),
@@ -344,9 +484,9 @@ def test_the_coordinator_form_refuses(tmp_path: Path, case: str) -> None:
     setup, kw = COORDINATOR_REFUSED[case]
     if setup:
         setup(repo)
-    ledger, before = (repo / LEDGER).read_bytes(), sorted(p.name for p in reviews_dir(repo, "M1.1").iterdir())
+    ledger, before = _ledger(repo), sorted(p.name for p in reviews_dir(repo, "M1.1").iterdir())
     assert _coordinate(repo, **kw) == 1
-    assert (repo / LEDGER).read_bytes() == ledger
+    assert _ledger(repo) == ledger
     assert sorted(p.name for p in reviews_dir(repo, "M1.1").iterdir()) == before
 
 
@@ -382,25 +522,47 @@ OTHER_FAILURES = {   # roster, before the block, after the decision, the problem
                       None, None, "strong_review[0]", True),
     "signed_reviews_shortfall": (ROSTER.replace("{reviewers_required: 1}",
                                                 "{reviewers_required: 1, signed_reviews: true}"),
-                                 None, None, "need 1 approvals at this commit, have 0", False),
+                                 None, None, "need 1 reviews at this commit, have 0", False),
 }
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("case", sorted(OTHER_FAILURES))
-def test_other_gate_failures_still_fail(tmp_path: Path, capsys, case: str) -> None:
+def test_other_gate_failures_still_fail(tmp_path: Path, monkeypatch, capsys, case: str) -> None:
     roster, before, after, named, block = OTHER_FAILURES[case]
     repo = make_review_repo(tmp_path, orchestration=roster)
     if before:
         before(repo)
     if block:
         _block(repo)
-    assert _decide(repo) == 0
+    if case == "policy_pin":
+        assert _decide(repo) == 0
+    else:
+        # Recover an older client's request digest even though current status excludes this offer.
+        from specy_road.review_override import leaf_member, outcome_group
+
+        capsys.readouterr()
+        _cli(review_cli, "review", "status", "M1.1", "--json", "--repo-root", str(repo))
+        assert not json.loads(capsys.readouterr().out)["groups"]
+        member = leaf_member(repo, "M1.1", "refs/heads/dev", git(repo, "rev-parse", "dev"), "approve")
+        digest = outcome_group(repo, [member], "approve")["request_digest"]
+        assert _cli(review_cli, "review", "operator-decision", "M1.1", "--decision", "approve",
+                    "--expect", digest, "--quote", "approved", "--session", "chat-7", "--repo-root", str(repo)) == 0
     if after:
         after(repo)
     code, st, _text = _status(repo, capsys)
-    assert code == 1 and st["state"] != "approved" and _blockers(repo) == []   # the named block is settled
+    assert code == 1 and st["state"] != "approved"
+    assert _blockers(repo) == (["opus"] if case == "policy_pin" else [])
     assert any(named in p for p in st["problems"]), st["problems"]
+    if case == "policy_pin":
+        monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+        monkeypatch.setattr("builtins.input", lambda prompt: "accept")
+        assert _cli(review_cli, "review", "accept-policy", "M1.1", "--repo-root", str(repo)) == 0
+        capsys.readouterr()
+        _cli(review_cli, "review", "status", "M1.1", "--json", "--repo-root", str(repo))
+        status = json.loads(capsys.readouterr().out)["nodes"][0]
+        assert not status["operator_decisions"] and _blockers(repo) == ["opus"]
+        assert not any(named in problem for problem in status["problems"])
 
 
 @pytest.mark.slow
@@ -410,8 +572,6 @@ def test_mark_implementation_reviewed_stamps_the_registry(tmp_path: Path) -> Non
     _block(repo)
     git(repo, "checkout", "-q", "dev")
     assert _decide(repo) == 0
-    git(repo, "add", str(LEDGER))
-    git(repo, "commit", "-qm", "roadmap: operator decision")
     git(repo, "checkout", "-q", "feature/rm-thing")
     assert not (repo / LEDGER).exists()
     mark_implementation_reviewed.main(["--yes", "--allow-missing-summary", "--repo-root", str(repo)])
@@ -510,8 +670,8 @@ def _assert_decision_landed(lay: Layout, before: str, out: str) -> dict:
                  '"false alarm, ship it"', "T <t@e.com>"):
         assert part in entry["answer"]
     assert (entry["status"], entry["decided_by"]) == ("closed", "operator")
-    marker = yaml.safe_load((reviews_dir(lay.run, "M1.1") / f"OPERATOR-{head}.yaml").read_text())
-    assert marker["decision"] == entry["id"]
+    assert entry["approval"]["effect"]["candidate"] == head
+    assert not list(reviews_dir(lay.run, "M1.1").glob("OPERATOR-*.yaml"))
     reg = yaml.safe_load((lay.run / "roadmap" / "registry.yaml").read_text())["entries"][0]
     assert reg["implementation_review"] == "approved"
     assert git(lay.run, "log", "--format=%H", f"{before}..feature/rm-thing", "--",
@@ -520,21 +680,38 @@ def _assert_decision_landed(lay: Layout, before: str, out: str) -> dict:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("role", [None, "coordinator"])
 @pytest.mark.parametrize("shape", ["root", "sr"])
-def test_a_person_approves_over_the_block_with_no_remote(tmp_path: Path, monkeypatch, capsys, shape, role) -> None:
+def test_a_person_approves_over_the_block_with_no_remote(tmp_path: Path, monkeypatch, capsys, shape) -> None:
     lay = _layout(tmp_path, monkeypatch, shape, remote=False)
-    if role:
-        monkeypatch.setenv(ROLE_ENV, role)
     _blocked(lay)
     before = lay.tip()
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 0
-    assert "A1 regressed" in seen[0] and "[a] Approve over the block" in seen[0]
+    assert "A1 regressed" in seen[0] and "--expect" in seen[0]
     entry = _assert_decision_landed(lay, before, "".join(seen) + capsys.readouterr().out)
     assert not (lay.top / LEDGER).exists() or not lay.prefix   # no stray ledger at the git root of an sr/ project
     code, st, text = _status(lay.run, capsys)
     assert (code, st["state"]) == (0, "approved") and f"accepted by operator decision {entry['id']}" in text
+
+
+@pytest.mark.parametrize("agent", [
+    {ROLE_ENV: "coordinator"}, {ROLE_ENV: "reviewer"}, {"SPECY_ROAD_WORKER_ID": "w-9999"},
+    {"CLAUDECODE": "1"}, {"CLAUDECODE": "1", "CURSOR_AGENT": "1"},
+], ids=["coordinator", "reviewer", "unreadable_worker", "one_marker", "two_markers"])
+def test_an_agent_at_a_terminal_is_offered_no_approval_over_the_block(tmp_path: Path, monkeypatch, capsys,
+                                                                       agent) -> None:
+    """A3: a terminal is not a person's when a role, a worker id or any harness marker is set."""
+    lay = _layout(tmp_path, monkeypatch, "root", remote=False)
+    _blocked(lay)
+    before = lay.tip()
+    for var, value in agent.items():
+        monkeypatch.setenv(var, value)
+    seen = _terminal(monkeypatch, capsys)   # no answers: nothing may be asked
+    assert _mark(lay.run) == 1
+    assert seen == [] and "is a person's own" in capsys.readouterr().err
+    assert lay.tip() == before and not list(reviews_dir(lay.run, "M1.1").glob("OPERATOR-*.yaml"))
+    reg = yaml.safe_load((lay.run / "roadmap" / "registry.yaml").read_text())["entries"][0]
+    assert reg.get("implementation_review") != "approved"
 
 
 @pytest.mark.slow
@@ -546,7 +723,7 @@ def test_a_person_approves_over_the_block_and_the_decision_is_pushed(tmp_path: P
     lay = _layout(tmp_path, monkeypatch, shape, remote=True)
     _blocked(lay)
     before, coordinator = lay.tip(), (git(lay.top, "rev-parse", "HEAD"), git(lay.top, "status", "--porcelain"))
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 0
     out = "".join(seen) + capsys.readouterr().out
     pushed = git(lay.bare, "rev-parse", "dev")
@@ -574,7 +751,7 @@ def test_a_clean_holder_of_the_integration_branch_follows_the_decision(tmp_path:
     git(lay.top, "worktree", "add", "-q", str(holder), "dev")
     _blocked(lay)
     before = lay.tip()
-    _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 0
     assert git(lay.top, "rev-list", "--count", f"{before}..dev") == "1"
     assert "decided_by: operator" in (holder / LEDGER).read_text()
@@ -623,10 +800,10 @@ def test_the_approval_over_the_block_is_withheld_and_nothing_recorded(tmp_path: 
     _blocked(lay)
     named = setup(lay, tmp_path, monkeypatch)
     before = lay.snapshot()
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
     captured = capsys.readouterr()
-    assert seen == [] and "[a] Approve over the block" not in captured.out
+    assert seen == [] and "--expect" not in captured.out
     assert named in captured.err and lay.snapshot() == before
 
 
@@ -644,9 +821,9 @@ def test_a_signed_review_shortfall_withholds_the_approval(tmp_path: Path, monkey
     lay = _layout(tmp_path, monkeypatch, "root", remote=False, roster=roster)
     _blocked(lay, "--sign-key", str(key))
     before = lay.snapshot()
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
-    assert seen == [] and "need 1 approvals at this commit, have 0" in capsys.readouterr().err
+    assert seen == [] and "need 1 reviews at this commit, have 0" in capsys.readouterr().err
     assert lay.snapshot() == before
 
 
@@ -657,13 +834,13 @@ def test_an_agent_role_never_approves_over_the_block(tmp_path: Path, monkeypatch
     _blocked(lay)
     monkeypatch.setenv(ROLE_ENV, value)
     before = lay.snapshot()
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
     assert seen == [] and f"{ROLE_ENV} is {value!r}" in capsys.readouterr().err and lay.snapshot() == before
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("answers", [("a", ""), ("q",)], ids=["empty_reason", "quit"])
+@pytest.mark.parametrize("answers", [("",), ("q",)], ids=["empty_reason", "quit"])
 def test_no_reason_records_nothing(tmp_path: Path, monkeypatch, capsys, answers) -> None:
     lay = _layout(tmp_path, monkeypatch, "root", remote=False)
     _blocked(lay)
@@ -681,8 +858,9 @@ def test_not_interactive_never_approves_over_the_block(tmp_path: Path, monkeypat
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     assert _mark(lay.run, *(["--yes"] if yes else [])) == 1
     err = capsys.readouterr().err
-    assert "the review gate is not met" in err and "run `specy-road mark-implementation-reviewed` on " in err
-    assert "specy-road review operator-decision M1.1 --decision approve --quote" in err
+    assert "the review gate is not met" in err and "approve-implementation in the feature/rm-thing checkout" in err
+    assert "specy-road review status M1.1" in err
+    assert '--expect "$DIGEST" --quote "$QUOTE" --session "$LOCATOR"' in err
     assert lay.snapshot() == before
 
 
@@ -698,10 +876,51 @@ def test_a_policy_change_pushed_meanwhile_withholds_the_approval(tmp_path: Path,
     _blocked(lay)   # the caller has not fetched: its gate still reads the old policy
     before = lay.snapshot()
     pushed = git(lay.bare, "rev-parse", "dev")
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
     assert seen == [] and "strong_review[0]" in capsys.readouterr().err
     assert git(lay.bare, "rev-parse", "dev") == pushed and lay.snapshot()[2:] == before[2:]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("changed", ["candidate", "contract", "new-finding", "pause", "unrelated"])
+def test_terminal_decision_rechecks_the_offer_after_input(tmp_path: Path, monkeypatch, changed) -> None:
+    lay = _layout(tmp_path, monkeypatch, "root", remote=False)
+    _blocked(lay)
+    integration_tree = tmp_path / "integration"
+    git(lay.top, "worktree", "add", "-q", str(integration_tree), "dev")
+
+    def answer(prompt: str) -> str:
+        if changed == "candidate":
+            commit_file(lay.run, "src/b.py", "changed = True\n", "advance the claimed branch")
+        elif changed == "new-finding":
+            from specy_road.review_lock import review_run_lock
+            with review_run_lock(reviews_dir(lay.run, "M1.1")):
+                path = reviews_dir(lay.run, "M1.1") / "REVIEW-opus.md"
+                path.write_text(path.read_text().replace("A1 regressed", "a new finding"))
+        elif changed == "pause":
+            orch = "roadmap/orchestration.yaml"
+            text = (integration_tree / orch).read_text().replace("id: sonnet,", "id: sonnet, available: false,")
+            commit_file(integration_tree, orch, text, "pause a prospective reviewer")
+        elif changed == "contract":
+            chunk = "roadmap/phases/M1.json"
+            graph = json.loads((integration_tree / chunk).read_text())
+            graph["nodes"][0]["acceptance"][0] = "A different acceptance criterion"
+            commit_file(integration_tree, chunk, json.dumps(graph), "revise the contract")
+        else:
+            commit_file(integration_tree, "news.txt", "unrelated\n", "advance integration")
+        return "accept the offered change"
+
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", answer)
+    if changed == "unrelated":
+        assert _mark(lay.run) == 0
+        assert yaml.safe_load((integration_tree / LEDGER).read_text())["entries"][0]["approval"]
+    else:
+        assert _mark(lay.run) == 1
+        assert not (integration_tree / LEDGER).exists()
+        reg = yaml.safe_load((lay.run / "roadmap/registry.yaml").read_text())
+        assert reg["entries"][0]["implementation_review"] != "approved"
 
 
 @pytest.mark.slow
@@ -712,32 +931,10 @@ def test_a_refused_push_records_nothing(tmp_path: Path, monkeypatch, capsys) -> 
     hook.chmod(0o755)
     _blocked(lay)
     before = lay.snapshot()
-    _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(lay.run) == 1
     err = capsys.readouterr().err
-    assert "git push origin" in err and "review operator-decision M1.1" in err and lay.snapshot() == before
-
-
-@pytest.mark.slow
-def test_a_refused_registry_commit_keeps_the_decision_and_says_how_to_finish(tmp_path: Path, monkeypatch,
-                                                                            capsys) -> None:
-    lay = _layout(tmp_path, monkeypatch, "root", remote=False)
-    hook = Path(git(lay.top, "rev-parse", "--git-common-dir"))
-    hook = (hook if hook.is_absolute() else lay.top / hook) / "hooks" / "pre-commit"
-    hook.write_text("#!/bin/sh\ngit diff --cached --name-only | grep -q registry.yaml && exit 1\nexit 0\n")
-    hook.chmod(0o755)
-    _blocked(lay)
-    before, head = lay.tip(), git(lay.run, "rev-parse", "HEAD")
-    _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
-    assert _mark(lay.run) == 1
-    err = capsys.readouterr().err
-    assert git(lay.top, "rev-list", "--count", f"{before}..dev") == "1"
-    assert list(reviews_dir(lay.run, "M1.1").glob(f"OPERATOR-{head}.yaml"))
-    assert git(lay.run, "rev-parse", "HEAD") == head
-    reg = yaml.safe_load((lay.run / "roadmap" / "registry.yaml").read_text())["entries"][0]
-    assert reg["implementation_review"] == "approved"
-    assert "operator decision is recorded" in err and "registry commit failed" in err
-    assert "restore roadmap/registry.yaml" in err and "mark-implementation-reviewed --yes" in err
+    assert "git push origin" in err and "review status M1.1" in err and lay.snapshot() == before
 
 
 def test_a_milestone_full_review_block_is_unchanged(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -750,8 +947,45 @@ def test_a_milestone_full_review_block_is_unchanged(tmp_path: Path, monkeypatch,
     data.update(node_id="M2", acceptance={}, findings={**data["findings"], "correctness": ["A1 regressed"]})
     body = "---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n# opus notes\n"
     (d / "REVIEW-opus.md").write_text(body)
-    seen = _terminal(monkeypatch, capsys, "a", "false alarm, ship it")
+    seen = _terminal(monkeypatch, capsys, "accept false alarm, ship it")
     assert _mark(root, "M2") == 1
     captured = capsys.readouterr()
     assert seen == [] and "opus blocks this commit" in captured.out
-    assert "review operator-decision" not in captured.err and "[a] Approve over the block" not in captured.out
+    assert "review operator-decision" not in captured.err and "--expect" not in captured.out
+
+
+@pytest.mark.parametrize("ids", [("M1.1",), ("M1.1", "M1.2")])
+@pytest.mark.parametrize("quoted", [False, True])
+def test_personal_limits_preserve_the_displayed_selection(tmp_path, capsys, monkeypatch, ids, quoted):
+    from tests.support.extracted.grind_status import branch_with, claim, commit, make_repo, node
+
+    repo = make_repo(tmp_path, [node(i, status="In Progress") for i in ids], entries=tuple(map(claim, ids)))
+    git(repo, "config", "user.name", "Test")
+    git(repo, "config", "user.email", "test@example.com")
+    shutil.copytree(REPO / "specy_road/templates/project/schemas", repo / "schemas")
+    workflow = repo / "roadmap/git-workflow.yaml"
+    commit_file(repo, str(workflow.relative_to(repo)), workflow.read_text() + "\nrequire_implementation_review_before_finish: true\n", "enable the review gate")
+    commit_file(repo, "roadmap/orchestration.yaml", ROSTER, "policy")
+    commit(repo, "schemas")
+    for leaf in ids:
+        branch_with(repo, claim(leaf)["codename"], path=f"src/{leaf}.py")
+    root = ["--repo-root", str(repo)]
+    before = head_fn(repo)
+    cli.run(["review", "status", *ids, "--decision", "accept-with-limits", "--json", *root])
+    card, = json.loads(capsys.readouterr().out)["groups"]
+    assert not card.get("argv") and card["request_digest"] in " ".join(card["lines"])
+    binding = ["--expect", card["request_digest"], *root]
+    words = "Accept this limit"
+    quote = ["--quote", words, "--session", "turn 7"] if quoted else []
+    monkeypatch.setattr("sys.stdin.isatty", lambda: not quoted)
+    monkeypatch.setattr("builtins.input", lambda _: "accept " + words)
+    legacy = ["review", "operator-decision", *ids, "--decision", "accept-with-limits", *binding, *quote]
+    result = cli.run(["approve-implementation", *ids, "--with-limits", *binding, *quote])
+    if not quoted or len(ids) > 1:
+        assert result == 2 and "review status" in capsys.readouterr().err and head_fn(repo) == before
+    else:
+        assert result == 1 and "M1.1: pending" in capsys.readouterr().out
+    assert cli.run(legacy) == 0 and git(repo, "rev-parse", "dev^") == before
+    assert {entry["node"] for entry in _ledger(repo)} == set(ids)
+    assert all(entry["approval"]["quote"] == words for entry in _ledger(repo))
+    assert cli.run(legacy) == 0 and git(repo, "rev-parse", "dev^") == before

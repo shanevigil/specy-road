@@ -1,12 +1,14 @@
 $ specy-road terminate
 exit: 0
 --- stdout ---
-{"argv": ["delegate", "M1.1", "--model", "opus"], "exit": 0, "out": "w-0001: delegated \u2014 M1.1 on claude-code/opus in <REPO>\nPoll with `specy-road worker sync`.\n", "err": ""}
+{"argv": ["delegate", "M1.1", "--model", "opus"], "exit": 0, "out": "w-0001: delegated \u2014 M1.1 on claude-code/opus in <REPO>\nFirst-turn input: <REPO>/work/.workers/launch-inputs/<HASH>.md (SHA-256 <HASH>)\nPoll with `specy-road worker sync`.\n", "err": ""}
 {"argv": ["terminate", "w-0001"], "exit": 0, "out": "w-0001: terminated\n", "err": ""}
 {"argv": ["message", "w-0001", "--text", "x"], "exit": 1, "out": "", "err": "error: w-0001 is terminated, session <UUID>; delegate again instead\n"}
 === .lock
 <present>
 === FLAG
+<present>
+=== launch-inputs/<HASH>.md
 <present>
 === w-0001.events.jsonl
 {"at": "<MASKED>", "authority": "system", "epoch": 0, "seq": 1, "source": "broker", "summary": "delegated M1.1 to claude-code/opus (attempt 1)", "type": "started", "worker_id": "w-0001"}
@@ -45,6 +47,8 @@ exit: 0
   "node_id": "M1.1",
   "pgid": null,
   "pid": null,
+  "presence_id": "w-0001",
+  "process_scope": "<MASKED>",
   "provider_session_id": "<UUID>",
   "queued_message": null,
   "recoveries": null,

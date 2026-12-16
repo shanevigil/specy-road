@@ -72,16 +72,17 @@ def rolled_up_stale_ancestor_ids(
     return out
 
 
-def _print_hold(repo_root: Path, nodes: list[dict]) -> Callable[[str], str | None]:
+def _print_hold(repo_root: Path, nodes: list[dict], *, open_handoff: bool = True) -> Callable[[str], str | None]:
     """A ``held`` callback that reports each hold once and opens the hand-off directory for it."""
     from specy_road.review_files import reviews_dir
 
     def held(ancestor: str) -> str | None:
         why = milestone_review_hold(repo_root, nodes, ancestor)
         if why:
-            reviews_dir(repo_root, ancestor).mkdir(parents=True, exist_ok=True)   # handoff status lists it
+            if open_handoff:
+                reviews_dir(repo_root, ancestor).mkdir(parents=True, exist_ok=True)   # handoff status lists it
             print(f"[hold] {ancestor} rolled up to Complete but {why}; its status is unchanged.")
-            print(milestone_review_next_steps(ancestor))
+            print(milestone_review_next_steps(ancestor, why, repo_root))
         return why
 
     return held
@@ -148,7 +149,7 @@ def _leaf_annotated(root: Path) -> list[dict]:
     return nodes
 
 
-def complete_rolled_up_ancestors(repo_root: Path, node_id: str) -> list[str]:
+def complete_rolled_up_ancestors(repo_root: Path, node_id: str, *, open_handoff: bool = True) -> list[str]:
     """Set stale rolled-up ancestors of ``node_id`` to Complete.
 
     Returns the repo-relative chunk paths that changed so the caller can fold
@@ -170,14 +171,14 @@ def complete_rolled_up_ancestors(repo_root: Path, node_id: str) -> list[str]:
         return changed
     # One pass is enough: a rollup is computed from leaf descendants only, so
     # closing a milestone never changes the phase above it.
-    for ancestor in rolled_up_stale_ancestor_ids(nodes, node_id, held=_print_hold(root, nodes)):
+    for ancestor in rolled_up_stale_ancestor_ids(nodes, node_id, held=_print_hold(root, nodes, open_handoff=open_handoff)):
         for rel in _set_complete(root, ancestor):
             if rel not in changed:
                 changed.append(rel)
     return changed
 
 
-def complete_reviewed_milestone(repo_root: Path, node_id: str) -> list[str]:
+def complete_reviewed_milestone(repo_root: Path, node_id: str, *, open_handoff: bool = True) -> list[str]:
     """Close a milestone whose full review passed, then the stale ancestors above it.
 
     The caller has checked the gate. Raises ``ValueError`` while a leaf under
@@ -195,7 +196,80 @@ def complete_reviewed_milestone(repo_root: Path, node_id: str) -> list[str]:
         raise ValueError(f"{node_id} still has unfinished leaves ({node.get('rollup_status')}); "
                          "its full review closes it only after the last one lands")
     changed = _set_complete(root, node_id) if node.get("status") != "Complete" else []
-    for rel in complete_rolled_up_ancestors(root, node_id):
+    for rel in complete_rolled_up_ancestors(root, node_id, open_handoff=open_handoff):
         if rel not in changed:
             changed.append(rel)
     return changed
+
+
+def checked_milestone_closure(project: Path, node_id: str) -> tuple[list[str], dict[Path, bytes]]:
+    """Run the ordinary rollup and verify each resulting chunk against its allowed status edits."""
+    from specy_road.roadmap_chunk_utils import find_chunk_path, load_json_chunk, render_json_chunk
+
+    nodes = _leaf_annotated(project)
+    ancestors = rolled_up_stale_ancestor_ids(nodes, node_id,
+                                            held=lambda nid: milestone_review_hold(project, nodes, nid))
+    closures = [node_id, *ancestors]
+    expected = {}
+    for nid in closures:
+        path = find_chunk_path(project, nid)
+        if path is None:
+            raise ValueError(f"{nid}: cannot locate the milestone closure chunk")
+        expected.setdefault(path, load_json_chunk(path))
+    blobs = {}
+    for path, rows in expected.items():
+        for row in rows:
+            if row["id"] in closures:
+                row["status"] = "Complete"
+        blobs[path] = render_json_chunk(rows).encode()
+    changed = complete_reviewed_milestone(project, node_id, open_handoff=False)
+    if set(blobs) != {project / rel for rel in changed}:
+        raise ValueError(f"{node_id}: writer failed to produce the authorized milestone closure paths")
+    if any(path.read_bytes() != blob for path, blob in blobs.items()):
+        raise ValueError(f"{node_id}: milestone writer left a target open or changed an unauthorized node")
+    return closures, blobs
+
+
+def milestone_files(project: Path, items: list[dict]) -> set[Path]:
+    """Materialize and validate the exact authorized closures before the proposal is committed."""
+    from specy_road.cli import run
+    from specy_road.generated_files import GENERATED_COMMITTED, unstageable_generated_files
+    from specy_road.git_subprocess import git_out, git_root
+    from specy_road.orchestration.records.decisions import DECISIONS_REL
+    from specy_road.review_target import full_sha
+    from specy_road.runtime_paths import project_prefix
+
+    tip = full_sha(project, "HEAD")
+    changed = {}
+    closed = set()
+    for item in items:
+        effect, nid = item["effect"], item["material"]["node"]
+        if effect["candidate"] != tip:
+            raise ValueError(f"{nid}: integration advanced from the reviewed milestone parent")
+        remaining = set(effect["closures"]) - closed
+        if not remaining:
+            continue  # An earlier selected milestone already authored this target and its ancestors.
+        closures, blobs = checked_milestone_closure(project, nid)
+        if set(closures) != remaining:
+            raise ValueError(f"{nid}: authorized ancestor closures changed")
+        closed.update(closures)
+        changed.update(blobs)
+    for command in ("validate", "export", "digest"):
+        if status := run([command, "--repo-root", str(project)]):
+            raise ValueError(f"milestone proposal {command} exited {status}")
+    if any(path.read_bytes() != blob for path, blob in changed.items()):
+        raise ValueError("milestone proposal changed an authorized chunk after validation")
+    skip = unstageable_generated_files(project)
+    files = set(changed) | {project / rel for rel in GENERATED_COMMITTED if rel not in skip and (project / rel).is_file()}
+    # Include unstaged, staged and new paths. The publisher checks the actual committed tree after hooks.
+    tree = git_root(project)
+    tracked = git_out(["diff", "--name-only", "-z", "HEAD"], tree)
+    new = git_out(["ls-files", "--others", "--exclude-standard", "-z"], tree)
+    if tracked is None or new is None:
+        raise ValueError("cannot inspect milestone proposal paths")
+    prefix = project_prefix(project)
+    allowed = {prefix + p.relative_to(project).as_posix() for p in files | {project / DECISIONS_REL}}
+    unexpected = {p for p in (tracked + new).split("\0") if p} - allowed
+    if unexpected:
+        raise ValueError(f"milestone proposal changed unexpected paths: {', '.join(sorted(unexpected))}")
+    return files

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -33,6 +34,8 @@ from tests.support.review import (
     git,
 )
 from tests.support.cli import run_main
+from tests.support.extracted.review_signing import roster as signing_roster
+from tests.support.same.key_5acf3bfe8b72 import key as signing_key
 
 from specy_road import review_files as rf
 from specy_road.bundled_scripts import review_cli, role_prompt
@@ -207,7 +210,7 @@ def test_the_output_schema_is_the_record_schema_less_what_specy_road_fills() -> 
     schema = output_schema()
     assert set(schema["properties"]) == set(record["properties"]) - {
         "family", "independence", "notes_sha256", "signature", "launch_mode", "sibling_heads", "harness_model",
-        "model_mismatch", "human_filed"} | {"notes"}
+        "model_mismatch", "human_filed", "filed_by_hand", "sibling_checkout"} | {"notes"}
     assert schema["required"] == [*record["required"], "notes"] and schema["additionalProperties"] is False
 
 
@@ -290,7 +293,7 @@ def test_a_codex_review_delegate_files_the_verdict_from_its_output_file(tmp_path
     out = Path(argv[argv.index("-o") + 1])                                  # a private scratch file, removed after
     assert repo not in out.parents and reviews not in out.parents and not out.exists()
     rec = rf.load_review(rf.review_path(repo, "M1.1", "sol"), ["A1", "A2"])
-    assert rec.ok and rec.data["verdict"] == "approve" and rec.data["launch_mode"] == "full"
+    assert rec.ok and rec.data["verdict"] == "pass" and rec.data["launch_mode"] == "full"
 
 
 def test_prompt_channel_cli_runs_a_cursor_reviewer_read_only_and_files_its_answer(tmp_path: Path, monkeypatch) -> None:
@@ -300,6 +303,11 @@ def test_prompt_channel_cli_runs_a_cursor_reviewer_read_only_and_files_its_answe
     rf.reviews_dir(repo, "M1.1").mkdir(parents=True)
     (rf.reviews_dir(repo, "M1.1") / "PACKET.md").write_text("# Review packet\n")
     answer = review_output(git(repo, "rev-parse", "HEAD"), model="comp")
+    answer["command_evidence"] = [
+        {"kind": "inspection", "description": "Read packet"},
+        {"kind": "attempted", "command": "pytest", "reason": "Shell refused"},
+        {"kind": "executed", "command": "pytest -q", "exit_code": 7},
+    ]
     calls = fake_reviewer_run(monkeypatch, [json.dumps({"type": "result", "subtype": "success",
                                                         "result": json.dumps(answer)})])
     assert run_main(role_prompt, "M1.1", "--model", "comp", "--role", "reviewer", "--channel", "cli", "--run",
@@ -309,7 +317,8 @@ def test_prompt_channel_cli_runs_a_cursor_reviewer_read_only_and_files_its_answe
     prompt = repo / "work" / "prompt-M1.1-reviewer-comp.md"   # M15.9 A1: named on argv, its text in the file
     assert "--force" not in call["cmd"] and call["cmd"][-1] == file_instruction(prompt.resolve())
     assert "**specy-road files your record.**" in prompt.read_text(encoding="utf-8")
-    assert rf.load_review(rf.review_path(repo, "M1.1", "comp"), ["A1", "A2"]).ok
+    record = rf.load_review(rf.review_path(repo, "M1.1", "comp"), ["A1", "A2"])
+    assert record.ok and record.data["command_evidence"] == answer["command_evidence"]
 
 
 # --- custom reviewer commands: captured, write-checked and filed too ------------------------------------------------
@@ -423,6 +432,50 @@ def _submit(repo: Path, model: str, body: str, **extra) -> int:
     path.write_text(front + "---\n" + body, encoding="utf-8")
     return run_review_cli("review", "record", "M1.1", "--model", model, "--verdict", verdict, "--file", str(path),
                           "--repo-root", str(repo))
+
+
+@pytest.mark.parametrize("flag", ["--human-filed", "--filed-by-hand"])
+def test_only_the_filing_option_supplies_the_attestation(tmp_path: Path, flag: str) -> None:
+    repo = make_review_repo(tmp_path, orchestration=_TWO)
+    notes = tmp_path / "agent.md"
+    notes.write_text(review_text(git(repo, "rev-parse", "HEAD"), model="opus",
+                                 sibling_heads={"app": "deadcafe"}, sibling_checkout={"kind": "fake"},
+                                 human_filed=None, filed_by_hand={"unexpected": "type"}))
+    args = ("review", "record", "M1.1", "--model", "opus", "--verdict", "approve", "--file", str(notes),
+            "--repo-root", str(repo))
+    assert run_review_cli(*args, flag, "  Transcribed agent notes  ") == 0
+    stored = rf.load_review(rf.review_path(repo, "M1.1", "opus"))
+    assert stored.ok and stored.data["filed_by_hand"] == "Transcribed agent notes"
+    assert "human_filed" not in stored.data
+    assert stored.data["sibling_checkout"] == {"kind": "main"}
+    assert "sibling_heads" not in stored.data
+
+
+@pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="needs OpenSSH ssh-keygen")
+def test_signed_checkout_binding_verifies_from_either_checkout(tmp_path: Path) -> None:
+    key, public = signing_key(tmp_path, "opus")
+    repo = make_review_repo(tmp_path, orchestration=signing_roster(public))
+    leaf = tmp_path / "linked"
+    git(repo, "worktree", "add", "--detach", str(leaf))
+    head = git(leaf, "rev-parse", "HEAD")
+    notes = tmp_path / "notes.md"
+    notes.write_text(review_text(head, model="opus"))
+    assert run_review_cli("review", "record", "M1.1", "--model", "opus", "--verdict", "pass",
+                          "--file", str(notes), "--repo-root", str(leaf), "--sign-key", str(key)) == 0
+    path = rf.review_path(repo, "M1.1", "opus")
+    stored = rf.load_review(path)
+    assert stored.data["sibling_checkout"] == {"kind": "linked", "id": leaf.name}
+    for checkout in (repo, leaf):
+        assert evaluate_gate(checkout, NODE, head).passed
+    stored.data["sibling_checkout"] = {"kind": "main"}
+    path.write_text(rf.render_front_matter(stored.data, stored.body))
+    for checkout in (repo, leaf):
+        gate = evaluate_gate(checkout, NODE, head)
+        assert not gate.passed and "does not verify" in gate.ineligible[0][1]
+    for malformed in ("../other", "C:\\other", "invalid\0id"):
+        stored.data["sibling_checkout"] = {"kind": "linked", "id": malformed}
+        path.write_text(rf.render_front_matter(stored.data, stored.body))
+        assert not rf.load_review(path).ok
 
 
 def _says_empty(text: str) -> None:
@@ -664,7 +717,7 @@ def _strict_instance(schema: dict, **over: object) -> dict:
     inst = {k: None for k in schema["properties"]}
     acc = {k: None for k in schema["properties"]["acceptance"]["properties"]}
     body: dict = {
-        "node_id": "M1.1", "model": "sol", "date": "2026-11-30", "verdict": "approve", "commit": "a" * 40,
+        "node_id": "M1.1", "model": "sol", "date": "2026-11-30", "verdict": "pass", "commit": "a" * 40,
         "findings": {k: ["noted"] for k in ("correctness", "regression", "boundary", "test_integrity")},
         "fresh_session": True, "authored_fix": False, "is_coordinator": False, "notes": "reviewed",
         "commands_rerun": ["pytest -q"], "verify_pre_existing": ["pytest -n 4"],

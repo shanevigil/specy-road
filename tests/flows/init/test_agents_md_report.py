@@ -53,11 +53,11 @@ def test_full_and_minimal_sections_render_and_refresh_stubs_honours_the_setting(
     assert full == render_agents_lines()
     assert sum(ln.startswith("- **") for ln in full) == 7   # the floor bullets stay in the default
     assert len(_section(tmp_path)) == len(full) + 2
-
+    rules_pointer = f"Read `{RULES_MD}` before responding to a person or doing roadmap, registry or git work"
     _set_agents_block(tmp_path, "minimal")
     minimal = render_agents_lines(tmp_path)
     assert len(minimal) == 1 and minimal[0].startswith("Written by specy-road ")
-    for needle in ("`.specyrd/AGENTS.md`", "`.specyrd/AGENTS.team.md`", "`.specyrd/AGENTS.local.md`"):
+    for needle in (rules_pointer, "`.specyrd/AGENTS.team.md`", "`.specyrd/AGENTS.local.md`"):
         assert needle in minimal[0]
     assert agents_md_block_state(tmp_path) == "stale"
     written, _orphans = refresh_stubs(tmp_path)

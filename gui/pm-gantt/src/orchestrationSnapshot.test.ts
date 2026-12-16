@@ -171,7 +171,7 @@ const CANDIDATES: [string, Partial<SnapshotLeaf>, string][] = [
   ["stalled", { workers: [worker({ flags: ["stalled"] })] }, "stalled"],
   ["running", { workers: [worker({ status: "running" })] }, "running"],
   ["ready", { ready: { commit: "c", model: "m", at: "2026-11-08T11:00:00Z" } }, "READY awaiting review"],
-  ["approved", { gate: { state: "approved", approvals: 2, blocks: 0, fresh_for_head: true } }, "approved"],
+  ["approved", { gate: { state: "approved", approvals: 2, blocks: 0, fresh_for_head: true } }, "gate met"],
   ["claimed", { claim: { codename: "c", branch: "b", registered_at: "2026-11-08T09:00:00Z" } }, "claimed"],
   ["abandoned", { status: "abandoned" }, "abandoned"],
   ["unknown", { workers: [worker({ status: "unknown" })] }, "unknown"],
@@ -195,9 +195,7 @@ describe("leafBadge", () => {
     expect(leafBadge(merge({ workers: [worker()] }))).toBeNull();
   });
 
-  // ready + approved: an approved gate has reviewed the READY, so it is no
-  // longer "awaiting review" and approved shows; every other pair keeps the
-  // higher of the two.
+  // Once the gate is met, READY is no longer awaiting review. Every other pair keeps the higher badge.
   it.each(CANDIDATES.slice(0, -1).map((hi, i) => [hi[0], CANDIDATES[i + 1][0], hi, CANDIDATES[i + 1]] as const))(
     "%s over %s",
     (_hiKind, loKind, hi, lo) => {
@@ -451,7 +449,13 @@ describe("buildOrchestrationView", () => {
       ["no", "0", "2"],
     ]);
     expect(g.reviews[0].fresh).toBe("stale");
-    expect(g.gate).toEqual({ state: "blocked", approvals: "0", blocks: "1", fresh: "stale" });
+    expect(g.gate).toEqual({ state: "blocked", approvals: "0/2", blocks: "1", fresh: "stale" });
+
+    expect(g.holds).toEqual([{ source: "review gate", id: "M10", reason: "need 2 distinct-family approvals at this commit, have 0" }]);
+    const settled = structuredClone(mock);
+    settled.leaves.M10.gate = { state: "approved", approvals: 0, need: 1, blocks: 0, fresh_for_head: true, settlements: ["D3 on dev @ abc1234"] };
+    const withSettlement = buildOrchestrationView(settled, outline, NOW).find((x) => x.key === "M10")!;
+    expect(withSettlement.gate).toEqual({ state: "gate met · D3 on dev @ abc1234", approvals: "0/1", blocks: "0", fresh: "fresh" });
   });
 
   it("renders explicit unknown as unknown and a null hold reason as —", () => {

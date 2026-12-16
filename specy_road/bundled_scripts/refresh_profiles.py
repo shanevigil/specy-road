@@ -49,8 +49,9 @@ def _contained(repo_root: Path, path: Path) -> None:
     """Refuse a destination that is, or sits under, a symlink: every write must land inside the repo as spelled."""
     if path.is_symlink() or path.resolve() != path:
         raise ValueError(
-            f"{path.relative_to(repo_root)} is or lies under a symlink; refresh-profiles writes only "
-            "to real paths inside the repository (replace the link with a directory or file)"
+            f"{path.relative_to(repo_root)} is or lies under a symlink; upgrade --only profiles"
+            " writes only to real paths inside the repository (replace the link with a directory or"
+            " file)"
         )
 
 
@@ -125,7 +126,7 @@ def render_profiles(repo_root: Path, *, dry_run: bool = False) -> hf.RenderPlan:
     if not dry_run:
         for path, text in plan.updates.items():
             _contained(repo_root, path)
-            path.write_text(text, encoding="utf-8")
+            path.write_text(text, encoding="utf-8", newline="")
     return plan
 
 

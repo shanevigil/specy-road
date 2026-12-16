@@ -78,6 +78,7 @@ _FORWARDED = {
     "orchestrate": "orchestrate_cli",
     "session": "session_cli",
     "review": "review_cli",
+    "approve-implementation": "decisions_cli",
     "ready": "review_cli",
     "worker": "worker_cli",
     "chore": "chore_cli",
@@ -147,6 +148,13 @@ def warn_deprecated(old: str, new: str) -> None:
           f"use `specy-road {new}`.", file=sys.stderr)
 
 
+def warn_renamed(old: str, successor: str, *, detail: str = "") -> None:
+    """Report a renamed decision command, without echoing user-supplied words."""
+    if os.environ.get("SPECY_ROAD_SILENCE_DEPRECATIONS") != "1":
+        message = f"warning: `specy-road {old}` is deprecated; use `specy-road {successor}`."
+        print(message, detail, sep=" " if detail else "", file=sys.stderr)
+
+
 class DeprecatedFlag(argparse.Action):
     """A hidden flag kept for one release: sets ``dest`` like ``store_true`` and prints the
     deprecation line naming ``new`` (``warn_deprecated``) when given."""
@@ -214,7 +222,7 @@ def _did_you_mean(cmd: str) -> list[str]:
     ``get_close_matches``'s default cutoff, so it would suggest nothing at all.
     A guess that is the first word of a real command is not a misspelling.
     """
-    known = _known_commands()
+    known = [name for name in _known_commands() if name != "mark-implementation-reviewed"]
     prefixed = [c for c in known if c.startswith(cmd)]
     if prefixed:
         return prefixed[:3]

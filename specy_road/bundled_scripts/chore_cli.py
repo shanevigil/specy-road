@@ -72,7 +72,7 @@ def _verdicts(repo_root: Path, chore: dict[str, Any]) -> list[str]:
     if not chore["review"]:
         return ["unreviewed (no review was run)"]
     recs = [r for r in list_reviews(repo_root, chore["slug"], ["A1"]) if r.ok]
-    return [f"{r.data['model']}: {r.data['verdict']} at {str(r.data['commit'])[:12]}" for r in recs] \
+    return [f"{r.data['model']}: {r.verdict} at {str(r.data['commit'])[:12]}" for r in recs] \
         or ["unreviewed (review requested; no valid review record was filed)"]
 
 

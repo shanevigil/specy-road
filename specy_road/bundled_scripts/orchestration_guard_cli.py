@@ -327,7 +327,7 @@ _CURSOR = OrchestrationAdapter(
     _CURSOR_JSON % ("SPECY_ROAD_ORCHESTRATION_ROLE=reviewer "
                     "specy-road orchestration guard --format cursor"),
     "One hook in .cursor/hooks.json with failClosed true; role from "
-    "$SPECY_ROAD_ORCHESTRATION_ROLE. Cursor also merges .claude/settings.json hooks.",
+    "$SPECY_ROAD_ORCHESTRATION_ROLE. Grok Build also merges .claude/settings.json hooks.",
 )
 
 ADAPTERS: dict[str, OrchestrationAdapter] = {

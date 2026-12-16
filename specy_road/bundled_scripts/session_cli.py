@@ -3,7 +3,7 @@
 
 An agent announces itself before its first edit (``start``), renews on long
 work (``touch``), and withdraws when done (``end``). ``end`` removes only the
-caller's own record (``SPECY_ROAD_AGENT_ID``, else the derived id) or an
+caller's own presence record or an
 expired one; ``<id>`` and ``--agent`` pick the target, never the caller.
 Another agent's live record is ended only with ``--force`` from a terminal
 (stdin a TTY). ``list`` is what the
@@ -223,8 +223,10 @@ def cmd_list(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
     sessions = list_sessions(root, live_only=not ns.all)
     if ns.json:
+        print(default_agent_id(describe=True), file=sys.stderr)
         print(json.dumps([s.to_dict() for s in sessions], indent=2))
         return 0
+    print(default_agent_id(describe=True))
     if not sessions:
         print("No live sessions under work/.sessions/.")
     for s in sessions:
@@ -294,8 +296,8 @@ def build_parser() -> argparse.ArgumentParser:
     ssub = sess.add_subparsers(dest="session_cmd", required=True)
 
     def common(sp: argparse.ArgumentParser) -> None:
-        sp.add_argument("--agent", help="Session id (default: $SPECY_ROAD_AGENT_ID, "
-                                        "else <user>-s<POSIX session id>)")
+        sp.add_argument("--agent", help="Session id (default: $SPECY_ROAD_WORKER_ID, then "
+                                        "$SPECY_ROAD_AGENT_ID, else <user>-s<SID or PID>)")
         add_repo_root_arg(sp)
 
     for name, help_ in (("start", "Announce this session and the paths it will edit "

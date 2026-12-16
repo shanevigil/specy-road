@@ -9,7 +9,7 @@ When the project lives in a specy-road checkout (``specy_road/__init__.py`` at
 its git root), a record the schema accepts *as committed at the record's
 revision* is valid too: a review or READY file at its ``commit``, a config read
 from a ref at that ref, a working-tree file against the working tree's copy.
-That copy is part of what the reviewers approve. Anywhere else (an adopter
+That copy is part of what the agents review. Anywhere else (an adopter
 repo) there is no such copy and only the installed schema counts.
 """
 

@@ -98,7 +98,7 @@ exit: 0
     "reviewers_distinct_families": false,
     "reviewer_fresh_session": true,
     "signed_reviews": false,
-    "count_human_filed_reviews": false,
+    "count_unsigned_hand_filed_evidence": false,
     "reviewer_reruns_required": false,
     "max_workers": 2,
     "escalate_same_acceptance_blocks": 3,

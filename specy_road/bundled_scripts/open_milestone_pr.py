@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> None:
     print(f"  Remote: {gw_remote!r}")
     if mr_manual:
         print(
-            "  Merge requests require manual approval — wait for review, "
+            "  Merge requests require manual approval — wait for the maintainer’s decision, "
             "then merge."
         )
     print()

@@ -7,7 +7,7 @@ cd "$(git rev-parse --show-toplevel)"
 specy-road grind-session --plan --json
 ```
 
-`grind-session` wraps the **approved** primitives (`do-next-available-task` →
+`grind-session` wraps the workflow commands (`do-next-available-task` →
 implement → optional pre-finish hook → `finish-this-task`) across many leaves. It
 **never edits `roadmap/registry.yaml` directly** — do not hand-edit the registry;
 let these commands manage it.
@@ -26,7 +26,7 @@ let these commands manage it.
 This prevents dispatching a sub-agent for work whose dependencies are unmet (e.g.
 `M11.1` while `M10.5` is still in flight).
 
-**Status reports during a grind.** At the start of a grind, and then every `grind.status_interval_minutes` (in `roadmap/git-workflow.yaml`, default 30), run `specy-road grind-session --status` with the grind's own scope (`--until`, `--under`) and post its text output to the chat unchanged. Use the harness's scheduler or wake-up for the interval where it has one; where it has none, run it at the first turn after the interval has passed. Do not use `--watch` here: it never ends, and it is for a person's terminal.
+**Status reports during a grind.** At the start of a grind, and then every `grind.status_interval_minutes` (in `roadmap/git-workflow.yaml`, default 30), run `specy-road grind-session --status` with the grind's own scope (`--until`, `--under`) and post its text output to the chat unchanged, including the cards and command for each compatible group. Use the harness's scheduler or wake-up for the interval where it has one; where it has none, run it at the first turn after the interval has passed. Do not use `--watch` here: it never ends, and it is for a person's terminal.
 
 ### Drive the loop from this session (step mode)
 
@@ -49,17 +49,17 @@ Step mode is the in-pane path: this session is the coordinator, and each
    rostered as a `reviewer` in `roadmap/orchestration.yaml` **as committed on
    the integration branch**. It reads only `work/reviews/<ID>/PACKET.md`, fills
    in `work/review-record.template.md`, and files it with
-   `specy-road review record <ID> --model <id> --verdict approve|block --file <notes>`.
+   `specy-road review record <ID> --model <id> --verdict pass|block --file <notes>`.
    `review record` refuses `--model human` and unrostered models; the family
    comes from the roster. Then run
-   `specy-road mark-implementation-reviewed --yes` here. This shell is not a
-   TTY, so `--yes` is the only form. It commits an approval only when the
+   `specy-road finish-this-task --delegated-mark-for-closure` here. This coordinator operation needs no TTY. It records the gate as met only when the
    recorded reviews already satisfy policy, exits 1 otherwise, and never
    creates a review. `work/reviews/` resolves to the main worktree even from a
    linked worktree.
    **With the default roster (human only) you cannot close the gate.** Stop and
-   ask the human to run `specy-road mark-implementation-reviewed` in a
-   terminal, then continue with step 5. Do not retry in a loop.
+   relay the displayed offer. A person can decide in their terminal or give specific
+   direction in reply. A coordinator transcribing that reply supplies its exact words,
+   session locator and full offer digest. Continue after the leaf is stamped or the milestone is authored Complete. If a stamp is pending, relay the printed receipt-based retry.
 5. **Finish.** `specy-road grind-session --step finish --json [--pre-finish-cmd '…'] [--until X]`
    on the leaf's `feature/rm-*` branch. Exit `4` (pre-finish failed) or `1`
    (finish failed, often the gate) means fix and re-run finish; a
@@ -71,10 +71,10 @@ Step mode is the in-pane path: this session is the coordinator, and each
 (2.1.234+), turn on *Continue automatically at usage limit* in `/config`; the
 session waits out the limit and carries on. Sub-agents in flight at the limit
 are lost, so re-run `--step pickup` (it reports `resumed` for the same leaf)
-and dispatch a fresh executor. Cursor and Codex have no auto-continue: re-run
+and dispatch a fresh executor. Grok Build (formerly Cursor) and Codex have no auto-continue: re-run
 `--step pickup` when the chat resumes. `/loop` and scheduled wake-ups run only
 inside a live session and are blocked by the same limit, so they cannot restart
-a session; use them only to poll, for example while a human reviews.
+a session; use them only to poll, for example while an agent reviews.
 
 Step mode does not take `--implement-mode hook`, `--implement-cmd` or `--plan`.
 `--max-leaves` and `--max-cycles` do not apply;

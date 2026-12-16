@@ -142,6 +142,14 @@ _COMMIT_SUMMARY = ("and commit it by explicit path on this branch: it is what th
                    "it from `work/`.")
 
 
+def pickup_check(node_id: str) -> str:
+    return ("Before starting, check every A# against your touch zones, available inputs and tools. "
+            f"If one is impossible, stop and hand-write work/reviews/{node_id}/READY-<model>.md in the "
+            "main checkout's project directory from the installed work/handoff-ready.template.md with "
+            "`blocked_on: [{acceptance: A2, reason: …}]` for the actual A# and reason. "
+            "At the base commit set commit equal to base and changed_paths to [].")
+
+
 def executor_preamble(node_id: str, model: str, zones: list[str], family_lock: str | None = None,
                       reviews: Path | None = None, prefix: str = "") -> list[str]:
     z = ", ".join(f"`{x}`" for x in zones) or "_(none declared — propose them in your summary)_"
@@ -160,6 +168,7 @@ def executor_preamble(node_id: str, model: str, zones: list[str], family_lock: s
         "never says a person was asked.",
         "",
         "1. Read the brief and every file it names before editing.",
+        pickup_check(node_id),
         "2. Change only files inside the touch zones; preserve behaviour unless an acceptance item changes it.",
         "3. Run the verifier and tests the brief names in the foreground, with a long timeout if your harness has one, "
         "and do not end your turn while a command you started is still running: a headless turn ends when you reply, "
@@ -182,7 +191,8 @@ def executor_preamble(node_id: str, model: str, zones: list[str], family_lock: s
         f"(the main checkout's {f'`{prefix}work/reviews/{node_id}`, ' if prefix else ''}directory, from any "
         "worktree). A check you made fail without the fix on purpose is not a verifier: pass it as "
         "`--red-green '<cmd>=<exit>'`.",
-        "5. Stop.",
+        "5. Stop. Delegated workers and reviewers never run `finish-this-task`, including either delegated switch. "
+        "A worker assignment grants no authority to approve, mark or close.",
         "",
         "You may not: update roadmap status, mark review done, merge, push, start another leaf, weaken a verifier, "
         "delete or loosen a failing test, add an exemption, broaden an ignore file, edit acceptance text, "
@@ -205,9 +215,9 @@ SIGNED_LINE = ("`policy.signed_reviews` is on: `review record` refuses a record 
 def reviewer_preamble(node_id: str, model: str, ref: str | None = None, *, resumed_delta: bool = False,
                       signed: bool = False) -> list[str]:
     """``resumed_delta``: the packet is ``model``'s delta packet and ``policy.reviewer_resumed_delta`` is on,
-    so the session that approved the delta's base may be resumed for it (M11.36). ``signed``:
+    so the session that filed a passing review of the delta's base may be resumed for it (M11.36). ``signed``:
     ``policy.signed_reviews`` is on, so the record command carries ``--sign-key``."""
-    session = ("If you are the session that approved the commit this delta starts from, resumed for this round, "
+    session = ("If you are the session that filed a passing review of the commit this delta starts from, resumed for this round, "
                "set `fresh_session: false` (`policy.reviewer_resumed_delta` is on); otherwise this is a fresh "
                "session. Either way" if resumed_delta else "This is a fresh session;")
     return [
@@ -218,13 +228,15 @@ def reviewer_preamble(node_id: str, model: str, ref: str | None = None, *, resum
         "",
         "Judge each acceptance item `A#` in the brief as pass, fail, or n/a. An item whose text starts with "
         "`human:` needs a person, not a reviewer: mark it `n/a`, write `human` as its reason in your notes, "
-        "and never fail or block on it; finish-this-task holds the leaf until that decision is recorded on the "
-        "planning sheet. Record findings under "
+        "and never fail or block on it; finish-this-task waits for a closed `kind: human-action` entry in "
+        "roadmap/decisions.yaml. If a leaf criterion cannot be met within its zones, inputs or tools, "
+        "mark it fail, block, and include `owner-decision A2: <reason>` for the actual A#. List ordinary "
+        "implementation defects separately. Record findings under "
         "correctness, regression, boundary (paths outside the touch zones), and test integrity "
         "(weakened or deleted tests). When the packet has a `## Required check: unplanned test removal` "
         "section, your `acceptance` needs an entry for each line it lists, keyed by that line exactly "
         "(`\"removed-test: tests/test_x.py::test_old\": pass`), whatever `policy.integrity_gate` says: give it only "
-        "when an acceptance item and the diff justify the removal, else block; `review record` refuses an approve "
+        "when an acceptance item and the diff justify the removal, else block; `review record` refuses a passing review "
         "without them. Re-run at least one verify command yourself and list it. "
         "Sections the packet marks as executor-asserted are claims; weigh them against the diff and "
         "your own re-run, not on their own.",
@@ -232,11 +244,11 @@ def reviewer_preamble(node_id: str, model: str, ref: str | None = None, *, resum
         *_EXCESS_CHECKLIST,
         "Write your verdict with the front matter in `work/review-record.template.md`, set `commit` to the "
         "packet's **Commit under review**, and file it:",
-        f"`specy-road review record {node_id} --model {model} --verdict approve|block --file <notes.md>"
+        f"`specy-road review record {node_id} --model {model} --verdict pass|block --file <notes.md>"
         f"{f' --ref {ref}' if ref else ''}{SIGN_KEY_ARG if signed else ''}`.",
         *([SIGNED_LINE] if signed else []),
-        "`approve` may not carry a failing item or required changes. Do not edit code, and do not run "
-        "`mark-implementation-reviewed` or `finish-this-task`.",
+        "`pass` may not carry a failing item or required changes. Do not edit code, and do not run "
+        "`finish-this-task`, including either delegated switch. Workers and reviewers never run these switches.",
         "",
         "You edit no tracked file, so start no `specy-road session` (AGENTS.md's rule is for editors). If you "
         "started one anyway, run `specy-road session end` before you stop: a claim left behind lasts hours and "
@@ -256,13 +268,13 @@ def fix_check_lines(fix, fenced_diff: list[str]) -> list[str]:
         "## Fix check: your block",
         "",
         f"The commit under review, `{fix.fix}`, is the executor's one-commit fix of your block of `{fix.blocked}` "
-        f"(`fix_of: {fix.spec}`). Another family's approval of `{fix.blocked}` may count at this commit, so you "
+        f"(`fix_of: {fix.spec}`). Another family's passing review of `{fix.blocked}` may count at this commit, so you "
         "check the fix, not the whole change again:",
         "",
         "1. For each finding below, say in your notes whether the fix resolves it, citing the diff.",
         "2. Add a finding only where this fix broke something; do not re-review what the diff does not touch.",
         "3. Still give a result for every acceptance item; an item the fix does not touch may cite your record at "
-        f"`{fix.blocked}` as its evidence. Approve only when every finding is resolved and nothing new broke.",
+        f"`{fix.blocked}` as its evidence. Pass only when every finding is resolved and nothing new broke.",
         "",
         f"Your findings at `{fix.blocked}`:",
         "",
@@ -281,7 +293,7 @@ def coordinator_preamble(node_id: str) -> list[str]:
         "",
         f"You coordinate leaf `{node_id}`: pick it up, assemble `specy-road review packet {node_id}`, dispatch "
         "one fresh executor and the reviewers the policy needs, poll `specy-road review status`, and close the gate "
-        "with `specy-road mark-implementation-reviewed --yes` once recorded reviews satisfy "
+        "with `specy-road finish-this-task --delegated-mark-for-closure` once recorded reviews satisfy "
         "`roadmap/orchestration.yaml`; then `specy-road finish-this-task`.",
         "",
         "Never review a fix you wrote, never use this session as a reviewer, and stop on any touch-zone breach "

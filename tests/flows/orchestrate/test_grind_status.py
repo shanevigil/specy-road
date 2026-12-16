@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -23,6 +24,7 @@ from specy_road.bundled_scripts import mark_implementation_reviewed, review_cli
 from specy_road.bundled_scripts.grind_session_args import parse_grind_session_args
 from specy_road.history_index import clear_memo
 from specy_road.planning_sheet_bootstrap import promote_placeholder
+from specy_road.orchestration.records.decisions import close_entry
 from specy_road.registration_pickup_commit import registration_commit_message
 from specy_road.review_files import render_front_matter, reviews_dir
 from specy_road.review_override import block_item, shortfall_text
@@ -272,7 +274,7 @@ def policy_changed(tmp_path: Path) -> Path:
     (escalated, "escalated", "specy-road prompt M1.1 --role rca"),
     (budget_spent, "fix_round_budget_spent", None),   # the budget's own `next`
     (executor_blocked, "executor_blocked", "A1: cannot without weakening a test"),
-    (policy_changed, "policy_pin", "specy-road review accept-policy M1.1"),
+    (policy_changed, "policy_pin", "specy-road decisions accept-policy M1.1"),
 ])
 def test_a_claimed_leaf_held_by_its_review_names_the_records_next_step(
         tmp_path: Path, capsys, build, kind: str, next_has: str | None) -> None:
@@ -313,8 +315,9 @@ def test_a_blocked_claimed_leaf_says_whether_the_pm_can_approve_over_the_block(
     assert leaf["settles"] == [block_item("opus", head, findings), shortfall_text(*shortfall)]
 
 
-def test_status_runs_no_trial_merge_and_handoff_still_reports_the_conflict(tmp_path: Path, capsys) -> None:
-    repo = make_review_repo(tmp_path)
+def test_status_runs_no_trial_merge_and_handoff_still_reports_the_conflict(tmp_path_factory, capsys) -> None:
+    # The report includes an absolute checkout selector; keep its path independent of the test name.
+    repo = make_review_repo(tmp_path_factory.mktemp("conflict"))
     diverge(repo, "code")
     capsys.readouterr()
     with pytest.raises(SystemExit):
@@ -375,6 +378,10 @@ def pending(root: Path) -> dict:
 def test_gui_decisions_stay_pending_until_the_coordinator_processes_them(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv(ROLE_ENV, raising=False)   # the manual coordinator
     lay = layout(tmp_path, monkeypatch)
+    chunk = "roadmap/phases/M1.json"
+    graph = json.loads((lay.run / chunk).read_text())
+    graph["nodes"][0]["acceptance"][1] = "human: approve wording"
+    lay.on_dev(chunk, json.dumps(graph), "clarify the human criterion")
     with_questions(lay, question("D1"), question("D4", kind="human-action", criterion="A2"))
     git(lay.leaf, "merge", "-q", "--no-edit", "dev")
     block(lay)
@@ -390,8 +397,9 @@ def test_gui_decisions_stay_pending_until_the_coordinator_processes_them(tmp_pat
     assert {k: (g["kind"], g["node"]) for k, g in got.items()} == {
         "D1": ("answer", "M1.1"), "D3": ("approve-over-block", "M1.1")}
     assert "`D1: A: ship A`" in got["D1"]["next"][0]
-    assert got["D3"]["next"] == ["specy-road mark-implementation-reviewed --yes on feature/rm-thing",
-                                 "specy-road finish-this-task"]
+    assert [shlex.split(cmd) for cmd in got["D3"]["next"]] == [
+        ["specy-road", "approve-implementation", "M1.1", "--repo-root", str(lay.run)],
+        ["specy-road", "finish-this-task", "--repo-root", str(lay.leaf)]]
     text = gst.render_text(gst.build_report(lay.run, "M1.1", None, NOW))
     assert "Decided in the GUI, not yet processed:\n  D1 [answer] node M1.1: A: ship A" in text
     sheet = (lay.run / NODE["planning_dir"]).read_text() + "\n## Decisions and notes\n\n- D1: A: ship A\n"
@@ -407,7 +415,7 @@ def test_gui_decisions_stay_pending_until_the_coordinator_processes_them(tmp_pat
 
 
 @pytest.mark.slow
-def test_another_clone_lists_the_approval_without_a_marker(tmp_path: Path, monkeypatch) -> None:
+def test_another_clone_lists_the_approval_without_a_marker(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.delenv(ROLE_ENV, raising=False)   # the manual coordinator
     lay = layout(tmp_path, monkeypatch)
     block(lay)
@@ -415,12 +423,23 @@ def test_another_clone_lists_the_approval_without_a_marker(tmp_path: Path, monke
     assert approve(c, leaf_offer(c)).status_code == 200
     other = tmp_path / "other"
     git(tmp_path, "clone", "-q", "-b", "dev", str(lay.bare), str(other))
-    assert pending(other)["D1"]["next"] == [gst.NO_MARKER]
+    retry, unavailable = pending(other)["D1"]["next"]
+    assert shlex.split(retry) == ["specy-road", "approve-implementation", "M1.1", "--repo-root", str(other)]
+    assert "feature/rm-thing could not be found" in unavailable
+    from specy_road import cli
+    capsys.readouterr()
+    cli.run(["review", "status", "M1.1", "--repo-root", str(other), "--json"])
+    status = json.loads(capsys.readouterr().out)
+    receipt, = status["implementation_decisions"]
+    assert "review evidence is not readable here" in " ".join(status["offer_errors"])
+    assert not status["groups"] and receipt["id"] == "D1"
+    assert receipt["publication"] == git(other, "rev-parse", "HEAD")
+    assert receipt["stamp_status"] == "pending" and receipt["offer"]["action"] == "leaf-outcome"
     d = reviews_dir(other, "M1.1")
     d.mkdir(parents=True)
     (d / "REVIEW-opus.md").write_bytes((reviews_dir(lay.run, "M1.1") / "REVIEW-opus.md").read_bytes())
     head = git(lay.leaf, "rev-parse", "HEAD")
-    assert [b.model for b in evaluate_gate(other, NODE, head, branch="origin/feature/rm-thing").blocks] == ["opus"]
+    assert evaluate_gate(other, NODE, head, branch="origin/feature/rm-thing").passed
     phases = other / "roadmap" / "phases" / "M1.json"
     doc = json.loads(phases.read_text())
     doc["nodes"][0]["status"] = "Complete"
@@ -522,7 +541,7 @@ def test_status_fetches_nothing_and_writes_only_the_history_cache(tmp_path: Path
 def test_json_is_one_object_naming_its_checkout(tmp_path: Path, capsys) -> None:
     repo = make_repo(tmp_path, SCOPE_GRAPH)
     r = status(repo, capsys, "--until", "M1.1")
-    assert set(r) == {"generated_at", "source", "goal", "scope", "totals", "held", "active", "ready", "waiting",
+    assert set(r) == {"groups", "offer_errors", "generated_at", "source", "goal", "scope", "totals", "held", "active", "ready", "waiting",
                       "awaiting_merge", "not_pickable", "estimate", "decisions", "sessions", "missing"}
     assert set(r["estimate"]) == {"method", "inputs", "earliest", "latest", "reason"}
     assert set(r["decisions"]) == {"ledger", "ledger_outside_scope", "held", "gui_pending"}
@@ -608,3 +627,24 @@ def test_status_conflicts_are_argparse_errors(argv: list[str]) -> None:
     with pytest.raises(SystemExit) as e:
         parse_grind_session_args(argv)
     assert e.value.code == 2
+
+
+def test_owner_question_holds_with_approval_and_after_a_ledger_answer(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv(ROLE_ENV, raising=False)
+    lay = layout(tmp_path, monkeypatch)
+    with_questions(lay, question("D1"))
+    git(lay.leaf, "merge", "-q", "--no-edit", "dev")
+    head = git(lay.leaf, "rev-parse", "HEAD")
+    block(lay)
+    directory = reviews_dir(lay.leaf, "M1.1")
+    (directory / "REVIEW-opus.md").write_text(review_text(
+        head, model="opus", verdict="block", a1="fail", required_changes=["owner-decision A1: missing input"]))
+    (directory / "REVIEW-sol.md").write_text(review_text(head, model="sol"))
+    for closed in (False, True):
+        if closed:
+            close_entry(lay.run, "D1", "provide the input")
+        report = status(lay.run, capsys, "--until", "M1.1")
+        held = [r for r in report["decisions"]["held"] if r["kind"] == "criterion_dispute"]
+        assert [(r["node"], r["reason"]) for r in held] == [
+            ("M1.1", "opus requests an owner decision on A1: missing input")]
+        assert not evaluate_gate(lay.run, NODE, head).passed

@@ -60,10 +60,10 @@ REMOVED = [
     (AGENTS, "`--under <NODE_ID>` scopes to a subtree.", "scope to a subtree with `--under <NODE_ID>`",
      "tests/unit/test_do_next_queue.py::test_exit_no_leaves_under_parent_also_names_the_branch"),
     (AGENTS, "Never `mark-implementation-reviewed --yes` on your own work; it refuses without a recorded review.",
-     "Never `mark-implementation-reviewed --yes` on your own work: it refuses without the reviews",
-     "tests/flows/review/test_mark_implementation_reviewed_gate.py::test_yes_without_reviews_refuses"),
-    (AGENTS, "Policy: `roadmap/orchestration.yaml`.", "the reviews `roadmap/orchestration.yaml` requires",
-     "tests/flows/review/test_mark_implementation_reviewed_gate.py::test_human_cannot_stand_in_for_a_missing_second_family"),
+     "Never `finish-this-task --delegated-mark-for-closure` on your own work: it refuses unless the current gate passes.",
+     "tests/flows/review/test_mark_implementation_reviewed_gate.py::test_delegated_mark_without_reviews_refuses"),
+    (AGENTS, "Policy: `roadmap/orchestration.yaml`.", "People can accept the leaf with an operator decision in `approve-implementation`.",
+     "tests/flows/review/test_mark_implementation_reviewed_gate.py::test_team_shortfall_and_trust_decisions_require_words"),
     (AGENTS, "Commit by explicit path (`git commit --only <paths>`); never `git add -A`, `git commit -a`, or a bare "
      "`git commit` — the index is shared.", "commit only with `git commit --only <paths>`",
      "tests/unit/test_tool_call_guard.py::test_destructive_commands_are_classified"),
@@ -108,12 +108,14 @@ _BEFORE_LINES, _BEFORE_BYTES = 52, 7679
 #: 17 / 2,063 since the review restored the discard and abort-after-finish rules (2026-11-04).
 #: 17 / 2,205 since M21.30 added the CR1 review-policy rule (maintainer-approved, 2026-11-05).
 #: 17 / 2,347 since M21.32 added the CR3 session-record rule (maintainer-approved, 2026-11-06).
-_STUB_LINES, _STUB_BYTES = 17, 2347
+#: The terminology clause and full-rules pointer bring the approved rc67 render to 17 / 2,611.
+_STUB_LINES, _STUB_BYTES = 17, 2611
 #: ``.specyrd/AGENTS.md`` when it was created (2026-11-04): the old section plus the non-Claude part of the
 #: old ``CLAUDE.md`` block. Claude Code imports it whole; Codex never reads it.
 #: 68 / 9,289 since M21.30 added the CR1 review-policy rule (maintainer-approved, 2026-11-05).
 #: 68 / 9,496 since M21.32 added the CR3 session-record rule (maintainer-approved, 2026-11-06).
-_RULES_LINES, _RULES_BYTES = 68, 9496
+#: With the terminology clause, the maintainer retained the line ceiling and retired the byte budget.
+_RULES_LINES = 68
 
 
 def test_the_meter_reports_a_shorter_section_than_before(tmp_path: Path, monkeypatch) -> None:
@@ -129,6 +131,6 @@ def test_the_meter_reports_a_shorter_section_than_before(tmp_path: Path, monkeyp
 
 
 def test_the_rules_file_stays_within_its_budget() -> None:
-    lines, size = len(AGENTS.splitlines()), len(AGENTS.encode("utf-8"))
-    assert lines <= _RULES_LINES and size <= _RULES_BYTES
+    lines = len(AGENTS.splitlines())
+    assert lines <= _RULES_LINES
     assert lines < CLAUDE_MD_TARGET_LINES

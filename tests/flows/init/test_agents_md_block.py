@@ -8,6 +8,7 @@ Mirrors tests/unit/test_specyrd_init_guide_block.py for `CLAUDE.md`.
 from __future__ import annotations
 
 from tests.support import REPO
+from tests.support.cli import run_cli
 import fnmatch
 import subprocess
 import tomllib
@@ -35,6 +36,7 @@ from specy_road.agents_md_block import (
     warn_missing_load_order_paths,
 )
 from specy_road.bundled_scripts.refresh_stubs import refresh_stubs
+from specy_road.doc_links import DOCS_URL, docs_ref
 from specy_road.init_project import run_init_project
 from specy_road.managed_block import CREATED, HTML_COMMENT, REFUSED, UNCHANGED, UPDATED
 from specy_road.specyrd_init import run_init
@@ -60,11 +62,23 @@ def test_fresh_init_project_writes_agents_md_with_the_block(tmp_path: Path) -> N
     assert "specy-road managed block" in text
     assert f"Written by specy-road {__version__}" in text
     assert f"(minimum {__version__})" in text
-    assert "**Read `.specyrd/AGENTS.md` before any roadmap, registry or git work:**" in text
+    assert "**Read `.specyrd/AGENTS.md` before responding to a person or doing roadmap, registry or git work:**" in text
     assert "**Precedence.**" not in text   # the full rules live in the file specy-road owns
     rules = (tmp_path / RULES_MD).read_text(encoding="utf-8")
+    glossary = DOCS_URL.format(ref=docs_ref(__version__), name="terminology.md")
+    assert ('Agents review; only people approve or decline. Ask people to "take a look" or to '
+            '"approve or decline", never to "review this". If a term is ambiguous, ask first. '
+            f'See {glossary}.') in next(line for line in text.splitlines() if line.startswith("- **Review:**"))
+    assert ('Agents review. Only people approve or decline. Ask a person to "take a look" for informal input '
+            'or "approve or decline" for a recorded decision. Never ask a person to "review this". '
+            'Quote ambiguous terms, ask what the person means and wait. An explicit verdict value is clear. '
+            "Record a person's chat decision by command, quoting them verbatim. "
+            f"See {glossary}.") in next(line for line in rules.splitlines() if line.startswith("- **Review roles:**"))
+    assert "- **Review:** never review your own leaf or run `finish-this-task --delegated-mark-for-closure` on it." in text
+    assert "Workers and reviewers never run `finish-this-task`, including either delegated switch." in rules
     assert rules == render_rules()
-    assert "**Precedence.**" in rules and "stop\nand ask a human" in rules
+    assert "**Precedence.**" in rules and "stop and ask a human" in rules
+    assert "3. `constraints/README.md`\n\nBy task:\n\n4. `roadmap/manifest.json`" in rules
     assert "**Shared checkouts and other agents.**" in rules
     assert (tmp_path / TEAM_MD).read_text(encoding="utf-8").startswith("# specy-road: this repository's additions")
     assert not (tmp_path / LOCAL_MD).exists()
@@ -172,6 +186,13 @@ def test_refresh_stubs_reapplies_the_block(tmp_path: Path) -> None:
     assert agents_md_block_state(tmp_path) == "stale"
     written, _orphans = refresh_stubs(tmp_path)
     assert any(w.startswith("AGENTS.md") for w in written)
+    rules = tmp_path / RULES_MD
+    rules.write_text(render_rules().replace("\n\nBy task:\n\n", "\nBy task:\n"))
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for _ in range(2):
+        result = run_cli(["upgrade", "--only", "stubs", "--repo-root", str(tmp_path)])
+        assert result.returncode == 0, result.stderr
+        assert rules.read_text() == render_rules()
     assert agents_md_block_state(tmp_path) == "current"
 
 

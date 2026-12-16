@@ -92,12 +92,10 @@ $ specy-road validate --repo-root=<B>
 exit: 0
 --- stdout ---
 OK: roadmap and registry validate.
-milestone review: notice — M2 is held at In Progress: every leaf is Complete but its full review is not approved at refs/heads/dev (0/1 approvals, 0 block(s): not met) (policy.milestone_full_review). Ways out:
-  1. Review it: specy-road review packet M2; each reviewer: specy-road review record M2 --model <id> --verdict approve|block --file <notes.md>; then specy-road mark-implementation-reviewed M2
-  2. Record it Complete: specy-road edit-node M2 --set status=Complete
-  3. Turn the hold off: set policy.milestone_full_review: false in roadmap/orchestration.yaml
-notice: no roadmap/orchestration.yaml, so the default policy applies: one reviewer, any family, and a roster of one human (`specy-road validate --generate-orchestration` writes an editable starter)
-notice: no roadmap/orchestration.yaml on dev, where the roster is read from, nor in the working tree, so routing uses the default roster (one human, no executor); see docs/orchestration.md to write and commit one
+milestone review: notice — M2: all leaves have landed. Full milestone review is enabled and no agent reviewer is rostered.
+  To record administrative completion, run specy-road edit-node M2 --set status=Complete --repo-root <B>
+notice: no roadmap/orchestration.yaml, so the default policy applies: the operator decides leaf outcomes until agent reviewers are rostered (`specy-road validate --generate-orchestration` writes an editable starter)
+notice: no roadmap/orchestration.yaml on dev, where the roster is read from, nor in the working tree, so routing uses the default roster (one coordinator, no agent executor or reviewer); see docs/orchestration.md to write and commit one
 --- stderr ---
 agents: warning — AGENTS.md has no specy-road section, so agents here miss the current coordination rules. Run: specy-road upgrade --only stubs (it needs no stub pack and touches only managed blocks and the files specy-road owns)
 
@@ -105,7 +103,7 @@ $ specy-road validate --repo-root <A>
 exit: 0
 --- stdout ---
 OK: roadmap and registry validate.
-notice: no roadmap/orchestration.yaml, so the default policy applies: one reviewer, any family, and a roster of one human (`specy-road validate --generate-orchestration` writes an editable starter)
-notice: no roadmap/orchestration.yaml on dev, where the roster is read from, nor in the working tree, so routing uses the default roster (one human, no executor); see docs/orchestration.md to write and commit one
+notice: no roadmap/orchestration.yaml, so the default policy applies: the operator decides leaf outcomes until agent reviewers are rostered (`specy-road validate --generate-orchestration` writes an editable starter)
+notice: no roadmap/orchestration.yaml on dev, where the roster is read from, nor in the working tree, so routing uses the default roster (one coordinator, no agent executor or reviewer); see docs/orchestration.md to write and commit one
 --- stderr ---
 agents: warning — AGENTS.md has no specy-road section, so agents here miss the current coordination rules. Run: specy-road upgrade --only stubs (it needs no stub pack and touches only managed blocks and the files specy-road owns)

@@ -93,9 +93,11 @@ def legacy_notice(data: dict[str, Any] | None) -> str | None:
 
 def _without_keys(text: str, keys: list[str]) -> str:
     """``text`` without the top-level ``key:`` lines of ``keys`` and indented lines after them."""
+    from specy_road.fs_atomic import split_lines  # here: `validate` imports this module, not this split
+
     out: list[str] = []
     dropping = False
-    for line in text.splitlines(keepends=True):
+    for line in split_lines(text, keepends=True):
         if re.match(r"\S", line):
             dropping = any(re.match(rf"{re.escape(k)}\s*:", line) for k in keys)
             if dropping:
@@ -109,7 +111,9 @@ def _without_keys(text: str, keys: list[str]) -> str:
 def _first_key_line(text: str, keys: list[str]) -> int:
     """The index of the first top-level ``key:`` line of ``keys`` in ``text``, or its end with none
     (every key quoted, a layout :func:`migrate_text` writes again)."""
-    lines = text.splitlines(keepends=True)
+    from specy_road.fs_atomic import split_lines  # here: `validate` imports this module, not this split
+
+    lines = split_lines(text, keepends=True)
     return next((i for i, line in enumerate(lines)
                  if any(re.match(rf"{re.escape(k)}\s*:", line) for k in keys)), len(lines))
 
@@ -144,6 +148,8 @@ def migrate_text(text: str) -> Migration | None:
     mapping, a ``...`` document end, a quoted key) the mapping is written again in block style,
     which keeps every key and value but not the file's comments or layout (``layout_kept`` false).
     """
+    from specy_road.fs_atomic import split_lines  # here: `validate` imports this module, not this split
+
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError:
@@ -160,7 +166,7 @@ def migrate_text(text: str) -> Migration | None:
         expected["checks"] = entries
         block = _dump({"checks": entries})
         appended = out.rstrip("\n") + "\n" + block
-        lines, at = out.splitlines(keepends=True), _first_key_line(text, keys)
+        lines, at = split_lines(out, keepends=True), _first_key_line(text, keys)
         # Only a layout the append keeps moves the block up; any other keeps its rewrite below.
         out = ("".join(lines[:at]) + block + "".join(lines[at:]) if _loads_to(appended, expected)
                else appended)

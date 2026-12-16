@@ -87,6 +87,9 @@ export type SnapshotGate = {
   /** A `specy-road review status` label (approved, blocked, executor_blocked, …). */
   state: string | Unknown;
   approvals: number | Unknown;
+  need?: number | Unknown;
+  problems?: string[] | Unknown;
+  settlements?: string[] | Unknown;
   blocks: number | Unknown;
   fresh_for_head: boolean | Unknown;
 };
@@ -150,7 +153,7 @@ export const optionalKeys: readonly string[] = [
   ...under("leaves.*.ready", ["commit", "model", "at", "blocked_on"]),
   ...under("leaves.*.ready.blocked_on[]", ["acceptance", "reason"]),
   "leaves.*.gate",
-  ...under("leaves.*.gate", ["state", "approvals", "blocks", "fresh_for_head"]),
+  ...under("leaves.*.gate", ["state", "approvals", "need", "blocks", "fresh_for_head", "settlements", "problems"]),
   "leaves.*.holds",
   ...under("leaves.*.holds[]", ["source", "id", "reason"]),
 ];
@@ -213,6 +216,11 @@ export type OrchestrationGroupView = {
 export type OutlineNodeRef = Pick<RoadmapNode, "id" | "title">;
 
 const MISSING = "—";
+
+/** Either enough passing agent reviews or an operator settlement can meet the gate. */
+export function gateStateLabel(state: string): string {
+  return state === "approved" ? "gate met" : state;
+}
 
 /** READY's displayed commit. Freshness is never derived from this or from a review's commit. */
 const SHORT_COMMIT_LEN = 12;
@@ -311,9 +319,10 @@ export function leafBadge(leaf: SnapshotLeaf): LeafBadge | null {
     return { kind: "stalled", text: "stalled" };
   }
   if (ws.some((w) => w.status === "running")) return { kind: "running", text: "running" };
-  const approved = isGate(leaf.gate) && leaf.gate.state === "approved";
-  if (isReady(leaf.ready) && !approved) return { kind: "ready", text: "READY awaiting review" };
-  if (approved) return { kind: "approved", text: "approved" };
+  if (isGate(leaf.gate) && leaf.gate.state === "approved") {
+    return { kind: "approved", text: gateStateLabel(leaf.gate.state) };
+  }
+  if (isReady(leaf.ready)) return { kind: "ready", text: "READY awaiting review" };
   if (isClaim(leaf.claim)) return { kind: "claimed", text: "claimed" };
   if (leaf.status === "abandoned") return { kind: "abandoned", text: "abandoned" };
   if (ws.some((w) => w.status === "unknown")) return { kind: "unknown", text: "unknown" };
@@ -393,6 +402,10 @@ function leafGroup(
   now: Date,
 ): OrchestrationGroupView {
   const { claim, ready, gate } = leaf;
+  const holds = holdRows(leaf.holds);
+  if (isGate(gate) && Array.isArray(gate.problems)) {
+    holds.push(...gate.problems.map((reason) => ({ source: "review gate", id: key, reason })));
+  }
   return {
     key,
     inOutline: node !== undefined,
@@ -437,13 +450,13 @@ function leafGroup(
       ? { state: "unknown", approvals: "unknown", blocks: "unknown", fresh: "unknown" }
       : isGate(gate)
         ? {
-            state: text(gate.state),
-            approvals: text(gate.approvals),
+            state: [gateStateLabel(text(gate.state)), ...(Array.isArray(gate.settlements) ? gate.settlements : [])].join(" · "),
+            approvals: typeof gate.need === "number" ? `${text(gate.approvals)}/${gate.need}` : text(gate.approvals),
             blocks: text(gate.blocks),
             fresh: yesNo(gate.fresh_for_head, "fresh", "stale"),
           }
         : null,
-    holds: holdRows(leaf.holds),
+    holds,
   };
 }
 

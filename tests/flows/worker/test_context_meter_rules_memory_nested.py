@@ -111,7 +111,7 @@ def test_cursor_notes_nested_agents_md_below_the_root(repo: Path, capsys) -> Non
     assert rels(repo / "sr", "Cursor") == [AGENTS_MD, "sr/AGENTS.md"]
     print_injected_context(repo / "sr")
     out = capsys.readouterr().out
-    assert ("context: note — Cursor also applies pkg/AGENTS.md 2 lines, 17 bytes; pkg/deep/AGENTS.md 1 lines, "
+    assert ("context: note — Grok Build also applies pkg/AGENTS.md 2 lines, 17 bytes; pkg/deep/AGENTS.md 1 lines, "
             "7 bytes when the agent edits a file below it; not counted per session") in out.splitlines()
 
 

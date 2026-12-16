@@ -4,13 +4,13 @@ Which areas of a project keep costing extra review, recorded on tracked gate com
 
 ## The `Review-tally` trailer
 
-`mark-implementation-reviewed` adds a `Review-tally: <NODE_ID> rounds=<n> blocks=<b> approvals=<a> integrity=<i> rca=<r> findings=<category>:<n>,…` trailer to the leaf's gate commit, after the `Reviewed-by` lines (`specy_road/review_tally.py`). The records it counts are the review history plus every record the passing gate counted, so an interactive human approval (`REVIEW-human.md`, which has no history copy) is a round. A round is one commit, with the latest record per model at it. The trailer records:
+`finish-this-task --delegated-mark-for-closure` adds a `Review-tally: <NODE_ID> rounds=<n> blocks=<b> approvals=<a> integrity=<i> rca=<r> findings=<category>:<n>,…` trailer to the leaf's gate commit, after the `Reviewed-by` lines (`specy_road/review_tally.py`). The records it counts are the agent review history plus every record the passing gate counted. An operator decision contributes zero review rounds. A round is one commit, with the latest record per model at it. The trailer records:
 
 - review rounds
 - rounds with a blocking record
-- approvals the gate counted
+- passing reviews the gate counted
 - findings per category
-- `specy-road integrity` findings between the integration branch's merge base and the approved commit
+- `specy-road integrity` findings between the integration branch's merge base and the reviewed commit
 - RCA escalations (valid RCA records plus one still open)
 
 The gitignored `work/reviews/<ID>/` records are only its source. The digest section and routing below read the trailers from tracked git history.
@@ -21,7 +21,7 @@ Every input is tracked, so every checkout and CI get the same bytes for the same
 
 | Input | Source |
 | --- | --- |
-| Completed leaves | Each finish merge, `Merge branch 'feature/rm-<codename>' into <integration branch>` (as `finish-this-task` writes it; the branch named by `roadmap/git-workflow.yaml` at `HEAD`), on `HEAD`'s first-parent history: on the integration branch, its own line. A finish merge reachable only through a side branch does not count, and neither does one a `git revert` reachable from `HEAD` undid (a reverted revert lands it again). Bookkeeping commits (`mark implementation reviewed`, `complete, deregister`) and node status are never read, so an approved, finished-but-unmerged or reverted leaf is not counted. On a leaf's own branch the line below its fork point is the integration branch's, so it sees the leaves landed before it branched. |
+| Completed leaves | Each finish merge, `Merge branch 'feature/rm-<codename>' into <integration branch>` (as `finish-this-task` writes it; the branch named by `roadmap/git-workflow.yaml` at `HEAD`), on `HEAD`'s first-parent history: on the integration branch, its own line. A finish merge reachable only through a side branch does not count, and neither does one a `git revert` reachable from `HEAD` undid (a reverted revert lands it again). Bookkeeping commits (`mark implementation reviewed`, `complete, deregister`) and node status are never read, so a leaf whose gate passed but whose merge is missing or reverted is not counted. On a leaf's own branch the line below its fork point is the integration branch's, so it sees the leaves landed before it branched. |
 | Order | First-parent order of the finish merges, newest first. A codename landed twice counts once, at its newest merge. |
 | Touch zones | The live graph. For a leaf no longer live (archived), the graph as committed at its finish merge. |
 | Tally | The newest `Review-tally` trailer on the codename's gate commit among the commits its finish merge brought in. A landed leaf without one landed before the trailer existed (or without the gate) and counts as **no tally**. |

@@ -109,7 +109,7 @@ def main(argv: list[str] | None = None) -> None:
         if ns.output:
             dest = root / "work" / f"prompt-approach-{nid}.md"
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(prompt, encoding="utf-8")
+            dest.write_text(prompt, encoding="utf-8", newline="")
             print(f"wrote {dest.relative_to(root).as_posix()}")
         else:
             print(prompt)

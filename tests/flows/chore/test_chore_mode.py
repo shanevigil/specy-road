@@ -141,7 +141,9 @@ def _filed_review(prompt: str) -> tuple[Path, str]:
     return path, template
 
 
-def test_review_delegate_takes_a_chore_started_with_review(tmp_path: Path) -> None:
+@pytest.mark.parametrize("stored_verdict", ["pass", "approve"])
+def test_review_delegate_takes_a_chore_started_with_review(
+        tmp_path: Path, stored_verdict: str) -> None:
     repo = chore_repo(tmp_path)
     _start(repo, "plain")
     with pytest.raises(rd.DelegateError, match="without --review"):
@@ -151,12 +153,13 @@ def test_review_delegate_takes_a_chore_started_with_review(tmp_path: Path) -> No
     head = git(repo, "rev-parse", "HEAD")
     path, template = _filed_review(chore_cli.chore_prompt(chore, "reviewer", "opus", repo, commit=head))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(template)
+    assert "verdict: pass" in template.splitlines()
+    path.write_text(template.replace("verdict: pass", f"verdict: {stored_verdict}"))
     run = rd.delegate(repo, "fix-env", "opus")
     assert "Write your verdict to" in (repo / "work" / "prompt-fix-env-reviewer-opus.md").read_text()
     assert run["state"] == "complete" and run["commit"] == git(repo, "rev-parse", "HEAD")
     chore_cli.close(repo, "fix-env", "done")
-    assert "- opus: approve at " in (repo / "work" / "chores" / "fix-env.md").read_text()
+    assert "- opus: pass at " in (repo / "work" / "chores" / "fix-env.md").read_text()
     assert chore_cli.load_chore(repo, "fix-env")["closed_at"]
 
 

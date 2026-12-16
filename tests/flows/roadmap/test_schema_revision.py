@@ -8,12 +8,14 @@ under test is the unchanged one.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any, Callable
 
 import pytest
 import yaml
 
+from tests.support.extracted.review_cli import ONE_AI
 from tests.support.review import NODE, commit_file, make_review_repo, review_text, git
 
 from specy_road.git_workflow_config import load_git_workflow_config, require_implementation_review_before_finish
@@ -21,7 +23,10 @@ from specy_road.orchestration_config import effective_config, load_orchestration
 from specy_road.review_files import latest_ready, load_review, render_front_matter, reviews_dir
 from specy_road.review_gate import evaluate_gate, gate_holds_at_head_or_exit
 from specy_road.runtime_paths import specy_road_package_dir
-from specy_road.schema_revision import revision_text
+from specy_road.schema_revision import accepted_at_revision, revision_text
+from tests.support.same.run_review_cli_5df07e4aaa50 import run_review_cli
+from tests.support.extracted.review_signing import roster
+from tests.support.same.key_5acf3bfe8b72 import key as make_key
 from specy_road.orchestration.workers.worker_state import WorkerError, create_record, list_records, load_record, record_path, set_state
 
 ORCHESTRATION = "templates/project/schemas/orchestration.schema.json"
@@ -30,11 +35,7 @@ REVIEW_RECORD = "schemas/review-record.schema.json"
 HANDOFF = "schemas/handoff.schema.json"
 WORKER_RECORD = "schemas/worker-record.schema.json"
 
-POLICY_KEY = """version: 1
-roster:
-  - {id: human, family: human, roles: [coordinator, reviewer]}
-policy: {reviewers_required: 1, new_gate: true}
-"""
+POLICY_KEY = ONE_AI + "policy: {reviewers_required: 1, new_gate: true}\n"
 
 
 def _leaf_changes(repo: Path, sub: str, edit: Callable[[dict[str, Any]], None]) -> str:
@@ -56,8 +57,9 @@ def _add_property(where: str, name: str, spec: dict[str, Any]) -> Callable[[dict
 def _review_with(repo: Path, commit: str, extra: str) -> Path:
     d = reviews_dir(repo, "M1.1")
     d.mkdir(parents=True, exist_ok=True)
-    path = d / "REVIEW-human.md"
-    path.write_text(review_text(commit).replace("is_coordinator: false\n", f"is_coordinator: false\n{extra}\n"))
+    path = d / "REVIEW-opus.md"
+    text = review_text(commit, model="opus")
+    path.write_text(text.replace("is_coordinator: false\n", f"is_coordinator: false\n{extra}\n"))
     return path
 
 
@@ -85,13 +87,32 @@ def test_the_gate_and_finish_pass_once_the_integration_branch_has_the_key(tmp_pa
 
 
 def test_a_review_field_the_leaf_adds_counts_at_that_commit_only(tmp_path: Path) -> None:
-    repo = make_review_repo(tmp_path)
+    repo = make_review_repo(tmp_path, orchestration=ONE_AI)
     before = git(repo, "rev-parse", "HEAD")
     head = _leaf_changes(repo, REVIEW_RECORD, _add_property("", "effort", {"type": "string"}))
     _review_with(repo, head, "effort: high")
     assert evaluate_gate(repo, NODE, head).passed
     older = load_review(_review_with(repo, before, "effort: high"))   # that commit has no such schema
     assert not older.ok and "effort" in " ".join(older.errors)
+
+
+@pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="needs OpenSSH ssh-keygen")
+def test_installed_schema_counts_signed_pass_rejected_by_the_legacy_schema(tmp_path: Path) -> None:
+    key, public_key = make_key(tmp_path, "opus")
+    repo = make_review_repo(tmp_path, orchestration=roster(public_key))
+    legacy = _add_property("", "verdict", {"enum": ["approve", "block"]})
+    head = _leaf_changes(repo, REVIEW_RECORD, legacy)
+    notes = tmp_path / "notes.md"
+    notes.write_text(review_text(head, model="opus", verdict="pass"))
+    assert run_review_cli("review", "record", "M1.1", "--model", "opus", "--verdict", "pass",
+                          "--file", str(notes), "--sign-key", str(key),
+                          "--repo-root", str(repo)) == 0
+    path = reviews_dir(repo, "M1.1") / "REVIEW-opus.md"
+    record = load_review(path)
+    assert record.ok and record.data["verdict"] == "pass" and record.data["signature"]
+    assert accepted_at_revision({**record.data, "verdict": "approve"}, REVIEW_RECORD, path, head)
+    assert not accepted_at_revision(record.data, REVIEW_RECORD, path, head)
+    assert evaluate_gate(repo, NODE, head).passed
 
 
 def test_a_handoff_key_the_leaf_adds_keeps_its_ready_file(tmp_path: Path) -> None:

@@ -215,6 +215,7 @@ describe("grindStatusSections", () => {
       "Not pickable (1)",
       "Estimate",
       "Decisions waiting on a person",
+      "Decision handoff 1",
       "Open brainstorm sessions (1)",
       "Live sessions (1)",
       "Missing",
@@ -233,6 +234,8 @@ describe("grindStatusSections", () => {
       "  next: `specy-road set-gate-status M1.20 --status Complete`",
       "  no options recorded (not a ledger entry)",
     ]);
+    expect(byTitle["Decision handoff 1"]).toEqual(mock.groups![0].lines);
+    expect(byTitle["Decision handoff 1"].at(-1)).toContain(`--expect ${mock.groups![0].request_digest}`);
     expect(byTitle["Missing"]).toEqual([
       "D1: needed_by",
       "work/brainstorm-broken.yaml: unreadable: cannot read work/brainstorm-broken.yaml: while parsing a flow node",

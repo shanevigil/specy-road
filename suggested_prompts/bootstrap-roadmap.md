@@ -1,5 +1,7 @@
 # Prompt: Build specy-road roadmap, registry, and planning from existing project notes
 
+Fresh projects explicitly select `implementation_summary: local`, while omitted or explicit `commit` keeps active summaries and the archive visible to Git.
+
 Copy everything below the line into your agentic coding tool. Replace `[REPO_ROOT]` with your git root if you use absolute paths.
 
 ---
@@ -48,7 +50,11 @@ flowchart LR
 
 ## Create nodes with the CLI
 
-Do not hand-write chunk JSON, `node_key` UUIDs, or planning filenames. From the git root:
+Do not hand-write chunk JSON, `node_key` UUIDs, or planning filenames.
+
+Before copying a pattern, compare one representative criterion with its source (the current decision and the sheet). Then check ownership and dependencies for each copy.
+
+From the git root:
 
 ```bash
 specy-road add-node --id M2 --parent-id null --type phase --title "…"
@@ -61,16 +67,18 @@ specy-road planning scaffold M2.1
 
 **The scaffold's own nodes.** `init project` ships phase **M1** *Adopt specy-road* and task **M1.1** *Set up the project's specy-road basics*. Keep them. Put migrated work in new phases (`M2`, …) or under M1, and mark M1.1 `Complete` through review and `specy-road finish-this-task` once its criteria hold. Display ids (`M` plus dotted numbers) are immutable.
 
-A dependency on a phase or milestone is satisfied when that node's leaves are all `Complete`. `execution_milestone` does not hold a leaf out of `specy-road do-next-available-task`; a `type: gate` node does. `status: "Blocked"` promotes a leaf in the pickup queue; it does not mean "leave this unclaimed". Do not author `agentic_checklist` or `execution_subtask`. With the review gate on, `specy-road validate` warns when an open leaf has no `acceptance`. A criterion only a person can satisfy starts with `human:`; closing it is `specy-road decisions add --kind human-action`, not a line on the planning sheet.
+A dependency on a phase or milestone is satisfied when that node's leaves are all `Complete`. `execution_milestone` does not hold a leaf out of `specy-road do-next-available-task`; a `type: gate` node does. `status: "Blocked"` promotes a leaf in the pickup queue; it does not mean "leave this unclaimed". Do not author `agentic_checklist` or `execution_subtask`. With the review gate on, `specy-road validate` warns when an open leaf has no `acceptance`. A criterion only a person can satisfy starts with `human:`; open its question with `specy-road decisions add <NODE> --kind human-action --criterion A#`. The person answers with `specy-road decisions close <ID>` in their terminal or in the PM GUI. Finish checks the answer committed on integration for that node key, criterion number and exact text.
 
 `vision.md` at the project root is not a roadmap `type: "vision"` node. See the toolkit's `docs/roadmap-authoring.md`.
 
 ## Registry and the other roadmap files
 
 - Start `roadmap/registry.yaml` at `version: 1` and `entries: []` unless an active claim is being migrated. Register on the integration branch, then `feature/rm-<codename>`, and remove the row before merge (toolkit `docs/git-workflow.md`). `specy-road do-next-available-task` and `specy-road finish-this-task` write the row; do not hand-edit it to claim work.
-- **`roadmap/git-workflow.yaml`** — set the integration branch to this repo's trunk. The key list, with defaults, is the scaffolded `schemas/git-workflow.schema.json` (unknown keys fail validate), explained in the toolkit's `docs/git-workflow.md`. Decide two keys yourself: `on_complete` (`pr`, `merge` or `auto`; `specy-road grind-session` refuses to start when it is `pr`) and `require_implementation_review_before_finish` (when true, `specy-road mark-implementation-reviewed` must pass against `roadmap/orchestration.yaml` before finish). `require_implementation_before_finish` defaults to true, so finish refuses a leaf whose branch changed nothing under its `touch_zones`. Quote values YAML would read as booleans: `track_worker_logs: "off"`. `pm_gui.integration_branch_auto_ff` and `pm_gui.registry_remote_overlay` are not keys of this file; they are per-user settings in `~/.specy-road/gui-settings.json`.
-- **`roadmap/orchestration.yaml`** — optional (`version: 1`; missing means one human reviewer). Roster entries need `id`, `family` and `roles`. Add a model only if the team will use it. Keys: `schemas/orchestration.schema.json` and the toolkit's `docs/orchestration.md`.
+- **`roadmap/git-workflow.yaml`** — set the integration branch to this repo's trunk. The key list, with defaults, is the scaffolded `schemas/git-workflow.schema.json` (unknown keys fail validate), explained in the toolkit's `docs/git-workflow.md`. Decide two keys yourself: `on_complete` (`pr`, `merge` or `auto`; `specy-road grind-session` refuses to start when it is `pr`) and `require_implementation_review_before_finish` (when true, `specy-road finish-this-task --delegated-mark-for-closure` must pass against `roadmap/orchestration.yaml` before finish). For claimed leaves that need a person, `review status` gives the coordinator the exact cards and command to relay. `require_implementation_before_finish` defaults to true, so finish refuses a leaf whose branch changed nothing under its `touch_zones`. Quote values YAML would read as booleans: `track_worker_logs: "off"`. `pm_gui.integration_branch_auto_ff` and `pm_gui.registry_remote_overlay` are not keys of this file; they are per-user settings in `~/.specy-road/gui-settings.json`.
+- **`roadmap/orchestration.yaml`** — optional (`version: 1`; missing means an operator and no agent reviewers). Roster entries need `id`, `family` and `roles`. Add a model only if the team will use it. Keys: `schemas/orchestration.schema.json` and the toolkit's `docs/orchestration.md`.
 - **`roadmap/archive/`** — written only by `specy-road archive` and `specy-road restore-archive`. Do not hand-author it, and never delete `index.json`. See the toolkit's `docs/archiving.md`.
+
+Explain that raising `max_workers` or committing a reviewer pause or unpause preserves open claims and published typed settlements. Changing `reviewers_required` reopens the review check. Earlier typed receipts are authenticated at their recorded Git commit. Upgrade pickup, review and finish clients together when adopting projected fingerprints.
 
 ## Verification
 

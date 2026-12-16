@@ -42,10 +42,13 @@ from pathlib import Path
 
 from specy_road.cli_args import add_base_arg, add_ref_arg
 from specy_road.cli_entry import run_reporting
+from specy_road.brief_acceptance import render_review_acceptance
+from specy_road.review_record_rules import selected_contract
 from specy_road.brief_generation import _chain_sheet_paths, index, render_brief
 from specy_road.finish_implementation_check import in_zones
 from specy_road.git_changed_paths import diff_paths
-from specy_road.git_subprocess import git_ok, git_root, git_stdout, git_text, head_sha
+from specy_road.fs_atomic import split_lines
+from specy_road.git_subprocess import git_ok, git_root, git_stdout, git_text, head_sha, run_bytes
 from specy_road.integrity import compare_integrity
 from specy_road.integrity_removals import REQUIRED_HEADING, planned_for_target, unplanned_removals
 from specy_road.nested_repos import NestedRepo, branch_diff_range, nested_repos
@@ -116,14 +119,14 @@ NO_INVENTORY = (
     "listed; inventory the diff's additions yourself._"
 )
 _INVENTORY = re.compile(r"(?im)^(?:#+\s*added\b|\*\*added\b|added:)")
-RENDERED = "_Rendered from the roadmap at the working tree._"
-# The registry stays in the diff: only this node's claim row and approval stamp are bookkeeping.
+RENDERED = "_Acceptance comes from the named commits. Other brief context comes from the working tree._"
+# The registry stays in the diff: only this node's claim row and review gate stamp are bookkeeping.
 BOOKKEEPING_MARK = (
-    "  _← toolkit bookkeeping; any edit beyond this node's claim and approval is under review_"
+    "  _← toolkit bookkeeping; any edit beyond this node's claim and review gate stamp is under review_"
 )
 BOOKKEEPING_NOTE = (
     f"_`{REGISTRY_REL.as_posix()}` is in this diff. Expected there: this node's claim row (pickup) and its "
-    "approval stamp (`mark-implementation-reviewed`). Any other edit in that file is under review._"
+    "review gate stamp (`finish-this-task --delegated-mark-for-closure`). Any other edit in that file is under review._"
 )
 
 
@@ -134,6 +137,12 @@ def _tail(text: str, n: int = TAIL_LINES) -> str:
 def _fence(text: str, lang: str = "") -> list[str]:
     ticks = "````" if "```" in text else "```"
     return [f"{ticks}{lang}", text.rstrip(), ticks, ""]
+
+
+def git_diff_text(args: list[str], cwd: Path) -> str | None:
+    """``git <args>``'s output as UTF-8 with every CR kept (text mode turns CR and CRLF into LF), or None."""
+    r = run_bytes(args, cwd)
+    return r.out.decode("utf-8", errors="replace") if r.ok else None
 
 
 def _header(root: Path, t: ReviewTarget, integration_ref: str | None) -> list[str]:
@@ -154,7 +163,7 @@ def _header(root: Path, t: ReviewTarget, integration_ref: str | None) -> list[st
         *trial_merge_lines(root, t.ref, integration_ref),
         "",
         "Record your verdict with `specy-road review record "
-        f"{t.node_id} --model <id> --verdict approve|block --file <notes.md>`. "
+        f"{t.node_id} --model <id> --verdict pass|block --file <notes.md>`. "
         "Your record's `commit` must equal the commit above.",
         "",
     ]
@@ -289,7 +298,7 @@ def _empty_diff_reason(t: ReviewTarget) -> str:
 def _split_files(diff: str) -> list[str]:
     """One chunk per file, each starting at its ``diff --git`` header."""
     chunks: list[str] = []
-    for line in diff.splitlines(keepends=True):
+    for line in split_lines(diff, keepends=True):
         if line.startswith("diff --git ") or not chunks:
             chunks.append(line)
         else:
@@ -372,7 +381,7 @@ def _capped_diff(
             kept, lines, size = kept + [c], lines + n, size + b
     patch = reviews_dir(root, t.node_id) / patch_name
     patch.parent.mkdir(parents=True, exist_ok=True)
-    patch.write_text(diff, encoding="utf-8")
+    patch.write_text(diff, encoding="utf-8", newline="")
     out = [
         f"{_budget(cap, max_bytes)} ({diff.count(chr(10))} lines, {len(diff.encode())} bytes in all): the first "
         f"{len(kept)} of {len(chunks)} changed file(s) are inlined whole below; the full diff is at `{patch}`.",
@@ -398,7 +407,7 @@ def _diff(
     if not t.base or not t.commit:
         return out + ["_(cannot compute)_", ""]
     note = [BOOKKEEPING_NOTE, ""] if REGISTRY_REL.as_posix() in paths else []
-    diff = git_stdout(["diff", f"{t.base}...{t.commit}"], root) or ""
+    diff = git_diff_text(["diff", f"{t.base}...{t.commit}"], root) or ""
     if not diff.strip():
         print(f"warning: {_empty_diff_reason(t)}", file=sys.stderr)
         return out + [_computed(t), ""] + note + [f"_({_empty_diff_reason(t)})_", ""]
@@ -466,7 +475,7 @@ def _run_verify(root: Path, cmds: list[str], t: ReviewTarget) -> list[str]:
 def _delta_section(root: Path, prior: ReviewFile) -> list[str]:
     sha, model = prior.data["commit"], prior.data["model"]
     session = (
-        f"You may read it in the session that approved `{sha}`, resumed: then set `fresh_session: false` "
+        f"You may read it in the session that filed a passing review of `{sha}`, resumed: then set `fresh_session: false` "
         f"(`{RESUMED_KEY}` is on). "
         if resumed_delta_on(root)
         else "Read it in a fresh session "
@@ -475,7 +484,7 @@ def _delta_section(root: Path, prior: ReviewFile) -> list[str]:
     return [
         "## Delta review",
         "",
-        f"`{model}`, you approved `{sha}`. This packet covers only the change since: "
+        f"`{model}`, you filed a passing review of `{sha}`. This packet covers only the change since: "
         f"at most three documentation or test files inside the touch zones, with no integrity findings. {session}"
         f'Add `delta_from: "{sha}"` to your record\'s front matter; the gate counts it only for `{model}`.',
         "",
@@ -506,7 +515,7 @@ def integrity_sections(root: Path, t: ReviewTarget) -> list[str]:
     under review. When one of them removes or weakens a test and the node's
     ``planned_test_changes`` does not list it, ``## Required check: unplanned test
     removal`` follows, for a leaf or a milestone and whatever ``policy.integrity_gate``
-    says, and ``review record`` refuses an approve without an ``acceptance`` entry
+    says, and ``review record`` refuses a passing review without an ``acceptance`` entry
     for each line.
     """
     findings = _findings(root, t)
@@ -537,10 +546,10 @@ def unplanned_removal_lines(t: ReviewTarget, removals: list[str]) -> list[str]:
         f"## {REQUIRED_HEADING}",
         "",
         f"These findings remove or weaken a test, and `{t.node_id}`'s `planned_test_changes` (on the integration "
-        f"branch or at the commit under review) does not list them. Whatever `policy.integrity_gate` says, an "
-        "approve must carry one `acceptance` entry per line, keyed by the line exactly, once you have checked "
+        f"branch or at the commit under review) does not list them. Whatever `policy.integrity_gate` says, a "
+        "passing review must carry one `acceptance` entry per line, keyed by the line exactly, once you have checked "
         'that an acceptance item and the diff justify the change: `"<line>": pass`. Otherwise block with a '
-        "`required_changes` entry. `review record` refuses an approve without them.",
+        "`required_changes` entry. `review record` refuses a passing review without them.",
         "",
         *(f"- `{line}`" for line in removals),
         "",
@@ -598,11 +607,11 @@ def _repo_lines(
         out.append(f"- `{nr.path}/{p}`" + ("" if inside else "  **← outside touch zones**"))
     if not paths:
         return out + ["- _none_", ""]
-    diff = git_stdout(["diff", rng], repo) or ""
+    diff = git_diff_text(["diff", rng], repo) or ""
     over = _over_budget(diff, max_diff_lines, max_diff_bytes)
     if over:
         patch.parent.mkdir(parents=True, exist_ok=True)
-        patch.write_text(diff, encoding="utf-8")
+        patch.write_text(diff, encoding="utf-8", newline="")
         return out + [
             "",
             f"**Diff capped at {' and '.join(over)}** ({diff.count(chr(10))} lines, "
@@ -846,6 +855,13 @@ def uncommitted_refs_section(
     return out + [""]
 
 
+def packet_acceptance(root: Path, t: ReviewTarget) -> list[str]:
+    """The acceptance section shared by packet rendering and delegated packet validation."""
+    contract = selected_contract(root, t)
+    return render_review_acceptance(contract.reviewed, contract.integration, contract.problem,
+                                   t.commit, contract.integration_oid)
+
+
 def build_packet(
     root: Path,
     node_id: str,
@@ -866,9 +882,10 @@ def build_packet(
         t = _with_base(root, t, prior.data["commit"] if prior else str(base))
     milestone_packet_or_exit(t)
     by_id = index(t.nodes)
-    brief = render_brief(node_id, by_id, repo_root=root, include_history=False)
+    brief = render_brief(node_id, by_id, repo_root=root, include_history=False,
+                         criteria=packet_acceptance(root, t))
     paths, changed = changed_paths_section(root, t)
-    brief_lines = brief.rstrip().splitlines()
+    brief_lines = split_lines(brief.rstrip())   # on \n only: a title's or sheet's other breaks stay
     parts = [
         _header(root, t, integration_ref)
         + (_delta_section(root, prior) if prior else [FULL_MARK, ""] if full else []),
@@ -973,7 +990,7 @@ def write_packet(args: argparse.Namespace) -> None:
         *([args.output] if args.output else []),
     ]:
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(text, encoding="utf-8")
+        out.write_text(text, encoding="utf-8", newline="")
         print(f"Wrote {out}")
 
 

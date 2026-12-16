@@ -181,6 +181,34 @@ def test_a_retried_rollup_landing_deletes_the_leaf(tmp_path: Path, monkeypatch, 
 
 
 @pytest.mark.slow
+def test_rollup_retry_publishes_to_the_requested_remote(tmp_path: Path, monkeypatch) -> None:
+    from tests.support.cli import run_cli
+
+    repo, origin = _rollup_repo(tmp_path, monkeypatch)
+    publication = tmp_path / "publication.git"
+    git(tmp_path, "clone", "--bare", str(origin), str(publication))
+    git(repo, "remote", "add", "publication", str(publication))
+    hook = publication / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    before = git(origin, "show-ref", "--heads")
+    args = ["finish-this-task", "--push", "--remote", "publication", "--repo-root", str(repo)]
+
+    assert run_cli(args, cwd=repo).returncode == 1
+    finish_tip = git(repo, "rev-parse", BR)
+    assert finish_tip != git(publication, "rev-parse", BR)
+    assert run_cli(args, cwd=repo).returncode == 1
+    assert git(repo, "rev-parse", BR) == finish_tip
+    assert git(publication, "show-ref", "--heads") == git(origin, "show-ref", "--heads") == before
+
+    hook.unlink()
+    result = run_cli(args, cwd=repo)
+    assert result.returncode == 0, result.stderr
+    assert git(publication, "rev-parse", BR) == git(origin, "rev-parse", BR) == finish_tip
+    git(origin, "merge-base", "--is-ancestor", finish_tip, "feature/rm-roll")
+
+
+@pytest.mark.slow
 def test_a_retry_refuses_commits_added_after_the_finish_commit(
     tmp_path: Path, monkeypatch, capsys,
 ) -> None:

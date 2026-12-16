@@ -2,7 +2,7 @@ $ specy-road slots_max_workers
 exit: 0
 --- stdout ---
 {"argv": ["delegate", "M1.2", "--model", "opus"], "exit": 1, "out": "", "err": "error: 1 workers active, policy max_workers is 1; 1 idle: w-0001; `specy-road worker terminate w-0001` frees it, or wait for a running one to finish or raise the limit\n"}
-{"argv": ["delegate", "M1.1", "--model", "opus", "--json"], "exit": 0, "out": "{\n  \"worker_id\": \"w-0001\",\n  \"created\": false,\n  \"state\": \"idle\",\n  \"worktree\": \"<REPO>\",\n  \"harness\": \"generic\",\n  \"model\": \"x\",\n  \"pid\": null\n}\n", "err": ""}
+{"argv": ["delegate", "M1.1", "--model", "opus", "--json"], "exit": 0, "out": "{\n  \"worker_id\": \"w-0001\",\n  \"created\": false,\n  \"state\": \"idle\",\n  \"worktree\": \"<REPO>\",\n  \"harness\": \"generic\",\n  \"model\": \"x\",\n  \"pid\": null,\n  \"prompt_path\": null,\n  \"contract_hash\": null\n}\n", "err": ""}
 === .lock
 <present>
 === FLAG
@@ -34,6 +34,7 @@ exit: 0
   "node_id": "M1.1",
   "pgid": null,
   "pid": null,
+  "process_scope": "<MASKED>",
   "provider_session_id": null,
   "queued_message": null,
   "recoveries": null,

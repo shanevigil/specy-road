@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -74,11 +76,13 @@ def _run(repo: Path, argv: list[str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _assert_reported_last_and_undone(repo: Path, result, pre: str, reason: str) -> None:
+def _assert_reported_last_and_undone(
+    repo: Path, result, pre: str, reason: str, retry_args: list[str] | None = None,
+) -> None:
     out = result.stdout
     assert result.returncode == 1, out
     lines = out.splitlines()
-    check_at = max(i for i, line in enumerate(lines) if "3 passed" in line)
+    check_at = max(i for i, line in enumerate(lines) if line.strip() == "3 passed")
     errors = [i for i, line in enumerate(lines) if line.startswith("error:")]
     assert errors and errors[-1] > check_at, out
     ours = [i for i in errors if lines[i].startswith("error: could not land merge to dev:")]
@@ -86,7 +90,9 @@ def _assert_reported_last_and_undone(repo: Path, result, pre: str, reason: str) 
     assert reason in lines[ours[0]], out   # the reason is on that one line (A1)
     after = [line for line in lines[ours[0] + 1:] if line.strip()]
     assert len(after) == 1 and after[0].startswith("--on-complete merge cannot fall back"), out
-    assert "run `specy-road finish-this-task` again" in out, out
+    advice = re.search(r"run `specy-road (finish-this-task[^`]*)` again", out)
+    assert advice, out
+    assert sorted(shlex.split(advice[1])) == sorted(["finish-this-task", *(retry_args or [])])
     assert "[ok] merged" not in out
     # The branch, its claim and the work files are as they were before finish.
     assert git(repo, "branch", "--show-current") == BRANCH
@@ -99,18 +105,142 @@ def _assert_reported_last_and_undone(repo: Path, result, pre: str, reason: str) 
     assert not (repo / "work" / "done" / "implementation-summary-M1.1.md").exists()
 
 
+def _rollback_holder(repo, tmp_path, failure):
+    """Capture the linked holder and the feature's pre-existing generated and work files."""
+    # A coordinator checkout may have locally rendered views that Git does not track.
+    with (repo / ".git/info/exclude").open("a") as ignored:
+        ignored.write("\n/roadmap.md\n/roadmap-context.md\n/dispatcher-notes\n")
+    holder = tmp_path / "holder"
+    git(repo, "worktree", "add", "-q", str(holder), "dev")
+    (holder / "roadmap-context.md").write_bytes(b"dispatcher digest\r\n")
+    (holder / "dispatcher-notes").write_bytes(b"local notes\n")
+    (repo / "roadmap-context.md").write_bytes(b"feature digest before finish\r\n")
+    review_copy = repo / "work/reviews/M1.1/implementation-summary-M1.1.md"
+    review_copy.parent.mkdir(parents=True, exist_ok=True)
+    review_copy.write_text("previous review copy\n")
+    if failure == "merge-commit":
+        git(repo, "rm", "--cached", "work/implementation-summary-M1.1.md")
+        git(repo, "commit", "-qm", "keep the active summary local")
+    local = git(holder, "rev-parse", "HEAD")
+    before = {rel: _state(holder / rel) for rel in (
+        "roadmap/registry.yaml", "roadmap/phases/M1.json", "roadmap.md",
+        "roadmap-context.md", "dispatcher-notes",
+    )}
+    assert git(holder, "status", "--porcelain") == ""
+    index = git(holder, "ls-files", "--stage")
+    return holder, local, before, index, review_copy
+
+
 @pytest.mark.slow
-def test_push_rejected_by_remote_reports_last_and_undoes(tmp_path: Path, monkeypatch) -> None:
-    """A4(a): a pre-receive hook rejects the push."""
+@pytest.mark.parametrize("failure", ["push", "check", "merge-commit"])
+def test_push_rejected_by_remote_reports_last_and_undoes(
+    tmp_path: Path, monkeypatch, failure: str,
+) -> None:
+    """The destination rolls back its fast-forward, resolved files and generated views on every failure."""
     repo, bare = _repo(tmp_path, monkeypatch)
-    hook = bare / "hooks" / "pre-receive"
-    hook.write_text("#!/bin/sh\necho 'fatal error in commit_refs' >&2\nexit 1\n")
+    holder, local, before, index, review_copy = _rollback_holder(repo, tmp_path, failure)
+    peer = tmp_path / "peer"
+    git(tmp_path, "clone", "-q", "--branch", "dev", str(bare), str(peer))
+    git(peer, "config", "user.email", "peer@example.invalid")
+    git(peer, "config", "user.name", "Peer")
+    remote = commit_file(peer, "peer.txt", "parallel work\n", "advance remote integration")
+    git(peer, "push", "-q", "origin", "HEAD:refs/heads/dev")
+    assert remote != local
+    hook = bare / "hooks" / "update"
+    hook.write_text(
+        '#!/bin/sh\nif test "$1" = refs/heads/dev; then\n'
+        "  echo 'fatal error in commit_refs' >&2\n  exit 1\nfi\n"
+    )
     hook.chmod(0o755)
     pre = git(repo, "rev-parse", "HEAD")
     dev_before = git(bare, "rev-parse", "dev")
-    result = _run(repo, ["finish-this-task"])
-    _assert_reported_last_and_undone(repo, result, pre, "remote rejected")
+    feature_before = git(bare, "rev-parse", BRANCH)
+    merge_hook = repo / ".git/hooks/pre-commit"
+    if failure == "merge-commit":
+        # Refuse the merge commit after finish resolves and stages the merged registry.
+        merge_hook.write_text(
+            "#!/bin/sh\ngit rev-parse -q --verify MERGE_HEAD >/dev/null || exit 0\n"
+            "git show :roadmap/registry.yaml | grep -q 'codename: thing' && exit 0\n"
+            "echo 'integration commit refused' >&2\nexit 1\n"
+        )
+        merge_hook.chmod(0o755)
+    options = ["--land-check-cmd", f"{CHECK}; exit 1", "--no-milestone-rollup"] if failure == "check" else []
+    result = _run(repo, ["finish-this-task", "--push", *options])
+    if failure == "merge-commit":
+        assert result.returncode == 1 and "integration commit refused" in result.stdout
+        assert git(repo, "rev-parse", "HEAD") == pre
+        assert (repo / "work/brief-M1.1.md").read_bytes() == BRIEF
+        assert (repo / "work/implementation-summary-M1.1.md").read_text() == SUMMARY
+        merge_hook.unlink()
+    else:
+        reason = "land check" if failure == "check" else "remote rejected"
+        retry_args = ["--push", "--remote", "origin", *options]
+        _assert_reported_last_and_undone(repo, result, pre, reason, retry_args)
     assert git(bare, "rev-parse", "dev") == dev_before
+    assert git(bare, "rev-parse", BRANCH) == feature_before
+    assert git(holder, "symbolic-ref", "--short", "HEAD") == "dev"
+    assert git(holder, "rev-parse", "HEAD") == local
+    assert git(holder, "ls-files", "--stage") == index
+    assert git(holder, "ls-files", "-u") == git(holder, "status", "--porcelain") == ""
+    assert subprocess.run(["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"], cwd=holder).returncode == 1
+    assert {rel: _state(holder / rel) for rel in before} == before
+    assert (repo / "roadmap-context.md").read_bytes() == b"feature digest before finish\r\n"
+    assert review_copy.read_text() == "previous review copy\n"
+
+    # Only accept a feature whose bookkeeping commit is already on remote dev.
+    hook.write_text(
+        f'#!/bin/sh\nif test "$1" = refs/heads/{BRANCH}; then\n'
+        '  git merge-base --is-ancestor "$3" refs/heads/dev\nfi\n'
+    )
+    retried = _run(repo, ["finish-this-task", "--push"])
+    assert retried.returncode == 0, retried.stdout
+    assert git(bare, "rev-parse", BRANCH) == git(repo, "rev-parse", BRANCH)
+    assert _node_status(bare, "dev") == "Complete"
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("peer_advances", [False, True])
+def test_recover_feature_publication_after_integration_lands(
+    tmp_path: Path, monkeypatch, peer_advances: bool,
+) -> None:
+    repo, bare = _repo(tmp_path, monkeypatch)
+    publication = tmp_path / "publication.git"
+    git(tmp_path, "clone", "-q", "--bare", str(bare), str(publication))
+    git(repo, "remote", "add", "publication", str(publication))
+    before = git(publication, "rev-parse", BRANCH)
+    hook = publication / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    result = _run(repo, ["finish-this-task", "--push", "--remote", "publication"])
+    assert result.returncode == 1, result.stdout
+    assert "Traceback" not in result.stdout
+    assert _node_status(bare, "dev") == "Complete"
+    landed = git(bare, "rev-parse", "dev")
+    feature = git(repo, "rev-parse", BRANCH)
+    git(bare, "merge-base", "--is-ancestor", feature, landed)
+    assert git(bare, "rev-parse", BRANCH) == git(publication, "rev-parse", BRANCH) == before
+    error = next(line for line in result.stdout.splitlines() if line.startswith("error:"))
+    assert "origin/dev" in error and landed in error
+    assert f"publication/{BRANCH}" in error and before in error
+
+    hook.unlink()
+    if peer_advances:
+        git(repo, "checkout", "-qb", "peer", before)
+        commit_file(repo, "peer.txt", "peer work\n", "peer work")
+        peer = git(repo, "rev-parse", "HEAD")
+        git(repo, "push", "-q", "publication", f"HEAD:refs/heads/{BRANCH}")
+        git(repo, "checkout", "-q", BRANCH)
+    retry = re.search(r"`specy-road (finish-this-task [^`]*--push[^`]*)`", result.stdout)
+    assert retry, result.stdout
+    recovered = _run(repo, shlex.split(retry[1]))
+    assert "Traceback" not in recovered.stdout
+    if peer_advances:
+        assert recovered.returncode != 0
+        assert git(publication, "rev-parse", BRANCH) == peer
+    else:
+        assert recovered.returncode == 0, recovered.stdout
+        assert git(publication, "rev-parse", BRANCH) == feature
+    assert git(bare, "rev-parse", "dev") == landed
 
 
 @pytest.mark.slow
@@ -321,13 +451,13 @@ def _put(path: Path, state: tuple[str, str | bytes]) -> None:
         path.write_bytes(state[1])
 
 
-def _feature_checkout_hook(repo: Path) -> None:
-    """A post-checkout hook that fails only ``git checkout`` of the feature branch."""
+def _checkout_hook(repo: Path, branch: str) -> None:
+    """A post-checkout hook that fails after switching to the named branch."""
     hook = repo / ".git" / "hooks" / "post-checkout"
     hook.write_text(
         "#!/bin/sh\n"
         "ref=$(git symbolic-ref -q HEAD || true)\n"
-        f"case $ref in refs/heads/{BRANCH}) exit 1 ;; esac\n"
+        f"case $ref in refs/heads/{branch}) exit 1 ;; esac\n"
         "exit 0\n",
         encoding="utf-8",
     )
@@ -373,7 +503,7 @@ def _node_status(repo: Path, ref: str) -> str:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("case", ["local", "push", "merge-fails"])
+@pytest.mark.parametrize("case", ["local", "push", "merge-fails", "integration-checkout-fails"])
 def test_feature_checkout_failure_keeps_a_landed_finish(tmp_path: Path, monkeypatch, case: str) -> None:
     """A2: a post-checkout failure after a successful landing warns and keeps the bookkeeping.
 
@@ -386,11 +516,17 @@ def test_feature_checkout_failure_keeps_a_landed_finish(tmp_path: Path, monkeypa
         _set_land(repo, "local")
     if case == "merge-fails":
         _clash(repo)
-    _feature_checkout_hook(repo)
+    _checkout_hook(repo, "dev" if case == "integration-checkout-fails" else BRANCH)
     pre = git(repo, "rev-parse", "HEAD")
     remote_dev = git(bare, "rev-parse", "dev")
     result = _separated(repo, ["finish-this-task"])
     out = result.stdout + result.stderr
+    if case == "integration-checkout-fails":
+        assert result.returncode == 1 and "git checkout dev failed" in out
+        assert git(repo, "symbolic-ref", "--short", "HEAD") == BRANCH
+        assert git(repo, "rev-parse", "HEAD") == pre
+        assert git(repo, "rev-parse", "dev") == git(bare, "rev-parse", "dev") == remote_dev
+        return
     if case == "merge-fails":
         assert result.returncode == 1, out
         assert "src/clash.py" in out
@@ -464,3 +600,23 @@ def test_undo_restores_the_exact_pre_finish_state(tmp_path: Path, tracked: bool,
     assert git(repo, "rev-parse", "HEAD") == snap.pre_sha
     assert _state(brief) == before
     assert _state(repo / "work" / "prompt-X.md") == ("absent", b"")
+
+
+@pytest.mark.slow
+def test_delete_branch_keeps_feature_on_separate_publication_remote(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    repo, origin = _repo(tmp_path, monkeypatch)
+    publication = tmp_path / "publication.git"
+    git(tmp_path, "clone", "--bare", str(origin), str(publication))
+    git(repo, "remote", "add", "publication", str(publication))
+    ref = f"refs/heads/{BRANCH}"
+    assert git(origin, "rev-parse", ref) == git(publication, "rev-parse", ref)
+
+    args = ["finish-this-task", "--push", "--remote", "publication", "--delete-branch"]
+    result = _run(repo, args)
+
+    assert result.returncode == 0, result.stdout
+    assert git(origin, "for-each-ref", "--format=%(refname)", ref) == ""
+    assert git(repo, "for-each-ref", "--format=%(refname)", ref) == ""
+    assert git(publication, "rev-parse", ref) == git(origin, "rev-parse", "dev^2")

@@ -35,7 +35,7 @@ independent work safely and skip waves whose dependencies are not met yet.
 | Plan sub-agent batches / see what is ready vs blocked | `grind-session --plan [--json]` |
 | How far a goal is, when it may finish, what waits on a person | `grind-session --status --until NODE [--json]` |
 | One agent grinds many leaves autonomously | `grind-session --implement-mode hook --implement-cmd …` |
-| An IDE agent session (Claude Code, Cursor) drives the loop itself | `grind-session --step pickup`, implement, `grind-session --step finish` |
+| An IDE agent session (Claude Code, Grok Build (formerly Cursor)) drives the loop itself | `grind-session --step pickup`, implement, `grind-session --step finish` |
 | A human drives the loop, implementing between cycles | `grind-session` (manual mode, default) |
 | One integration PR for a whole milestone subtree | `milestone start` + `--milestone-subtree` (see dev-workflow.md) |
 
@@ -135,7 +135,7 @@ Recommended orchestration prompt:
 > Never start a node listed under `blocked`/`gated`; gates require a human.
 
 To run a leaf on a *different* harness than the one you are in (a Codex
-worker from a Cursor chat, say) and read its events back next turn, use
+worker from a Grok Build chat, say) and read its events back next turn, use
 `specy-road worker delegate` after pickup — see
 [orchestration-workers.md](orchestration-workers.md).
 
@@ -198,17 +198,19 @@ data. Otherwise earliest and latest are now plus remaining divided by the faster
 rate, (n-1)/(last-first), and the rate over the last 7 days. The output prints the method and its inputs, and
 assumes held and waiting leaves clear at the past pace.
 
+Scoped status includes the operator cards for eligible leaves and milestones and one command per compatible group. Relay each group with its command. The person can decide in their terminal or direct a coordinator to record the displayed policy, leaf decision or milestone closure. Publish a chat reply only after showing the offer and explaining where the exact words will be recorded. The receipt identifies the publication commit.
+
 **Decisions.** Open `decision` and `human-action` entries of the merged ledger, those in scope with every
 recorded field (pros and cons are printed as not recorded: the schema has no field for them), the rest one line
 each; then each held leaf with the next step its record names (`set-gate-status`, the RCA prompt, the budget's
-next command, the executor's `blocked_on` lines, `review accept-policy`, `worker reclaim` or `worker status`).
+next command, the executor's `blocked_on` lines, `decisions accept-policy`, `worker reclaim` or `worker status`).
 Nothing is invented: a field a record lacks is listed under `missing`.
 
 **Decided in the GUI, not yet processed** (`decisions.gui_pending`, whatever the scope): closed entries with
 `channel: pm-gui` (the PM GUI's Status window, [pm-gui.md](pm-gui.md)) that no coordinator has acted on, judged
 from local refs and files without a fetch, each with its `next` steps. An approval over a block is listed while the
 leaf is not Complete and the registry on its own branch (`feature/rm-<codename>`) has no `implementation_review:
-approved`; next: `specy-road mark-implementation-reviewed --yes` on that branch, then `finish-this-task`, or, when
+approved`; next: `specy-road finish-this-task --delegated-mark-for-closure` on that branch, then `finish-this-task`, or, when
 this clone has no `OPERATOR-<commit>.yaml` marker, "process it from the clone that ran the GUI". An answer is
 listed while the planning sheet on the local integration branch has no `<ID>: <answer>` line in its decision block
 (a line only on a leaf branch does not count); next: commit that line on the integration branch, then act on it.
@@ -291,7 +293,7 @@ done and only the review gate stopped finish (exit `1`, or `4` from the pre-fini
 hook). A new commit from that run makes earlier READY files and reviews stale.
 To finish without re-implementing, use step mode: `--step pickup` (checks out the
 claim, never implements) if HEAD is not on it, then `grind-session --step finish
---json --on-complete merge --pre-finish-cmd '<review, then mark-implementation-reviewed --yes>'`.
+--json --on-complete merge --pre-finish-cmd '<review, then finish-this-task --delegated-mark-for-closure>'`.
 Then restart the hook loop without `--resume-in-flight`.
 
 ### Asking about one node (`why-blocked`, `list-gates`)
@@ -356,8 +358,8 @@ claims are never ambiguous.
 
 Step mode rejects `--implement-mode hook`, `--implement-cmd`, `--plan` and
 `--delete-merged-branches`. `--max-leaves` and `--max-cycles` do not apply:
-the agent decides when to stop. With the review gate on, the agent files an
-independent review and runs `mark-implementation-reviewed --yes` between
+the agent decides when to stop. With the review gate on, the coordinator arranges an
+independent review. Once the reviewer files its verdict and the gate passes, the coordinator runs `finish-this-task --delegated-mark-for-closure` between
 implement and finish; see [orchestration.md](orchestration.md#unattended-loops).
 Any step that modifies files runs **before** review, because a later commit
 makes the reviews stale, so `--pre-finish-cmd` here should only check. To wait for a delegated worker between steps, run `specy-road worker sync --wait` instead of a sleep loop: it returns on the worker's next event ([orchestration-workers.md](orchestration-workers.md#the-loop)).
@@ -365,7 +367,7 @@ makes the reviews stale, so `--pre-finish-cmd` here should only check. To wait f
 **Usage limits** are the agent harness's to handle. Claude Code 2.1.234+ waits
 out a limit in an interactive session and carries on when *Continue
 automatically at usage limit* is on. Sub-agents in flight are lost, so re-run
-`--step pickup` (it reports `resumed`) and start a fresh executor. Cursor and
+`--step pickup` (it reports `resumed`) and start a fresh executor. Grok Build and
 Codex have no auto-continue; re-run pickup when the chat resumes. In-session
 schedulers such as `/loop` stop with the session and are blocked by the same
 limit, so they can poll but cannot restart one. The installed
@@ -396,7 +398,7 @@ specy-road grind-session --until M7.6 --on-complete merge --json \
   --implement-cmd 'claude -p --permission-mode acceptEdits "$(cat "$SPECY_ROAD_PROMPT")"'
 ```
 
-Detection is by the command itself — the first word must be `claude`. Cursor and
+Detection is by the command itself — the first word must be `claude`. Grok Build and
 every other agent keep today's behaviour exactly: one run, and a non-zero exit
 stops the session.
 
@@ -480,14 +482,12 @@ For an unattended loop to keep cycling:
   blocked.
 - **Implementation review gate.** If `roadmap/git-workflow.yaml` sets
   `require_implementation_review_before_finish: true`, `finish-this-task` requires
-  a recorded review, and `mark-implementation-reviewed --yes` no longer approves
-  on its own: it needs review records that satisfy `roadmap/orchestration.yaml` (the gate trusts
+  an earned stamp, and `finish-this-task --delegated-mark-for-closure` requires eligible review evidence or an applicable published person decision satisfying `roadmap/orchestration.yaml` (the gate trusts
   each record's self-attested `authored_fix` / `is_coordinator` flags and excludes, by model id, any model
   that wrote a READY on the leaf; READY authorship is cooperative attestation too, so run the reviewer as a separate session).
-  For a fully autonomous loop either set the flag to `false`, or have a
-  `--pre-finish-cmd` run an independent reviewer, file its verdict with
-  `specy-road review record`, then run `specy-road mark-implementation-reviewed
-  --yes` — see [orchestration.md](orchestration.md#unattended-loops).
+  For a fully autonomous loop either set the flag to `false`, or have the coordinator’s
+  `--pre-finish-cmd` launch an independent reviewer who files its verdict with
+  `specy-road review record`. After the reviewer returns, the coordinator script runs `specy-road finish-this-task --delegated-mark-for-closure` — see [orchestration.md](orchestration.md#unattended-loops).
 
 ### Examples
 

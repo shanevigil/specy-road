@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 
@@ -10,6 +11,8 @@ from tests.helpers import DOGFOOD, REPO, script_subprocess_env
 from specy_road.bundled_scripts import generate_brief as gb
 import pytest
 from tests.support.cli import run_script
+from tests.support.extracted.history_walk import edit_node
+from tests.support.line_breaks import BREAKS
 
 
 @pytest.mark.slow
@@ -176,6 +179,30 @@ def test_render_brief_is_deterministic() -> None:
     a = gb.render_brief("M0.3", by_id, repo_root=DOGFOOD)
     b = gb.render_brief("M0.3", by_id, repo_root=DOGFOOD)
     assert a == b
+
+
+def _brief_cli(root: Path) -> Path:
+    out = root / "work" / "brief-M0.2.md"
+    argv = ["M0.2", "-o", str(out), "--no-history", "--repo-root", str(root)]
+    run_script("generate_brief.py", argv, cwd=REPO, env=script_subprocess_env()).check_returncode()
+    return out
+
+
+def _brief_at_pickup(root: Path) -> Path:
+    from specy_road.bundled_scripts.do_next_task_pickup_helpers import write_brief
+
+    nodes = gb.load_nodes(root)
+    return write_brief(root / "work", gb.index(nodes)["M0.2"], nodes)
+
+
+@pytest.mark.parametrize("write", [_brief_cli, _brief_at_pickup], ids=["brief-cli", "pickup"])
+def test_a_written_brief_keeps_each_line_break_of_the_title(tmp_path: Path, write) -> None:
+    """CRLF, a lone CR, U+0085, U+2028 and U+2029 in a title reach the brief file byte for byte."""
+    root = tmp_path / "repo"
+    shutil.copytree(DOGFOOD, root)
+    edit_node(root, "M0.2", title=BREAKS)
+
+    assert f"**Title:** {BREAKS}".encode("utf-8") in write(root).read_bytes()
 
 
 @pytest.mark.slow

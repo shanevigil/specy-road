@@ -93,7 +93,7 @@ def test_refresh_migrates_a_pre_skills_install_and_names_the_old_stubs(tmp_path:
     report(written, orphans, dry_run=False)
     out = capsys.readouterr().out
     assert "pre-0.3.0 command stubs" in out and "rm .claude/commands/specyrd-validate.md" in out
-    assert "--prune" in out
+    assert "--prune" in out and "read by Grok Build, Codex, and Claude Code" in out
 
 
 def test_prune_deletes_the_old_stubs_and_their_emptied_directory(tmp_path: Path, capsys) -> None:

@@ -66,9 +66,10 @@ from specy_road.cli_args import add_model_arg, add_ref_arg
 from specy_road.cli_entry import run_reporting
 from specy_road.bundled_scripts.do_next_prompt import SUBAGENT_LINE
 from specy_road.brief_generation import index, render_brief
+from specy_road.fs_atomic import read_text_exact
 from specy_road.checks_config import verify_cmd_lines
 from specy_road.brief_acceptance import acceptance_ids
-from specy_road.bundled_scripts.review_packet import _fence, build_packet
+from specy_road.bundled_scripts.review_packet import _fence, build_packet, git_diff_text
 from specy_road.orchestration import (READ_BACK_HARNESSES, preflight as run_preflight, resolve_cli,
                                                         reviewer_launch_block, reviewer_turn, run_plain_cli)
 from specy_road.orchestration import (
@@ -95,10 +96,9 @@ from specy_road.orchestration import (
     node_sensitivity,
     unavailable_prompt_error,
 )
-from specy_road.orchestration_config import substitute_for
+from specy_road.orchestration_config import OPERATOR_ROLE_MESSAGE, human_identity, substitute_for
 from specy_road.orchestration_pinned import pinned_config, pinned_profile_for_entry
 from specy_road.roadmap_load import load_roadmap
-from specy_road.git_subprocess import git_stdout
 from specy_road.review_files import PACKET_NAME, latest_ready, reviews_dir
 from specy_road.review_record_write import Outcome, ReviewRunBusy, review_run_lock, schema_lines
 from specy_road.review_gate import delta_basis, fix_of_for
@@ -153,8 +153,8 @@ READ_BACK_LINES = [
 ]
 PASTED_LINES = [
     "End your reply with the JSON object described at the end of this prompt as well; nothing reads this "
-    "session back, so you still file the record yourself with `review record` as above. A human filing the "
-    "verdict from a terminal with no harness marker adds `--human-filed \"<who and why>\"` to that command.",
+    "session back, so you still file the record yourself with `review record` as above. A person filing an agent's "
+    "verdict from a terminal with no harness marker adds `--filed-by-hand \"<who and why>\"` to that command.",
     "",
 ]
 
@@ -197,13 +197,13 @@ def reviewer_packet(root: Path, node_id: str, model: str, t: ReviewTarget,
     own.unlink(missing_ok=True)   # a stale delta packet never stands in for this round's
     if not packet.is_file():
         return None, f"no review packet at {packet}; run `specy-road review packet {node_id}` first"
-    text = packet.read_text(encoding="utf-8")
+    text = read_text_exact(packet)
     prior = delta_basis(root, t.node, model, t.commit)[0]   # None under `review packet --full`
     if prior is None:
         return text, ""
     text = build_packet(root, node_id, ref=ref, verify_cmds=[], max_diff_lines=0, max_diff_bytes=0, prior=prior)
-    own.write_text(text, encoding="utf-8")
-    print(f"note: {model} reviews the change since its approval of {prior.data['commit']} from {own}",
+    own.write_text(text, encoding="utf-8", newline="")
+    print(f"note: {model} reviews the change since its passing review of {prior.data['commit']} from {own}",
           file=sys.stderr)
     return text, ""
 
@@ -215,14 +215,14 @@ def fix_check_section(root: Path, model: str, t: ReviewTarget) -> list[str]:
     fix = fix_of_for(root, t.node, ready, t.commit)
     if fix is None or fix.block is None or fix.blocker != model:
         return []
-    diff = git_stdout(["diff", f"{fix.blocked}..{fix.fix}"], root)
+    diff = git_diff_text(["diff", f"{fix.blocked}..{fix.fix}"], root)
     return fix_check_lines(fix, _fence(diff if diff is not None else "(git could not produce the diff)", "diff"))
 
 
 def reviewer_lines(root: Path, node_id: str, model: str, t: ReviewTarget, ref: str | None,
                    loop, read_back: bool = True, config: dict | None = None) -> tuple[list[str], str | None, str]:
     """``(preamble lines, packet text, error)`` for a reviewer; the packet is ``None`` on error. The preamble
-    lets a resumed session approve when the packet is ``model``'s delta and ``policy.reviewer_resumed_delta``
+    lets a resumed session file a passing review when the packet is ``model``'s delta and ``policy.reviewer_resumed_delta``
     is on (M11.36); ``read_back`` (specy-road reads its final message and files the record, as
     ``review delegate`` and ``--channel cli`` do) says not to file it by hand (M8.3). ``config``'s
     ``policy.signed_reviews`` adds ``--sign-key`` to the record command."""
@@ -248,6 +248,8 @@ def role_check(root: Path, node_id: str, role: str, model: str) -> tuple[dict, d
     if entry is None:
         return config, {}, f"{model!r} is not in the roster (roadmap/orchestration.yaml)"
     need = "reviewer" if role == "rca" else role
+    if need == "reviewer" and human_identity(model, entry.get("family")):
+        return config, entry, OPERATOR_ROLE_MESSAGE
     substitute = need == "reviewer" and substitute_for(config, node_id, model) is not None
     if need not in (entry.get("roles") or []) and not substitute:
         return config, entry, f"{model!r} does not have the {need} role in the roster"
@@ -284,12 +286,13 @@ def _leaf_check(node_id: str, model: str, entry: dict, node: dict, executor: boo
 
 
 def _role_lines(root: Path, node_id: str, role: str, model: str, entry: dict, t, prof: Profile | None, loop,
-                zones: list[str], context_feedback: bool, review: tuple) -> tuple[list[str], str | None, str | None]:
+                zones: list[str], context_feedback: bool, review: tuple,
+                note: str | None) -> tuple[list[str], str | None, str | None]:
     """``(lines, packet, error)``: the role's own preamble; ``review`` is ``(ref, read_back, config)``."""
     if role == "executor":
         lines = executor_preamble(node_id, model, zones, entry.get("subagent_family_lock"),
                                   reviews_dir(root, node_id), project_prefix(root))
-        lines += FILE_LIMIT_LINES + rework_lines(root, node_id, t)
+        lines += FILE_LIMIT_LINES + rework_lines(root, node_id, t, note)
         lines += [SUBAGENT_LINE, ""] if has_subagents(prof) else []
         return lines + (CONTEXT_FEEDBACK_LINES if context_feedback else []), None, None
     if role == "reviewer":
@@ -302,7 +305,7 @@ def _role_lines(root: Path, node_id: str, role: str, model: str, entry: dict, t,
 
 def build_prompt(root: Path, node_id: str, *, role: str, model: str,
                  ref: str | None = None, context_feedback: bool = False, read_back: bool = True,
-                 force_reason: str | None = None) -> tuple[str, Profile | None, str | None]:
+                 force_reason: str | None = None, note: str | None = None) -> tuple[str, Profile | None, str | None]:
     """``(text, profile, error)``; ``ref`` names the branch or commit under review, as ``review packet --ref``;
     ``context_feedback`` adds the pilot's three-line block to an executor prompt; ``read_back``: :func:`reviewer_lines`;
     ``force_reason`` starts an ``rca`` prompt although the loop is not escalated (:func:`review_rca.rca_trigger`)."""
@@ -326,7 +329,7 @@ def build_prompt(root: Path, node_id: str, *, role: str, model: str,
         lines += precondition(role, node_id, t, reviews_dir(root, node_id) / PACKET_NAME, project_prefix(root),
                               forced=role == "rca" and loop.escalation.rule == "forced")
     body, packet, err = (None, None, err) if err else _role_lines(root, node_id, role, model, entry, t, prof, loop,
-                                                                   zones, context_feedback, (ref, read_back, config))
+                                                                   zones, context_feedback, (ref, read_back, config), note)
     if err:
         return "", prof, err
     lines += body + profile_lines(prof, role, zones)
@@ -341,9 +344,10 @@ def build_prompt(root: Path, node_id: str, *, role: str, model: str,
 def run_cli_channel(prof: Profile | None, prompt_path: Path, root: Path, preflight: str | None = None,
                     entry_cli: str | None = None, *, harness: str | None = None, role: str | None = None,
                     transcript: list[str] | None = None) -> int:
-    """Any role but a reviewer's (:func:`run_reviewer_channel`): the cli as written. The ``preflight`` runs before
+    """Any role but a reviewer's (:func:`run_reviewer_channel`): the cli as written, as ``role`` (it and the
+    ``preflight`` get ``SPECY_ROAD_ORCHESTRATION_ROLE``). The ``preflight`` runs before
     anything else is even inspected: a failed check stops the command whatever else is wrong."""
-    rc = run_preflight(preflight, root)
+    rc = run_preflight(preflight, root, role)
     if rc:
         return rc
     # `rca` is a reviewer's turn; a harness the roster does not name has no effort flag.
@@ -352,7 +356,7 @@ def run_cli_channel(prof: Profile | None, prompt_path: Path, root: Path, preflig
     if err:
         print(f"error: {err}", file=sys.stderr)
         return 1
-    return run_plain_cli(str(cli), prompt_path, root, effort, transcript)
+    return run_plain_cli(str(cli), prompt_path, root, effort, transcript, role)
 
 
 def show_cli(prof: Profile | None, prompt_path: Path, entry_cli: str | None, harness: str | None,
@@ -472,7 +476,7 @@ def _write_prompt(root: Path, out: Path, text: str) -> None:
         safe_write.write(_spelled(root), dest, text)
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(text, encoding="utf-8")
+    dest.write_text(text, encoding="utf-8", newline="")
 
 
 def _launch_warning(ns: argparse.Namespace, config: dict, entry: dict, prof: Profile | None, root: Path) -> None:

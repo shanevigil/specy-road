@@ -8,7 +8,7 @@ This document is for **humans and coding agents** adopting or working on specy-r
 - **Separation of concerns** — [`constitution/`](../specy_road/templates/project/constitution/purpose.md) holds purpose and principles (human judgment); [`constraints/`](../specy_road/templates/project/constraints/README.md) holds enforceable, checkable rules; [`shared/`](../specy_road/templates/project/shared/README.md) holds contracts that tasks **cite** instead of restating in chat.
 - **Multi-agent safety** — [`roadmap/registry.yaml`](../specy_road/templates/project/roadmap/registry.yaml) plus touch zones and registration on the integration branch ([`git-workflow.md`](git-workflow.md)) make parallel work visible before conflicts.
 - **Multi-agent execution** — workers run on a named harness (`claude-code`, `codex`, `cursor`, or your own command) with a named model chosen from the roster; one writer holds a session at a time, and what a harness cannot do is reported as unsupported, never emulated ([`orchestration-workers.md`](orchestration-workers.md)).
-- **Separated roles and recorded review** — whoever implements a leaf does not approve it; reviews are files bound to the commit they read, counted by the review gate against [`roadmap/orchestration.yaml`](../specy_road/templates/project/roadmap/orchestration.yaml) ([`orchestration.md`](orchestration.md)).
+- **Separated roles and recorded review** — an independent agent reviews each leaf; reviews are files bound to the commit they read, counted by the review gate against [`roadmap/orchestration.yaml`](../specy_road/templates/project/roadmap/orchestration.yaml) ([`orchestration.md`](orchestration.md)).
 - **Ideas are evidence-bearing records** — `brainstorm` keeps every idea with its origin, sources and the human's decision in a tracked session file ([`brainstorming.md`](brainstorming.md)).
 - **No model calls in coordination, no daemon** — the coordination CLI leaves model and search calls to the harness and reaches it through one-shot commands, hooks and skills; the exceptions are listed in principles 4 and 5 of [`constitution/principles.md`](../constitution/principles.md).
 
@@ -17,7 +17,7 @@ This document is for **humans and coding agents** adopting or working on specy-r
 Other tools also drive coding-agent CLIs as workers; specy-road does too, but what is its own is the **combination** of four commitments:
 
 1. **The roadmap graph lives in the repo** — work is picked, briefed and finished against that graph, not against a task queue the orchestrator owns.
-2. **Separated roles, with fresh-session reviewers from a distinct family** — `reviewers_distinct_families` counts approvals by vendor family, so two sessions of one family count once.
+2. **Separated roles, with fresh-session reviewers from a distinct family** — `reviewers_distinct_families` counts passing reviews by vendor family, so two sessions of one family count once.
 3. **Reviews are bound to a commit** — a review under `work/reviews/<NODE_ID>/` names the commit it read; any later commit makes it stale.
 4. **Tracked files plus shell commands are the only surface** — claims, briefs, prompts, hand-offs and reviews are files in git, driven by one-shot `specy-road` commands.
 

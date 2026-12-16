@@ -12,7 +12,7 @@ recommendation and next step printed is the record's own text.
 from __future__ import annotations
 
 import json
-import re
+import shlex
 import sys
 import time
 from datetime import datetime, timedelta
@@ -20,9 +20,11 @@ from pathlib import Path
 from typing import Any, Callable
 
 from specy_road.brainstorm_session import SESSION_PREFIX, SESSION_SUFFIX, list_slugs, read_session
-from specy_road.bundled_scripts.review_cli import rca_command, review_state
+from specy_road.operator_decision import canonical_digest
+from specy_road.review_record_rules import criterion_disputes, owner_question
+from specy_road.bundled_scripts.review_cli import open_outcome_groups, rca_command, review_state
 from specy_road.orchestration.records.decisions import open_questions, recorded_on_sheet
-from specy_road.orchestration.records.decisions import LOCAL, SHARED, load_merged
+from specy_road.orchestration.records.decisions import LOCAL, SHARED, committed_decisions, load_merged
 from specy_road.git_subprocess import git_ok, git_stdout, head_sha
 from specy_road.git_workflow_config import grind_setting, load_git_workflow_config
 from specy_road.history_events import STATUS
@@ -30,8 +32,7 @@ from specy_road.history_index import events, history_index
 from specy_road.milestone_session import milestone_session_path, read_milestone_session
 from specy_road.milestone_subtree import leaf_ids_under_parent, subtree_node_ids
 from specy_road.node_kinds import is_gate
-from specy_road.registry_remote_overlay_merge import read_registry_at_ref
-from specy_road.review_override import PM_GUI, integration, marker_path, over_block_offer
+from specy_road.review_override import PM_GUI, integration, over_block_offer
 from specy_road.review_policy_pin import policy_source
 from specy_road.review_target import ReviewTargetError
 from specy_road.roadmap_index import RoadmapIndex
@@ -53,9 +54,6 @@ NO_RECENT = "none at the recent pace (no completions in 7 days)"
 ASSUMPTION = "held and waiting leaves are assumed to clear at the past pace"
 SEPARATOR = "-" * 72
 OFFER_KEYS = ("commit", "can_approve_over_block", "settles")   # over_block_offer's, on each evaluated claimed leaf
-NO_MARKER = "this clone has no marker for this decision; process it from the clone that ran the GUI"
-_APPROVAL = re.compile(r"Accepted by operator decision \(approve\) for commit ([0-9a-f]{40}),")
-_SHOW_TIMEOUT_S = 10.0
 
 
 class StatusError(Exception):
@@ -165,9 +163,12 @@ def _review_reasons(nid: str, rs) -> list[dict[str, Any]]:
                     "next": [b["next"]] if b.get("next") else []})
     elif rs.state == "executor_blocked":
         out.append({"kind": "executor_blocked", "reason": "executor blocked", "next": list(rs.executor_blocked)})
+    for question in criterion_disputes(rs.target, rs.gate.blocks):
+        out.append({"kind": "criterion_dispute", "reason": owner_question(question),
+                    "next": ["Surface this question to the owner through roadmap/decisions.yaml"]})
     if rs.gate.policy_pin:
         out.append({"kind": "policy_pin", "reason": rs.gate.policy_pin,
-                    "next": [f"specy-road review accept-policy {nid}"]})
+                    "next": [f"specy-road decisions accept-policy {nid}"]})
     return out
 
 
@@ -281,9 +282,25 @@ _LEDGER_FIELDS = ("node", "summary", "why_now", "options", "recommendation", "re
                   "default_if_unanswered", "needed_by")
 
 
-def ledger(root: Path, scope_nodes: set[str], missing: list[dict]) -> tuple[list, list]:
+def _scoped_offers(root: Path, leaves: list[str]) -> tuple[list, list, dict]:
+    """Bind the browser's single-item actions to the material in scoped confirmation cards."""
+    _, groups, offer_errors = open_outcome_groups(root, leaves, grind_scope=True)
+    criteria = {}
+    for group in groups:
+        request = group["request"]
+        for item in request["items"]:
+            if item["action"] == "criterion-answer":
+                criteria[item["item_key"]] = (item["material"]["question"], group["request_digest"])
+            elif item["action"] == "leaf-outcome":
+                # The browser settles one leaf even when the terminal can settle a group.
+                group.setdefault("member_digests", {})[item["material"]["node"]] = canonical_digest(
+                    {**request, "items": [item]})
+    return groups, offer_errors, criteria
+
+
+def ledger(root: Path, scope_nodes: set[str], missing: list[dict], criteria: dict) -> tuple[list, list]:
     """Open decision and human-action entries, in scope (every recorded field) and outside it (one line)."""
-    doc, local_ids, problems = load_merged(root)
+    doc, local_ids, problems = load_merged(root, listed=True)
     missing += [{"record": "decisions ledger", "field": p} for p in problems]
     inside, outside = [], []
     for e in open_questions(doc):
@@ -292,19 +309,22 @@ def ledger(root: Path, scope_nodes: set[str], missing: list[dict]) -> tuple[list
             continue
         row = {"id": e["id"], "kind": e.get("kind"), **{f: e.get(f) for f in _LEDGER_FIELDS},
                "pros_cons": PROS_CONS, "ledger": LOCAL if e["id"] in local_ids else SHARED}
+        if e.get("criterion"):
+            offer = criteria.get(e["id"])
+            row["request_digest"] = offer[1] if offer and offer[0] == e and row["ledger"] == SHARED else None
+        else:
+            row["request_digest"] = canonical_digest([row["ledger"], e])
         missing += [{"record": e["id"], "field": f} for f in _LEDGER_FIELDS if e.get(f) in (None, "", [])]
         inside.append(row)
     return inside, outside
 
 
-def _approval_processed(root: Path, node: dict) -> bool:
-    """The leaf is Complete, or the registry on its own branch has ``implementation_review: approved`` (the tree
-    ``mark-implementation-reviewed --yes`` commits to, so the approval drops out before the leaf lands)."""
-    if (node.get("status") or "").lower() == "complete":
-        return True
-    reg = read_registry_at_ref(root, f"feature/rm-{node.get('codename')}", _SHOW_TIMEOUT_S) or {}
-    return any(isinstance(e, dict) and e.get("node_id") == node["id"] and e.get("implementation_review") == "approved"
-               for e in reg.get("entries") or [])
+def _approval_processed(root: Path, node: dict, approval: dict) -> bool:
+    """An authored completion or proven registry stamp clears the pending PM handoff."""
+    from specy_road.review_target import current_stamp
+
+    return node.get("status") == "Complete" or current_stamp(
+        root, node, approval["claim_branch"], approval["effect"]["candidate"])
 
 
 def gui_pending(root: Path, index: RoadmapIndex) -> list[dict[str, Any]]:
@@ -312,8 +332,11 @@ def gui_pending(root: Path, index: RoadmapIndex) -> list[dict[str, Any]]:
     fetch), each with its next step (M17.15). An approval over a block is pending until :func:`_approval_processed`;
     an answer until the planning sheet on the local integration branch has its ``<ID>: <answer>`` line. An answer
     on a ``human:`` criterion (``criterion`` set) is never listed."""
-    doc = load_merged(root)[0]   # ledger() reports an unreadable ledger under missing
     ref = policy_source(root)[0]
+    try:
+        doc = committed_decisions(root, ref)
+    except ValueError:
+        return []
     ib = integration(ref)[1] if ref else None
     out = []
     for e in doc.get("entries") or []:
@@ -322,12 +345,19 @@ def gui_pending(root: Path, index: RoadmapIndex) -> list[dict[str, Any]]:
         nid, answer = e.get("node"), str(e.get("answer") or "")
         node = index.by_id.get(nid) or {"id": nid}
         item = {"id": e["id"], "node": nid, "answer": answer}
-        if m := _APPROVAL.search(answer):
-            if _approval_processed(root, node):
+        if e.get("approval", {}).get("action") == "leaf-outcome":
+            if _approval_processed(root, node, e["approval"]):
                 continue
-            branch = f"feature/rm-{node.get('codename')}"
-            nxt = ([f"specy-road mark-implementation-reviewed --yes on {branch}", "specy-road finish-this-task"]
-                   if marker_path(root, nid, m[1]).is_file() else [NO_MARKER])
+            from specy_road.nested_repos import checked_out_in
+            from specy_road.orchestration import project_root_from_worktree
+            branch = e["approval"]["claim_branch"]
+            holder = checked_out_in(root, branch)
+            nxt = [shlex.join(["specy-road", "approve-implementation", nid, "--repo-root", str(root.resolve())])]
+            if holder is not None:
+                nxt.append(shlex.join(["specy-road", "finish-this-task", "--repo-root",
+                                       str(project_root_from_worktree(holder))]))
+            else:
+                nxt.append(f"registered checkout for {branch} could not be found")
             out.append({**item, "kind": "approve-over-block", "next": nxt})
             continue
         rel = node.get("planning_dir")
@@ -374,11 +404,13 @@ def build_report(root: Path, until: str | None, under: str | None, now: datetime
     buckets = classify(root, index, plan, reg, scope["leaves"])
     tot = totals(buckets)
     missing: list[dict] = []
-    inside, outside = ledger(root, scope["nodes"], missing)
+    groups, offer_errors, criteria = _scoped_offers(root, [*scope["leaves"], *sorted(set(scope["nodes"]) - index.leaf_ids)])
+    inside, outside = ledger(root, scope["nodes"], missing, criteria)
     held = [{"node": h["id"], **r, "options": NO_OPTIONS} for h in buckets["held"] for r in h["reasons"]]
     ok, branch = git_ok(["symbolic-ref", "-q", "--short", "HEAD"], root)
     return {
         "generated_at": now.isoformat(),
+        "groups": groups, "offer_errors": offer_errors,
         "source": {"branch": branch.strip() if ok else None, "head": head_sha(root), "fetched": False},
         "goal": until or scope["under"],
         "scope": {"rule": scope["rule"], "until": scope["until"], "under": scope["under"], "leaves": scope["leaves"]},
@@ -398,7 +430,9 @@ def _leaf_lines(title: str, items: list[dict], fmt: Callable[[dict], str]) -> li
 
 def _active_line(a: dict) -> str:
     w = a.get("worker")
-    parts = [f"review {a['review'] or a.get('review_error') or 'none (no claim)'}"]
+    state = a["review"] or a.get("review_error") or "none (no claim)"
+    label = {"approved": "gate met"}.get(state, state)
+    parts = [f"review {label}"]
     if w:
         parts.append(f"worker {w['id']} ({w['harness']}, {w['state']})")
     if a.get("note"):
@@ -455,6 +489,9 @@ def render_text(r: dict[str, Any]) -> str:
     lines += _leaf_lines("Finished, awaiting merge", r["awaiting_merge"], lambda x: f"{x['id']} {x['title']}: {x['reason']}")
     lines += _leaf_lines("Not pickable", r["not_pickable"], lambda x: f"{x['id']} {x['title']}: {x['reason']}")
     lines += _estimate_lines(r["estimate"]) + _decision_lines(r["decisions"])
+    for group in r.get("groups", []):
+        lines.extend(group["lines"])
+    lines.extend(r.get("offer_errors", []))
     s = r["sessions"]
     lines += _leaf_lines("Open brainstorm sessions", s["brainstorm"],
                          lambda b: f"{b['slug']} ({b['mode']}, {b['ideas']} ideas)")

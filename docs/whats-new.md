@@ -12,14 +12,13 @@ fixes and internal work, see the [CHANGELOG](../CHANGELOG.md).
 
 ## specy-road 0.3.1
 
-*Release candidate `v0.3.1-rc6`, 2026-12-05 (TestPyPI).*
+*Release candidate `v0.3.1-rc67`, 2026-12-15 (TestPyPI).*
 
 0.3.1 adds an orchestration harness to specy-road. With it you can put a
 crew of frontier coding models to work on your roadmap, such as Claude, Codex
-and Cursor, each running through its own CLI harness in its own worktree. You
+and Grok Build (formerly Cursor), each running through its own CLI harness in its own worktree. You
 choose which models implement and which review. specy-road launches them,
-keeps track of them while you work, and holds each leaf until the reviews you
-asked for approve it.
+keeps track of them while you work, and holds each leaf until its review gate is met.
 
 The release candidates exist to find and fix problems while specy-road is used
 on real projects. rc3 through rc6 fixed what that testing turned up: a fresh
@@ -29,7 +28,10 @@ specy-road's writers refuse symlinks instead of following them. rc6 fixes
 what the rc5 field reports found: `upgrade` no longer crashes on macOS, Codex
 reviewers get a schema they accept, finish in merge mode refuses a leaf claimed
 on another branch, and a reviewer's block followed by text is kept, with one
-repair turn for a `--run` review. Work on the
+repair turn for a `--run` review. rc67 separates what agents do from what people do: agents review and file a
+`pass` or a `block`, and only a person approves. A person's decision is
+published to the integration branch, so every clone reads the same answer and
+a leaf branch cannot change it. Work on the
 roadmap continued alongside the testing, and what landed is included in this
 build, such as the test evidence the review gate checks for itself, reviewers
 that run like workers in read-only mode, commands to restructure the outline
@@ -38,15 +40,15 @@ PM GUI.
 
 It's worth upgrading if more than one agent or vendor works in your repo, or
 if you want independent review before work lands. The review gate is a
-**breaking change**, so read *Upgrading* first. rc5 also renames several
-commands (the old names still work in 0.3.1) and changes how a `human:`
-acceptance criterion is met.
+**breaking change**, so read *Upgrading* first. rc5 and rc67 rename several commands (the old names still work in 0.3.1), and
+rc5 changes how a `human:` acceptance criterion is met.
 
 ### Highlights
 
 - **A review gate before finish.** You choose which models must review a leaf.
-  The leaf finishes only when they approve the exact commit under review, and
-  a milestone gets one full review of its combined change. [Read
+  The leaf finishes when the review gate is met at the exact commit being
+  landed, a person can settle a shortfall with `approve-implementation`, and a
+  milestone gets one full review of its combined change. [Read
   more](orchestration-review.md)
 - **Test evidence for reviewers.** `integrity`, `impact` and `review
   red-green` show what a leaf did to the tests, `review check-pre-existing`
@@ -54,7 +56,7 @@ acceptance criterion is met.
   your tests on the merge commit before anything is pushed. [Read
   more](orchestration-review.md#test-integrity-in-the-review-packet)
 - **Hand a leaf to an agent.** `worker delegate` starts an executor on Claude
-  Code, Codex or Cursor in the leaf's own worktree, and `review delegate`
+  Code, Codex or Grok Build in the leaf's own worktree, and `review delegate`
   starts a reviewer the same way. `worker sync --wait` tells you when either
   one needs you. [Read more](orchestration-workers.md)
 - **Shared checkouts stay safe.** Guard hooks for each harness and a
@@ -85,11 +87,12 @@ assembles the brief, diff (capped, with generated files listed by size), test
 integrity and tests at risk; reviewers in fresh sessions record verdicts; the
 gate counts them against `roadmap/orchestration.yaml` as committed on the
 integration branch. `review status` says who can still supply a missing
-approval, small fix rounds get a delta packet, and a leaf that cannot meet a
-criterion without weakening a test records `blocked_on` instead. A person at a
-terminal can approve over a reviewer's block with
-`mark-implementation-reviewed`; the decision is recorded on the integration
-branch.
+passing review, small fix rounds get a delta packet, and a leaf that cannot meet a
+criterion without weakening a test records `blocked_on` instead. A person approves over a shortfall or a reviewer's block with
+`approve-implementation`, from any checkout of the project; the decision is
+published on the integration branch. Only a person's receipt from
+`decisions accept-deferral` defers a reviewer's block. Agents file `pass` or
+`block`; only people approve.
 
     specy-road review packet M1.2 && specy-road integrity M1.2; specy-road review status M1.2
 
@@ -110,7 +113,7 @@ Pick a leaf up into its own worktree, delegate it, keep working, and check in
 when you like. Failed and stalled workers resume, `worker recover` restarts a
 stalled one in its own session, follow-ups queue behind a running turn,
 `worker timeline` and `worker usage` show where the time and tokens went, and
-`chore` runs worker work that has no roadmap leaf. Cursor workers run
+`chore` runs worker work that has no roadmap leaf. Grok Build workers run
 sandboxed without `--force` unless the roster sets `cursor_force`; Claude Code
 workers and reviewers check authentication before launch, so a subscription
 login works; `finish-this-task` resolves roadmap conflicts a branch only
@@ -139,7 +142,7 @@ findings of a new input class to a follow-up leaf instead of another fix round.
 ### Shared checkouts and worktrees
 
 `session start` records who is working where; `session guard` plugs into
-Claude Code, Codex and Cursor hooks and refuses destructive git while another
+Claude Code, Codex and Grok Build hooks and refuses destructive git while another
 session is live. `env_setup` and `nested_repos` make a fresh leaf worktree
 usable. `finish-this-task` refuses a branch that changes a harness's settings
 or hooks, a policy file or a shell startup file unless a touch zone names that
@@ -197,13 +200,13 @@ due.
   on): a milestone's rollup stays In Progress until a review of its combined
   change passes and `mark-implementation-reviewed <MILESTONE_ID>` closes it.
   Set the key to `false` on the integration branch to keep the old rollup.
-- **Approve notes have a form.** `review record` refuses an approve that
+- **Passing review notes have a form.** `review record` refuses a passing review that
   describes a defect without `not a defect because <reason>` on the same
   line. Reviewer prompts say how; records already filed are not re-checked.
 - **`finish-this-task` re-checks the gate at the current commit**; a 0.2.x
-  approval with no review record needs a fresh `mark-implementation-reviewed`.
+  registry stamp with no review record needs a fresh `mark-implementation-reviewed`.
   Only a bookkeeping-only commit (planning sheet, implementation summary,
-  review files) keeps earlier approvals.
+  review files) keeps earlier passing reviews.
 - **The policy comes from the integration branch**, named by the remote's
   default branch. If your clone has no `origin/HEAD`, run
   `git remote set-head origin --auto`, or the gate stays shut.
@@ -231,6 +234,51 @@ due.
   when you want it, and `specyrd init --install-orchestration-hooks` for the
   per-harness guard hooks. See
   [Upgrading from 0.2.x](install-and-usage.md#upgrading-from-02x).
+
+- **From rc6 to rc67:**
+  - **Upgrade every checkout before the first new review.** Reviews are now
+    filed as `pass` or `block`, and an older specy-road rejects a `pass`
+    record. Upgrade each checkout and worker that files, evaluates or finishes
+    reviews first. JSON consumers of `reviews[].verdict` see `pass` for old
+    `approve` records too
+    ([Upgrading](upgrading.md#upgrade-review-participants-before-filing-a-pass)).
+  - **New command names.** A person approves with `approve-implementation`
+    (was `mark-implementation-reviewed`). An earned stamp is
+    `finish-this-task --delegated-mark-for-closure` (was
+    `mark-implementation-reviewed --yes`), and an earned milestone is closed
+    with `finish-this-task --delegated-close MILESTONE_ID`. `review
+    accept-policy` and `review defer` are now `decisions accept-policy` and
+    `decisions accept-deferral`. The old names still work and print one
+    deprecation line; set `SPECY_ROAD_SILENCE_DEPRECATIONS=1` to hide it
+    ([full table](upgrading.md#review-and-decision-command-names)).
+  - **A person's roster entry no longer counts as a review.** People decide
+    with `approve-implementation`. A project with no agent reviewers settles a
+    plain leaf's shortfall with one `accept`.
+  - **Renamed hand-filing option and key.** `review record --filed-by-hand`
+    replaces `--human-filed`, and `policy.count_unsigned_hand_filed_evidence`
+    replaces `policy.count_human_filed_reviews`. The old spellings work until
+    the release after 0.3.1.
+  - **Publish the refreshed decisions schema.** Run
+    `specy-road upgrade --only schemas`, check the schema and commit it on the
+    integration branch, so the gate can read published decisions there.
+  - **Review-block deferrals recorded before this release need a person
+    again.** Deferrals recorded by an older version no longer settle blocks
+    on their own. After upgrading, a person reconfirms each one with
+    `specy-road decisions accept-deferral <ID> --rca <file>`; until then those
+    blocks count again
+    ([Upgrading](upgrading.md#reconfirm-an-older-review-deferral)).
+  - **Implementation summaries hidden by rc6.** `specy-road upgrade` restores
+    them under `implementation_summary: commit` and names the paths
+    ([Upgrading](upgrading.md#recover-implementation-summaries-after-rc6)).
+  - **Questions written on a leaf branch by an older version.** Move them with
+    `finish-this-task --migrate-open-questions --repo-root ABSOLUTE_LEAF`
+    ([git workflow](git-workflow.md)).
+  - **Flagged models need an opt-in.** A roster entry whose model has a
+    recorded guidance bypass is skipped by `orchestrate plan` and refused by
+    `worker delegate` unless `allow_guidance_bypass_model: true` is committed
+    on it ([workers](orchestration-workers.md#models-observed-to-bypass-the-guidance-allow_guidance_bypass_model)).
+  - Then run `specy-road upgrade` to refresh the agent guidance and managed
+    blocks.
 
 - **From rc5 to rc6:**
   - **`finish-this-task` in merge mode refuses a leaf claimed on another
@@ -260,7 +308,7 @@ due.
     or `.cursor/`), `roadmap/orchestration.yaml`, `roadmap/git-workflow.yaml`
     or a shell startup file, unless a touch zone names that exact path; a
     directory or glob zone does not count. Fix: add the exact path to the
-    leaf's touch zones with `edit-node` and have it reviewed, or make the change
+    leaf's touch zones with `edit-node` and have an independent agent review it, or make the change
     on the integration branch
     ([steering files](orchestration-steering-files.md)).
   - **Symlinks are refused, not followed.** A command that writes a path with
@@ -344,17 +392,17 @@ due.
     with no resolvable model needs `harness_model` or `routing: dynamic`.
   - Converging review loops are no longer escalated to root-cause analysis;
     `policy.escalate_when_converging: true` restores that.
-  - Cursor workers no longer get `--force`. Where Cursor's sandbox cannot
+  - Grok Build workers no longer get `--force`. Where Grok Build's sandbox cannot
     start (Ubuntu 24.04's AppArmor default), fix the host or set
     `cursor_force: true` on the roster entry
-    ([Cursor permissions](orchestration-workers.md)).
+    ([Grok Build permissions](orchestration-workers.md)).
   - `validate` refuses a dependency cycle through inherited group
     dependencies; `remove-dependency` on a dependency the node does not list
     exits 1; explicit codenames over 64 characters are refused.
-  - `review record` files only under the caller's own model. A review you
-    file by hand from a terminal needs `--human-filed "<who and why>"`, and the
-    gate counts it only when it is signed or the integration branch sets
-    `policy.count_human_filed_reviews: true`
+  - `review record` checks the caller against the agent’s roster entry. A person filing
+    that agent’s notes from a plain terminal adds `--filed-by-hand "<who and why>"`, and the
+    gate checks the signature when present. Unsigned evidence counts only if the integration
+    branch allows unsigned reviews and sets `policy.count_unsigned_hand_filed_evidence: true`
     ([who may file](orchestration-review.md#who-may-file-a-review-record)).
   - A leaf's review policy is pinned when it is claimed. If the roster or
     review policy changes on the integration branch after the claim, the gate
@@ -367,7 +415,7 @@ due.
     first.
   - Run `specy-road upgrade`. It refreshes the schemas (for the new optional
     keys such as `max_fix_rounds`, `escalate_when_converging`,
-    `count_human_filed_reviews`, `cursor_force` and `harness_bin`) and
+    `count_unsigned_hand_filed_evidence`, `cursor_force` and `harness_bin`) and
     regenerates a drifted `roadmap-context.md` (and a tracked `roadmap.md`),
     so `digest --check` passes without a separate step.
     See [Upgrading](upgrading.md).
@@ -398,10 +446,11 @@ due.
   `finish-this-task` refuses an unreviewed change to the files that steer
   harnesses and specy-road, but a change inside an exact touch zone lands
   once the gate passes.
-- The review policy pin, the `POLICY-ACCEPTED.yaml` acceptance file, READY
-  authorship, a `human:` criterion's closed decision and the caller check on
+- The review policy pin, READY authorship and the caller check on
   `review record` are honour-system: an agent that edits those files or sets a
-  harness marker can get past them. `signed_reviews` is the strong check.
+  harness marker can get past them. Someone who can publish to the integration
+  branch can record a schema-valid decision there. `signed_reviews` is the
+  strong check.
 - `worker terminate` cannot reach a process the harness started that was
   already re-parented to init before terminate ran.
 - The brainstorm skill's "start is the single first call" is wording only;
@@ -418,10 +467,6 @@ due.
   other sections, only the steps that need no harness ran on a clean guest,
   and some of those only in part. Treat `worker delegate` and brainstorm on a
   fresh install as untested in this candidate.
-- **Operator decisions are read from the branch under review.** A leaf branch
-  can carry a change to `roadmap/decisions.yaml` that clears a reviewer's
-  block. This also holds with `signed_reviews` on. Until this is fixed, read
-  every `decisions.yaml` change in a leaf's diff before you finish it.
 - **PM GUI test routes.** Three settings test actions accept requests without
   the GUI's write header. While the GUI runs, a web page open in the same
   browser could make it send a stored token to an address of the page's
@@ -432,4 +477,4 @@ due.
   outside the sandbox. Treat the sandbox as a guard against mistakes, not as
   containment of a hostile agent.
 
-Full list of changes: [CHANGELOG](../CHANGELOG.md#v031-rc6---2026-12-05).
+Full list of changes: [CHANGELOG](../CHANGELOG.md#v031-rc67---2026-12-15).

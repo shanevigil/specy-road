@@ -110,4 +110,4 @@ policy: {reviewers_required: 2}
     gate = evaluate_gate(repo, NODE, head, branch="feature/rm-thing")
     assert not gate.passed and [a.model for a in gate.approvals] == ["opus"]
     rows = {r["model"]: r for r in reviewer_eligibility(repo, NODE, gate, "feature/rm-thing")}
-    assert rows["opus"]["eligible"] and rows["opus"]["reason"].startswith("its approval counts")
+    assert rows["opus"]["eligible"] and rows["opus"]["reason"].startswith("its passing review counts")

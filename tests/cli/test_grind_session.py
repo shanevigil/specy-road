@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from tests.support import REPO
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -144,6 +145,30 @@ def test_pre_finish_failure_exits_4_and_skips_finish(monkeypatch, capsys):
     assert evs[-1]["event"] == "hook_failed"
     assert evs[-1]["phase"] == "pre_finish"
 
+
+
+def test_the_implement_hook_runs_as_executor_the_pre_finish_hook_as_reviewer(monkeypatch, capsys):
+    """M16.8.43 A2: each hook gets its role over the parent's; finish, in the loop's process, keeps the parent's."""
+    h = Harness(monkeypatch, [plan_fn(ready=["M1.1"]), plan_fn(ready=[])])
+    monkeypatch.setenv("SPECY_ROAD_ORCHESTRATION_ROLE", "coordinator")
+    roles: list[tuple[str, str | None]] = []
+    cli = gs.run_cli
+
+    def shell(cmd, env, repo_root):
+        roles.append((cmd, env.get("SPECY_ROAD_ORCHESTRATION_ROLE")))
+        assert env["SPECY_ROAD_NODE_ID"] == "M1.1" and env["PATH"]   # the parent's environment is kept
+        return 0
+
+    def run_cli(repo_root, cli_args):
+        roles.append((cli_args[0], os.environ.get("SPECY_ROAD_ORCHESTRATION_ROLE")))
+        return cli(repo_root, cli_args)
+
+    monkeypatch.setattr(gs, "run_shell", shell)
+    monkeypatch.setattr(gs, "run_cli", run_cli)
+    run(["--on-complete", "merge", "--implement-mode", "hook", "--implement-cmd", "impl", "--max-leaves", "1",
+         "--pre-finish-cmd", "pre", "--json", "--repo-root", "/tmp/x"])
+    assert ("impl", "executor") in roles and ("pre", "reviewer") in roles
+    assert ("finish-this-task", "coordinator") in roles and h.cli_calls
 
 def test_pickup_failure_exits_5(monkeypatch, capsys):
     h = Harness(monkeypatch, [plan_fn(ready=["M1.1"])], pickup_rc=1)

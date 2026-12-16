@@ -62,10 +62,10 @@ const sameTarget = (a: DecisionTarget, b: DecisionTarget | null) =>
 
 /**
  * PM decisions (M17.15): choose an entry to answer or a leaf to approve over its block, type why and the code,
- * **Review decision**, then **Record decision** sends the reviewed request. The code lives in `decisionCodeStore`
+ * **Preview decision**, then **Record decision** sends the previewed request. The code lives in `decisionCodeStore`
  * (page memory), so closing and reopening Status keeps it until a reload: never in web storage, a URL or a body.
  */
-function DecisionPanel({ report, onRecorded }: { report: GrindStatusReport; onRecorded: () => void }) {
+function DecisionPanel({ report, onRefresh }: { report: GrindStatusReport; onRefresh: () => void }) {
   const [form, setForm] = useState<Omit<DecisionForm, "code">>(EMPTY_FORM);
   const code = useSyncExternalStore(decisionCodeStore.subscribe, decisionCodeStore.get);
   const [reviewed, setReviewed] = useState<ReviewedDecision | null>(null);
@@ -74,7 +74,7 @@ function DecisionPanel({ report, onRecorded }: { report: GrindStatusReport; onRe
   const targets = decisionTargets(report);
   if (!targets.length && !result) return null;
 
-  /** Any edit drops the review: Record decision sends only what was last reviewed. */
+  /** Any edit drops the preview. Record decision sends only the request last shown. */
   const edit = (patch: Partial<Omit<DecisionForm, "code">>) => {
     setForm((f) => ({ ...f, ...patch }));
     setReviewed(null);
@@ -92,8 +92,11 @@ function DecisionPanel({ report, onRecorded }: { report: GrindStatusReport; onRe
     if (sent.kind === "ok") {
       setForm(EMPTY_FORM);
       setReviewed(null);
-      onRecorded();
     }
+    if (sent.kind === "pending") {
+      edit({ target: null, choice: null });
+    }
+    if (sent.kind === "ok" || sent.kind === "pending") onRefresh();
   };
   const t = form.target;
   const selected = targets.findIndex((x) => sameTarget(x, t));
@@ -154,7 +157,7 @@ function DecisionPanel({ report, onRecorded }: { report: GrindStatusReport; onRe
       </label>
       <div className="workspace-notes-actions" style={CONTROLS}>
         <button type="button" onClick={() => setReviewed(reviewDecision({ ...form, code }))}>
-          Review decision
+          Preview decision
         </button>
         {reviewed?.ok ? (
           <button type="button" disabled={sending} onClick={() => void record()}>
@@ -290,7 +293,7 @@ export function StatusModal({ onClose, repoId }: Props) {
             </section>
           ))
         : null}
-      {!blank && report ? <DecisionPanel report={report} onRecorded={() => pollRef.current?.refreshNow()} /> : null}
+      {!blank && report ? <DecisionPanel report={report} onRefresh={() => pollRef.current?.refreshNow()} /> : null}
     </ModalFrame>
   );
 }

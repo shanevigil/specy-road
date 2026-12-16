@@ -28,6 +28,7 @@ from specy_road.git_subprocess import GitResult
 from specy_road.init_project import run_init_project
 from specy_road.digest import render_digest
 from specy_road.roadmap_load import load_roadmap
+from tests.support.cli import run_cli
 from tests.support.extracted.digest_quality import land
 from tests.support.upgrade import OLD_STUB, old_repo
 
@@ -858,3 +859,85 @@ def test_large_ignored_content_does_not_change_the_plan(tmp_path: Path, monkeypa
     assert run_upgrade(root, dry_run=True) == 0
 
     assert plans[0] == plans[1]
+
+
+def set_upgrade_rules(tmp_path: Path, case: str, overrides: str) -> None:
+    """Seed the old managed block and user rules independently of the current writer."""
+    ignore = tmp_path / ".gitignore"
+    start = "# >>> specy-road managed block — do not edit inside <<<\n"
+    end = "# >>> end specy-road managed block <<<\n"
+    rules = "work/*\n!work/README.md\n!work/.gitkeep\n!work/*.template.md\n"
+    if case == "unmanaged":
+        ignore.write_text(rules)
+    elif case == "fresh":
+        ignore.unlink()
+    elif case == "rc3":
+        ignore.write_text(start + ".specyrd/cache/\n" + end)
+    else:
+        ignore.write_text(start + rules + end + overrides)
+    if case == "deeper conflict":
+        (tmp_path / "work/done").mkdir(exist_ok=True)
+        (tmp_path / "work/done/.gitignore").write_text("/implementation-summary-*.md\n")
+    if case == "symlink":
+        ignore.rename(tmp_path / "user-rules")
+        ignore.symlink_to("user-rules")
+
+
+@pytest.mark.parametrize("case,overrides,restored", [
+    ("later include", "!work/implementation-summary-*.md\n", ["archive"]),
+    ("residual conflict", "work/done/implementation-summary-*.md\n", ["active"]),
+    ("deeper conflict", "", ["active"]),
+    ("already effective", "!work/implementation-summary-*.md\n!work/done/\n", []),
+    ("unmanaged", "", []),
+    ("rc3", "", []),
+    ("local", "", []),
+    ("fresh", "", []),
+    ("symlink", "", []),
+])
+def test_upgrade_claims_only_paths_the_managed_block_restores(
+    tmp_path: Path, capsys, case: str, overrides: str, restored: list[str],
+) -> None:
+    _git(tmp_path, "init", "-q")
+    assert run_init_project(tmp_path) == 0
+    config = tmp_path / "roadmap/git-workflow.yaml"
+    if case != "local":
+        config.write_text(config.read_text().replace("implementation_summary: local",
+                                                     "implementation_summary: commit"))
+    set_upgrade_rules(tmp_path, case, overrides)
+    paths = {"active": "work/implementation-summary-M1.1.md",
+             "archive": "work/done/implementation-summary-M1.1.md"}
+    capsys.readouterr()
+    for dry, verb in ((True, "Would update"), (False, "Updated")):
+        code = run_upgrade(tmp_path, dry_run=dry)
+        out, err = capsys.readouterr()
+        if case == "symlink":
+            assert "symlink" in out + err
+        else:
+            assert code == 0, err
+        claims = [ln for ln in out.splitlines() if f"{verb} `.gitignore`" in ln]
+        assert len(claims) == bool(restored)
+        if claims:
+            assert "already-tracked summaries need no re-add" in claims[0].lower()
+            assert {key for key, path in paths.items() if path in claims[0]} == set(restored)
+            if dry:
+                section = out.partition("== notices\n")[2].split("\n== ", 1)[0]
+                assert claims[0] in section.splitlines()
+        if case == "residual conflict":
+            assert "work/done/implementation-summary-*.md" in out
+            assert "!work/done/implementation-summary-*.md" in out
+    if restored:
+        assert run_upgrade(tmp_path) == 0
+        assert "Updated `.gitignore`" not in capsys.readouterr().out
+
+
+def test_upgrade_writes_summary_rules_when_a_missing_chunk_prevents_a_repair_claim(tmp_path):
+    _git(tmp_path, "init", "-q")
+    assert run_init_project(tmp_path, profiles="none") == 0
+    config = tmp_path / "roadmap/git-workflow.yaml"
+    config.write_text(config.read_text().replace("implementation_summary: local", "implementation_summary: commit"))
+    set_upgrade_rules(tmp_path, "rc6", "")
+    (tmp_path / "roadmap/phases/M1.json").unlink()
+    result = run_cli(["upgrade", "--repo-root", str(tmp_path)], cwd=tmp_path)
+    assert result.returncode == 1
+    assert "missing" in result.stderr and "Updated `.gitignore`" not in result.stdout
+    assert "!work/done/" in (tmp_path / ".gitignore").read_text().splitlines()

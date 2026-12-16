@@ -19,11 +19,14 @@ from pathlib import Path
 
 
 def read_text(path: Path) -> str | None:
-    """``path``'s UTF-8 text, or ``None`` when no file is there (a directory counts as none)."""
-    return path.read_text(encoding="utf-8") if path.is_file() else None
+    """``path``'s UTF-8 text with its line endings kept, or ``None`` when no file is there (a
+    directory counts as none)."""
+    from specy_road.fs_atomic import read_text_exact  # here: `validate` imports this module, not this read
+
+    return read_text_exact(path) if path.is_file() else None
 
 
 def write_text(path: Path, text: str) -> None:
-    """Write ``text`` to ``path`` as UTF-8, creating its directory first."""
+    """Write ``text`` to ``path`` as UTF-8 with no newline translated, creating its directory first."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="")

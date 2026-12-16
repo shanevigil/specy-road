@@ -17,12 +17,13 @@ from typing import Any
 
 from specy_road.clock import utc_now
 from specy_road.claude_code_limits import NONE, TIMED, classify_limit
+from specy_road.fs_atomic import read_text_exact
 from specy_road.git_subprocess import git_root
 from specy_road.runtime_paths import recorded_project_root
 
 
 def _text(prompt_path: Path) -> str:
-    return prompt_path.read_text(encoding="utf-8")
+    return read_text_exact(prompt_path)
 
 
 #: A placeholder must be a whole shell word, bare or wrapped in exactly one

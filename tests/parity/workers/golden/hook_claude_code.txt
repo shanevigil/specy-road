@@ -38,6 +38,7 @@ exit: 0
   "node_id": "M1.1",
   "pgid": null,
   "pid": null,
+  "process_scope": "<MASKED>",
   "provider_session_id": "sid-1",
   "queued_message": null,
   "recoveries": null,

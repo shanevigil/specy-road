@@ -35,7 +35,9 @@ from specy_road.version_pin import pinned_version, warn_if_pin_differs
 from specy_road.orchestration import warn_garden_due
 from specy_road.generated_files import warn_if_generated_files_ignored
 from specy_road.git_workflow_config import grind_legacy_notice, load_git_workflow_config
-from specy_road.orchestration_config import harness_model_warnings, load_orchestration_config, orchestration_yaml_path
+from specy_road.orchestration_config import (
+    hand_filed_key_notice, harness_model_warnings, load_orchestration_config, orchestration_yaml_path,
+)
 from specy_road.orchestration_pinned import roster_report
 from specy_road.planning_scaffold_check import notice_complete_scaffold
 from specy_road.runtime_paths import (
@@ -160,6 +162,8 @@ def main(argv: list[str] | None = None) -> None:
         for notice in (legacy_notice(workflow), grind_legacy_notice(workflow)):
             if notice:
                 print(notice)
+        if notice := hand_filed_key_notice(load_orchestration_config(root)[0]):
+            print(notice)
         print_injected_context(root)
     if (args.strict or args.strict_authoring) and stderr.lines:
         sys.stdout.flush()  # the OK line first, then why it does not count
