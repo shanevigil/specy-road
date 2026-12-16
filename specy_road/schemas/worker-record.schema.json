@@ -17,6 +17,8 @@
     "presence_id": { "type": ["string", "null"], "pattern": "^w-[0-9]{4,}$", "description": "The broker ID exported to this managed worker for session presence." },
     "provider_session_id": { "type": ["string", "null"], "description": "The harness's own session/thread/chat id, once known; what resume and handoff use." },
     "worktree": { "type": "string", "minLength": 1 },
+    "integration_branch": { "type": ["string", "null"] },
+    "integration_remote": { "type": ["string", "null"] },
     "branch": { "type": ["string", "null"] },
     "pid": { "type": ["integer", "null"], "description": "The detached wrapper process, while it runs." },
     "process_scope": {
