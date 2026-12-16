@@ -17,25 +17,6 @@ entries:
     started: '2026-12-15'
     owner: savigil
     implementation_review: pending
-  - codename: prune-keeps-reviews
-    node_id: M16.8.73
-    branch: feature/rm-prune-keeps-reviews
-    touch_zones:
-      - specy_road/worktree_prune.py
-      - specy_road/bundled_scripts/worktree_cli.py
-      - specy_road/doctor_worktrees.py
-      - specy_road/worktree_handoffs.py
-      - docs/git-workflow.md
-      - docs/orchestration-review.md
-      - specy_road/templates/specyrd/commands/specyrd-finish.md
-      - tests/parity/golden/help/specy-road__worktree__prune.txt
-      - tests/flows/worker/test_worktree_prune.py
-      - tests/flows/doctor/test_doctor.py
-      - sr/work/implementation-summary-M16.8.73.md
-    started: '2026-12-15'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-16T09:35:47+00:00'
   - codename: alt-line-policy-pickup
     node_id: M16.8.74
     branch: feature/rm-alt-line-policy-pickup
