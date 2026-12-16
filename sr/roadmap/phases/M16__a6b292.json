@@ -423,8 +423,8 @@
     },
     {
       "acceptance": [
-        "A1: When a landing fails after its checks, the integration checkout is reset with --hard only if git status --porcelain --untracked-files=no is clean when sampled immediately before the reset; otherwise it uses --keep, so tracked edits made during the checks survive. A test edits a tracked file while the land checks run and shows the edit survives a failed landing.",
-        "A2: A failed landing on a checkout with no tracked edits resets exactly as before; existing finish tests pass unchanged."
+        "A1: When a land check fails, or the check passes and the integration push is rejected, after an ordinary tracked file that the merge did not change is edited in the integration checkout, finish fails without pushing, returns the local integration branch to its pre-merge commit, and preserves the edited bytes. This holds for both a linked integration holder and a checkout temporarily switched to integration. After a successful switch back in the latter layout, the edit remains in the feature checkout.",
+        "A2: In a linked integration holder, when an unstaged tracked edit made during a land check prevents rollback with git reset --keep, finish fails without pushing and reports the edited path, that the local integration branch remains at the merge commit, and the full pre-merge commit OID. It preserves the edited bytes, git diff --cached in the holder is empty, and the landing diagnostic adds no recovery commands; finish's existing retry advice is unchanged."
       ],
       "codename": "failed-land-keeps-edits",
       "dependencies": [],
@@ -438,6 +438,12 @@
       "title": "Keep a person's tracked edits when a landing fails",
       "touch_zones": [
         "specy_road/finish_land_integration.py",
+        "specy_road/finish_bookkeeping_undo.py",
+        "tests/flows/finish/test_finish_land_check.py",
+        "tests/flows/finish/test_finish_merge_failure_undo.py",
+        "docs/git-workflow-preferences.md",
+        "docs/dev-workflow.md",
+        "docs/git-workflow.md",
         "sr/work/implementation-summary-M16.8.79.md"
       ],
       "type": "task"
