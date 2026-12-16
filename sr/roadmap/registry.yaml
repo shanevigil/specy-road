@@ -34,7 +34,8 @@ entries:
       - sr/work/implementation-summary-M16.8.73.md
     started: '2026-12-15'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-16T09:35:47+00:00'
   - codename: alt-line-policy-pickup
     node_id: M16.8.74
     branch: feature/rm-alt-line-policy-pickup
