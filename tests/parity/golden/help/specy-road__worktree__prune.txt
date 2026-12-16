@@ -13,8 +13,10 @@ branch or remote-tracking ref of the main checkout's copy holds (a full clone's 
 remote-tracking refs included). Any other directory in it holding a .git (another repository's
 linked worktree, checkout or submodule) or a bare repository, found by walking the filesystem,
 refuses, as does a directory that walk cannot read, naming its repository, branch and the commits
-its upstream lacks. Lists each ignored file removal deletes, including those inside ignored
-directories; removes only with --yes.
+its upstream lacks. Lists the local review files to preserve and each ignored file removal
+deletes, including those inside ignored directories. With --yes, saves review files for known
+roadmap nodes under the coordinating checkout's work/reviews/<ID>/recovered/<worktree-name>/
+before removing any checkout.
 
 positional arguments:
   NODE_ID

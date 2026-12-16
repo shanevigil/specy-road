@@ -11,10 +11,18 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Collection
 
 from specy_road.cli_entry import run_cli
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
 from specy_road.worktree_prune import plan_prune, remove
+
+
+def _print_paths(heading: str, paths: Collection[str]) -> None:
+    if paths:
+        print(heading)
+        for path in paths:
+            print(f"  {path}")
 
 
 def cmd_prune(ns: argparse.Namespace) -> int:
@@ -27,11 +35,9 @@ def cmd_prune(ns: argparse.Namespace) -> int:
     print(f"{plan.worktree} ({plan.branch}) is merged and holds no unsaved work.")
     for _src, d, linked in plan.nested:
         print(f"  nested {'worktree' if linked else 'clone'} {d} goes with it")
-    if plan.ignored:
-        print("Removing it deletes these ignored files:")
-        for path in plan.ignored:
-            print(f"  {path}")
-    else:
+    _print_paths("Removing it preserves these review files:", plan.handoffs.keys())
+    _print_paths("Removing it deletes these ignored files:", plan.ignored)
+    if not (plan.handoffs or plan.ignored):
         print("It holds no ignored files.")
     if not ns.yes:
         print("Nothing removed. Re-run with --yes to remove it.")
@@ -62,8 +68,10 @@ def build_parser() -> argparse.ArgumentParser:
             "branches and remote-tracking refs included). Any other directory in it holding a .git (another "
             "repository's linked worktree, checkout or submodule) or a bare repository, found by walking "
             "the filesystem, refuses, as does a directory that walk cannot read, naming its repository, branch and the commits "
-            "its upstream lacks. Lists each ignored file removal deletes, "
-            "including those inside ignored directories; removes only with --yes."
+            "its upstream lacks. Lists the local review files to preserve and each ignored file "
+            "removal deletes, including those inside ignored directories. With --yes, saves "
+            "review files for known roadmap nodes under the coordinating checkout's "
+            "work/reviews/<ID>/recovered/<worktree-name>/ before removing any checkout."
         ),
     )
     prune.set_defaults(func=cmd_prune)
