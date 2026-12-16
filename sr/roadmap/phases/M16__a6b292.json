@@ -16,7 +16,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.73_prune-keeps-reviews_a6b292b8-e3c9-4b58-9ab5-c505c16566f5.md",
       "sibling_order": 66,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Preserve leaf-local review files before pruning a worktree",
       "touch_zones": [
         "specy_road/worktree_prune.py",
