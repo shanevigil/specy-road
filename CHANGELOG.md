@@ -12,53 +12,181 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+## [v0.3.1-rc67] - 2026-12-15
+
+Next prerelease for v0.3.1 after rc6. Routed to TestPyPI by release-publish.yml.
+Install with the sha256-checked wheel recipe in
+[`docs/install-and-usage.md`](docs/install-and-usage.md#install-a-release-candidate-testpypi)
+(never TestPyPI as an index).
+
+This candidate separates what agents do from what people do. Agents review and file a `pass` or
+`block`; only a person approves, and a person's decision is published to the integration branch,
+where every clone reads the same answer. The commands that record a person's decision have new
+names; the old names still work and print a deprecation notice. Existing adopters upgrade every
+checkout that files or evaluates reviews before the first new review is filed, then run
+`specy-road upgrade` and read *From rc6 to rc67* in
+[`docs/whats-new.md`](docs/whats-new.md#specy-road-031).
+
+### Deferred past 0.3.1rc67
+
+- **Not tested on a clean install in this candidate:** the worker and brainstorm scenarios of the sandbox
+  runbook (sections 5 and 6) were rehearsed on a development machine, not on a clean guest. Treat
+  `worker delegate` and brainstorm on a fresh install as untested in this candidate.
+- **Known issue:** three PM GUI settings test actions accept requests without the GUI's write header, so a web
+  page open in the same browser could make the GUI send a stored token to an address of the page's choosing.
+- **Known issue:** the Linux worker sandbox leaves the user session bus reachable, so a harness inside it can
+  ask the user service manager to start a command outside the sandbox. The sandbox guards against mistakes,
+  not against a hostile agent.
+- **Known issue:** where the platform has no directory descriptors (Windows), the symlink guard is a re-check
+  right before the replace.
+- **Known issue:** the composer-2.5 exclusion covers declared configuration, not a model hidden in a script,
+  wrapper or environment variable.
+- **Known issue:** `upgrade` still reads the caller's own git config files in the checkout.
+- Twenty files are over the 750-line alert and at or under the 1,000-line cap: eleven package modules (among
+  them `review_packet.py` at 998 lines and `review_cli.py` at 996), seven test files (`test_review_policy_pin.py`
+  at 1,000) and two docs.
+- Quality measures (reports, not gates), against the recorded baselines: ruff PL +666, B +12, SIM +10, RET +3,
+  N +6, D102/D103 +379, C901 unchanged; lines over 100 characters +1,623. The canonical command count is 62
+  against the recorded bound of 61, as in rc6.
+
 ### Changed
 
-- Release flow is two repositories: the private development repository builds the snapshot commit and the public repository publishes it; the post-release README cleanup job is gone.
-- `specy_road/bundled_scripts/upgrade.py` is split below the 750-line alert: the shipped docs and
-  work-template copy moves to `upgrade_templates.py`, and the `git-workflow.yaml` migrations, the
-  file-limits notice and the line-cap report to `upgrade_reports.py`; `specy-road upgrade` behaves
-  as before.
-- The warnings and notes specy-road prints for the `cursor` harness name the product Grok Build
-  (the `--force` warning, the context note, the session-guard, worker-hook and orchestration-guard
-  notes, and the skills messages); the commands, flags, paths and harness values they show are
-  unchanged.
-- Docs, adoption prompts and shipped templates name the editor and its agent Grok Build (formerly
-  Cursor), after the vendor's rename; the `cursor` harness, roster and `--ai`/`--format` values,
-  `.cursor/` paths, `CURSOR_*` variables and the `agent` binary are unchanged.
+- **Breaking: agents review, people decide.** A person's roster entry no longer counts as a review in
+  filing, reviewer assignment, the tally or milestone close. A person settles a shortfall or a block with a
+  recorded decision instead. In a project with no agent reviewers, a plain or behavioural leaf with only a
+  review shortfall is settled with one `accept`; a block, a trust-tier leaf or a team policy asks for the
+  person's own words. `validate` and `why-blocked` print the close command for such a project once a
+  milestone's leaves have landed. An old person approval that is stamped but not landed is evaluated again.
+- **Breaking: new names for the decision commands.** The old spellings still run, keep their effects and print
+  one deprecation line on stderr naming the replacement (set `SPECY_ROAD_SILENCE_DEPRECATIONS=1` to silence
+  it). They are hidden from `--help` and stay for at least two more minor releases and 12 months.
+  - `mark-implementation-reviewed` (a person's decision) is now `approve-implementation`. On a claimed leaf with
+    an outstanding offer it publishes the decision, then stamps the leaf; explicit IDs on the integration
+    branch publish only. One confirmation covers a group of compatible leaves.
+  - `mark-implementation-reviewed --yes` is now `finish-this-task --delegated-mark-for-closure` in the claimed
+    checkout; a published group adds `--recorded-batch FULL_OID`, which works from any checkout of the
+    repository.
+  - `mark-implementation-reviewed MILESTONE_ID --yes` is now `finish-this-task --delegated-close MILESTONE_ID`.
+  - `review operator-decision ID --decision approve` is now `approve-implementation ID`.
+  - `review accept-policy` is now `decisions accept-policy`; `review defer` is now
+    `decisions accept-deferral`.
+  - `review operator-decision ID --decision accept-with-limits --rule RULE` is now
+    `decisions apply-rule ID --rule RULE`.
+  - `approve-implementation` has no `--yes` or `--no-prompt`. A coordinator records a person's chat decision
+    with `--expect HASH --quote WORDS --session LOCATOR` and explicit IDs. `--with-limits` is a quoted,
+    single-leaf decision.
+- `approve-implementation` works from any checkout of the project. With no ID it selects the claim for the
+  current branch. Explicit IDs select those leaves and milestones on the integration branch, whatever branch
+  you are on. In a clone that cannot read the review files, it says the evidence is not readable here and
+  where to retry. Every direct confirmation needs an interactive terminal and a caller with no agent marker.
+- **Breaking: agent verdicts are `pass` or `block`.** New records, history copies and `Reviewed-by` trailers
+  store `pass` for a positive verdict. `--verdict approve` still files a `pass` and prints one deprecation
+  line. Historical `approve` records stay readable and keep their signatures. `reviews[].verdict` in JSON
+  output (and in the PM GUI's orchestration data) now shows `pass` for either spelling; update consumers that
+  compare it. An older specy-road rejects a `pass` record, so upgrade every checkout that files or evaluates
+  reviews before the first new one.
+- **Breaking: older review-block deferrals need a person again.** Review-block deferrals recorded before this
+  release by an older version no longer settle blocks on their own. After upgrading, a person reconfirms each
+  one with `specy-road decisions accept-deferral <ID> --rca <file>`; until then those blocks count again
+  ([Upgrading](docs/upgrading.md#reconfirm-an-older-review-deferral)).
+- **Renamed:** `review record --human-filed` is now `--filed-by-hand`, and
+  `policy.count_unsigned_hand_filed_evidence` replaces `policy.count_human_filed_reviews`. The old spellings
+  are aliases until the release after 0.3.1; using both in one call or one file is refused.
+- Person decisions, policy acceptances, deferrals and `human:` criterion answers are published to the
+  decision ledger on the integration branch in one commit. The gate reads them there, so independent clones
+  reach the same result, and a decision edited on a leaf branch grants nothing. Replaying a published decision
+  returns its original receipt.
+- `decisions accept-policy` takes several leaf IDs or `--all-open`, fetches before it scans, shows each change
+  with the commit that made it, and publishes the batch in one commit after one `accept`. `--expect` requires
+  the same offer you saw.
+- `decisions accept-deferral` and `decisions close` take `--expect`, and the answer the gate uses is the one
+  committed on the integration branch for that exact criterion and text.
+- A policy edit that only changes scheduling (capacity, a paused author, an exclusion) no longer holds open
+  claims; a change to routing, keys, roles or harness still does.
+- Review packets show the acceptance criteria as committed at the reviewed commit and on the integration
+  branch, and a difference between the two holds the leaf (`contract_problem`) until the reviews cover the
+  reconciled text.
+- A review tier is read from the integration branch. `trust`, `trust boundary` and common punctuation or
+  trailing explanations are recognised; a missing or unknown tier grants no standing-rule or one-fix privilege.
+- `policy.reviewer_reruns_required` counts only classified `command_evidence` entries that ran a command and
+  report an integer exit code. Inspections and refused commands do not count. Historical `commands_rerun`
+  lists show as unclassified.
+- `orchestrate plan` prefers executors and reviewers whose model has no recorded guidance bypass. A flagged
+  model is used only with `allow_guidance_bypass_model: true` committed on its roster entry, and each launch
+  then prints one warning. Without it, `worker delegate`, `review delegate` and `prompt` refuse an explicitly
+  named flagged entry before launch, and `validate` and `doctor` warn.
+- `finish-this-task` publishes the integration branch first and any requested feature push after it. A strict
+  local landing does no network publication, and a conflicting `--push` is refused before bookkeeping.
+- Child processes of a reviewer, executor, root-cause or coordinator run get that role. Person-only commands
+  refuse any caller with a worker, harness or agent-role marker, even at a terminal.
+- The installed agent guidance says that agents review and only people approve or decline, how to ask a person
+  for a decision, and how to record a person's words. A new `docs/terminology.md` lists the terms. Run
+  `specy-road upgrade` to refresh the managed blocks.
+- Planner checklists check each acceptance criterion against the sources and tools available before
+  delegation.
+- Docs, adoption prompts, shipped templates and printed messages name the editor and its agent Grok Build
+  (formerly Cursor). The `cursor` harness, roster and `--ai`/`--format` values, `.cursor/` paths, `CURSOR_*`
+  variables and the `agent` binary are unchanged.
+
+### Added
+
+- `worker delegate --note FILE` puts a coordinator note in the executor's first turn, and with `--rework` after
+  accepted root-cause guidance. The result names the launch file and its SHA-256.
+- `finish-this-task --migrate-open-questions --repo-root ABSOLUTE_LEAF` moves open questions an older version
+  wrote on a leaf branch to the integration ledger, then exits without landing.
+- A reviewer can mark a criterion as impossible for the executor with `owner-decision A2: <reason>` under
+  `required_changes`. `review status` names the criterion, the reason and the owner as the next actor, and
+  `grind-session --status` holds the leaf.
+- `session list` shows the caller's presence ID and where it came from. Each delegated worker gets its own
+  presence ID, and `worker terminate` and `worker recover` retire only that worker's session.
+- `worker delegate` warns that a Codex worker does not inherit project trust and so runs without project-local
+  hooks, and a turn on which Codex reports disabled project configuration gets a `project_config_disabled`
+  post-run finding.
+- The PM GUI shows the review cards, counts and holds the gate actually evaluates, and hands a shortfall to the
+  terminal command a person runs.
 
 ### Fixed
 
-- `mark-implementation-reviewed` no longer voids the approvals it just checked on a leaf with no root commit
-  past its registration (code only in sibling repositories): the commit under review drops the leaf's own
-  trailing `chore(rm-<codename>): mark implementation reviewed` commits first, so `review status` and
-  `finish-this-task` keep the same target before and after the stamp.
-- Text round-trips exactly on every other path that writes and reads back, or rewrites, a file (extending
-  rc5's front matter, registry and managed-block fix): CRLF, a lone CR, U+0085, U+2028 and U+2029 survive in
-  planning sheets rewritten by brainstorm promote, a move, `rename-refs`, archive deepen/undeepen and the PM
-  GUI save and rollback; in `constraints/review-lessons.md`, `roadmap/orchestration.yaml`,
-  `roadmap/git-workflow.yaml` (upgrade no longer cuts a line at a Unicode break), model profiles and harness
-  captures; and in briefs, prompts, review packets, PR bodies and brainstorm and work sessions. `digest --check`,
-  `export --check` and finish no longer report drift for a roadmap title holding CR or CRLF, and a
-  parse-repair launch keeps its prompt's line endings. Text is written with no newline translation, so a kept
-  CRLF is not doubled where the platform line separator is CRLF.
-- `abort-task-pickup` from a leaf worktree releases the claim without switching the main checkout, and `--park` renames `feature/rm-<codename>` to `parked/rm-<codename>` instead of deleting the branch.
-- `review accept-policy --all-open` no longer aborts the whole batch when one
-  registered branch is missing from this clone. It names that claim, with the
-  missing local and remote-tracking refs, and accepts the readable policy
-  changes after confirmation. A skipped claim is not in the prompt and gets no
-  `POLICY-ACCEPTED.yaml`. A batch that skips claims and has nothing to accept
-  exits 1 without writing; a batch whose readable pins all match or are absent
-  still prints that there is nothing to accept and exits 0. Any other target or
-  policy error still writes nothing.
-- A `cursor` roster entry with no `harness_model` or `channels.cli` and a profile with a concrete `api_id`
-  now launches with its roster `id` (the Cursor selector, effort suffix included) instead of the `api_id`,
-  and a default-command reviewer's `model_mismatch` warning names the model passed, the model reported and
-  the field it came from.
-- `prompt --channel cli --run` checks the parse-repair launch with the same per-argument
-  size limit as the first launch, and a repair command over that limit is a rerun (exit 1)
-  with no second launch. When text follows the last JSON object, the block kept is still
-  the last schema-valid block.
+- A covered sibling repository is compared at the checkout the reviewer read. A sibling repository that the
+  leaf's touch zones do not cover no longer makes its review stale, and status names the record, the sibling
+  path and the cause.
+- A linked worktree of the project itself is no longer treated as a sibling repository by `validate` or the
+  review gate. The nested-repository warning lists exactly the repositories git does not ignore.
+- `finish-this-task` lands a reviewed fix on the same leaf after a failed land check, and a second failure
+  leaves the remote integration branch where it was.
+- `upgrade` restores the visibility of implementation summaries that rc6's `.gitignore` block hid under
+  `implementation_summary: commit`, says once which paths it restored, and keeps a committed summary's
+  bytes. See [Upgrading](docs/upgrading.md#recover-implementation-summaries-after-rc6).
+- A roadmap merge from the integration branch keeps a leaf's reviews only when the merge is proved neutral; a
+  merge that invents, drops or rewrites work needs fresh reviews.
+- `worker sync` reports `unknown` when it cannot prove a worker's process has exited (for example from another
+  PID namespace), and keeps the worker's slot and lease. `worker terminate` offers a person a record-only close
+  for such a worker.
+- A Codex executor in a linked worktree gets write access to exactly the paths its hand-off needs.
+- Grok Build shell output that merely quotes denial text is no longer read as a permission refusal.
+- `finish-this-task --delegated-mark-for-closure` no longer voids the reviews it just checked on a leaf with no
+  root commit past its registration (code only in sibling repositories).
+- Text round-trips exactly on every path that writes and reads back, or rewrites, a file: CRLF, a lone CR,
+  U+0085, U+2028 and U+2029 survive in planning sheets, review lessons, `orchestration.yaml`,
+  `git-workflow.yaml`, model profiles, briefs, prompts, review packets, PR bodies and sessions. `digest
+  --check`, `export --check` and finish no longer report drift for a roadmap title holding CR or CRLF.
+- `abort-task-pickup` from a leaf worktree releases the claim without switching the main checkout, and
+  `--park` renames `feature/rm-<codename>` to `parked/rm-<codename>` instead of deleting the branch.
+- `decisions accept-policy --all-open` no longer aborts when one registered branch is missing from this clone.
+  It names that claim with its retry command and accepts the readable changes.
+- A `cursor` roster entry with no `harness_model` or `channels.cli` launches with its roster `id` instead of
+  the profile's `api_id`, and a model-mismatch warning names the model passed, the model reported and where
+  the request came from.
+- `prompt --channel cli --run` checks the parse-repair launch against the same argument size limit as the
+  first launch, and parses a long reviewer answer in linear time.
+- The known issue from rc6 that operator decisions were read from the branch under review is fixed: the gate
+  reads them from the integration branch.
+
+### Security
+
+- Review-block deferrals: only a person-confirmed receipt from `specy-road decisions accept-deferral` defers a
+  reviewer's block, and only that reviewer's block at the reviewed commit; an ordinary closed decision no
+  longer does.
 
 ## [v0.3.1-rc6] - 2026-12-05
 
