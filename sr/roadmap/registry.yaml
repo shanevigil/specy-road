@@ -23,3 +23,14 @@ entries:
     started: '2026-12-15'
     owner: savigil
     implementation_review: pending
+  - codename: unreadable-policy-holds
+    node_id: M16.8.78
+    branch: feature/rm-unreadable-policy-holds
+    touch_zones:
+      - specy_road/operator_decision.py
+      - sr/work/implementation-summary-M16.8.78.md
+      - tests/flows/review/test_review_gate.py
+      - docs/orchestration-review.md
+    started: '2026-12-16'
+    owner: savigil
+    implementation_review: pending

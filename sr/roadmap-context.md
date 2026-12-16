@@ -442,6 +442,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.74` on `feature/rm-alt-line-policy-pickup` since 2026-12-15
+- `M16.8.78` on `feature/rm-unreadable-policy-holds` since 2026-12-16
 
 ## Quality by area
 
