@@ -47,7 +47,7 @@ from collections import deque
 from pathlib import Path
 
 from specy_road.checks_config import check_commands
-from specy_road.finish_bookkeeping_undo import restore_pre_commit, snapshot_pre_commit
+from specy_road.finish_bookkeeping_undo import PreCommitSnapshot, restore_pre_commit, snapshot_pre_commit
 from specy_road.finish_land_deterministic import merge_feature_deterministically, merge_in_progress
 from specy_road.generated_files import GENERATED_COMMITTED
 from specy_road.git_subprocess import git_code, git_ok, git_root
@@ -289,6 +289,29 @@ def _checked_landing(
     return True, ""
 
 
+def _restore_failed_landing(
+    tree: Path, integration_branch: str, snap: PreCommitSnapshot, merged: bool,
+    tracked: str, detail: str,
+) -> str:
+    """Reset integration and restore its recorded generated views after a failed landing."""
+    if merge_in_progress(tree):
+        code, out = git_code(["merge", "--abort"], tree)
+        if code:
+            detail += f"\n  git merge --abort in {tree} failed: {out}"
+    status_ok = True
+    if merged:
+        status_ok, tracked = git_ok(["status", "--porcelain", "--untracked-files=no"], tree)
+    reset_ok, reset_detail = _reset_integration(
+        tree, integration_branch, snap.head, clean=status_ok and not tracked,
+    )
+    detail += f"\n  {reset_detail}"
+    if merged and not reset_ok:
+        detail += f"\n  Local {integration_branch} remains at the merge commit; pre-merge commit: {snap.head}."
+    for path, problem in restore_pre_commit(tree, snap, restore_index=reset_ok or not merged).items():
+        detail += f"\n  Restoring {path} in {tree} also failed: {problem}"
+    return detail
+
+
 def _merge_in_checkout(
     tree: Path, *, integration_branch: str, feature_branch: str, land_checks: list[str],
     remote: str | None = None, tracking_before: str = "", feature_sha: str | None = None,
@@ -318,20 +341,7 @@ def _merge_in_checkout(
     if ok:
         return True, detail
 
-    if merge_in_progress(tree):
-        code, out = git_code(["merge", "--abort"], tree)
-        if code:
-            detail += f"\n  git merge --abort in {tree} failed: {out}"
-    if merged[0]:
-        status_ok, tracked = git_ok(["status", "--porcelain", "--untracked-files=no"], tree)
-    reset_ok, reset_detail = _reset_integration(
-        tree, integration_branch, snap.head, clean=status_ok and not tracked,
-    )
-    detail += f"\n  {reset_detail}"
-    if merged[0] and not reset_ok:
-        detail += f"\n  Local {integration_branch} remains at the merge commit; pre-merge commit: {snap.head}."
-    for path, problem in restore_pre_commit(tree, snap, restore_index=reset_ok or not merged[0]).items():
-        detail += f"\n  Restoring {path} in {tree} also failed: {problem}"
+    detail = _restore_failed_landing(tree, integration_branch, snap, merged[0], tracked, detail)
     if remote:
         detail += f" {_restore_tracking(tree, remote, integration_branch, tracking_before)}"
     return False, detail
