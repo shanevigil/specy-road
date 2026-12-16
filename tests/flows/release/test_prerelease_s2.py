@@ -81,20 +81,26 @@ def test_rerunning_finish_retries_a_failed_merge_landing(tmp_path: Path, monkeyp
     # A branch an earlier finish (before M15.40's undo) left on its bookkeeping commit.
     monkeypatch.setattr(finish_task, "merge_undo_snapshot", lambda *_a: None)
     assert _finish(repo) == 1
-    assert "run `specy-road finish-this-task --on-complete merge` again" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "run `specy-road finish-this-task --on-complete merge` again" in err
+    assert "--verdict pass" in err
     hook.unlink()
     finished = git(repo, "rev-parse", "HEAD")
     commit_file(repo, "src/late.py", "x = 2\n", "after review")   # never reviewed
     landed_before = git(bare, "rev-parse", "dev")
     assert _finish(repo) == 1
-    assert "new commits need review" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "new commits need review" in err
+    assert "--verdict pass" in err
     assert git(bare, "rev-parse", "dev") == landed_before   # nothing pushed
     git(repo, "reset", "-q", "--hard", finished)
     (repo / "src" / "amended.py").write_text("x = 3\n")   # amended into the finish commit itself
     git(repo, "add", "src/amended.py")
     git(repo, "commit", "-q", "--amend", "--no-edit")
     assert _finish(repo) == 1
-    assert "new commits need review" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "new commits need review" in err
+    assert "specy-road review status M1.1 --ref feature/rm-thing" in err
     git(repo, "reset", "-q", "--hard", finished)
     assert _finish(repo) == 0
     assert "[ok] merged feature/rm-thing into dev and pushed to origin" in capsys.readouterr().out

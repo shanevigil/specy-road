@@ -14,7 +14,6 @@ from tests.support.extracted.review_defer import (
     item,
     record,
     two_fail_round,
-    forge_closed_deferral,
     write_rca,
     bound_ledger,
     human,
@@ -63,18 +62,15 @@ CASES = ["eligible", "earlier_class", "later_round", "crossed_category", "unboun
 
 @pytest.mark.slow
 @pytest.mark.parametrize("case", CASES)
-def test_review_defer_and_the_gate_agree(tmp_path: Path, capsys, human, case: str) -> None:
-    """The agreement table: each item set is accepted by both, or refused by both."""
+def test_confirmed_deferral_settles_only_eligible_findings(tmp_path: Path, capsys, human, case: str) -> None:
+    """The writer checks eligibility. Only a published confirmation settles the block."""
     applied = make_review_repo(tmp_path / "defer", orchestration=ROSTER + BUDGET)
     covers, items = _case(applied, case)
     rca = write_rca(applied, record(covers, items))
     defer_ok = run("review", "defer", "M1.1", "--rca", str(rca), "--repo-root", str(applied)) == 0
 
-    forged = make_review_repo(tmp_path / "gate", orchestration=ROSTER + BUDGET)
-    covers, items = _case(forged, case)
-    forge_closed_deferral(forged, items, covers)
-    head = git(forged, "rev-parse", "HEAD")
-    gate_ok = "opus" not in [b.model for b in evaluate_gate(forged, NODE, head).blocks]
+    head = git(applied, "rev-parse", "HEAD")
+    gate_ok = "opus" not in [b.model for b in evaluate_gate(applied, NODE, head).blocks]
     assert (defer_ok, gate_ok) == ((case == "eligible"),) * 2, capsys.readouterr().err
 
 

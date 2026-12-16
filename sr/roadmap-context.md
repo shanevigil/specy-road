@@ -148,6 +148,8 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.73` Preserve leaf-local review files before pruning a worktree `prune-keeps-reviews` — task — **Not Started**
     - `M16.8.74` Refuse alternate-line pickup when its review rules differ from the trusted policy `alt-line-policy-pickup` — task — **Not Started**
     - `M16.8.75` Let finish wait for the landing push and recover the checked commit `landing-push-recovery` — task — **Not Started**
+    - `M16.8.76` Require a person-confirmed receipt to defer review blocks `deferral-needs-person-receipt` — task — **Complete**
+    - `M16.8.77` Pass the release container's git version and clean identity `ci-shaped-test-fixes` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -382,6 +384,9 @@ Work behind these is deliberately held back until they clear.
 
 Someone deliberately dropped these. Check why before re-adding one.
 
+- 2026-12-15 `M16.8.73` stopped depending on `M16.8.5 Gate: a 0.3.1 release candidate is published to TestPyPI`
+- 2026-12-15 `M16.8.74` stopped depending on `M16.8.5 Gate: a 0.3.1 release candidate is published to TestPyPI`
+- 2026-12-15 `M16.8.72` stopped depending on `M16.8.5 Gate: a 0.3.1 release candidate is published to TestPyPI`
 - 2026-12-13 `M16.8.63` stopped depending on `M16.8.59 File agent verdicts as pass or block and preserve historical evidence`
 - 2026-12-13 `M16.8.64` stopped depending on `M16.8.59 File agent verdicts as pass or block and preserve historical evidence`
 - 2026-12-13 `M16.8.70` stopped depending on `M16.8.64 Prefer unflagged executors and reviewers and require committed roster opt-in for a model with recorded guidance bypass`
@@ -404,10 +409,7 @@ Someone deliberately dropped these. Check why before re-adding one.
 - 2026-11-09 `M17.14` stopped depending on `M16.3.7 Fold the PM UI server and roadmap CRUD splits, after the orchestration snapshot is fixed`
 - 2026-11-09 `M16.2.6` stopped depending on `M16.2.5 Library modules imported by the package move out of bundled_scripts`
 - 2026-11-09 `M16.7.5` stopped depending on `086cd41a-9d4b-4377-8ebd-ee563a0d20df` (no longer live)
-- 2026-11-09 `M17.7` stopped depending on `M16.3.7 Fold the PM UI server and roadmap CRUD splits, after the orchestration snapshot is fixed`
-- 2026-11-09 `M16.7.3` stopped depending on `M16.7.2 Tests: apply the dedupe worklist for review gate`
-- 2026-11-09 `M16.7.4` stopped depending on `M16.7.3 Tests: apply the dedupe worklist for worker`
-- _…and 94 earlier — `specy-road history --json`_
+- _…and 97 earlier — `specy-road history --json`_
 
 ## Archived (not in the live roadmap)
 
@@ -438,6 +440,7 @@ Do not pick these up.
 
 - `M16.8.72` on `feature/rm-worker-own-refs` since 2026-12-15
 - `M16.8.73` on `feature/rm-prune-keeps-reviews` since 2026-12-15
+- `M16.8.74` on `feature/rm-alt-line-policy-pickup` since 2026-12-15
 
 ## Quality by area
 
@@ -445,25 +448,25 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `.github` **flagged** | 3 | 0 | 3.00 | 67% | 6 | 0 |
 | `.specyrd` **flagged** | 6 | 0 | 1.83 | 67% | 17 | 0 |
 | `AGENTS.md` **flagged** | 4 | 0 | 3.00 | 100% | 8 | 0 |
-| `CHANGELOG.md` **flagged** | 14 | 0 | 3.29 | 57% | 7 | 2 |
+| `CHANGELOG.md` **flagged** | 12 | 0 | 3.17 | 58% | 7 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `README.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `agents` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 4 | 0 | 2.00 | 75% | 17 | 0 |
-| `docs` **flagged** | 41 | 0 | 2.27 | 54% | 43 | 1 |
+| `docs` **flagged** | 41 | 0 | 2.27 | 54% | 45 | 1 |
 | `gui` **flagged** | 4 | 0 | 1.75 | 75% | 2 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 7 | 0 | 2.14 | 71% | 23 | 0 |
 | `scripts` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
 | `suggested_prompts` **flagged** | 15 | 0 | 2.07 | 67% | 25 | 0 |
-| `tests` **flagged** | 46 | 0 | 2.30 | 52% | 44 | 2 |
 | `tools` **flagged** | 2 | 0 | 3.00 | 100% | 0 | 0 |
-| `work` **flagged** | 8 | 0 | 1.88 | 62% | 2 | 0 |
+| `.github` | 4 | 0 | 2.50 | 50% | 8 | 0 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
-| `specy_road` | 46 | 0 | 2.17 | 50% | 37 | 2 |
+| `specy_road` | 46 | 0 | 2.04 | 48% | 39 | 2 |
+| `tests` | 46 | 0 | 2.17 | 50% | 46 | 2 |
+| `work` | 10 | 0 | 1.70 | 50% | 4 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 
