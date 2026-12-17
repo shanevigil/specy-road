@@ -151,7 +151,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.76` Require a person-confirmed receipt to defer review blocks `deferral-needs-person-receipt` — task — **Complete**
     - `M16.8.77` Pass the release container's git version and clean identity `ci-shaped-test-fixes` — task — **Complete**
     - `M16.8.78` Hold a review contract when the committed policy cannot be read `unreadable-policy-holds` — task — **Not Started**
-    - `M16.8.79` Keep a person's tracked edits when a landing fails `failed-land-keeps-edits` — task — **Not Started**
+    - `M16.8.79` Keep a person's tracked edits when a landing fails `failed-land-keeps-edits` — task — **Complete**
     - `M16.8.80` Narrow or state the Codex linked-worktree write access `codex-linked-write-scope` — task — **Not Started**
     - `M16.8.81` Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status `adopter-rc67-rules-documented` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
@@ -444,7 +444,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.78` on `feature/rm-unreadable-policy-holds` since 2026-12-16
-- `M16.8.79` on `feature/rm-failed-land-keeps-edits` since 2026-12-16
 
 ## Quality by area
 
