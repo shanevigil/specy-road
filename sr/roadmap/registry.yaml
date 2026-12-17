@@ -1,12 +1,2 @@
 version: 1
-entries:
-  - codename: approve-guard-claim
-    node_id: M16.8.83
-    branch: feature/rm-approve-guard-claim
-    touch_zones:
-      - docs/orchestration-review.md
-      - sr/work/implementation-summary-M16.8.83.md
-      - docs/orchestration.md
-    started: '2026-12-16'
-    owner: savigil
-    implementation_review: pending
+entries: []
