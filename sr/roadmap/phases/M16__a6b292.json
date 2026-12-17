@@ -434,7 +434,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.79_failed-land-keeps-edits_59dc8301-5fe2-4545-94bf-b5deb1bdca40.md",
       "sibling_order": 72,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Keep a person's tracked edits when a landing fails",
       "touch_zones": [
         "specy_road/finish_land_integration.py",

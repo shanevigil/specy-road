@@ -620,3 +620,67 @@ def test_delete_branch_keeps_feature_on_separate_publication_remote(
     assert git(origin, "for-each-ref", "--format=%(refname)", ref) == ""
     assert git(repo, "for-each-ref", "--format=%(refname)", ref) == ""
     assert git(publication, "rev-parse", ref) == git(origin, "rev-parse", "dev^2")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("holder_layout", [False, True], ids=["switched", "holder"])
+@pytest.mark.parametrize("failure", ["check", "push"])
+def test_failed_landing_keeps_concurrent_tracked_edit(
+    tmp_path: Path, monkeypatch, holder_layout: bool, failure: str,
+) -> None:
+    repo, bare = _repo(tmp_path, monkeypatch)
+    git(repo, "checkout", "-q", "dev")
+    commit_file(repo, "ordinary.txt", "original\n", "ordinary file")
+    git(repo, "push", "-q", "origin", "dev")
+    git(repo, "checkout", "-q", BRANCH)
+    git(repo, "merge", "-q", "--no-edit", "dev")
+    tree = repo
+    if holder_layout:
+        tree = tmp_path / "holder"
+        git(repo, "worktree", "add", "-q", str(tree), "dev")
+    local = git(repo, "rev-parse", "dev")
+    remote = git(bare, "rev-parse", "dev")
+    edited = b"person's edit\r\n"
+    command = f"printf 'person\\047s edit\\r\\n' > {shlex.quote(str(tree / 'ordinary.txt'))}"
+    if failure == "check":
+        command += "; exit 1"
+    else:
+        hook = bare / "hooks" / "pre-receive"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+    result = _run(repo, ["finish-this-task", "--land-check-cmd", command])
+    assert result.returncode == 1, result.stdout
+    assert git(repo, "rev-parse", "dev") == local
+    assert git(bare, "rev-parse", "dev") == remote
+    assert (tree / "ordinary.txt").read_bytes() == edited
+    if not holder_layout:
+        assert git(repo, "branch", "--show-current") == BRANCH
+
+
+@pytest.mark.slow
+def test_failed_landing_reports_refused_reset_and_keeps_index(tmp_path: Path, monkeypatch) -> None:
+    repo, bare = _repo(tmp_path, monkeypatch)
+    git(repo, "checkout", "-q", "dev")
+    commit_file(repo, "ordinary.txt", "original\n", "ordinary file")
+    git(repo, "push", "-q", "origin", "dev")
+    git(repo, "checkout", "-q", BRANCH)
+    git(repo, "merge", "-q", "--no-edit", "dev")
+    commit_file(repo, "ordinary.txt", "feature\n", "feature changes ordinary file")
+    holder = tmp_path / "holder"
+    git(repo, "worktree", "add", "-q", str(holder), "dev")
+    local = git(holder, "rev-parse", "HEAD")
+    remote = git(bare, "rev-parse", "dev")
+    command = f"printf 'person edit\\n' > {shlex.quote(str(holder / 'ordinary.txt'))}; exit 1"
+    result = _run(repo, ["finish-this-task", "--land-check-cmd", command])
+    assert result.returncode == 1, result.stdout
+    merge = git(holder, "rev-parse", "HEAD")
+    assert merge != local
+    assert git(holder, "rev-parse", "HEAD^1") == local
+    assert git(bare, "rev-parse", "dev") == remote
+    assert (holder / "ordinary.txt").read_bytes() == b"person edit\n"
+    assert git(holder, "diff", "--cached") == ""
+    assert "ordinary.txt" in result.stdout and local in result.stdout
+    assert "merge commit" in result.stdout
+    diagnostic = result.stdout.split("Resetting local", 1)[1].split("\n", 1)[0]
+    assert "git reset" not in diagnostic and "git checkout" not in diagnostic
+    assert "run `specy-road finish-this-task" in result.stdout

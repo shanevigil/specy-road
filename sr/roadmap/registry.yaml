@@ -1,17 +1,2 @@
 version: 1
-entries:
-  - codename: failed-land-keeps-edits
-    node_id: M16.8.79
-    branch: feature/rm-failed-land-keeps-edits
-    touch_zones:
-      - specy_road/finish_land_integration.py
-      - specy_road/finish_bookkeeping_undo.py
-      - tests/flows/finish/test_finish_land_check.py
-      - tests/flows/finish/test_finish_merge_failure_undo.py
-      - docs/git-workflow-preferences.md
-      - docs/dev-workflow.md
-      - docs/git-workflow.md
-      - sr/work/implementation-summary-M16.8.79.md
-    started: '2026-12-16'
-    owner: savigil
-    implementation_review: pending
+entries: []
