@@ -454,7 +454,9 @@
         "tests/flows/review/test_guidance_bypass_roles.py",
         "tests/parity/command_map.yaml",
         "tests/parity/golden/help/specy-road__upgrade.txt",
-        "sr/work/implementation-summary-M16.8.84.md"
+        "sr/work/implementation-summary-M16.8.84.md",
+        "tests/flows/finish/test_finish_summary_archive.py",
+        "suggested_prompts/bootstrap-agents-md.md"
       ],
       "type": "task"
     },
