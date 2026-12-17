@@ -138,6 +138,16 @@ def plan(tmp_path: Path, orchestration: str, capfd, worktree_roster: str | None 
     return json.loads(capfd.readouterr().out)["batches"][0][0]
 
 
+NEUTRAL = " (not in the executor or reviewer pool; reason above)\n"
+
+
+def plan_text(repo: Path, capfd) -> str:
+    """The text plan of ``repo``, which the caller may have changed since its last commit."""
+    capfd.readouterr()
+    main_exit(orchestrate_cli.main, "orchestrate", "plan", "--repo-root", str(repo))
+    return capfd.readouterr().out
+
+
 def prompt(repo: Path, role: str, *extra: str, model: str = "composer-2.5") -> int:
     return main_exit(role_prompt.main, "M1.1", "--model", model, "--role", role, *extra, "--repo-root", str(repo))
 
@@ -191,6 +201,10 @@ def test_flagged_model_is_refused_as_executor_and_reviewer(tmp_path: Path, capfd
     a = plan(tmp_path, roster(signed=signed), capfd)
     assert a["executor"] == "sol" and "composer-2.5" not in a["reviewers"]
     assert any(EXCLUDED in n and OPT_IN_HINT in n for n in a["notes"])
+    # Two leaves, a second repo: the reason prints once, and each leaf names the entry in one line.
+    text = plan_text(planning_repo(tmp_path / "text", roster(signed=signed), leaves=2), capfd)
+    assert text.count(EXCLUDED) == 1 and text.count("\n    skipped: ") == 2
+    assert text.count("    skipped: composer-2.5" + NEUTRAL) == 2
     for role in ("executor", "reviewer", "rca"):
         assert prompt(repo, role, "--output", str(tmp_path / "denied.md")) == 1
         assert not (tmp_path / "denied.md").exists()
@@ -405,6 +419,13 @@ def test_an_unreadable_integration_branch_profile_refuses(tmp_path: Path, capfd,
     assert not rows["human"]["eligible"] and "operator decisions" in rows["human"]["reason"]
     for rid in ("my-model-fast", "my-model"):
         assert not rows[rid]["eligible"] and f"{rid} (model " in rows[rid]["reason"] and why in rows[rid]["reason"]
+    two = planning_repo(tmp_path / "text", orchestration, leaves=2, profile=text)
+    obj = git(two, "rev-parse", f"dev:{unreadable}")
+    (two / ".git" / "objects" / obj[:2] / obj[2:]).unlink()
+    plan = plan_text(two, capfd)
+    for rid in ("my-model", "sol", "my-model-fast"):   # one reason line per excluded entry
+        assert plan.count(f"  {rid} (model {rid}) cannot be checked") == 1
+    assert plan.count(why) == 3 and plan.count("\n    skipped: ") == plan.count(NEUTRAL) == 2
 
 
 @pytest.mark.repo
@@ -417,6 +438,13 @@ def test_unsigned_bundled_match_requires_readable_pinned_source(tmp_path: Path, 
     err = capfd.readouterr().err
     assert "composer-2.5-fast" in err and f"cannot read {COMPOSER}" in err and "Restore the pinned" in err
     assert prompt(repo, "executor", model="sol") == 0
+    two = planning_repo(tmp_path / "text", config, leaves=2,
+                        profile=unflagged((BUNDLED / "composer-2.5.md").read_text()))
+    obj = git(two, "rev-parse", f"dev:{COMPOSER}")
+    (two / ".git" / "objects" / obj[:2] / obj[2:]).unlink()
+    text = plan_text(two, capfd)
+    assert text.count("Restore the pinned") == 1 and text.count("\n    skipped: ") == 2
+    assert text.count("    skipped: renamed" + NEUTRAL) == 2
 
 
 def test_composer_2_is_not_flagged(tmp_path: Path, capfd) -> None:
@@ -662,6 +690,10 @@ def test_an_unreadable_model_flag_is_refused(tmp_path: Path, capfd, cli: str, re
     err = capfd.readouterr().err
     assert f"my-agent (model unreadable in {field}) is excluded" in err and f"its {field} {UNREADABLE}" in err
     assert launched(tmp_path) == (False, False)
+    text = plan_text(planning_repo(tmp_path / "text", roster(rid="my-agent", cli=cli, resume=resume), leaves=2),
+                     capfd)
+    assert text.count(f"its {field} {UNREADABLE}") == 1 and text.count("\n    skipped: ") == 2
+    assert text.count("    skipped: my-agent" + NEUTRAL) == 2
 
 
 @pytest.mark.slow

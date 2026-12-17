@@ -34,6 +34,30 @@ from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
 DRY_RUN_BANNER = "DRY RUN: roster from the working tree, nothing may launch from this plan"
 
 
+SKIPPED = "skipped: "
+
+
+def _excluded_lines(plan: OrchestrationPlan) -> list[str]:
+    """Each roster exclusion reason once, however many leaves it applies to."""
+    reasons = dict.fromkeys(n for batch in plan.batches for a in batch for n in a.notes
+                            if n.startswith(SKIPPED))
+    if not reasons:
+        return []
+    return ["excluded from executor and reviewer pools:",
+            *(f"  {r.removeprefix(SKIPPED)}" for r in reasons)]
+
+
+def _note_lines(notes: list[str]) -> list[str]:
+    """A leaf's notes, its exclusion reasons folded into one line naming the roster ids."""
+    lines = [f"    {n}" for n in notes if not n.startswith(SKIPPED)]
+    # Every refusal starts "<roster id> (<label>) ...".
+    ids = [n.removeprefix(SKIPPED).split(" (", 1)[0] for n in notes if n.startswith(SKIPPED)]
+    if ids:
+        lines.append(f"    {SKIPPED}{', '.join(ids)} "
+                     "(not in the executor or reviewer pool; reason above)")
+    return lines
+
+
 def render(plan: OrchestrationPlan, needs_approach: str | None = None) -> list[str]:
     pol = plan.policy
     unit = "distinct-family" if pol.get("reviewers_distinct_families") else "any-family"
@@ -52,6 +76,7 @@ def render(plan: OrchestrationPlan, needs_approach: str | None = None) -> list[s
         lines.append(f"! {plan.roster_drift}")
     lines += plan.reviewer_auth_notices   # one per forced-bare entry, whether or not a leaf staffs it
     lines += plan.cursor_force_warnings   # one per cursor entry that opts into --force, staffed or not
+    lines += _excluded_lines(plan)
     if not plan.batches:
         lines.append("no ready leaves to assign"
                      + (f" ({len(plan.blocked)} blocked, {len(plan.active)} active)" if plan.blocked or plan.active else ""))
@@ -65,7 +90,7 @@ def render(plan: OrchestrationPlan, needs_approach: str | None = None) -> list[s
                          f"reviewers: {', '.join(a.reviewers) or '-'}")
             lines += [f"    strong review {s['item']}: one passing review from {', '.join(s['require_one_of'])}; "
                       f"can satisfy it: {', '.join(s['can_satisfy']) or 'none'}" for s in a.strong_review]
-            lines += [f"    {n}" for n in a.notes]
+            lines += _note_lines(a.notes)
             lines += [f"    ! {p}" for p in a.problems]
     if plan.blocked:
         lines.append(f"blocked (not assigned): {', '.join(plan.blocked)}")

@@ -186,23 +186,37 @@ def test_a_fresh_project_does_not_cap_the_root_agent_files(tmp_path: Path) -> No
 
 def test_other_worktrees_are_named_as_not_upgraded(tmp_path: Path, capsys) -> None:
     root = old_repo(tmp_path / "main")
+    registry = root / "roadmap" / "registry.yaml"
+    registry.write_text("version: 1\nentries:\n  - {codename: a, node_id: M1.1, branch: feature/rm-a}\n")
     _git(root, "add", "-A")
     _git(root, "commit", "-qm", "old scaffold")
     other = (tmp_path / "other worktree").resolve()
-    _git(root, "worktree", "add", "-q", "-b", "feature/x", str(other))
+    claimed, unclaimed, gone = ((tmp_path / name).resolve() for name in ("rm-a", "rm-b", "gone"))
+    for path, branch in ((other, "feature/x"), (claimed, "feature/rm-a"), (unclaimed, "feature/rm-b"),
+                         (gone, "feature/rm-gone")):
+        _git(root, "worktree", "add", "-q", "-b", branch, str(path))
+    shutil.rmtree(gone)
 
     run_upgrade(root)
 
     out = capsys.readouterr().out
+    assert (f"{claimed} (feature/rm-a): claimed leaf worktree; it takes the upgrade through its merge;"
+            " do not run upgrade there") in out.splitlines()
+    assert f"{unclaimed} (feature/rm-b): not upgraded;" in out and str(gone) not in out
     assert "\n== other worktrees\n" in out
     quoted = shlex.quote(str(other))
     assert (f"{other} (feature/x): not upgraded; it still has the old managed files while sharing this install."
             f" Run there: cd {quoted} && specy-road upgrade") in out.splitlines()
     assert str(root.resolve()) + " (" not in out
-    command = out.split(" Run there: ", 1)[1].splitlines()[0]
+    command = out.split(f"{other} (feature/x)", 1)[1].split(" Run there: ", 1)[1].splitlines()[0]
     cd_part = command.removesuffix(" && specy-road upgrade")
     ran = subprocess.run(["bash", "-c", f"{cd_part} && pwd -P"], capture_output=True, text=True, cwd=tmp_path)
     assert ran.returncode == 0 and ran.stdout.strip() == str(other)
+
+    registry.write_text("version: 1\nentries: {}\n")   # no readable claims: every worktree is named alike
+    assert run_upgrade(root) == 1
+    out, err = capsys.readouterr()
+    assert "Traceback" not in out + err and f"{claimed} (feature/rm-a): not upgraded;" in out
 
 
 def test_dry_run_never_writes_through_a_link_into_the_checkout(tmp_path: Path, capsys) -> None:
@@ -906,9 +920,21 @@ def test_upgrade_claims_only_paths_the_managed_block_restores(
     set_upgrade_rules(tmp_path, case, overrides)
     paths = {"active": "work/implementation-summary-M1.1.md",
              "archive": "work/done/implementation-summary-M1.1.md"}
+    for rel in (*paths.values(), "work/implementation-summary-GONE.md"):   # GONE is not a leaf id
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("summary\n")
     capsys.readouterr()
-    for dry, verb in ((True, "Would update"), (False, "Updated")):
-        code = run_upgrade(tmp_path, dry_run=dry)
+
+    def dry_verbose_cli() -> int:
+        done = run_cli(["upgrade", "--repo-root", str(tmp_path), "--dry-run", "--verbose"], cwd=tmp_path)
+        print(done.stdout + done.stderr)
+        return done.returncode
+
+    runs = ((True, False, lambda: run_upgrade(tmp_path, dry_run=True)), (True, True, dry_verbose_cli),
+            (False, True, lambda: run_upgrade(tmp_path, verbose=True)))
+    for dry, verbose, run in runs:
+        verb = "Would update" if dry else "Updated"
+        code = run()
         out, err = capsys.readouterr()
         if case == "symlink":
             assert "symlink" in out + err
@@ -918,7 +944,10 @@ def test_upgrade_claims_only_paths_the_managed_block_restores(
         assert len(claims) == bool(restored)
         if claims:
             assert "already-tracked summaries need no re-add" in claims[0].lower()
-            assert {key for key, path in paths.items() if path in claims[0]} == set(restored)
+            assert "`!work/implementation-summary-*.md` and `!work/done/`" in claims[0]
+            assert f"visibility of {len(restored)} existing implementation summary " in claims[0]
+            named = {key for key, path in paths.items() if path in claims[0]}
+            assert named == (set(restored) if verbose else set())
             if dry:
                 section = out.partition("== notices\n")[2].split("\n== ", 1)[0]
                 assert claims[0] in section.splitlines()
@@ -928,6 +957,10 @@ def test_upgrade_claims_only_paths_the_managed_block_restores(
     if restored:
         assert run_upgrade(tmp_path) == 0
         assert "Updated `.gitignore`" not in capsys.readouterr().out
+    with pytest.raises(SystemExit) as refused:
+        upgrade.main(["--only", "schemas", "--verbose", "--repo-root", str(tmp_path)])
+    assert refused.value.code == 2
+    assert "--verbose does not apply to --only schemas" in capsys.readouterr().err
 
 
 def test_upgrade_writes_summary_rules_when_a_missing_chunk_prevents_a_repair_claim(tmp_path):

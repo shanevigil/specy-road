@@ -14,6 +14,18 @@ body. Keep section bodies focused; link to PRs for detail.
 
 - `review status` and `approve-implementation` name a leaf once when it has no registered claim on the
   integration branch; that message and the changed-review-policy refusal now state the cause and point to the docs.
+- `worker delegate`'s pickup notice says that any edits to the pickup prompt after pickup are not in the
+  worker's first-turn input and that specy-road does not track whether the file changed. It no longer reports
+  edits as made, and with `--note` it no longer advises `--note FILE`.
+- `upgrade` lists only other worktrees whose directories exist. A worktree on a claimed leaf's branch is named
+  as taking the upgrade through its merge, without a command to run there.
+- `upgrade`'s implementation-summary restore notice names the two changed ignore patterns and a count of the
+  existing active and archived summaries for current leaf ids. The new `upgrade --verbose` also lists the paths.
+- `orchestrate plan` prints each roster exclusion reason once, under "excluded from executor and reviewer
+  pools:", and one `skipped:` line per leaf naming the excluded entries. `--json` is unchanged.
+- Docs: a full `upgrade` refreshes the decisions schema; agent rules say to set `SPECY_ROAD_AGENT_ID` on every
+  shell call; in-flight leaves whose touch zones cover a sibling repository need fresh reviews after upgrading;
+  the reviewer docs state the command a Cursor reviewer is launched with.
 
 ## [v0.3.1-rc67] - 2026-12-15
 

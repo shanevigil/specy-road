@@ -45,8 +45,9 @@ with an executed command and its integer exit code.
 
 An untyped rc6 deferral remains in the decision ledger for audit. Its active
 block counts again. If the project still uses the rc6 schema, run
-`specy-road upgrade --only schemas`, inspect the refreshed schema and publish
-it on integration.
+`specy-road upgrade` (a full upgrade refreshes the decisions schema with the
+other schemas) or `specy-road upgrade --only schemas`, inspect the refreshed
+schema and publish it on integration.
 
 From a checkout holding the leaf's RCA and review records, run
 `specy-road decisions accept-deferral <NODE> --rca <RCA file>` in your
@@ -59,7 +60,10 @@ follow-up. Resolve multiple exact matches before retrying.
 
 With omitted or explicit `implementation_summary: commit`, rc6 could hide both
 the active summary and its archive. Run `specy-road upgrade --dry-run` to preview
-the repair, then `specy-road upgrade` and commit the repaired rules. Run
+the repair, then `specy-road upgrade` and commit the repaired rules. The notice
+names the two changed ignore patterns and counts the existing active and archived
+summaries for the roadmap's current leaf ids that they make visible; add
+`--verbose` to list the paths. Run
 `specy-road validate` for any remaining user rule. Use the Git-root-relative
 path, including the project prefix (for example `sr/`). A preview probes exact
 paths even when the ignored files are absent from its temporary copy.
@@ -71,6 +75,18 @@ paths even when the ignored files are absent from its temporary copy.
   `work/reviews/<ID>/implementation-summary-<ID>.md` under the project root.
   For a formerly tracked copy, read it with `git show <feature-commit>:<exact-path>`.
   Restore the selected bytes to the intended active or archived path, then add and commit it.
+
+## Re-review in-flight leaves that cover a sibling repository
+
+A sibling repository is an independent git repository under the project root.
+When a leaf's touch zones cover one, a passing review counts only if its record
+names the checkout the reviewer read and the sibling's HEAD there. Passing
+records filed by an older version lack that binding. After upgrading, each
+leaf still in flight whose zones cover a sibling repository needs a fresh
+review, run from a checkout that contains the sibling.
+`specy-road review status <ID>` names the record, the sibling path and the
+cause. A leaf whose zones cover no sibling repository keeps its reviews
+([review rules](orchestration-review.md)).
 
 ## Agent quickstart
 
@@ -144,7 +160,7 @@ uv tool list               # each uv tool with its version
 
 ## Review and decision command names
 
-Inspect the exact selection with `specy-road review status ID [ID ...]`. Run `specy-road upgrade --only schemas` and publish the updated decisions schema on integration before recording a `leaf-signoff` or `milestone-outcome`. A person can then use explicit leaf or milestone IDs from any project checkout. Approval attempts each leaf stamp in its registered checkout. Milestone approval publishes the receipt and displayed authored closures together. A coordinator can record a chat approval with `specy-road approve-implementation ID [ID ...] --expect HASH --quote WORDS --session LOCATOR`. Display the changes, consequences and scope first, including that the exact words enter the shared ledger.
+Inspect the exact selection with `specy-road review status ID [ID ...]`. Run `specy-road upgrade` (a full upgrade refreshes the decisions schema) or `specy-road upgrade --only schemas`, and publish the updated decisions schema on integration before recording a `leaf-signoff` or `milestone-outcome`. A person can then use explicit leaf or milestone IDs from any project checkout. Approval attempts each leaf stamp in its registered checkout. Milestone approval publishes the receipt and displayed authored closures together. A coordinator can record a chat approval with `specy-road approve-implementation ID [ID ...] --expect HASH --quote WORDS --session LOCATOR`. Display the changes, consequences and scope first, including that the exact words enter the shared ledger.
 
 | Deprecated spelling | Current command |
 | --- | --- |
