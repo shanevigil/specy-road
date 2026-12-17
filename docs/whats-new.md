@@ -258,9 +258,17 @@ due.
     replaces `--human-filed`, and `policy.count_unsigned_hand_filed_evidence`
     replaces `policy.count_human_filed_reviews`. The old spellings work until
     the release after 0.3.1.
-  - **Publish the refreshed decisions schema.** Run
-    `specy-road upgrade --only schemas`, check the schema and commit it on the
-    integration branch, so the gate can read published decisions there.
+  - **Publish the refreshed decisions schema.** A full `specy-road upgrade`
+    refreshes `schemas/decisions.schema.json` with the other schemas;
+    `specy-road upgrade --only schemas` refreshes the schemas alone. Check the
+    schema and commit it on the integration branch, so the gate can read
+    published decisions there.
+  - **In-flight leaves that cover a sibling repository need fresh reviews.**
+    A passing review recorded by an older version does not name the checkout
+    the reviewer read, so it no longer counts for a leaf whose touch zones
+    cover a sibling repository. Re-review from a checkout that contains the
+    sibling
+    ([Upgrading](upgrading.md#re-review-in-flight-leaves-that-cover-a-sibling-repository)).
   - **Review-block deferrals recorded before this release need a person
     again.** Deferrals recorded by an older version no longer settle blocks
     on their own. After upgrading, a person reconfirms each one with
@@ -268,7 +276,9 @@ due.
     blocks count again
     ([Upgrading](upgrading.md#reconfirm-an-older-review-deferral)).
   - **Implementation summaries hidden by rc6.** `specy-road upgrade` restores
-    them under `implementation_summary: commit` and names the paths
+    them under `implementation_summary: commit` and names the changed ignore
+    patterns and a count of the existing summaries for current leaves;
+    `--verbose` lists the paths
     ([Upgrading](upgrading.md#recover-implementation-summaries-after-rc6)).
   - **Questions written on a leaf branch by an older version.** Move them with
     `finish-this-task --migrate-open-questions --repo-root ABSOLUTE_LEAF`

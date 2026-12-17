@@ -523,6 +523,14 @@ claude -p "<instruction>" --bare --session-id <uuid> --output-format stream-json
 ```
 
 `--add-dir` lets it read the hand-off directory; it writes nothing. Bare mode needs `ANTHROPIC_API_KEY` (or an `apiKeyHelper`), not a subscription login (the command says so), and fires no hook, so `--disallowedTools` denies commits, pushes and `gh`. A `codex` or `cursor` entry without `channels.cli` runs its adapter's read-only reviewer command; a `channels.cli` or another harness's `access.cli` runs as written, captured and filed like the default ones.
+
+For a `cursor` entry without `channels.cli`, that command is
+
+```text
+agent -p [--resume <id>] --output-format stream-json --mode ask --trust [--model <id>] "<instruction naming the prompt file>"
+```
+
+`--resume <id>` is passed only when `review delegate` resumes a reviewer's session. specy-road passes `--mode ask`, Cursor's read-only question-and-answer mode, and `--trust`, which accepts the checkout as a workspace. It passes neither `--force` nor `--sandbox`, so nothing force-allows a command and what the reviewer can execute is what Cursor's ask mode permits. An entry's `channels.cli` runs as written instead, with whatever flags it names.
 The final message is one JSON object, which specy-road files; a post-run tripwire (not a security boundary) fails the review when `git status` or the hand-off directory changes, and malformed output is a rerun request: [orchestration-reviewer-output.md](orchestration-reviewer-output.md) has the rules, scope and turn table.
 
 The reviewer prompt asks the reviewer to say how it was started:

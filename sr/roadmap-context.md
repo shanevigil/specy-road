@@ -156,7 +156,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.81` Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status `adopter-rc67-rules-documented` — task — **Complete**
     - `M16.8.82` A Codex worker in a linked worktree can commit on the Codex versions specy-road supports, or the docs name the minimum version `codex-linked-commit` — task — **Complete**
     - `M16.8.83` The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary `approve-guard-claim` — task — **Complete**
-    - `M16.8.84` Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found `adopter-rc67-notices` — task — **Not Started**
+    - `M16.8.84` Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found `adopter-rc67-notices` — task — **Complete**
     - `M16.8.85` Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once `adopter-rc67-trust-messages` — task — **Not Started**
     - `M16.8.86` State who may run the delegated closure, and say plainly when a leaf is not landed yet `delegated-closure-who-and-not-landed` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
@@ -452,7 +452,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.84` on `feature/rm-adopter-rc67-notices` since 2026-12-17
 - `M16.8.85` on `feature/rm-adopter-rc67-trust-messages` since 2026-12-17
 
 ## Quality by area
@@ -463,21 +462,21 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.specyrd` **flagged** | 6 | 0 | 1.83 | 67% | 17 | 0 |
 | `AGENTS.md` **flagged** | 4 | 0 | 3.00 | 100% | 8 | 0 |
-| `CHANGELOG.md` **flagged** | 6 | 0 | 4.33 | 67% | 7 | 2 |
+| `CHANGELOG.md` **flagged** | 7 | 0 | 4.00 | 71% | 7 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 4 | 0 | 2.00 | 75% | 17 | 0 |
 | `gui` **flagged** | 4 | 0 | 1.75 | 75% | 2 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 7 | 0 | 2.14 | 71% | 23 | 0 |
 | `scripts` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
-| `suggested_prompts` **flagged** | 14 | 0 | 2.07 | 64% | 25 | 0 |
+| `suggested_prompts` **flagged** | 14 | 0 | 2.14 | 71% | 25 | 0 |
 | `tools` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `.github` | 4 | 0 | 2.50 | 50% | 8 | 0 |
-| `docs` | 43 | 0 | 2.09 | 47% | 47 | 1 |
+| `docs` | 43 | 0 | 2.12 | 49% | 47 | 1 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
-| `specy_road` | 47 | 0 | 2.09 | 45% | 41 | 2 |
-| `tests` | 48 | 0 | 2.21 | 48% | 48 | 2 |
-| `work` | 19 | 0 | 1.84 | 37% | 6 | 0 |
+| `specy_road` | 47 | 0 | 2.11 | 47% | 41 | 2 |
+| `tests` | 49 | 0 | 2.20 | 49% | 48 | 2 |
+| `work` | 20 | 0 | 1.85 | 40% | 6 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 
