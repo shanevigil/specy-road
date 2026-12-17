@@ -384,9 +384,9 @@
     },
     {
       "acceptance": [
-        "A1: The adopter docs state, each in one place with a cross-link from upgrading: (a) the review contract reads a leaf's definition on the default branch's integration branch, so a leaf defined only on another integration branch cannot be reviewed until its definition is on the default branch (S13); (b) review records written by rc6 and earlier do not count under policy.reviewer_reruns_required, and a read-only reviewer launch cannot satisfy it (S12, S15); (c) a committed review-policy change, a relaxation included, needs acceptance for each leaf claimed before it: the owner in a terminal, a coordinator's quoted record of the owner's direction, or a re-claim; a claim registered only on another integration branch can only be re-claimed (S24, S28); (d) decisions count only on the integration branch's first-parent line, so every update of that branch keeps its previous head as first parent (S26).",
-        "A2: review status names the cause and the route for each case in A1 that it currently refuses without one: a policy change (the three routes), a claim not registered on the integration branch (only a re-claim clears it), and a recorded decision that no longer counts because it is off the first-parent line. The doubled leaf id in 'no registered claim on integration' is fixed.",
-        "A3: The breaking-changes list for 0.3.1 names (b) and (c)."
+        "State these rules once each, at their existing explanations: the trusted integration branch’s review contract; classified execution evidence for strict reruns; fingerprinted policy changes holding earlier claims; and the first-parent publication requirement for policy acceptances and leaf decisions. Explain that a side-parent merge followed by a fast-forward can stop earlier decisions counting.",
+        "Remove the doubled identifier from the missing-claim error in both `approve-implementation` and `review status`. Add a short cause clause and a pointer to the “Review policy pinned at claim” section to the existing policy-pin and missing-claim refusals. Add no conditional recovery text. Field names and types, gate values, exit codes and effects stay the same; human-readable strings in `policy_pin`, `problems` and `offer_errors` may change.",
+        "Add one bullet to the existing *From rc6 to rc67* upgrading list in `docs/whats-new.md`, linking to the contract, strict-rerun, policy-pin and publication explanations. Add no Breaking changelog entry; add one plain Unreleased line for the product-message change."
       ],
       "codename": "adopter-rc67-rules-documented",
       "dependencies": [],
@@ -394,14 +394,23 @@
       "id": "M16.8.81",
       "node_key": "0cbaf9b9-8b3a-4936-9b89-8ff765069437",
       "parent_id": "M16.8",
+      "planned_test_changes": [
+        "Extend existing tests only, preserving current assertions (approved plan sr/work/final-fixes-plans/plan-M16.8.81-n3.md section 5): test_gate_judges_by_the_policy_pinned_at_claim gains the documentation-pointer check on an existing assertion line (file at its line cap); test_stranded_release_pin_has_recovery_without_acceptance (other_registration=False) checks one identifier, the missing-claim cause and pointer, and approve-implementation M1's nonzero exit with one identifier. No test added, moved, removed or weakened."
+      ],
       "planning_dir": "planning/M16.8.81_adopter-rc67-rules-documented_0cbaf9b9-8b3a-4936-9b89-8ff765069437.md",
       "sibling_order": 74,
       "status": "Not Started",
       "title": "Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status",
       "touch_zones": [
-        "docs/upgrading.md",
         "docs/orchestration-review.md",
-        "docs/git-workflow.md",
+        "docs/upgrading.md",
+        "docs/whats-new.md",
+        "CHANGELOG.md",
+        "specy_road/review_policy_pin.py",
+        "specy_road/review_override.py",
+        "specy_road/operator_prompt.py",
+        "tests/flows/review/test_review_policy_pin.py",
+        "tests/flows/pickup/test_do_next_task_pickup.py",
         "sr/work/implementation-summary-M16.8.81.md"
       ],
       "type": "task"
