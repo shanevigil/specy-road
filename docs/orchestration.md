@@ -351,11 +351,10 @@ The implement hook runs with `SPECY_ROAD_ORCHESTRATION_ROLE=executor` and the pr
 with. `finish-this-task --delegated-mark-for-closure` stamps a gate already met by the evidence when run by an eligible coordinator or person, but an operator
 decision (`approve-implementation`) from the pre-finish hook refuses: only the coordinator records one.
 
-<a id="person-only-commands"></a>
-### Personal decisions and terminal checks
+### Person-only commands
 
 `decisions accept-deferral`, direct terminal confirmation with `decisions accept-policy`, `decisions close` on a `human:` criterion, and direct confirmation with `approve-implementation` are a
-person's own. Each needs an interactive terminal, and each refuses, writing nothing, even at one, when
+person's own by policy; the check is a cooperative tripwire as explained below. Each needs an interactive terminal, and each refuses, writing nothing, even at one, when
 `SPECY_ROAD_ORCHESTRATION_ROLE` is set (to any value), `SPECY_ROAD_WORKER_ID` is set (a readable
 record or not), or any harness marker (`CLAUDECODE=1`, `CODEX_THREAD_ID`, `CURSOR_AGENT=1`) is
 present, two or more included. Every child specy-road starts for a role carries that role: worker
