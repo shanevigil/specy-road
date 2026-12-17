@@ -422,7 +422,8 @@
       "title": "The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary",
       "touch_zones": [
         "docs/orchestration-review.md",
-        "sr/work/implementation-summary-M16.8.83.md"
+        "sr/work/implementation-summary-M16.8.83.md",
+        "docs/orchestration.md"
       ],
       "type": "task"
     }
