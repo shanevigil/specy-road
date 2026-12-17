@@ -381,6 +381,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M23.20` After a landing, an opt-in cleanup fast-forwards sibling repositories and removes the leaf's worktrees `sibling-cleanup-after-landing` — task — **Not Started**
   - `M23.21` A refused review answer gets a precise repair prompt, and its parsed verdict is kept as evidence `review-answer-repair` — task — **Not Started**
   - `M23.22` When a reviewer says a fix is outside the touch zones, review status names how to widen them `touch-zone-widen-hint` — task — **Not Started**
+  - `M23.23` session list says how many session records it hides and why, so a coordinator does not go looking for one that finish or expiry hid `session-list-hidden-records` — task — **Not Started**
 
 ## Open gates
 

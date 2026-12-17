@@ -381,5 +381,6 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M23.20` | After a landing, an opt-in cleanup fast-forwards sibling repositories and removes the leaf's worktrees | task | — | Not Started |
 | `M23.21` | A refused review answer gets a precise repair prompt, and its parsed verdict is kept as evidence | task | — | Not Started |
 | `M23.22` | When a reviewer says a fix is outside the touch zones, review status names how to widen them | task | — | Not Started |
+| `M23.23` | session list says how many session records it hides and why, so a coordinator does not go looking for one that finish or expiry hid | task | — | Not Started |
 
 Chunk files (authoritative definitions): see [`roadmap/manifest.json`](roadmap/manifest.json) `includes` (e.g. [`roadmap/phases/`](roadmap/phases/)).

@@ -462,12 +462,11 @@
     },
     {
       "acceptance": [
-        "Docs: after merging the integration branch into a leaf, an open owner-decision question must be raised again, because the gate reads owner questions only from blocks counted at the current head",
-        "The installed agent rule that says never to review your own leaf or run finish-this-task --delegated-mark-for-closure on it, its copy in the rule provenance file, and the terminology doc gain an explicit allow sentence: when a person asks, a coordinator may run the delegated closure on a leaf whose review gate is met and which it neither implemented nor reviewed, and agents tell the person what to say to authorise it. Rule text only; no behaviour changes",
         "After finish-this-task --delegated-mark-for-closure, the output ends with an unmissable line saying the leaf is not landed yet and to run specy-road finish-this-task; the release notes say the flag is the mark step only",
         "When finish leaves the checkout on a landed leaf in a linked worktree, its next-step line says to remove the worktree (sibling-repository member worktrees first), not only to switch to the integration branch",
-        "When finish or session expiry ends the coordinator's session record, the output says so",
-        "Docs: one up-front statement of the delegated mark versus a person's approval: the mark records no decision by a person; approve-implementation --quote is the only route that records the person's decision; to let a coordinator close leaves without asking each time, set the review policy (reviewers_required and related keys)"
+        "Docs: an open owner-decision question still shows after a merge of the integration branch while the older reviews carry to the new head (a clean merge, or bookkeeping-only commits); when a later commit stops the carry (a merge that needed conflict resolution, a sibling-head veto, or an ordinary commit), the question no longer shows and must be raised again",
+        "The installed agent rule that says never to review your own leaf or run finish-this-task --delegated-mark-for-closure on it, its copy in the rule provenance file, and the terminology doc gain an explicit allow sentence: a coordinator that neither implemented nor reviewed a leaf may run finish-this-task --delegated-mark-for-closure once its review gate is met; plus one note that some agent harnesses refuse the command until the person asks for it in the conversation. Rule text only; no behaviour changes",
+        "Docs: one up-front statement of the delegated mark versus a person's approval: the mark records no decision by a person; approve-implementation records a person's decision (run by the person in their own terminal, or recorded by a coordinator with --quote and the person's words); to let a coordinator close leaves without asking each time, set the review policy (reviewers_required and related keys)"
       ],
       "codename": "delegated-closure-who-and-not-landed",
       "dependencies": [],

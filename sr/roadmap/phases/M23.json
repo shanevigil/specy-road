@@ -277,6 +277,26 @@
         "sr/work/implementation-summary-M23.22.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "specy-road session list (text output) prints a count of the session records it hides and the reason (a finished leaf or an expired record), and how to show them; --json output is unchanged",
+        "CHANGELOG.md [Unreleased] gains one line"
+      ],
+      "codename": "session-list-hidden-records",
+      "dependencies": [],
+      "id": "M23.23",
+      "node_key": "a9ad5df7-2c14-41c3-a3f0-ebb793e3b0e9",
+      "parent_id": "M23",
+      "planning_dir": "planning/M23.23_session-list-hidden-records_a9ad5df7-2c14-41c3-a3f0-ebb793e3b0e9.md",
+      "sibling_order": 18,
+      "status": "Not Started",
+      "title": "session list says how many session records it hides and why, so a coordinator does not go looking for one that finish or expiry hid",
+      "touch_zones": [
+        "specy_road/bundled_scripts/session_cli.py",
+        "CHANGELOG.md"
+      ],
+      "type": "task"
     }
   ]
 }
