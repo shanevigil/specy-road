@@ -445,6 +445,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
+- `M16.8.80` on `feature/rm-codex-linked-write-scope` since 2026-12-16
 - `M16.8.81` on `feature/rm-adopter-rc67-rules-documented` since 2026-12-16
 
 ## Quality by area
