@@ -437,7 +437,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.84_adopter-rc67-notices_7cf37ecf-6f13-4d3d-bf0c-d3f8c74e9559.md",
       "sibling_order": 77,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found",
       "touch_zones": [
         "specy_road/bundled_scripts/worker_cli_delegate.py",

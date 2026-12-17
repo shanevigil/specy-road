@@ -156,7 +156,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.81` | Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status | task | Agentic-led | Complete |
 | `M16.8.82` | A Codex worker in a linked worktree can commit on the Codex versions specy-road supports, or the docs name the minimum version | task | — | Complete |
 | `M16.8.83` | The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary | task | — | Complete |
-| `M16.8.84` | Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found | task | — | Not Started |
+| `M16.8.84` | Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found | task | — | Complete |
 | `M16.8.85` | Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once | task | — | Not Started |
 | `M16.8.86` | State who may run the delegated closure, and say plainly when a leaf is not landed yet | task | — | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
