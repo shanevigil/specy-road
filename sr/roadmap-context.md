@@ -393,6 +393,7 @@ Work behind these is deliberately held back until they clear.
 
 Someone deliberately dropped these. Check why before re-adding one.
 
+- 2026-12-17 `M16.8.8` stopped depending on `M16.8.75 Let finish wait for the landing push and recover the checked commit`
 - 2026-12-16 `M16.8.9` stopped depending on `M16.8.75 Let finish wait for the landing push and recover the checked commit`
 - 2026-12-15 `M16.8.73` stopped depending on `M16.8.5 Gate: a 0.3.1 release candidate is published to TestPyPI`
 - 2026-12-15 `M16.8.74` stopped depending on `M16.8.5 Gate: a 0.3.1 release candidate is published to TestPyPI`
@@ -417,8 +418,7 @@ Someone deliberately dropped these. Check why before re-adding one.
 - 2026-11-14 `M16.5.10` stopped depending on `M16.5.9 Grind session and its plan move into orchestration, read the index and the snapshot, and fold their cap siblings`
 - 2026-11-10 `M16.7.7` stopped depending on `M16.7.6 Tests: public seams replace private-name patches, and no test sleeps on the wall clock`
 - 2026-11-09 `M17.14` stopped depending on `M16.3.7 Fold the PM UI server and roadmap CRUD splits, after the orchestration snapshot is fixed`
-- 2026-11-09 `M16.2.6` stopped depending on `M16.2.5 Library modules imported by the package move out of bundled_scripts`
-- _…and 98 earlier — `specy-road history --json`_
+- _…and 99 earlier — `specy-road history --json`_
 
 ## Archived (not in the live roadmap)
 
