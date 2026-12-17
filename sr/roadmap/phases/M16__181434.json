@@ -418,7 +418,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.83_approve-guard-claim_609575b6-2d0c-4843-a420-d7201de6b694.md",
       "sibling_order": 76,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary",
       "touch_zones": [
         "docs/orchestration-review.md",
