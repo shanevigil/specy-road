@@ -153,7 +153,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.78` | Hold a review contract when the committed policy cannot be read | task | Agentic-led | Complete |
 | `M16.8.79` | Keep a person's tracked edits when a landing fails | task | Agentic-led | Complete |
 | `M16.8.80` | Narrow or state the Codex linked-worktree write access | task | Agentic-led | Not Started |
-| `M16.8.81` | Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status | task | Agentic-led | Not Started |
+| `M16.8.81` | Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status | task | Agentic-led | Complete |
 | `M16.8.82` | A Codex worker in a linked worktree can commit on the Codex versions specy-road supports, or the docs name the minimum version | task | — | Not Started |
 | `M16.8.83` | The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary | task | — | Complete |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
