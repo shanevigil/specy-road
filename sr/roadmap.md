@@ -158,6 +158,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.83` | The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary | task | — | Complete |
 | `M16.8.84` | Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found | task | — | Not Started |
 | `M16.8.85` | Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once | task | — | Not Started |
+| `M16.8.86` | State who may run the delegated closure, and say plainly when a leaf is not landed yet | task | — | Not Started |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
@@ -376,5 +377,9 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M23.16` | 0.3.2 earmark: a coordination API service for several developers' orchestrators and their PMs, alongside git | task | Human-led | Not Started |
 | `M23.17` | 0.3.2 earmark: review packets and the operator queue as private reading pages, with Claude artifacts as one place to publish them | task | Human-led | Not Started |
 | `M23.18` | A failed landing keeps a person's edits in every rollback step, with exact recovery commands | task | Agentic-led | Not Started |
+| `M23.19` | An unanswered owner-decision request survives a new head until the owner answers or the reviewer withdraws it | task | — | Not Started |
+| `M23.20` | After a landing, an opt-in cleanup fast-forwards sibling repositories and removes the leaf's worktrees | task | — | Not Started |
+| `M23.21` | A refused review answer gets a precise repair prompt, and its parsed verdict is kept as evidence | task | — | Not Started |
+| `M23.22` | When a reviewer says a fix is outside the touch zones, review status names how to widen them | task | — | Not Started |
 
 Chunk files (authoritative definitions): see [`roadmap/manifest.json`](roadmap/manifest.json) `includes` (e.g. [`roadmap/phases/`](roadmap/phases/)).

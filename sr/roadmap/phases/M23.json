@@ -169,6 +169,114 @@
         "sr/work/implementation-summary-M23.18.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "An unanswered owner-decision request on a leaf carries across new heads, including a merge of the integration branch into the leaf, until the owner answers it or the same reviewer withdraws it",
+        "review status shows the open request at the new head, and worker delegate keeps refusing to start a builder while it is open",
+        "A recorded 'answered by another leaf' route closes a request without counting as an owner acceptance, and a refusal says what must happen first",
+        "A rework may work the non-owner points of a block while its owner points stay open",
+        "CHANGELOG.md [Unreleased] records the change; no version heading is written"
+      ],
+      "codename": "owner-question-survives-new-head",
+      "dependencies": [],
+      "id": "M23.19",
+      "node_key": "c9e38e1b-35db-4be9-95c0-83c89729f664",
+      "parent_id": "M23",
+      "planning_dir": "planning/M23.19_owner-question-survives-new-head_c9e38e1b-35db-4be9-95c0-83c89729f664.md",
+      "sibling_order": 14,
+      "status": "Not Started",
+      "title": "An unanswered owner-decision request survives a new head until the owner answers or the reviewer withdraws it",
+      "touch_zones": [
+        "specy_road/orchestration/role_prompt_rework.py",
+        "specy_road/review_record_rules.py",
+        "specy_road/review_override.py",
+        "docs/orchestration-review.md",
+        "tests/",
+        "CHANGELOG.md",
+        "sr/work/implementation-summary-M23.19.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "An opt-in finish option or cleanup command fast-forwards each sibling repository's default branch to the leaf's recorded sibling_heads when that is a clean fast-forward, and refuses with the reason otherwise",
+        "The same step removes the leaf's worktrees, sibling member worktrees first",
+        "Branch deletion is checked against the default branch, not the current HEAD",
+        "Without the option, finish behaves as today; CHANGELOG.md [Unreleased] records the change and no version heading is written"
+      ],
+      "codename": "sibling-cleanup-after-landing",
+      "dependencies": [],
+      "id": "M23.20",
+      "node_key": "9daf9c28-5395-469d-97c3-df8e70101e51",
+      "parent_id": "M23",
+      "planning_dir": "planning/M23.20_sibling-cleanup-after-landing_9daf9c28-5395-469d-97c3-df8e70101e51.md",
+      "sibling_order": 15,
+      "status": "Not Started",
+      "title": "After a landing, an opt-in cleanup fast-forwards sibling repositories and removes the leaf's worktrees",
+      "touch_zones": [
+        "specy_road/sibling_repos.py",
+        "specy_road/nested_repos_land.py",
+        "specy_road/cleanup_plan.py",
+        "specy_road/finish_modes.py",
+        "docs/git-workflow.md",
+        "tests/",
+        "CHANGELOG.md",
+        "sr/work/implementation-summary-M23.20.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "When a reviewer's final message is refused for text after the JSON object, the repair prompt quotes exactly what followed the object",
+        "After two identical failures, the parsed object is kept beside the run record as unrecorded evidence; it never counts toward the gate",
+        "A decision, with a safety review, on whether a tail of only closing brackets and whitespace may be tolerated, recorded in the planning sheet and applied",
+        "worker delegate prints that a --note was included in the worker's input",
+        "CHANGELOG.md [Unreleased] records the change; no version heading is written"
+      ],
+      "codename": "review-answer-repair",
+      "dependencies": [],
+      "id": "M23.21",
+      "node_key": "2917481c-e3e1-4ceb-aaf8-e4631500f497",
+      "parent_id": "M23",
+      "planning_dir": "planning/M23.21_review-answer-repair_2917481c-e3e1-4ceb-aaf8-e4631500f497.md",
+      "sibling_order": 16,
+      "status": "Not Started",
+      "title": "A refused review answer gets a precise repair prompt, and its parsed verdict is kept as evidence",
+      "touch_zones": [
+        "specy_road/review_answer.py",
+        "specy_road/review_delegate.py",
+        "specy_road/bundled_scripts/worker_cli_delegate.py",
+        "tests/",
+        "CHANGELOG.md",
+        "sr/work/implementation-summary-M23.21.md"
+      ],
+      "type": "task"
+    },
+    {
+      "acceptance": [
+        "When a reviewer's required change says the fix is outside the touch zones, review status names specy-road edit-node <ID> --add touch_zones=PATH, once per reviewer, for leaves and milestones",
+        "The recognised phrasings are settled in the plan with a table of matching and non-matching required changes, including the singular 'the touch zone does not cover this file'; ordinary mentions of zones (for example time zones, or a summary that does not list the touch zones) do not match",
+        "The hint is advisory: no gate value, exit code or effect changes; CHANGELOG.md [Unreleased] records it and no version heading is written"
+      ],
+      "codename": "touch-zone-widen-hint",
+      "dependencies": [],
+      "id": "M23.22",
+      "node_key": "5d965f71-5d95-4294-9b2c-b4235fd338bc",
+      "parent_id": "M23",
+      "planning_dir": "planning/M23.22_touch-zone-widen-hint_5d965f71-5d95-4294-9b2c-b4235fd338bc.md",
+      "sibling_order": 17,
+      "status": "Not Started",
+      "title": "When a reviewer says a fix is outside the touch zones, review status names how to widen them",
+      "touch_zones": [
+        "specy_road/review_record_rules.py",
+        "specy_road/bundled_scripts/review_cli.py",
+        "docs/orchestration-review.md",
+        "tests/",
+        "CHANGELOG.md",
+        "sr/work/implementation-summary-M23.22.md"
+      ],
+      "type": "task"
     }
   ]
 }

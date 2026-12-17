@@ -438,10 +438,9 @@
     },
     {
       "acceptance": [
-        "A non-interactive delegated review that leaves the gate unmet prints the person's approve command without the interactive confirm wording",
+        "A completed non-interactive delegated review of a roadmap node that leaves the gate unmet prints the person's approve command without the interactive confirm wording. It prints no command when the run did not complete, when the reviewed commit is not the node's current commit under review, or when that commit cannot be resolved.",
         "The finish retry line shown to an agent does not tell it to pass the person-acknowledgement override flag; it names the person's step instead",
         "review status prints the findings before the executor's implementation summary and shows the summary as a path and line count unless asked for in full",
-        "When a reviewer's required change says the fix is outside the touch zones, review status names edit-node --add touch_zones",
         "The pickup session-overlap check skips the caller's own session record",
         "Docs: a section on allowing the delegated closure command once in an agent harness's permission settings, stating that the person decides and the gate evidence it relies on"
       ],
@@ -458,11 +457,18 @@
         "specy_road/review_delegate.py",
         "specy_road/finish_modes.py",
         "specy_road/operator_prompt.py",
-        "specy_road/review_next_step.py",
-        "specy_road/orchestration/guard/session_presence.py",
+        "specy_road/review_override.py",
+        "specy_road/bundled_scripts/review_cli.py",
+        "specy_road/bundled_scripts/do_next_prompt.py",
         "docs/orchestration-review.md",
-        "docs/orchestration-workers.md",
         "CHANGELOG.md",
+        "tests/flows/review/test_review_evidence.py",
+        "tests/flows/review/test_review_delegate.py",
+        "tests/flows/review/test_mark_implementation_reviewed_gate.py",
+        "tests/flows/finish/test_finish_on_complete_override.py",
+        "tests/flows/worker/test_session_presence.py",
+        "tests/parity/command_map.yaml",
+        "tests/parity/golden/help/specy-road__review__status.txt",
         "sr/work/implementation-summary-M16.8.85.md"
       ],
       "type": "task"

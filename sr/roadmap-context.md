@@ -158,6 +158,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.83` The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary `approve-guard-claim` — task — **Complete**
     - `M16.8.84` Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found `adopter-rc67-notices` — task — **Not Started**
     - `M16.8.85` Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once `adopter-rc67-trust-messages` — task — **Not Started**
+    - `M16.8.86` State who may run the delegated closure, and say plainly when a leaf is not landed yet `delegated-closure-who-and-not-landed` — task — **Not Started**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -376,6 +377,10 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M23.16` 0.3.2 earmark: a coordination API service for several developers' orchestrators and their PMs, alongside git `0-3-2-earmark-a-coordination-api-service-for-several-developers` — task — **Not Started**
   - `M23.17` 0.3.2 earmark: review packets and the operator queue as private reading pages, with Claude artifacts as one place to publish them `review-pages-earmark` — task — **Not Started**
   - `M23.18` A failed landing keeps a person's edits in every rollback step, with exact recovery commands `failed-land-full-rollback` — task — **Not Started**
+  - `M23.19` An unanswered owner-decision request survives a new head until the owner answers or the reviewer withdraws it `owner-question-survives-new-head` — task — **Not Started**
+  - `M23.20` After a landing, an opt-in cleanup fast-forwards sibling repositories and removes the leaf's worktrees `sibling-cleanup-after-landing` — task — **Not Started**
+  - `M23.21` A refused review answer gets a precise repair prompt, and its parsed verdict is kept as evidence `review-answer-repair` — task — **Not Started**
+  - `M23.22` When a reviewer says a fix is outside the touch zones, review status names how to widen them `touch-zone-widen-hint` — task — **Not Started**
 
 ## Open gates
 
