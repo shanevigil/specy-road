@@ -351,7 +351,7 @@ The implement hook runs with `SPECY_ROAD_ORCHESTRATION_ROLE=executor` and the pr
 with. `finish-this-task --delegated-mark-for-closure` stamps a gate already met by the evidence when run by an eligible coordinator or person, but an operator
 decision (`approve-implementation`) from the pre-finish hook refuses: only the coordinator records one.
 
-### Person-only commands
+### Personal decisions and terminal checks
 
 `decisions accept-deferral`, direct terminal confirmation with `decisions accept-policy`, `decisions close` on a `human:` criterion, and direct confirmation with `approve-implementation` are a
 person's own. Each needs an interactive terminal, and each refuses, writing nothing, even at one, when
@@ -362,7 +362,7 @@ turns and their preflight (`executor`), `review delegate` and `prompt --role rev
 --run` turns, repair turns and preflights (`reviewer`), and `prompt --channel cli --run` for
 `executor`, `rca` and `coordinator`; the role is set after the adapter's own environment, which
 cannot replace it. A process that clears every marker still looks like a person at a terminal: this
-is a cooperative check, not authentication.
+is a tripwire against accidental agent use, not a security boundary: an agent can clear the markers and supply a pseudo-terminal. A decision’s authority rests on who ran the command, as recorded in the published entry.
 
 From an IDE agent, use **step mode** ([grind-session.md](grind-session.md#driving-the-loop-from-an-ide-agent-step-mode)):
 the agent session is the coordinator; it runs `grind-session --step pickup`, hands the prompt to a
