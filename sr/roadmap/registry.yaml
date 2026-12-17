@@ -23,7 +23,8 @@ entries:
       - suggested_prompts/bootstrap-agents-md.md
     started: '2026-12-17'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-17T21:28:53+00:00'
   - codename: adopter-rc67-trust-messages
     node_id: M16.8.85
     branch: feature/rm-adopter-rc67-trust-messages
