@@ -154,7 +154,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.79` Keep a person's tracked edits when a landing fails `failed-land-keeps-edits` — task — **Complete**
     - `M16.8.80` Narrow or state the Codex linked-worktree write access `codex-linked-write-scope` — task — **Not Started**
     - `M16.8.81` Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status `adopter-rc67-rules-documented` — task — **Not Started**
-    - `M16.8.82` A Codex worker in a linked worktree can commit on the Codex versions specy-road supports, or the docs name the minimum version `codex-linked-commit` — task — **Not Started**
+    - `M16.8.82` A Codex worker in a linked worktree can commit on the Codex versions specy-road supports, or the docs name the minimum version `codex-linked-commit` — task — **Complete**
     - `M16.8.83` The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary `approve-guard-claim` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
@@ -446,7 +446,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.81` on `feature/rm-adopter-rc67-rules-documented` since 2026-12-16
-- `M16.8.82` on `feature/rm-codex-linked-commit` since 2026-12-16
 
 ## Quality by area
 
@@ -456,7 +455,7 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.specyrd` **flagged** | 6 | 0 | 1.83 | 67% | 17 | 0 |
 | `AGENTS.md` **flagged** | 4 | 0 | 3.00 | 100% | 8 | 0 |
-| `CHANGELOG.md` **flagged** | 8 | 0 | 3.75 | 62% | 7 | 2 |
+| `CHANGELOG.md` **flagged** | 7 | 0 | 4.14 | 71% | 7 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 4 | 0 | 2.00 | 75% | 17 | 0 |
 | `gui` **flagged** | 4 | 0 | 1.75 | 75% | 2 | 0 |
@@ -466,11 +465,11 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `suggested_prompts` **flagged** | 14 | 0 | 2.07 | 64% | 25 | 0 |
 | `tools` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `.github` | 4 | 0 | 2.50 | 50% | 8 | 0 |
-| `docs` | 41 | 0 | 2.07 | 44% | 45 | 1 |
+| `docs` | 42 | 0 | 2.10 | 45% | 45 | 1 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
-| `specy_road` | 47 | 0 | 2.06 | 43% | 39 | 2 |
-| `tests` | 48 | 0 | 2.19 | 46% | 46 | 2 |
-| `work` | 16 | 0 | 1.81 | 31% | 4 | 0 |
+| `specy_road` | 47 | 0 | 2.11 | 45% | 39 | 2 |
+| `tests` | 48 | 0 | 2.23 | 48% | 46 | 2 |
+| `work` | 17 | 0 | 1.88 | 35% | 4 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

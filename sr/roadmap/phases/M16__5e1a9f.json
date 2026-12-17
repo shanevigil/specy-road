@@ -412,7 +412,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.82_codex-linked-commit_9debf9ee-c46a-4120-b292-74ba3092e276.md",
       "sibling_order": 75,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "A Codex worker in a linked worktree can commit on the Codex versions specy-road supports, or the docs name the minimum version",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_adapter_codex.py",

@@ -1,16 +1,5 @@
 version: 1
 entries:
-  - codename: codex-linked-commit
-    node_id: M16.8.82
-    branch: feature/rm-codex-linked-commit
-    touch_zones:
-      - specy_road/orchestration/workers/worker_adapter_codex.py
-      - tests/flows/worker/test_worker_handoff_writable.py
-      - docs/orchestration-workers.md
-      - sr/work/implementation-summary-M16.8.82.md
-    started: '2026-12-16'
-    owner: savigil
-    implementation_review: pending
   - codename: adopter-rc67-rules-documented
     node_id: M16.8.81
     branch: feature/rm-adopter-rc67-rules-documented
