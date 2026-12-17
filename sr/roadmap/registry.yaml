@@ -44,6 +44,7 @@ entries:
       - tests/parity/command_map.yaml
       - tests/parity/golden/help/specy-road__review__status.txt
       - sr/work/implementation-summary-M16.8.85.md
+      - tests/flows/release/test_prerelease_s2.py
     started: '2026-12-17'
     owner: savigil
     implementation_review: pending
