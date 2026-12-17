@@ -351,6 +351,7 @@ The implement hook runs with `SPECY_ROAD_ORCHESTRATION_ROLE=executor` and the pr
 with. `finish-this-task --delegated-mark-for-closure` stamps a gate already met by the evidence when run by an eligible coordinator or person, but an operator
 decision (`approve-implementation`) from the pre-finish hook refuses: only the coordinator records one.
 
+<a id="person-only-commands"></a>
 ### Personal decisions and terminal checks
 
 `decisions accept-deferral`, direct terminal confirmation with `decisions accept-policy`, `decisions close` on a `human:` criterion, and direct confirmation with `approve-implementation` are a
