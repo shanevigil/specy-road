@@ -399,7 +399,7 @@
       ],
       "planning_dir": "planning/M16.8.81_adopter-rc67-rules-documented_0cbaf9b9-8b3a-4936-9b89-8ff765069437.md",
       "sibling_order": 74,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status",
       "touch_zones": [
         "docs/orchestration-review.md",

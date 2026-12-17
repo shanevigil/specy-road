@@ -1,22 +1,5 @@
 version: 1
 entries:
-  - codename: adopter-rc67-rules-documented
-    node_id: M16.8.81
-    branch: feature/rm-adopter-rc67-rules-documented
-    touch_zones:
-      - docs/orchestration-review.md
-      - docs/upgrading.md
-      - docs/whats-new.md
-      - CHANGELOG.md
-      - specy_road/review_policy_pin.py
-      - specy_road/review_override.py
-      - specy_road/operator_prompt.py
-      - tests/flows/review/test_review_policy_pin.py
-      - tests/flows/pickup/test_do_next_task_pickup.py
-      - sr/work/implementation-summary-M16.8.81.md
-    started: '2026-12-16'
-    owner: savigil
-    implementation_review: pending
   - codename: codex-linked-write-scope
     node_id: M16.8.80
     branch: feature/rm-codex-linked-write-scope

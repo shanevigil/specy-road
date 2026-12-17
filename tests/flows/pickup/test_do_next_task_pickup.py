@@ -509,6 +509,11 @@ def test_stranded_release_pin_has_recovery_without_acceptance(
             assert "reviewers_required 1 -> 2" in message
             assert "align" in message.lower() and "re-claim" in message.lower()
             assert "accept-policy" not in message
+        if not other_registration:
+            offer_error, = [line for line in rendered.splitlines() if "no registered claim on" in line]
+            assert offer_error.count("M1:") == 1
+            assert "no registered claim on refs/remotes/origin/main" in offer_error
+            assert "'Review policy pinned at claim'" in offer_error
         assert "accept-policy" not in json.dumps(document.get("groups", []))
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda prompt: "accept")
@@ -516,6 +521,10 @@ def test_stranded_release_pin_has_recovery_without_acceptance(
     assert cli.run([*args, "M1"]) != 0
     assert cli.run([*args, "--all-open"]) == 0
     assert "nothing to accept" in capsys.readouterr().out
+    if not other_registration:
+        assert cli.run(["approve-implementation", "M1", "--repo-root", str(repo)]) != 0
+        refusal = capsys.readouterr().err
+        assert "no registered claim on refs/remotes/origin/main" in refusal and refusal.count("M1:") == 1
     assert git(tmp_path / "origin.git", "rev-parse", "main") == authority
     assert not committed_decisions(repo, "origin/main")["entries"]
 
