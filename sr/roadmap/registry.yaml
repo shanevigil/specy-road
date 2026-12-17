@@ -22,3 +22,26 @@ entries:
     started: '2026-12-17'
     owner: savigil
     implementation_review: pending
+  - codename: adopter-rc67-trust-messages
+    node_id: M16.8.85
+    branch: feature/rm-adopter-rc67-trust-messages
+    touch_zones:
+      - specy_road/review_delegate.py
+      - specy_road/finish_modes.py
+      - specy_road/operator_prompt.py
+      - specy_road/review_override.py
+      - specy_road/bundled_scripts/review_cli.py
+      - specy_road/bundled_scripts/do_next_prompt.py
+      - docs/orchestration-review.md
+      - CHANGELOG.md
+      - tests/flows/review/test_review_evidence.py
+      - tests/flows/review/test_review_delegate.py
+      - tests/flows/review/test_mark_implementation_reviewed_gate.py
+      - tests/flows/finish/test_finish_on_complete_override.py
+      - tests/flows/worker/test_session_presence.py
+      - tests/parity/command_map.yaml
+      - tests/parity/golden/help/specy-road__review__status.txt
+      - sr/work/implementation-summary-M16.8.85.md
+    started: '2026-12-17'
+    owner: savigil
+    implementation_review: pending

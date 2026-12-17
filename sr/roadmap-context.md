@@ -453,6 +453,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.84` on `feature/rm-adopter-rc67-notices` since 2026-12-17
+- `M16.8.85` on `feature/rm-adopter-rc67-trust-messages` since 2026-12-17
 
 ## Quality by area
 
