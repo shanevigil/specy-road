@@ -1,2 +1,24 @@
 version: 1
-entries: []
+entries:
+  - codename: adopter-rc67-notices
+    node_id: M16.8.84
+    branch: feature/rm-adopter-rc67-notices
+    touch_zones:
+      - specy_road/bundled_scripts/worker_cli_delegate.py
+      - specy_road/bundled_scripts/upgrade.py
+      - specy_road/bundled_scripts/orchestrate_cli.py
+      - specy_road/templates/specyrd/agents-rules.md
+      - specy_road/agent_rule_provenance.md
+      - docs/whats-new.md
+      - docs/upgrading.md
+      - docs/orchestration-review.md
+      - CHANGELOG.md
+      - tests/flows/worker/test_worker_cli.py
+      - tests/flows/init/test_upgrade_preview.py
+      - tests/flows/review/test_guidance_bypass_roles.py
+      - tests/parity/command_map.yaml
+      - tests/parity/golden/help/specy-road__upgrade.txt
+      - sr/work/implementation-summary-M16.8.84.md
+    started: '2026-12-17'
+    owner: savigil
+    implementation_review: pending
