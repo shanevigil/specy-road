@@ -19,6 +19,8 @@ entries:
       - tests/parity/command_map.yaml
       - tests/parity/golden/help/specy-road__upgrade.txt
       - sr/work/implementation-summary-M16.8.84.md
+      - tests/flows/finish/test_finish_summary_archive.py
+      - suggested_prompts/bootstrap-agents-md.md
     started: '2026-12-17'
     owner: savigil
     implementation_review: pending
