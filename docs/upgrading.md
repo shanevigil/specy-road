@@ -35,8 +35,11 @@ apply the old rerun rule. Upgraded clients display historical `commands_rerun`
 strings as legacy reviewer-reported evidence with execution unclassified.
 Keep the original record and its signature intact. With the default
 `policy.reviewer_reruns_required: false`, otherwise eligible records still count.
-With strict reruns enabled, a historical passing review needs a fresh review at
-the same commit with an executed command and its integer exit code.
+With strict reruns enabled, a passing review counts only if its record has a
+classified execution, meaning an executed command with an integer exit code;
+legacy `commands_rerun` strings never count as one, so a historical passing
+review without a classified execution needs a fresh review at the same commit
+with an executed command and its integer exit code.
 
 ## Reconfirm an older review deferral
 

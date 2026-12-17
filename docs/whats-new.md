@@ -277,6 +277,13 @@ due.
     recorded guidance bypass is skipped by `orchestrate plan` and refused by
     `worker delegate` unless `allow_guidance_bypass_model: true` is committed
     on it ([workers](orchestration-workers.md#models-observed-to-bypass-the-guidance-allow_guidance_bypass_model)).
+  - **Review rules that can hold a leaf after upgrading.** Read what each one
+    requires: the
+    [review contract](orchestration-review.md#when-a-criterion-needs-an-owner-decision)
+    on the integration branch,
+    [strict reruns](upgrading.md#upgrade-before-filing-classified-command-evidence),
+    the [policy pinned at claim](orchestration-review.md#review-policy-pinned-at-claim)
+    and [where a decision must be published](orchestration-review.md#operator-decision).
   - Then run `specy-road upgrade` to refresh the agent guidance and managed
     blocks.
 

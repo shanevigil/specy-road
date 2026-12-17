@@ -629,6 +629,12 @@ def _select_item(root, ns, ref, tip, target, enabled, result, member=None):
     result.members.append(member)
 
 
+def _identified(identifier, exc) -> str:
+    """The error naming the selected item once, whether or not its raiser already did."""
+    prefix, text = f"{identifier}: ", str(exc)
+    return text if text.startswith(prefix) else prefix + text
+
+
 def _selection(root, ns, ref, tip):
     from specy_road.operator_decision import implementation_targets, selected_target
     from specy_road.errors import SpecyError
@@ -646,7 +652,7 @@ def _selection(root, ns, ref, tip):
             ids.add(nid)
             _select_item(root, ns, ref, tip, target, enabled, result)
         except (ReviewTargetError, ValueError, OSError) as exc:
-            result.errors.append(f"{identifier}: {exc}")
+            result.errors.append(_identified(identifier, exc))
     return result, ids
 
 
@@ -858,7 +864,7 @@ def selected_offers(root, selected, disposition, ref, tip, *, grind_scope=False)
             elif not gate.passed:
                 errors.append(f"{identifier}: " + "; ".join(as_if_decided(gate).problems()))
         except (ValueError, ReviewTargetError, OSError) as exc:
-            errors.append(f"{identifier}: {exc}")
+            errors.append(_identified(identifier, exc))
     groups = [outcome_group(root, group, disposition, status=True) for group in compatible_groups(members)]
     return ids, groups, errors, pins
 

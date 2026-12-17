@@ -89,7 +89,9 @@ switch, so turning `require_implementation_review_before_finish` off after
 the claim does not skip review. The problem lists each change on its own line (a roster entry
 added or removed, every changed fingerprinted property of a kept entry including
 `public_key`, `substitutions changed`, each `policy.<key>`, the review
-switch). A person runs `specy-road decisions accept-policy M1.1 M1.2` for a selection
+switch). A change to a fingerprinted review rule, including a relaxation, holds leaves
+claimed before it. `review status` prints the route for your setup.
+A person runs `specy-road decisions accept-policy M1.1 M1.2` for a selection
 or `specy-road decisions accept-policy --all-open` for active registrations on the trusted ref whose pins differ. The command
 fetches the configured remote before checking pins. A claim with a remote-tracking
 branch is readable. An unavailable branch is listed with its retry command.
@@ -448,7 +450,7 @@ Run `specy-road review status <NODE_ID> [<NODE_ID> ...]` to inspect the committe
 
 A coordinator can also settle a leaf with `specy-road decisions apply-rule NODE_ID --session <id> --rule <id> --rca <model>=<path> --rca <model>=<path> --alignment <model>=<path> --alignment <model>=<path> --limit <text>` (repeat `--limit`). Record the operator's rule with `specy-road decisions add --kind standing-rule --summary '<rule>' --why '<operator words>'`. Optional `NODE` limits its scope and `--expires` limits its lifetime. Close it with `decisions close <id> --answer ...`. Only the coordinator adds or closes a shared standing rule or preference; a launched executor, reviewer or analyst is refused. The rule must be open, applicable, unexpired and published on integration. This form requires a plain or behavioural tier on the integration sheet, two independent RCA roster families, two alignment review families distinct from the analysts and blocking reviewers, and exactly one named limit per counted finding. The decision records the rule ID, quote, limits and evidence digests.
 
-The gate reads the shared decision ledger and its copied schema at the same integration commit. The typed `leaf-outcome` effect identifies each block and review-count shortfall it settles. Text in a quote, an ordinary closure, a private entry or a feature-only edit grants no settlement. Independent clones that have fetched that commit and have the same review evidence reach the same result. A later block still counts. Signed-review shortfalls, policy pins, strong reviewer requirements and verifier failures still block. A project whose copied schema rejects typed entries runs `specy-road upgrade --only schemas`, inspects the refreshed schema and publishes it on integration before retrying. The schema also defines `policy-acceptance` and `defer-findings` entries. The current `decisions accept-policy` and `decisions accept-deferral` commands use the evidence and publication procedures described in their own sections.
+The gate reads the shared decision ledger and its copied schema at the same integration commit. The typed `leaf-outcome` effect identifies each block and review-count shortfall it settles. Text in a quote, an ordinary closure, a private entry or a feature-only edit grants no settlement. Independent clones that have fetched that commit and have the same review evidence reach the same result. A policy acceptance or leaf decision counts only if the integration commit it was confirmed against is on the first-parent line before the commit that published it. Merging integration into another branch and fast-forwarding integration to the result can therefore stop earlier decisions counting. A later block still counts. Signed-review shortfalls, policy pins, strong reviewer requirements and verifier failures still block. A project whose copied schema rejects typed entries runs `specy-road upgrade --only schemas`, inspects the refreshed schema and publishes it on integration before retrying. The schema also defines `policy-acceptance` and `defer-findings` entries. The current `decisions accept-policy` and `decisions accept-deferral` commands use the evidence and publication procedures described in their own sections.
 
 A person at an interactive terminal can run `specy-road approve-implementation ID [ID ...]` from any project checkout. The interactive-terminal and harness-marker check is a tripwire against accidental agent use, not a security boundary: an agent that clears the markers and supplies a pseudo-terminal can pass it. A decision’s authority rests on who ran the command, as recorded in the published entry. Without IDs the command selects the invoking branch’s unique current claim. A clone can audit a fetched receipt with `review status ID --json`. If review evidence is unreadable there, retry from the checkout that holds the review files.
 
@@ -635,7 +637,10 @@ The review packet identifies the reviewed and integration commits and shows the 
 A# criteria from the reviewed commit. If the contracts differ, it also shows the integration
 criteria. For a leaf requiring implementation review, a missing or ambiguous stable key at
 either commit, or a difference in the ordered text, raises `contract_problem` and holds
-record filing, a passing gate and operator settlement. Matching text establishes agreement
+record filing, a passing gate and operator settlement. The integration commit is read from the
+trusted integration branch, never from `SPECY_ROAD_INTEGRATION_BRANCH`, so a leaf defined only on
+another branch is held ([how that branch is found](orchestration.md#roadmaporchestrationyaml)).
+Matching text establishes agreement
 between the two Git objects. Authorization for an amendment comes from the owner. When the
 checkout review flag is off and the committed integration policy or project layout cannot be
 read, or the policy cannot be parsed as a mapping, a contract problem still holds record filing,

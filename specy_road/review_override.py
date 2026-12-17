@@ -830,7 +830,8 @@ def leaf_member(root, nid, ref, oid, disposition, replay_digest=None):
 
     node, claim, _ = committed_claim(root, oid, {"id": nid})
     if not claim.get("branch"):
-        raise ValueError(f"{nid}: no registered claim on integration")
+        raise ValueError(f"{nid}: no registered claim on {ref}; the implementation offer needs a trusted "
+                         "registration. See docs/orchestration-review.md, 'Review policy pinned at claim'.")
     committed_claim(root, oid, node, claim["branch"])
     branch = claim["branch"]
     remote = integration(ref)[0] or "origin"

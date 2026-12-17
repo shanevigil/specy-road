@@ -692,7 +692,7 @@ def _asked_because() -> str:
 
 def _policy_refusal(nid: str, ref: str, at: str, lines: list[str]) -> str:
     """The gate's refusal: the plain-language explanation, then each raw change line, then how to
-    accept."""
+    accept, then the cause and the docs section."""
     # one line per change, below the explanation
     raw = "".join(f"\n      {line}" for line in lines)
     return (
@@ -700,5 +700,7 @@ def _policy_refusal(nid: str, ref: str, at: str, lines: list[str]) -> str:
         f"    {_asked_because()}\n"
         f"{raw}\n"
         f"    a human accepts it with `specy-road decisions accept-policy {nid}` in a terminal, "
-        "or re-claims the leaf"
+        "or re-claims the leaf\n"
+        "    The current fingerprint differs from the claim's pin; see "
+        "docs/orchestration-review.md, 'Review policy pinned at claim'."
     )

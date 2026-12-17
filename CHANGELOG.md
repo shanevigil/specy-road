@@ -12,6 +12,9 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+- `review status` and `approve-implementation` name a leaf once when it has no registered claim on the
+  integration branch; that message and the changed-review-policy refusal now state the cause and point to the docs.
+
 ## [v0.3.1-rc67] - 2026-12-15
 
 Next prerelease for v0.3.1 after rc6. Routed to TestPyPI by release-publish.yml.
