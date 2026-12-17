@@ -406,7 +406,8 @@ def delegate(repo_root: Path, node_id: str, model: str, *, ref: str | None = Non
     _guidance_check(repo_root, entry)   # M21.44: before the harness, the prompt and _start (fresh, resume, chore)
     cwd = (worktree or git_root(repo_root) or repo_root).resolve()
     try:
-        h = _Harness(repo_root, entry, node_id, cwd, chore=chore is not None)
+        h = _Harness(repo_root, entry, node_id, cwd, chore=chore is not None,
+                     branch=(t.entry or {}).get("branch"))
     except HarnessSetupError as e:
         raise DelegateError(str(e)) from None
     if h.auth_error:   # forced bare with no key: before the lock, the prompt files and the RUN record

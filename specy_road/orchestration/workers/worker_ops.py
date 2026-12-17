@@ -194,9 +194,14 @@ def _cli_for(
     return cli, api_id, prof.launch_mode(), effort
 
 
-def launch_options(entry: dict[str, Any], harness: str) -> dict[str, Any]:
-    """The roster entry's harness-specific launch keywords: ``cursor_force`` (default false) as the
-    Cursor adapter's ``force``, on launch and resume alike; none for any other harness."""
+def launch_options(entry: dict[str, Any], harness: str,
+                   branch: str | None = None) -> dict[str, Any]:
+    """The harness-specific launch keywords, on launch and resume alike: the roster entry's
+    ``cursor_force`` (default false) as the Cursor adapter's ``force``, and the claim's or worker
+    record's ``branch`` for the Codex adapter's linked-worktree ref grant; none for any other
+    harness."""
+    if harness == "codex":
+        return {"branch": branch}
     return {"force": entry.get("cursor_force") is True} if harness == "cursor" else {}
 
 
@@ -494,11 +499,10 @@ def _launch_locked(repo_root: Path, node_id: str, model: str, harness: str, entr
     _report_cli(entry, harness, cli)
     # a harness may refuse an --add-dir that is missing
     reviews_dir(repo_root, node_id).mkdir(parents=True, exist_ok=True)
-    launch = worker_env(adapter_for(harness).launch(prompt, wt, api_id, cli, node_id=node_id,
-                                                    repo_root=repo_root,
-                                                    launch_mode=mode, effort=effort,
-                                                    harness_bin=entry.get("harness_bin"),
-                                                    **launch_options(entry, harness)), wt / prefix)
+    launch = worker_env(adapter_for(harness).launch(
+        prompt, wt, api_id, cli, node_id=node_id, repo_root=repo_root, launch_mode=mode,
+        effort=effort, harness_bin=entry.get("harness_bin"),
+        **launch_options(entry, harness, branch)), wt / prefix)
     rec = create_record(repo_root, node_id, harness, model, wt, branch=branch,
                         contract_hash=digest,
                         billing_route=entry.get("billing_route"))
@@ -869,7 +873,7 @@ def _send(repo_root: Path, rec: WorkerRecord, text: str, kind: str, offline: boo
     launch = worker_env(adapter.resume(sid, prompt, Path(rec.worktree), api_id, cli,
                                        node_id=rec.node_id, repo_root=repo_root, launch_mode=mode,
                                        effort=effort, harness_bin=entry.get("harness_bin"),
-                                       **launch_options(entry, rec.harness)),
+                                       **launch_options(entry, rec.harness, rec.branch)),
                         Path(rec.worktree) / project_prefix(repo_root))
     # both released theirs
     acquire_lease(repo_root, rec, new=rec.state in ("failed", "completed"), offline=offline)
