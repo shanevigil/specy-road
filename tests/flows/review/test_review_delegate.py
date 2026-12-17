@@ -37,6 +37,9 @@ from tests.support.same.run_651387813ee4 import run
 
 
 
+PERSON = "A person can decide it in their own terminal: specy-road approve-implementation M1.1"
+
+
 def _delegate(repo: Path, *extra: str) -> int:
     return run_fn("review", "delegate", "M1.1", "--model", "opus", "--backoff", "0", *extra, "--repo-root", str(repo))
 
@@ -230,11 +233,15 @@ def test_capacity_retries_are_bounded_and_end_incomplete(tmp_path: Path, capsys)
 def test_a_run_that_writes_no_record_is_incomplete_and_never_shows_the_old_verdict(tmp_path: Path, capsys) -> None:
     repo, spec = delegate_repo(tmp_path)
     set_steps(repo, spec, verdict_step(repo, "block"))
+    capsys.readouterr()
     assert _delegate(repo) == 0
+    err = capsys.readouterr().err   # an agent's log: the person's command, never the prompt's confirm wording
+    assert f"The review gate is not met. {PERSON}" in err and "Confirm with" not in err
     assert _status(repo, capsys)["state"] == "blocked"
     commit_file(repo, "src/a.py", "print('fixed')\n", "fix")       # the executor answers the block
     set_steps(repo, spec, {"error": CAPACITY, "exit": 1})
     assert _delegate(repo, "--retries", "0") == 1
+    assert "approve-implementation" not in capsys.readouterr().err   # no verdict: nothing to decide
     st = _status(repo, capsys)
     assert st["state"] != "blocked" and st["reviews"] == []          # the old block is not this commit's verdict
     assert any("REVIEW-opus.md: reviewed" in p and "re-review" in p for p in st["problems"])
@@ -246,6 +253,26 @@ def test_a_run_that_writes_no_record_is_incomplete_and_never_shows_the_old_verdi
     run_fn("review", "list", "M1.1", "--repo-root", str(repo))
     out = capsys.readouterr().out
     assert "REVIEW-opus.md: block by opus" in out and "stale: not the commit under review" in out
+    head = git(repo, "rev-parse", "HEAD")
+    (reviews_dir(repo, "M1.1") / "READY-exec.md").write_text(
+        f"---\nnode_id: M1.1\nagent: exec\nbranch: feature/rm-thing\ncommit: {head}\n"
+        f"base: {git(repo, 'rev-parse', 'dev')}\nchanged_paths: [src/a.py]\n"
+        "verify:\n  - {cmd: 'false', exit: 1, tail: boom}\n---\n")
+    set_steps(repo, spec, verdict_step(repo, "block"))
+    capsys.readouterr()
+    assert _delegate(repo) == 0
+    err = capsys.readouterr().err   # a decision cannot clear the failed verifier: named before the command
+    assert "a person's decision cannot meet it until this is resolved: " in err
+    assert f"If it is still unmet after that, {PERSON[0].lower()}{PERSON[1:]}" in err
+    older = review_output(git(repo, "rev-parse", "HEAD~1"), model="opus", verdict="block", a1="fail")
+    set_steps(repo, spec, {"model": "opus", "answer": older})
+    assert _delegate(repo, "--ref", "HEAD~1") == 0   # the command would decide the current commit, not this one
+    assert "approve-implementation" not in capsys.readouterr().err
+    set_steps(repo, spec, verdict_step(repo, "block"))
+    registry = repo / "roadmap" / "registry.yaml"   # no claim: no current commit under review to decide
+    registry.write_text(yaml.safe_dump({"version": 1, "entries": []}))
+    assert _delegate(repo, "--ref", "feature/rm-thing") == 0
+    assert "approve-implementation" not in capsys.readouterr().err
 
 
 @pytest.mark.slow

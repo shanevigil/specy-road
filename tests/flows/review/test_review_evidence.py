@@ -455,10 +455,34 @@ def test_reserved_change_refused_on_milestone_with_failed_criterion(tmp_path, ca
 
 def test_settled_owner_dispute_no_longer_needs_a_decision(tmp_path, capsys):
     repo = make_review_repo(tmp_path, orchestration=ONE_AI)
-    tip = git(repo, "rev-parse", "HEAD")
-    text = review_text(tip, model="opus", verdict="block", a1="fail",
+    commit_file(repo, "work/implementation-summary-M1.1.md", "## Summary\nDid it.\nAll of it.\n", "summary")
+    tip = commit_file(repo, "src/a.py", "print('b')\n", "edit")
+    findings = {"correctness": ["src/a.py:1 prints b"], "regression": [], "boundary": [], "test_integrity": []}
+    text = review_text(tip, model="opus", verdict="block", a1="fail", findings=findings,
                        required_changes=["owner-decision A1: input unavailable"])
     assert _gate(repo, text).blocks
+    person = "A person decides, in their own terminal, with the command below. Their own words are required."
+    short = f"What changed: work/implementation-summary-M1.1.md at {tip[:12]}, 3 lines (review status --full prints it)"
+    shown = {}
+    for extra in ("", "--full", "--decision=accept-with-limits"):
+        capsys.readouterr()
+        assert run("review", "status", "M1.1", *extra.split(), "--repo-root", str(repo)) == 1
+        shown[extra] = out = capsys.readouterr().out
+        assert "Confirm with" not in out   # an agent may be reading: the person's step, never the prompt's answer
+        assert 0 < out.index(f"opus @ {tip}: correctness: src/a.py:1 prints b") < out.index("What changed: ")   # findings first
+    assert short in shown[""] and "Did it." not in shown[""] and person in shown[""]
+    assert "What changed: ## Summary\nDid it.\nAll of it.\n" in shown["--full"] and person in shown["--full"]
+    limited = shown["--decision=accept-with-limits"]   # its quoted command has no prompt: only the confirm line goes
+    assert short in limited and person not in limited and "Selected offer digest: " in limited
+    assert "approve-implementation M1.1 --with-limits --expect " in limited and "Effect: record accept-with-limits" in limited
+    assert cli.run(["grind-session", "--status", "--json", "--until", "M1.1", "--repo-root", str(repo)]) == 0
+    card = "\n".join(json.loads(capsys.readouterr().out)["groups"][0]["lines"])   # grind and GUI text is unchanged
+    assert "Did it.\nAll of it." in card and "Confirm with accept followed by your words, or q to cancel." in card
+    assert card.index("What changed: ") < card.index(f"opus @ {tip}: ")
+    assert run("review", "operator-decision", "M1.1", "--decision", "approve", "--session", "chat",
+               "--expect", "stale", "--quote", "accept this commit", "--repo-root", str(repo)) == 1
+    out, err = capsys.readouterr()   # the coordinator's transcription path: the same card, in an agent's log
+    assert "the request digest differs" in err and person in out and "Confirm with" not in out
     before = git(repo, "rev-parse", "dev")
     assert run("review", "operator-decision", "M1.1", "--decision", "approve", "--session", "chat",
                "--quote", "accept this commit", "--repo-root", str(repo)) == 1

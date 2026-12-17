@@ -451,7 +451,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.85_adopter-rc67-trust-messages_5df8f6f7-e363-4ac1-a52e-c7ada77d3096.md",
       "sibling_order": 78,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once",
       "touch_zones": [
         "specy_road/review_delegate.py",

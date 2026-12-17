@@ -386,7 +386,7 @@ def _status_or_error(root: Path, nid: str, ref: str | None) -> tuple[dict, Revie
         return {"node_id": nid, "state": "error", "error": msg}, None
 
 
-def open_outcome_groups(root, selected, disposition=APPROVE, *, grind_scope=False):
+def open_outcome_groups(root, selected, disposition=APPROVE, *, grind_scope=False, full=False):
     """Read scoped active claims without creating handoff directories or fetching refs."""
     from specy_road.review_target import full_sha
     from specy_road.review_policy_pin import policy_source
@@ -396,7 +396,7 @@ def open_outcome_groups(root, selected, disposition=APPROVE, *, grind_scope=Fals
     if not oid:
         return [], [], []
     from specy_road.operator_prompt import selected_offers
-    ids, groups, errors, pins = selected_offers(root, selected, disposition, ref, oid, grind_scope=grind_scope)
+    ids, groups, errors, pins = selected_offers(root, selected, disposition, ref, oid, grind_scope=grind_scope, full=full)
     if pins:
         from specy_road.operator_prompt import policy_status
         try:
@@ -438,7 +438,7 @@ def _status_report(ns: argparse.Namespace, *, records: bool) -> int:
     selected = ns.node_id if records else ([ns.node_id] if ns.node_id else [])
     if ns.ref and len(selected) != 1:
         return _fail("--ref names one node's branch or commit; give one node id", 2)
-    claims, groups, errors = open_outcome_groups(root, selected or None, ns.decision) if records and not ns.ref else ([], [], [])
+    claims, groups, errors = open_outcome_groups(root, selected or None, ns.decision, full=ns.full) if records and not ns.ref else ([], [], [])
     node_ids = selected or sorted(set(node_ids_with_reviews(root)).union(claims))
     single = selected[0] if len(selected) == 1 else None
     reports = [_status_or_error(root, nid, ns.ref) for nid in node_ids]
@@ -802,7 +802,7 @@ def _operator_group(root, ns, prepared=None):
     members = prepared or [leaf_member(root, nid, ref, oid, ns.decision, ns.expect) for nid in ns.node_ids]
     if prepared is None:
         _check_local_selection(root, members)
-    group = outcome_group(root, members, ns.decision)
+    group = outcome_group(root, members, ns.decision, status=ns.quote is not None)
     if ns.expect is not None and ns.expect != group["request_digest"]:
         print(*group["lines"], sep="\n")
         return _fail("the request digest differs; inspect the current decision offer")
@@ -874,6 +874,7 @@ def _add_status_parser(subparsers: Any, about: str, func: Any) -> None:
         st.add_argument("node_id", nargs="*", metavar="NODE_ID", help="Selected nodes (default: all open claims and handoffs)")
         st.add_argument("--decision", choices=[APPROVE, ACCEPT_WITH_LIMITS], default=APPROVE,
                         help="Disposition for the displayed offer; approve-implementation --with-limits records one quoted limited leaf")
+        st.add_argument("--full", action="store_true", help="Print the full implementation summary")
     else:
         st.add_argument("node_id", nargs="?", help="One node (default: every node under work/reviews/)")
     add_json_arg(st, help="Machine-readable output for polling")

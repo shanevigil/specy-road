@@ -19,6 +19,7 @@ from tests.support.review import commit_file, make_review_repo, git
 from tests.support.same.exit_a673d831c5ea import exit_fn
 
 BR = "feature/rm-thing"
+PERSON_STEP = "a person decides it and runs it in their own terminal; finish tells them how to confirm."
 
 
 
@@ -127,7 +128,11 @@ def test_an_overridden_landing_that_fails_names_the_flag_on_its_re_run(
     argv = ["--on-complete", "merge", "--override-on-complete", "--repo-root", str(repo)]
     assert exit_fn(finish_task.main, argv) == 1
 
-    assert "finish-this-task --on-complete merge --override-on-complete" in capsys.readouterr().err
+    retry = [ln for ln in capsys.readouterr().err.splitlines() if "Fix what the error above names" in ln]
+    assert len(retry) == 1 and "`specy-road finish-this-task --on-complete merge`" in retry[0]
+    # The reader may be an agent: the line names the person's step, never the acknowledgement flag.
+    assert "--override-on-complete" not in retry[0]
+    assert retry[0].count(PERSON_STEP) == 1 and "An agent stops here or uses --on-complete pr." in retry[0]
 
 
 @pytest.mark.slow
@@ -135,13 +140,20 @@ def test_the_pickup_session_counts_as_the_configured_mode(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
     """A mode chosen at pickup (the TTY prompt) is what finish uses; passing it again is no override."""
-    repo, _bare = _repo(tmp_path, monkeypatch, "pr")
+    repo, bare = _repo(tmp_path, monkeypatch, "pr")
     write_on_complete_session(
         on_complete_session_path(repo / "work", "M1.1"),
         node_id="M1.1", codename="thing", on_complete="merge",
     )
     assert configured_on_complete(repo, session="merge")[0] == "merge"
     assert needs_override(repo, "merge") and not needs_override(repo, "merge", session="merge")
+    hook = bare / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    assert exit_fn(finish_task.main, ["--on-complete", "merge", "--repo-root", str(repo)]) == 1
+    err = capsys.readouterr().err
+    assert "Fix what the error above names" in err and PERSON_STEP not in err   # the retry needs no override
+    hook.unlink()
 
     assert exit_fn(finish_task.main, ["--on-complete", "merge", "--repo-root", str(repo)]) == 0
 

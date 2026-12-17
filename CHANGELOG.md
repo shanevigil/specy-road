@@ -26,6 +26,12 @@ body. Keep section bodies focused; link to PRs for detail.
 - Docs: a full `upgrade` refreshes the decisions schema; agent rules say to set `SPECY_ROAD_AGENT_ID` on every
   shell call; in-flight leaves whose touch zones cover a sibling repository need fresh reviews after upgrading;
   the reviewer docs state the command a Cursor reviewer is launched with.
+- Review, finish and pickup messages address the right reader. `review delegate` prints the person's
+  `approve-implementation` command after a completed run that leaves the gate unmet at the commit under review;
+  `review status` lists findings before the implementation summary, shows the summary as a path and line count
+  (`--full` prints it) and names the person's step instead of the prompt's confirm wording; a failed merge
+  landing's retry line no longer names `--override-on-complete`; pickup no longer warns about the caller's own
+  session. Docs: [allowing the delegated closure command once](docs/orchestration-review.md#allowing-the-delegated-closure-command-once).
 
 ## [v0.3.1-rc67] - 2026-12-15
 

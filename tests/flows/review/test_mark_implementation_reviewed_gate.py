@@ -77,7 +77,10 @@ def test_delegated_mark_without_reviews_refuses(tmp_path: Path, capsys) -> None:
     repo = _repo(tmp_path)
     head = git(repo, "rev-parse", "HEAD")
     assert cli.run(["finish-this-task", "--delegated-mark-for-closure", "--repo-root", str(repo)]) == 1
-    assert "review gate is not met" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "review gate is not met" in err
+    # An agent runs this: the refusal names the person's command, never the terminal prompt's confirm wording.
+    assert "specy-road approve-implementation M1.1" in err and "Confirm with" not in err
     assert _review_state(repo) == "pending" and git(repo, "rev-parse", "HEAD") == head
 
 

@@ -463,6 +463,35 @@ def run_problems(node_id: str, runs: list[dict[str, Any]]) -> list[str]:
             for r in runs if r["current"] and r["state"] in OPEN_RUN and not r.get("superseded")]
 
 
+def person_step(repo_root: Path, node_id: str, run: dict[str, Any]) -> str | None:
+    """After a complete run that leaves a roadmap node's gate unmet: the person's approve command.
+
+    This output lands in an agent's log, so it carries no interactive confirm wording. ``None``
+    when the command would decide another commit or be refused: no commit under review resolves
+    without ``--ref`` (a chore, an unclaimed node), or the run reviewed a different one.
+    """
+    from specy_road.review_gate import evaluate_gate
+    from specy_road.review_override import as_if_decided
+
+    try:
+        t = resolve_target(repo_root, node_id)
+    except ReviewTargetError:
+        return None
+    if not same_commit(repo_root, t.commit, run["commit"]):
+        return None
+    gate = evaluate_gate(repo_root, t.node, t.commit, branch=(t.entry or {}).get("branch"))
+    if gate.passed:
+        return None
+    command = ("a person can decide it in their own terminal: "
+               f"specy-road approve-implementation {node_id}")
+    decided = as_if_decided(gate)
+    if decided.passed:
+        return f"The review gate is not met. A{command[1:]}"
+    return ("The review gate is not met, and a person's decision cannot meet it until this is "
+            f"resolved: {'; '.join(decided.problems())}. "
+            f"If it is still unmet after that, {command}")
+
+
 def cmd_review_delegate(ns: argparse.Namespace) -> int:
     root = resolve_repo_root(ns)
     try:
@@ -481,6 +510,8 @@ def cmd_review_delegate(ns: argparse.Namespace) -> int:
         print(f"{ns.node_id}: {ns.model} review at {str(run['commit'])[:12]} {run['state']}, "
               f"session {run['session_id'] or '-'}, {len(run['attempts'])} attempt(s)"
               + (f" — {run['reason']}" if run["reason"] else ""))
+    if run["state"] == "complete" and (step := person_step(root, ns.node_id, run)):
+        print(step, file=sys.stderr)   # stderr: --json stdout stays parseable
     return 0 if run["state"] == "complete" else 1
 
 
