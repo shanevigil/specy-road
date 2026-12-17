@@ -152,7 +152,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.77` Pass the release container's git version and clean identity `ci-shaped-test-fixes` — task — **Complete**
     - `M16.8.78` Hold a review contract when the committed policy cannot be read `unreadable-policy-holds` — task — **Complete**
     - `M16.8.79` Keep a person's tracked edits when a landing fails `failed-land-keeps-edits` — task — **Complete**
-    - `M16.8.80` Narrow or state the Codex linked-worktree write access `codex-linked-write-scope` — task — **Not Started**
+    - `M16.8.80` Narrow or state the Codex linked-worktree write access `codex-linked-write-scope` — task — **Complete**
     - `M16.8.81` Document the review-policy and integration-branch rules adopters hit on rc67, and name each cause in review status `adopter-rc67-rules-documented` — task — **Not Started**
     - `M16.8.82` A Codex worker in a linked worktree can commit on the Codex versions specy-road supports, or the docs name the minimum version `codex-linked-commit` — task — **Complete**
     - `M16.8.83` The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary `approve-guard-claim` — task — **Complete**
@@ -445,7 +445,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.80` on `feature/rm-codex-linked-write-scope` since 2026-12-16
 - `M16.8.81` on `feature/rm-adopter-rc67-rules-documented` since 2026-12-16
 
 ## Quality by area

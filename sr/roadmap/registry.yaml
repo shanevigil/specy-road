@@ -17,20 +17,3 @@ entries:
     started: '2026-12-16'
     owner: savigil
     implementation_review: pending
-  - codename: codex-linked-write-scope
-    node_id: M16.8.80
-    branch: feature/rm-codex-linked-write-scope
-    touch_zones:
-      - specy_road/orchestration/workers/worker_adapter_codex.py
-      - specy_road/orchestration/workers/worker_ops.py
-      - specy_road/review_delegate.py
-      - specy_road/review_delegate_harness.py
-      - tests/flows/worker/test_worker_handoff_writable.py
-      - tests/flows/worker/test_worker_adapters.py
-      - tests/flows/review/test_review_delegate.py
-      - docs/orchestration-workers.md
-      - sr/work/implementation-summary-M16.8.80.md
-    started: '2026-12-16'
-    owner: savigil
-    implementation_review: approved
-    implementation_review_at: '2026-12-17T19:30:39+00:00'

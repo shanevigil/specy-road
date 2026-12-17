@@ -468,7 +468,7 @@
       ],
       "planning_dir": "planning/M16.8.80_codex-linked-write-scope_ddee4e59-9dfc-4c8d-be2c-2e831737988a.md",
       "sibling_order": 73,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Narrow or state the Codex linked-worktree write access",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_adapter_codex.py",
