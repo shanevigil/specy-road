@@ -421,6 +421,39 @@
         "sr/work/implementation-summary-M16.8.82.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "worker delegate prints the omitted-edits notice only when the pickup prompt file was edited after pickup wrote it, and never claims a coordinator note was dropped when --note was given",
+        "upgrade names only existing long-lived checkouts under other worktrees to upgrade; it skips missing or prunable worktrees and says that a claimed leaf worktree takes the upgrade through its merge",
+        "upgrade's implementation-summary restore notice prints the changed ignore patterns and a count of existing files they expose; the full list appears only with --verbose",
+        "orchestrate plan prints each roster exclusion reason once, with a one-line skipped entry per leaf",
+        "Docs: the release notes say a full upgrade refreshes the decisions schema; agent guidance says to set SPECY_ROAD_AGENT_ID on every shell call; the upgrade notes say in-flight leaves with sibling-repository changes need fresh reviews; the reviewer docs state what a Cursor-launched reviewer can execute"
+      ],
+      "codename": "adopter-rc67-notices",
+      "dependencies": [],
+      "id": "M16.8.84",
+      "node_key": "7cf37ecf-6f13-4d3d-bf0c-d3f8c74e9559",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.84_adopter-rc67-notices_7cf37ecf-6f13-4d3d-bf0c-d3f8c74e9559.md",
+      "sibling_order": 77,
+      "status": "Not Started",
+      "title": "Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found",
+      "touch_zones": [
+        "specy_road/bundled_scripts/worker_cli_delegate.py",
+        "specy_road/orchestration/workers/worker_ops.py",
+        "specy_road/bundled_scripts/upgrade.py",
+        "specy_road/bundled_scripts/upgrade_generated.py",
+        "specy_road/orchestration/roster_local.py",
+        "docs/whats-new.md",
+        "docs/upgrading.md",
+        "docs/orchestration-workers.md",
+        "docs/orchestration-review.md",
+        "specy_road/templates/specyrd/agents-rules.md",
+        "CHANGELOG.md",
+        "sr/work/implementation-summary-M16.8.84.md"
+      ],
+      "type": "task"
     }
   ]
 }

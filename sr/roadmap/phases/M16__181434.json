@@ -435,6 +435,37 @@
         "docs/orchestration.md"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A non-interactive delegated review that leaves the gate unmet prints the person's approve command without the interactive confirm wording",
+        "The finish retry line shown to an agent does not tell it to pass the person-acknowledgement override flag; it names the person's step instead",
+        "review status prints the findings before the executor's implementation summary and shows the summary as a path and line count unless asked for in full",
+        "When a reviewer's required change says the fix is outside the touch zones, review status names edit-node --add touch_zones",
+        "The pickup session-overlap check skips the caller's own session record",
+        "Docs: a section on allowing the delegated closure command once in an agent harness's permission settings, stating that the person decides and the gate evidence it relies on"
+      ],
+      "codename": "adopter-rc67-trust-messages",
+      "dependencies": [],
+      "id": "M16.8.85",
+      "node_key": "5df8f6f7-e363-4ac1-a52e-c7ada77d3096",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.85_adopter-rc67-trust-messages_5df8f6f7-e363-4ac1-a52e-c7ada77d3096.md",
+      "sibling_order": 78,
+      "status": "Not Started",
+      "title": "Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once",
+      "touch_zones": [
+        "specy_road/review_delegate.py",
+        "specy_road/finish_modes.py",
+        "specy_road/operator_prompt.py",
+        "specy_road/review_next_step.py",
+        "specy_road/orchestration/guard/session_presence.py",
+        "docs/orchestration-review.md",
+        "docs/orchestration-workers.md",
+        "CHANGELOG.md",
+        "sr/work/implementation-summary-M16.8.85.md"
+      ],
+      "type": "task"
     }
   ]
 }
