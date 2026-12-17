@@ -216,7 +216,7 @@ def _repair_notice(
     """Name the changed patterns and count the existing summaries they make visible.
 
     Only paths visible after the managed block was written count, and only those that are files
-    under ``existence_root``; ``verbose`` appends every visible path.
+    under ``existence_root``; ``verbose`` appends those same paths.
     """
     blocked = ignored_paths(project, candidates)
     restored = [p for p in candidates if p not in blocked]
@@ -224,10 +224,10 @@ def _repair_notice(
         return ""
     prefix = prefix_within(checkout, project)
     patterns = " and ".join(f"`{p}`" for p in prefixed([ACTIVE_EXCEPTION, ARCHIVE_EXCEPTION], prefix))
-    existing = sum((existence_root / p).is_file() for p in restored)
-    noun = "summary" if existing == 1 else "summaries"
-    listed = f" Paths: {', '.join(prefix + p for p in restored)}." if verbose else ""
-    return (f"{verb} `.gitignore` ({patterns}) to restore visibility of {existing} existing"
+    existing = [p for p in restored if (existence_root / p).is_file()]
+    noun = "summary" if len(existing) == 1 else "summaries"
+    listed = f" Paths: {', '.join(prefix + p for p in existing)}." if verbose else ""
+    return (f"{verb} `.gitignore` ({patterns}) to restore visibility of {len(existing)} existing"
             f" implementation {noun} (active and archived) for current leaf ids."
             f" Already-tracked summaries need no re-add.{listed}")
 

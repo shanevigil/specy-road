@@ -93,7 +93,9 @@ def test_ignored_rc6_summary_survives_upgrade_and_finish(tmp_path, monkeypatch, 
     preview = capsys.readouterr().out
     assert preview.count("Would update `.gitignore`") == 1
     notice = next(line for line in preview.splitlines() if "Would update `.gitignore`" in line)
-    assert prefix + ACTIVE in notice and prefix + ARCHIVE in notice
+    # Only the active summary exists: the archived path is neither counted nor listed.
+    assert prefix + ACTIVE in notice and prefix + ARCHIVE not in notice
+    assert "visibility of 1 existing implementation summary " in notice
     assert preview.index("== notices") < preview.index(notice)
     assert (top / ".git/index").read_bytes() == index
     assert (project / ACTIVE).read_bytes() == SUMMARY
