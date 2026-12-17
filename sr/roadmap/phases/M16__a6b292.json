@@ -450,7 +450,12 @@
     },
     {
       "acceptance": [
-        "A1: The operator chooses before work starts: (a) narrow the Codex executor's writable roots in a linked worktree to its own gitdir and the leaf branch's ref (plus what a commit needs), with a test that a write to another branch's ref is refused; or (b) keep the roots and state in the security notes that a linked-worktree Codex executor can move any loose branch ref, including integration."
+        "On fresh and resumed linked-worktree executor turns, a commit to the checked-out leaf branch succeeds, including `git commit --only`, and the worktree index and HEAD remain usable.",
+        "An effective sandbox test attempts to update an existing integration ref outside the leaf ref directory and observes refusal with the ref unchanged. It also attempts to update a sibling `feature/rm-*` ref and its reflog. For **each** refusal, use the same adapter-derived `-c` list and count the refusal only after a leaf commit succeeds in that sandbox invocation. If the sibling is writable because the leaf’s parent directory must be granted, report the result and stop for the maintainer’s decision.",
+        "The generated roots exclude wholesale common `refs/` and `logs/`. Shared `objects/` may remain granted as commit-required, and documentation states that it permits deletion or replacement of existing objects. Documentation also lists the writable worktree gitdir’s `commondir`, `gitdir`, and `config.worktree` as remaining write surfaces when the separate outer sandbox is not protecting them. Do not represent the grant as leaf-ref-only unless effective checks establish that boundary.",
+        "An initially packed leaf ref works when `refs/heads/feature/` and `logs/refs/heads/feature/` are absent: before each launch or resume, construction safely creates the needed directories outside the sandbox, refusing symlink redirection, without granting `refs/heads/`. The probe also starts with both the loose leaf ref file and its reflog file absent. If the only workable grant is the parent directory, stop as in A2. A test packs refs between launch and resume **and removes the surviving reflog directory**. In CI, it asserts that both directories exist after resume construction, are not symlinks, and match the decoded resume roots. Check the resumed commit in `test_codex_linked_worktree_refusal_in_sandbox` or recorded manual evidence. Preserve existing coverage for quoted paths, reviewers, custom commands, and symlink refusals.",
+        "Repeat M16.8.82’s successful index-lock and commit checks against the narrowed roots on fresh and resumed turns in the default nested worktree layout. Document the measured remaining shared write surfaces, including the worktree gitdir files named in A3, and qualified platforms and versions.",
+        "Launch and resume build the grant from the claim or recorded branch, never from the worktree’s `HEAD`. The review-delegation caller also passes the target’s branch for a linked Codex chore review and a custom-reviewer resume that falls back to the default command. For a linked default command with no trusted branch—including an older worker record or direct adapter call—construction refuses. Place that refusal **after** `_linked_roots`’s existing early return, so plain checkouts and calls missing a leaf ID or project root still receive no extra roots. The existing `_check_tree` and `require_branch` checks refuse a moved `HEAD`; verify the latter through `worker message`. Plain checkouts and custom commands retain their existing behavior. For a branch without a slash, do not grant `refs/heads/` wholesale; if an individual-ref grant cannot support it, report the limitation for the maintainer’s decision."
       ],
       "codename": "codex-linked-write-scope",
       "dependencies": [],
@@ -458,12 +463,21 @@
       "id": "M16.8.80",
       "node_key": "ddee4e59-9dfc-4c8d-be2c-2e831737988a",
       "parent_id": "M16.8",
+      "planned_test_changes": [
+        "modify `_expected` and rename and re-assert `test_codex_linked_worktree_grants_six_roots_on_both_turns` for the narrowed list; modify the Codex case of `test_default_resume_adds_the_handoff_dir_where_the_harness_documents_it` to pass the branch. `banned` only grows, and no behavior is removed. The two existing linked-leaf refusal tests keep their error assertions. Before pickup, record the exact removal/rename and any `assert-loss` findings emitted by `specy-road integrity` in the node’s `planned_test_changes`."
+      ],
       "planning_dir": "planning/M16.8.80_codex-linked-write-scope_ddee4e59-9dfc-4c8d-be2c-2e831737988a.md",
       "sibling_order": 73,
       "status": "Not Started",
       "title": "Narrow or state the Codex linked-worktree write access",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_adapter_codex.py",
+        "specy_road/orchestration/workers/worker_ops.py",
+        "specy_road/review_delegate.py",
+        "specy_road/review_delegate_harness.py",
+        "tests/flows/worker/test_worker_handoff_writable.py",
+        "tests/flows/worker/test_worker_adapters.py",
+        "tests/flows/review/test_review_delegate.py",
         "docs/orchestration-workers.md",
         "sr/work/implementation-summary-M16.8.80.md"
       ],

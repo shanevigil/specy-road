@@ -400,8 +400,10 @@
     },
     {
       "acceptance": [
-        "A Codex executor launched or resumed by worker delegate or worker message in a linked worktree can run git commit --only on its own files, shown by a real-harness check on the coordinator machine's Codex version; or, where an older Codex build refuses the worktree's index.lock, docs/orchestration-workers.md names the minimum supported Codex version and the refusal adopters see",
-        "The fix does not widen the executor's write access beyond what a commit needs (pairs with M16.8.80)"
+        "On the coordinator’s installed Codex version, a linked-worktree executor launched through `worker delegate` and resumed through `worker message` can each run `git commit --only` on its own file. The resulting commits and worker results provide observable evidence. Use the default nested worktree layout.",
+        "Check the same effective override in both the default nested layout and a sibling-worktree layout, outside `/tmp` and `$TMPDIR`. Test 0.172.0 where that binary and a suitable host are available. Ask for the adopter’s operating system; Linux results on either version cannot settle a report from macOS or establish a minimum version for it. Document a minimum supported version only if the evidence establishes one.",
+        "Fresh and resumed commands retain equivalent grants, `workspace-write`, and `approval_policy=never`; any correction grants no additional shared Git authority beyond what a commit needs.",
+        "Existing behavior for plain checkouts, reviewers, custom commands, and rejected coordination-directory symlinks remains covered and unchanged."
       ],
       "codename": "codex-linked-commit",
       "dependencies": [],
@@ -414,7 +416,9 @@
       "title": "A Codex worker in a linked worktree can commit on the Codex versions specy-road supports, or the docs name the minimum version",
       "touch_zones": [
         "specy_road/orchestration/workers/worker_adapter_codex.py",
-        "docs/orchestration-workers.md"
+        "tests/flows/worker/test_worker_handoff_writable.py",
+        "docs/orchestration-workers.md",
+        "sr/work/implementation-summary-M16.8.82.md"
       ],
       "type": "task"
     }
