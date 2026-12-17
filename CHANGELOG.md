@@ -14,6 +14,12 @@ body. Keep section bodies focused; link to PRs for detail.
 
 - `review status` and `approve-implementation` name a leaf once when it has no registered claim on the
   integration branch; that message and the changed-review-policy refusal now state the cause and point to the docs.
+- Review, finish and pickup messages address the right reader. `review delegate` prints the person's
+  `approve-implementation` command after a completed run that leaves the gate unmet at the commit under review;
+  `review status` lists findings before the implementation summary, shows the summary as a path and line count
+  (`--full` prints it) and names the person's step instead of the prompt's confirm wording; a failed merge
+  landing's retry line no longer names `--override-on-complete`; pickup no longer warns about the caller's own
+  session. Docs: [allowing the delegated closure command once](docs/orchestration-review.md#allowing-the-delegated-closure-command-once).
 
 ## [v0.3.1-rc67] - 2026-12-15
 

@@ -828,7 +828,7 @@ def _append_implementation_group(project, root, ns, members, group, who, channel
     return batch[0]
 
 
-def selected_offers(root, selected, disposition, ref, tip, *, grind_scope=False):
+def selected_offers(root, selected, disposition, ref, tip, *, grind_scope=False, full=False):
     """Inspect the same committed graph and gate that the publisher will recheck."""
     from specy_road.operator_decision import implementation_targets, selected_target
     from specy_road.review_override import has_outstanding_offer, as_if_decided, outcome_group
@@ -865,7 +865,9 @@ def selected_offers(root, selected, disposition, ref, tip, *, grind_scope=False)
                 errors.append(f"{identifier}: " + "; ".join(as_if_decided(gate).problems()))
         except (ValueError, ReviewTargetError, OSError) as exc:
             errors.append(_identified(identifier, exc))
-    groups = [outcome_group(root, group, disposition, status=True) for group in compatible_groups(members)]
+    # Grind status and the PM GUI keep the terminal card: the whole summary and the prompt's answer.
+    groups = [outcome_group(root, group, disposition, status=not grind_scope, full=full or grind_scope)
+              for group in compatible_groups(members)]
     return ids, groups, errors, pins
 
 

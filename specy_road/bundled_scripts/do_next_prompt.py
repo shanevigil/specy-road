@@ -37,9 +37,9 @@ SUBAGENT_LINE = (
 def print_pickup_header(node: dict, branch: str, repo_root: Path | None = None) -> None:
     """Announce the claimed leaf, naming its status when it is Blocked.
 
-    Also warns when another live agent session (``work/.sessions/``) has
-    recorded paths inside this leaf's touch zones — unclaimed work the registry
-    cannot see.
+    Also warns when another live agent session (``work/.sessions/``, never the
+    caller's own record) has recorded paths inside this leaf's touch zones —
+    unclaimed work the registry cannot see.
     """
     print(f"\n[{node['id']}] {node.get('title', '')}")
     notice = blocked_pick_notice(node)
@@ -48,9 +48,12 @@ def print_pickup_header(node: dict, branch: str, repo_root: Path | None = None) 
     print(f"implementation branch: {branch}\n")
     zones = [z for z in (node.get("touch_zones") or []) if isinstance(z, str)]
     if repo_root is not None and zones:
-        from specy_road.orchestration.guard.session_presence import conflicts, warn_lines
+        from specy_road.orchestration.guard.session_presence import (
+            conflicts, default_agent_id, warn_lines,
+        )
 
-        for line in warn_lines(conflicts(repo_root, zones), what=f"{node['id']}'s touch zones"):
+        found = conflicts(repo_root, zones, exclude=default_agent_id())
+        for line in warn_lines(found, what=f"{node['id']}'s touch zones"):
             print(line, file=sys.stderr)
 
 _GOVERNANCE_FILES: tuple[tuple[str, str], ...] = (
