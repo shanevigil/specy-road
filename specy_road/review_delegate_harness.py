@@ -27,7 +27,8 @@ class HarnessSetupError(Exception):
 class _Harness:
     """One roster entry's way of starting and resuming a reviewer turn."""
 
-    def __init__(self, repo_root: Path, entry: dict[str, Any], node_id: str, cwd: Path, chore: bool = False) -> None:
+    def __init__(self, repo_root: Path, entry: dict[str, Any], node_id: str, cwd: Path,
+                 chore: bool = False, branch: str | None = None) -> None:
         self.harness = str(entry.get("harness") or "generic")
         self.adapter = adapter_for(self.harness)
         prof = pinned_profile_for_entry(repo_root, entry)
@@ -47,6 +48,7 @@ class _Harness:
         self.effort = prof.effort("reviewer") if prof is not None else None
         self.mode = prof.launch_mode() if prof is not None else "full"
         self.repo_root, self.node_id, self.cwd, self.model = repo_root, node_id, cwd, str(entry.get("id"))
+        self.branch = branch   # the review target's: a Codex executor command's linked-worktree ref grant
         # The adapter's own read-only reviewer command. A chore reviewer writes its verdict file itself (chore_cli),
         # so it keeps the launch it had before M8.3: Claude Code's bare reviewer command, else the adapter's own.
         self.chore = chore
@@ -76,6 +78,8 @@ class _Harness:
                                                 **structured, **extra, harness_bin=self.harness_bin)
         kw = {"node_id": self.node_id, "repo_root": self.repo_root, "launch_mode": self.mode, "effort": self.effort,
               "harness_bin": self.harness_bin}   # a custom command without {session} resumes with the default
+        if self.harness == "codex":
+            kw["branch"] = self.branch
         # A custom command gets its program's structured-output flags (Antigravity `agy`: --json-schema).
         cli = (reviewer_cli(self.cli, reviews_dir(self.repo_root, self.node_id) / OUTPUT_SCHEMA_NAME)
                if self.cli and not self.chore else self.cli)
