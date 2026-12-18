@@ -245,7 +245,9 @@ due.
   - **New command names.** A person approves with `approve-implementation`
     (was `mark-implementation-reviewed`). An earned stamp is
     `finish-this-task --delegated-mark-for-closure` (was
-    `mark-implementation-reviewed --yes`), and an earned milestone is closed
+    `mark-implementation-reviewed --yes`; it is the mark step only, merges and
+    pushes nothing, and ends with a `NOT LANDED YET` line: run plain
+    `finish-this-task` to land the leaf), and an earned milestone is closed
     with `finish-this-task --delegated-close MILESTONE_ID`. `review
     accept-policy` and `review defer` are now `decisions accept-policy` and
     `decisions accept-deferral`. The old names still work and print one

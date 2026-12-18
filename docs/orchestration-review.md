@@ -2,6 +2,8 @@
 
 How records count, `Reviewed-by` trailers, signed reviews, `review status`, and review-loop escalation. Roles, hand-off files, and sharing a checkout stay in [orchestration.md](orchestration.md).
 
+**The delegated mark is not a person's decision.** `finish-this-task --delegated-mark-for-closure` stamps a claim whose review gate is already met, by agent reviews under the review policy or by a person's published decision. It records no decision by a person and lands nothing; plain `finish-this-task` lands the leaf afterwards. `approve-implementation` records a person's decision: the person runs it in their own terminal, or a coordinator records it with `--quote` and the person's exact words. To let a coordinator close leaves without asking a person each time, set the review policy in `roadmap/orchestration.yaml` (`policy.reviewers_required` and the related keys in [orchestration.md](orchestration.md)) with agent reviewers in the roster, so agent reviews meet the gate. If a harness refuses the command, see [Allowing the delegated closure command once](#allowing-the-delegated-closure-command-once).
+
 `specy-road finish-this-task --delegated-mark-for-closure`, run on the feature branch, counts a
 review record only when:
 
@@ -657,6 +659,8 @@ with `specy-road decisions add`. It receives its ID on integration. Closing an o
 question records the answer. The gate still
 holds until fresh review or an applicable settlement. An operator decision settles only
 the named blocks or shortfall at the reviewed commit.
+
+An owner question shows only while the block that asked it still counts at the leaf's current head. The `commit` condition under [The review gate](#the-review-gate) explains when an older review still counts at a new commit. If `review status` no longer lists the question after a new commit, raise it again: file a block at the new head with the same quoted `owner-decision A#: <reason>`.
 
 The review packet identifies the reviewed and integration commits and shows the ordered
 A# criteria from the reviewed commit. If the contracts differ, it also shows the integration

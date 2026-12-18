@@ -54,6 +54,11 @@ HAND_AUTHORED = """# Our agents guide
 - Tests live next to the code.
 """
 
+#: Who may run the delegated closure, as the installed block and the rules file both state it.
+ALLOW = ("A coordinator that neither implemented nor reviewed a leaf may run "
+         "`finish-this-task --delegated-mark-for-closure` once its review gate is met; some agent harnesses "
+         "refuse that command until the person asks for it in the conversation.")
+
 
 def test_fresh_init_project_writes_agents_md_with_the_block(tmp_path: Path) -> None:
     assert run_init_project(tmp_path) == 0
@@ -74,7 +79,9 @@ def test_fresh_init_project_writes_agents_md_with_the_block(tmp_path: Path) -> N
             'Quote ambiguous terms, ask what the person means and wait. An explicit verdict value is clear. '
             "Record a person's chat decision by command, quoting them verbatim. "
             f"See {glossary}.") in next(line for line in rules.splitlines() if line.startswith("- **Review roles:**"))
-    assert "- **Review:** never review your own leaf or run `finish-this-task --delegated-mark-for-closure` on it." in text
+    assert ("- **Review:** never review your own leaf or run `finish-this-task --delegated-mark-for-closure` on it. "
+            + ALLOW) in text
+    assert ALLOW in next(line for line in rules.splitlines() if line.startswith("- **Review roles:**"))
     assert "Workers and reviewers never run `finish-this-task`, including either delegated switch." in rules
     assert rules == render_rules()
     assert "**Precedence.**" in rules and "stop and ask a human" in rules
