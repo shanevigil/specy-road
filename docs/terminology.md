@@ -20,6 +20,8 @@ Use these terms in conversation, prompts, commands and the PM UI. A person can f
 
 For informal input, ask “Would you take a look at the diff?” For a recorded decision, ask “Do you approve or decline this change at the named commit?” An agent describes its own work with *reviewed*, *found* or its verdict. Avoid *approved*, *LGTM* and *sign off* for that act. The repository wording guard, `wording_hits` in `tests/repo/test_person_role_wording.py`, checks person-role forms under R1 and the Avoid phrases under R7.
 
+A coordinator that neither implemented nor reviewed a leaf may run `finish-this-task --delegated-mark-for-closure` once its review gate is met. Some agent harnesses refuse that command until the person asks for it in the conversation ([allowing the command once](orchestration-review.md#allowing-the-delegated-closure-command-once)).
+
 ### Clarify the intended action
 
 “Review”, “approve”, “sign-off”, “check”, “OK”, “LGTM”, “accept”, “verify”, “gate”, “looks good”, “stamp”, “handle it”, “your call” and “I delegate this” can all be ambiguous. Quote the person's words, clarify the intended action and wait for their answer. None of those phrases confirms a displayed offer or delegates a mark. For example, ask “By ‘looks good,’ do you want me to record your approval of this change?”

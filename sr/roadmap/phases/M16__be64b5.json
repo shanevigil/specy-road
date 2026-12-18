@@ -15,7 +15,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.86_delegated-closure-who-and-not-landed_be64b512-95dd-46c8-b797-d221924d5366.md",
       "sibling_order": 79,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "State who may run the delegated closure, and say plainly when a leaf is not landed yet",
       "touch_zones": [
         "specy_road/templates/specyrd/agents-md-block.md",

@@ -109,7 +109,8 @@ _BEFORE_LINES, _BEFORE_BYTES = 52, 7679
 #: 17 / 2,205 since M21.30 added the CR1 review-policy rule (maintainer-approved, 2026-11-05).
 #: 17 / 2,347 since M21.32 added the CR3 session-record rule (maintainer-approved, 2026-11-06).
 #: The terminology clause and full-rules pointer bring the approved rc67 render to 17 / 2,611.
-_STUB_LINES, _STUB_BYTES = 17, 2611
+#: 17 / 2,838 since M16.8.86 added the delegated-closure allow sentence.
+_STUB_LINES, _STUB_BYTES = 17, 2838
 #: ``.specyrd/AGENTS.md`` when it was created (2026-11-04): the old section plus the non-Claude part of the
 #: old ``CLAUDE.md`` block. Claude Code imports it whole; Codex never reads it.
 #: 68 / 9,289 since M21.30 added the CR1 review-policy rule (maintainer-approved, 2026-11-05).

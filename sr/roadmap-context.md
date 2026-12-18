@@ -158,7 +158,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.83` The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary `approve-guard-claim` — task — **Complete**
     - `M16.8.84` Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found `adopter-rc67-notices` — task — **Complete**
     - `M16.8.85` Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once `adopter-rc67-trust-messages` — task — **Complete**
-    - `M16.8.86` State who may run the delegated closure, and say plainly when a leaf is not landed yet `delegated-closure-who-and-not-landed` — task — **Not Started**
+    - `M16.8.86` State who may run the delegated closure, and say plainly when a leaf is not landed yet `delegated-closure-who-and-not-landed` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -449,12 +449,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 - 2026-11-08 `M19.5` (1 node) — `specy-road show-archive M19.5-939470c3-20261108`
 - 2026-11-08 `M19.9` (1 node) — `specy-road show-archive M19.9-bd6783a8-20261108`
 
-## Claimed and in flight
-
-Do not pick these up.
-
-- `M16.8.86` on `feature/rm-delegated-closure-who-and-not-landed` since 2026-12-17
-
 ## Quality by area
 
 Review cost of the last 50 completed leaves, per touch-zone area, from the `Review-tally` trailers on their gate commits. Block rate is the share of tallied leaves with at least one blocking round; areas above 50% are **flagged** and listed first. Plan tighter acceptance there.
@@ -463,7 +457,6 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | --- | --- | --- | --- | --- | --- | --- |
 | `.specyrd` **flagged** | 6 | 0 | 1.83 | 67% | 17 | 0 |
 | `AGENTS.md` **flagged** | 4 | 0 | 3.00 | 100% | 8 | 0 |
-| `CHANGELOG.md` **flagged** | 7 | 0 | 3.71 | 57% | 6 | 2 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 4 | 0 | 2.00 | 75% | 17 | 0 |
 | `gui` **flagged** | 4 | 0 | 1.75 | 75% | 2 | 0 |
@@ -473,11 +466,12 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `suggested_prompts` **flagged** | 14 | 0 | 2.14 | 71% | 25 | 0 |
 | `tools` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `.github` | 4 | 0 | 2.50 | 50% | 8 | 0 |
-| `docs` | 43 | 0 | 2.07 | 47% | 46 | 1 |
+| `CHANGELOG.md` | 8 | 0 | 3.38 | 50% | 6 | 2 |
+| `docs` | 43 | 0 | 2.07 | 47% | 42 | 1 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
-| `specy_road` | 47 | 0 | 2.06 | 45% | 40 | 2 |
-| `tests` | 49 | 0 | 2.16 | 47% | 47 | 2 |
-| `work` | 21 | 0 | 1.81 | 38% | 6 | 0 |
+| `specy_road` | 47 | 0 | 2.06 | 45% | 36 | 2 |
+| `tests` | 49 | 0 | 2.16 | 47% | 43 | 2 |
+| `work` | 22 | 0 | 1.77 | 36% | 6 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
 

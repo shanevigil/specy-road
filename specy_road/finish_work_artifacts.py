@@ -155,7 +155,7 @@ def _keep_untracked_summary(root_r: Path, node_id: str) -> None:
           "beside the independent review records")
 
 
-def _main_git_root(repo_root: Path) -> Path | None:
+def main_git_root(repo_root: Path) -> Path | None:
     """The main checkout's git root when ``repo_root`` is a linked worktree, else ``None``."""
     from specy_road.git_subprocess import git_text
 
@@ -188,7 +188,7 @@ def remove_main_checkout_pickup_files(repo_root: Path, node_id: str) -> None:
     on that path, a symlinked ``work/`` directory, a tracked copy, and a file
     whose tracking git cannot establish are left alone. Each removal is printed.
     """
-    main = _main_git_root(repo_root)
+    main = main_git_root(repo_root)
     if main is None:
         return
     prefix = project_prefix(repo_root)

@@ -32,6 +32,19 @@ body. Keep section bodies focused; link to PRs for detail.
   (`--full` prints it) and names the person's step instead of the prompt's confirm wording; a failed merge
   landing's retry line no longer names `--override-on-complete`; pickup no longer warns about the caller's own
   session. Docs: [allowing the delegated closure command once](docs/orchestration-review.md#allowing-the-delegated-closure-command-once).
+- `finish-this-task --delegated-mark-for-closure` ends with a `NOT LANDED YET:` line after a successful mark
+  (a leaf, an already-stamped leaf or a `--recorded-batch` group): the mark merges and pushes nothing, and
+  plain `finish-this-task` lands each leaf. A refused mark and `--delegated-close` print no such line.
+- When finish lands a leaf from a linked worktree and leaves it on the feature branch, its last line says how
+  to remove the worktree (`specy-road worktree prune <ID> --repo-root <main project root>` for the leaf's
+  worktree, `git worktree remove` for any other, in embedded and nested projects) instead of
+  `git switch <integration>`, which fails while another checkout holds that branch. The main checkout's line
+  is unchanged.
+- Agent rules state that a coordinator that neither implemented nor reviewed a leaf may run
+  `finish-this-task --delegated-mark-for-closure` once its review gate is met, and that some agent harnesses
+  refuse the command until the person asks for it. Docs: the delegated mark versus a person's decision, and
+  that an owner-decision question shows only while the block that asked it still counts at the current head,
+  to be raised again when `review status` no longer lists it after a new commit.
 
 ## [v0.3.1-rc67] - 2026-12-15
 
