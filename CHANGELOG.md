@@ -12,39 +12,174 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
+The adopter-facing summary of 0.3.1 against v0.2.3. The release-candidate sections below keep the full
+record of each candidate; [`docs/whats-new.md`](docs/whats-new.md#specy-road-031) is the curated tour and
+[`docs/upgrading.md`](docs/upgrading.md) the step-by-step upgrade notes.
+
+### Added
+
+- **Orchestration harness.** `worker delegate` starts an executor on Claude Code, Codex or Grok Build
+  (formerly Cursor) in the leaf's own worktree, `review delegate` starts a reviewer the same way, and
+  `worker sync --wait` reports when either needs you. `worker recover`, `worker timeline`, `worker usage` and
+  `chore` cover stalled workers, cost and work without a roadmap leaf. On Linux, `worker_sandbox: bwrap`
+  runs each unattended turn read-only outside its worktree.
+- **Review gate.** An executor writes a READY hand-off with `specy-road ready <NODE_ID> --model <id>`;
+  `review packet` assembles what reviewers read; agent reviewers file `pass` or `block` with `review record`;
+  `review status` reports the gate, counted against `roadmap/orchestration.yaml` as committed on the
+  integration branch. `integrity`, `impact`, `review red-green` and `review check-pre-existing` show what a
+  leaf did to the tests.
+- **Decisions published on the integration branch.** `approve-implementation`, `decisions accept-policy`,
+  `decisions accept-deferral`, `decisions apply-rule` and `decisions close` publish a person's decision to the
+  decision ledger, so every clone reads the same answer. A `human:` acceptance criterion is met only by a
+  person's closed `human-action` decision.
+- **One `checks:` block** in `roadmap/git-workflow.yaml` names each check command once, with `when:`
+  `baseline`, `ready`, `land` or `prompt`; grind settings live under `grind:`.
+- **Outline restructuring.** `move-node --id/--fill-gaps`, `indent`, `outdent`, `group-nodes`, `remove-node`,
+  `rename-refs` and `apply` (with `--dry-run`) change only the ids of what you move.
+- **Brainstorm v2**, the research register, and the PM GUI's **Orchestration** drawer and **Status** window.
+- **Shared-checkout safety.** `session start`, `session list` and the `session guard` harness hooks, a
+  repository lock, `doctor --prune` for everything the task loop leaves behind, and `worktree prune`.
+- A terms list, [`docs/terminology.md`](docs/terminology.md): agents review and file a `pass` or `block`;
+  only people approve or decline. The installed agent rules say to quote an ambiguous term, ask what the
+  person means and wait before acting.
+- `upgrade --verbose` lists the implementation-summary paths the restore notice counts.
+
+### Changed
+
+- **Agents review, people decide.** A person's roster entry is not a reviewer, and a person's decision
+  contributes zero agent votes: it settles a shortfall or a block as a recorded decision. Agent verdicts are
+  `pass` or `block`; new records, history copies and `Reviewed-by` trailers store `pass` from the first new
+  record, and `reviews[].verdict` in JSON (and in the PM GUI) shows `pass` for historical `approve` records
+  too.
+- New review records filed with `review record --filed-by-hand` store `filed_by_hand`; records that carry
+  the older `human_filed` field are still read. Such hand-filed agent evidence counts only when signed or
+  when the integration branch sets `policy.count_unsigned_hand_filed_evidence: true`.
+- `orchestrate plan --json` reports the effective hand-filing policy key under its new name only,
+  `count_unsigned_hand_filed_evidence`, even when `roadmap/orchestration.yaml` still spells it
+  `count_human_filed_reviews`.
+- `/specyrd-claim` claims through targeted pickup (`specy-road do-next-available-task --under <NODE_ID>`), so
+  the registration commit carries its `Review-policy:` trailer, instead of a hand-written registry row. The
+  installed rules and stubs say how an executor writes READY (`specy-road ready <NODE_ID> --model <id>`,
+  written in the main checkout's `work/reviews/<NODE_ID>/` from any worktree).
 - `review status` and `approve-implementation` name a leaf once when it has no registered claim on the
-  integration branch; that message and the changed-review-policy refusal now state the cause and point to the docs.
-- `worker delegate`'s pickup notice says that any edits to the pickup prompt after pickup are not in the
-  worker's first-turn input and that specy-road does not track whether the file changed. It no longer reports
-  edits as made, and with `--note` it no longer advises `--note FILE`.
-- `upgrade` lists only other worktrees whose directories exist. A worktree on a claimed leaf's branch is named
-  as taking the upgrade through its merge, without a command to run there.
-- `upgrade`'s implementation-summary restore notice names the two changed ignore patterns and a count of the
-  existing active and archived summaries for current leaf ids. The new `upgrade --verbose` also lists the paths.
-- `orchestrate plan` prints each roster exclusion reason once, under "excluded from executor and reviewer
-  pools:", and one `skipped:` line per leaf naming the excluded entries. `--json` is unchanged.
-- Docs: a full `upgrade` refreshes the decisions schema; agent rules say to set `SPECY_ROAD_AGENT_ID` on every
-  shell call; in-flight leaves whose touch zones cover a sibling repository need fresh reviews after upgrading;
-  the reviewer docs state the command a Cursor reviewer is launched with.
-- Review, finish and pickup messages address the right reader. `review delegate` prints the person's
-  `approve-implementation` command after a completed run that leaves the gate unmet at the commit under review;
-  `review status` lists findings before the implementation summary, shows the summary as a path and line count
-  (`--full` prints it) and names the person's step instead of the prompt's confirm wording; a failed merge
-  landing's retry line no longer names `--override-on-complete`; pickup no longer warns about the caller's own
-  session. Docs: [allowing the delegated closure command once](docs/orchestration-review.md#allowing-the-delegated-closure-command-once).
+  integration branch; that message and the changed-review-policy refusal state the cause and point to the
+  docs. `review status` lists findings before the implementation summary, shows the summary as a path and
+  line count (`--full` prints it), and names the person's step instead of the prompt's confirm wording.
+- `review delegate` prints the person's `approve-implementation` command after a completed run that leaves
+  the gate unmet at the commit under review. A failed merge landing's retry line no longer names
+  `--override-on-complete`, and pickup no longer warns about the caller's own session.
 - `finish-this-task --delegated-mark-for-closure` ends with a `NOT LANDED YET:` line after a successful mark
   (a leaf, an already-stamped leaf or a `--recorded-batch` group): the mark merges and pushes nothing, and
   plain `finish-this-task` lands each leaf. A refused mark and `--delegated-close` print no such line.
 - When finish lands a leaf from a linked worktree and leaves it on the feature branch, its last line says how
   to remove the worktree (`specy-road worktree prune <ID> --repo-root <main project root>` for the leaf's
-  worktree, `git worktree remove` for any other, in embedded and nested projects) instead of
-  `git switch <integration>`, which fails while another checkout holds that branch. The main checkout's line
-  is unchanged.
+  worktree, `git worktree remove` for any other) instead of `git switch <integration>`, which fails while
+  another checkout holds that branch. The main checkout's line is unchanged.
+- `worker delegate`'s pickup notice says that edits to the pickup prompt after pickup are not in the worker's
+  first-turn input and that specy-road does not track whether the file changed; with `--note` it no longer
+  advises `--note FILE`.
+- `upgrade` lists only other worktrees whose directories exist, and names a worktree on a claimed leaf's
+  branch as taking the upgrade through its merge, without a command to run there. Its
+  implementation-summary restore notice names the two changed ignore patterns and counts the existing active
+  and archived summaries for current leaf ids.
+- `orchestrate plan` prints each roster exclusion reason once, under "excluded from executor and reviewer
+  pools:", and one `skipped:` line per leaf naming the excluded entries. `--json` is unchanged.
 - Agent rules state that a coordinator that neither implemented nor reviewed a leaf may run
-  `finish-this-task --delegated-mark-for-closure` once its review gate is met, and that some agent harnesses
-  refuse the command until the person asks for it. Docs: the delegated mark versus a person's decision, and
-  that an owner-decision question shows only while the block that asked it still counts at the current head,
-  to be raised again when `review status` no longer lists it after a new commit.
+  `finish-this-task --delegated-mark-for-closure` once its review gate is met, that some agent harnesses
+  refuse the command until the person asks for it, and to set `SPECY_ROAD_AGENT_ID` on every shell call.
+  Docs: [allowing the delegated closure command once](docs/orchestration-review.md#allowing-the-delegated-closure-command-once),
+  the delegated mark versus a person's decision, the decisions schema a full `upgrade` refreshes, and the
+  command a Grok Build reviewer is launched with.
+
+### Deprecated and Removed
+
+Each command alias below is hidden from `--help`, still runs with the same effect, and prints one line
+naming its replacement. These aliases and config forms are removed in **the release after 0.3.1**:
+
+- `doctor --fix` -> `doctor --prune`.
+- `branches prune [--delete]` -> `doctor --prune --kind branches`.
+- `grind-session --delete-merged-branches` -> `doctor --prune --kind branches`.
+- `refresh-stubs` -> `upgrade --only stubs`; `refresh-schemas` -> `upgrade --only schemas`;
+  `refresh-profiles [--only API_ID]` -> `upgrade --only profiles [--profile API_ID]`.
+- `update` -> `self-update`.
+- `handoff status` -> `review status`; `review list <NODE_ID>` -> `review status <NODE_ID>`;
+  `review-packet` -> `review packet`.
+- `lessons add --rule R` -> `decisions add --kind lesson --summary R`; `lessons list` ->
+  `decisions list --kind lesson`.
+- `start-milestone-session` -> `milestone start`; `reconcile-milestone-status` -> `milestone status`;
+  `open-milestone-pr` -> `milestone pr`.
+- `scaffold-planning` -> `planning scaffold`; `author-approach` -> `planning approach`.
+- `archive-node NODE_ID --hard-remove` -> `archive --hard-remove NODE_ID`.
+- `review record --human-filed` -> `review record --filed-by-hand`.
+- `policy.count_human_filed_reviews` -> `policy.count_unsigned_hand_filed_evidence` in
+  `roadmap/orchestration.yaml` (`validate` prints a notice; both in one file is refused).
+- `baseline_cmd: CMD` -> `checks: [{name: baseline, run: CMD, when: baseline}]`.
+- `land_check_cmd: CMD` -> `checks: [{name: land check, run: CMD, when: land}]`.
+- `verify_cmd: CMD` -> `checks: [{name: verify, run: CMD, when: prompt}]`.
+- `grind_session_max_limit_waits` -> `grind.max_limit_waits`; `grind_session_max_limit_wait_hours` ->
+  `grind.max_limit_wait_hours`; `grind_session_limit_wait_grace_seconds` -> `grind.limit_wait_grace_seconds`;
+  `grind_session_max_empty_retries` -> `grind.max_empty_retries`; `grind_session_status_interval_minutes` ->
+  `grind.status_interval_minutes`.
+- The `[gui-next]` extra -> `[gui]` (the same dependencies).
+- The import paths `specy_road.review_defer`, `review_deferral`, `review_strong`, `review_resumed_delta`,
+  `review_eligible`, `review_ready_merge`, `changelog_check`, `review_bookkeeping`, `review_gate_agreement`
+  and `review_policy_ref` warn on import; their replacements are listed under rc5's Deprecated section.
+- The pointer pages `docs/orchestration-roster.md`, `docs/orchestration-chores.md`, `docs/architecture.md`,
+  `docs/install-release-candidates.md`, `docs/pm-gui-brainstorm.md`, `docs/pm-llm-review.md` and
+  `docs/optional-ai-tooling-patterns.md` -> the docs named in each page.
+
+The review-before-finish switch, `require_implementation_review_before_finish`, stays in
+`roadmap/git-workflow.yaml` unchanged; it has no older spelling. `registry-prune` is current, not deprecated.
+
+The decision commands renamed in rc67 follow the maintainer's final mapping. They print a deprecation line
+(`SPECY_ROAD_SILENCE_DEPRECATIONS=1` hides it) and stay callable through at least the later of two more minor
+releases and 12 months:
+
+- `mark-implementation-reviewed` -> `approve-implementation` (a person's decision).
+- `mark-implementation-reviewed --yes` -> `finish-this-task --delegated-mark-for-closure`; a published group
+  adds `--recorded-batch FULL_OID`.
+- `mark-implementation-reviewed MILESTONE_ID --yes` -> `finish-this-task --delegated-close MILESTONE_ID`.
+- `review operator-decision ID --decision approve` -> `approve-implementation ID`.
+- `review operator-decision ID --decision accept-with-limits --rule RULE` -> `decisions apply-rule ID --rule RULE`.
+- `review accept-policy` -> `decisions accept-policy`; `review defer` -> `decisions accept-deferral`.
+
+`review record --verdict approve` -> `review record --verdict pass` files a `pass` with one deprecation line,
+for at least two releases or 12 months; historical `approve` records stay readable and keep their signatures.
+
+Removed: the generic copy-paste prompts (`cleanup_prompts.md`, `compliance_prompts.md`,
+`features_changes_debuging_prompts.md`, `optional-agent-review-prompts.md`); use your harness's built-in
+review, cleanup and security skills.
+
+### Fixed
+
+- A coordinator on one integration branch no longer reports a worker claimed on another line as orphaned:
+  each held worker is judged against the integration refs it was claimed on, for listing, sync, capacity
+  and `worker terminate --orphaned`.
+- `worktree prune <ID> --yes` and `doctor --prune --kind worktrees --yes` copy a worktree's leaf-local
+  `work/reviews/<ID>/` files to `work/reviews/<ID>/recovered/<worktree>/` in the coordinating checkout before
+  removing the tree, and their previews say what they preserve and what they delete.
+- Pickup on a branch other than the trusted integration branch refuses when that branch's committed review
+  rules differ from the trusted policy, naming each difference.
+
+### Upgrading
+
+1. **Upgrade every participating checkout first.** Before the first `pass` record is written, upgrade every
+   checkout and worker that files reviews, evaluates the gate, marks or finishes a leaf. An older specy-road
+   rejects a `pass` record. If an evaluator is reverted to an older version after `pass` evidence exists, it
+   can miss those passing reviews, reopen a gate and refuse to mark or finish; restore the upgraded
+   evaluator before using that checkout for a gate decision.
+2. **Run `specy-road upgrade`** in each project. It refreshes the schemas (the decisions schema among them:
+   commit it on the integration branch so the gate can read published decisions), the managed blocks, agent
+   rules and stubs, and rewrites `baseline_cmd`, `land_check_cmd` and `verify_cmd` into one `checks:` block
+   and the old grind keys under `grind:`.
+3. **Who counts.** A person's decision contributes zero agent votes. An eligible agent's evidence that a
+   person files with `review record --filed-by-hand` counts only when signed or under
+   `policy.count_unsigned_hand_filed_evidence`. Rename `count_human_filed_reviews` to
+   `count_unsigned_hand_filed_evidence` only after every checkout runs 0.3.1: a committed rename is a
+   review-policy change, so claimed leaves need `decisions accept-policy`.
+4. Use the new command names above, and see [`docs/upgrading.md`](docs/upgrading.md) for reconfirming older
+   review deferrals, recovering implementation summaries hidden by rc6 and re-reviewing leaves that cover a
+   sibling repository.
 
 ## [v0.3.1-rc67] - 2026-12-15
 

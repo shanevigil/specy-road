@@ -9,7 +9,7 @@
 - Run every command from the repo root on a clean tree. `specy-road do-next-available-task` syncs the integration branch, commits and pushes `roadmap/registry.yaml` there, then creates `feature/rm-<codename>` (`--interactive` to pick by number, `--under <NODE_ID>` to scope); undo with `specy-road abort-task-pickup`.
 - Finish in this order: write `work/implementation-summary-<NODE_ID>.md`; reviewers use `specy-road review packet <NODE_ID>` and `specy-road review record`; then `specy-road finish-this-task --delegated-mark-for-closure`; then `specy-road finish-this-task` (`--push` optional; `--on-complete pr|merge|auto`).
 - Pickup is leaf-only, in outline order after `status: Blocked` and MR-rejected; `execution_milestone` is advisory and only a `type: gate` dependency holds work back (opt-in `--prefer-agentic` reorders by it, never gates).
-- Never hand-edit `roadmap/registry.yaml` — the one exception is the documented manual claim path below (`/specyrd-claim`: add your own row on the integration branch, validate, commit, push) — and never fill a missing `shared/` contract yourself: that is a planning gap — stop and flag it to the PM.
+- Never hand-edit `roadmap/registry.yaml`. What used to be the one exception is the documented manual claim path below (`/specyrd-claim`); it now claims through targeted pickup (`specy-road do-next-available-task --under <NODE_ID>`), whose registration commit carries the `Review-policy:` trailer. Never fill a missing `shared/` contract yourself: that is a planning gap — stop and flag it to the PM.
 
 **Read further for:**
 - every terminal and slash command, and what pickup commits, pushes and refuses → "Quick reference", "Agents and registration", "Your role in the system"
@@ -67,7 +67,7 @@ specy-road grind-session --until M7.6 --on-complete merge --implement-mode hook 
 # IDE slash commands (after specyrd init --role dev)
 /specyrd-do-next-task   — automated start
 /specyrd-abort-task-pickup — undo automated start (deregister, return to integration branch)
-/specyrd-claim          — manual start: register on integration, then branch (see below)
+/specyrd-claim          — start a chosen node: targeted pickup with --under (see below)
 /specyrd-brief          — manual start: generate brief
 /specyrd-mark-reviewed  — mark implementation reviewed (when gate enabled)
 /specyrd-finish         — finish (both paths)
@@ -170,23 +170,16 @@ specy-road abort-task-pickup
 
 ### Start: manual path
 
-Use the manual path when you pick a specific node without the automated queue, or when automation is unavailable.
+Use this path when you pick a specific node instead of the queue's next leaf. It still claims through pickup, so nobody edits the registry by hand.
 
 1. Find an **actionable leaf** in `roadmap.md` where `execution_milestone` is `Agentic-led` or `Mixed`, `status` is eligible, and dependencies are met.
 2. Confirm it is not claimed in `roadmap/registry.yaml`.
-3. On the **integration branch** (up to date, clean tree), add the registry row and commit **there first** (same fields as automation: codename, `node_id`, `branch: feature/rm-<codename>`, non-empty `touch_zones`, optional `started`), then create the feature branch:
+3. On a clean tree, claim it with targeted pickup. It syncs the integration branch, commits the registry row there with the `Review-policy:` trailer, pushes it so PMs see the claim, then creates `feature/rm-<codename>`. A hand-written row has no trailer, so a later review-policy change would go unnoticed.
 
 **Terminal / IDE (`/specyrd-claim`):**
 
 ```bash
-git checkout <integration-branch>   # e.g. dev
-git pull
-# edit roadmap/registry.yaml — add entry with branch: feature/rm-<codename>
-specy-road validate
-git add roadmap/registry.yaml
-git commit -m "chore(rm-<codename>): register as in-progress [skip ci] [ci skip] ***NO_CI***"
-git push <remote> <integration-branch>   # so PMs see the claim
-git checkout -b feature/rm-<codename>
+specy-road do-next-available-task --under <NODE_ID>
 ```
 
 4. Generate a brief if needed:

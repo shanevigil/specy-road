@@ -284,9 +284,10 @@ commit when all of these hold:
   word is `plain` or `behavioural`;
 - `policy.delta_review` is not `false`, no `review packet --full` stamp is current
   for the fix commit, and the `specy-road integrity` report for the fix has no findings;
-- no sibling repository is present.
+- no sibling repository is present (a linked worktree of this repository shares
+  its git directory and does not count as a sibling).
 
-At the reviewed implementation SHA, a passing review covers independent repositories named by the committed claim or node touch zones, including zones inside a repository. The writer records the filing checkout for a direct review and the reviewer's working checkout for delegation. Status and mark use the same evidence from either checkout. A covered repository needs a recorded HEAD and a clean working tree at that HEAD in the bound checkout. A missing checkout, a reused worktree identifier on a different branch, or historical evidence lacking the binding requires a fresh review. Status names the affected record and repository. Same-commit blocks retain their usual eligibility and settlement rules.
+At the reviewed implementation SHA, a passing review covers independent repositories named by the committed claim or node touch zones, including zones inside a repository. A linked worktree of this repository is not an independent repository: `validate`, READY, review records and the gate leave it out. The writer records the filing checkout for a direct review and the reviewer's working checkout for delegation. Status and mark use the same evidence from either checkout. A covered repository needs a recorded HEAD and a clean working tree at that HEAD in the bound checkout. A missing checkout, a reused worktree identifier on a different branch, or historical evidence lacking the binding requires a fresh review. Status names the affected record and repository. Same-commit blocks retain their usual eligibility and settlement rules.
 
 When the zones cover no independent repository, the passing review can still count after finish removes the worktree. Use `review status <ID> --ref <reviewed-sha> --json` after deregistration. A genuine mark stamp keeps the original implementation SHA as the review candidate.
 

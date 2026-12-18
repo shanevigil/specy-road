@@ -27,6 +27,23 @@ Reverting an evaluator after new evidence exists can therefore reopen a gate
 and prevent marking or finishing. Restore the upgraded evaluator before using
 that checkout for a gate decision.
 
+## Hand-filed agent evidence and the renamed policy key
+
+A person's decision contributes zero agent votes: it settles a shortfall or a
+block as a recorded decision and never fills a reviewer slot. When a person
+files an eligible agent's notes with `review record --filed-by-hand` (was
+`--human-filed`), that evidence counts only when it is signed or when the
+integration branch sets `policy.count_unsigned_hand_filed_evidence: true`. New
+records store `filed_by_hand`; records that carry the older `human_filed` field
+are still read.
+
+The policy key `count_human_filed_reviews` is now
+`count_unsigned_hand_filed_evidence`; the old key is read until the release after
+0.3.1 and `validate` prints a notice while it is present. Rename it only after
+every checkout runs 0.3.1: a committed rename is a review-policy change, so each
+claimed leaf then needs `specy-road decisions accept-policy`. A file that sets both
+spellings is refused.
+
 ## Upgrade before filing classified command evidence
 
 Upgrade participants that file, display or evaluate reviews before writing

@@ -29,7 +29,7 @@ This will:
 
 Open `work/prompt-<NODE_ID>.md` in your agent. Plan, implement, commit incrementally.
 
-When **`require_implementation_review_before_finish`** is **true**, write `work/implementation-summary-<NODE_ID>.md`, and hand off to the coordinator. The executor never marks their own leaf. Delegated workers write READY and stop. The coordinator checks `review status` and uses `/specyrd-mark-reviewed` for the applicable action before ordinary finish. Otherwise use `/specyrd-finish` (or `specy-road finish-this-task`) when done.
+When **`require_implementation_review_before_finish`** is **true**, write `work/implementation-summary-<NODE_ID>.md`, write READY with `specy-road ready <NODE_ID> --model <id> --run '<cmd>'` (your roster id, or your own model's id when it has no roster entry; from a linked worktree it lands in the main checkout's `work/reviews/<NODE_ID>/`), and hand off to the coordinator. The executor never marks their own leaf. Delegated workers write READY and stop. The coordinator checks `review status` and uses `/specyrd-mark-reviewed` for the applicable action before ordinary finish. Otherwise use `/specyrd-finish` (or `specy-road finish-this-task`) when done.
 
 Multiple devs or agents can each run this concurrently — the registry prevents
 double-claiming.
