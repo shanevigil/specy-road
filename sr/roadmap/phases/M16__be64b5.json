@@ -1,0 +1,42 @@
+{
+  "nodes": [
+    {
+      "acceptance": [
+        "After finish-this-task --delegated-mark-for-closure, the output ends with an unmissable line saying the leaf is not landed yet and to run specy-road finish-this-task; the release notes say the flag is the mark step only",
+        "When finish leaves the checkout on a landed leaf in a linked worktree, its next-step line says to remove the worktree (sibling-repository member worktrees first), not only to switch to the integration branch",
+        "The installed agent rule that says never to review your own leaf or run finish-this-task --delegated-mark-for-closure on it, its copy in the rule provenance file, and the terminology doc gain an explicit allow sentence: a coordinator that neither implemented nor reviewed a leaf may run finish-this-task --delegated-mark-for-closure once its review gate is met; plus one note that some agent harnesses refuse the command until the person asks for it in the conversation. Rule text only; no behaviour changes",
+        "Docs: one up-front statement of the delegated mark versus a person's approval: the mark records no decision by a person; approve-implementation records a person's decision (run by the person in their own terminal, or recorded by a coordinator with --quote and the person's words); to let a coordinator close leaves without asking each time, set the review policy (reviewers_required and related keys)",
+        "Docs: the owner-decision section says an owner question shows only while the block that asked it still counts at the current head, points to the existing explanation of when older reviews carry to a new commit (it does not restate those rules), and says to raise the question again if review status no longer lists it after a new commit"
+      ],
+      "codename": "delegated-closure-who-and-not-landed",
+      "dependencies": [],
+      "id": "M16.8.86",
+      "node_key": "be64b512-95dd-46c8-b797-d221924d5366",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.86_delegated-closure-who-and-not-landed_be64b512-95dd-46c8-b797-d221924d5366.md",
+      "sibling_order": 79,
+      "status": "Not Started",
+      "title": "State who may run the delegated closure, and say plainly when a leaf is not landed yet",
+      "touch_zones": [
+        "specy_road/templates/specyrd/agents-md-block.md",
+        "specy_road/agent_rule_provenance.md",
+        "docs/terminology.md",
+        "docs/orchestration-review.md",
+        "docs/whats-new.md",
+        "specy_road/bundled_scripts/mark_implementation_reviewed.py",
+        "specy_road/finish_modes.py",
+        "CHANGELOG.md",
+        "sr/work/implementation-summary-M16.8.86.md",
+        "specy_road/templates/specyrd/agents-rules.md",
+        "specy_road/finish_work_artifacts.py",
+        "docs/git-workflow.md",
+        "tests/flows/review/test_mark_implementation_reviewed_gate.py",
+        "tests/flows/orchestrate/test_milestone_full_review.py",
+        "tests/flows/finish/test_finish_work_cleanup.py",
+        "tests/flows/init/test_agents_md_block.py",
+        "tests/repo/test_enforced_rules_pointers.py"
+      ],
+      "type": "task"
+    }
+  ]
+}
