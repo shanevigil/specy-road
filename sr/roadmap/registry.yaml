@@ -40,4 +40,5 @@ entries:
       - specy_road/pm_gantt_static/
     started: '2026-12-18'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-18T22:25:17+00:00'
