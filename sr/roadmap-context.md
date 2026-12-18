@@ -454,6 +454,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.8` on `feature/rm-release-docs-0-3-1` since 2026-12-18
+- `M16.8.87` on `feature/rm-bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the` since 2026-12-18
 
 ## Quality by area
 
