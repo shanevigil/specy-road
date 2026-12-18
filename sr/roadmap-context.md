@@ -159,7 +159,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.84` Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found `adopter-rc67-notices` — task — **Complete**
     - `M16.8.85` Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once `adopter-rc67-trust-messages` — task — **Complete**
     - `M16.8.86` State who may run the delegated closure, and say plainly when a leaf is not landed yet `delegated-closure-who-and-not-landed` — task — **Complete**
-    - `M16.8.87` Bump the PM GUI's vite past the dev-server advisory so the release CI passes `bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the` — task — **Not Started**
+    - `M16.8.87` Bump the PM GUI's vite past the dev-server advisory so the release CI passes `bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -399,6 +399,8 @@ Work behind these is deliberately held back until they clear.
 
 Someone deliberately dropped these. Check why before re-adding one.
 
+- 2026-12-18 `M16.8.9` stopped depending on `M22 rc5 fixes: defects found while preparing rc5`
+- 2026-12-18 `M16.8.9` stopped depending on `M22.95 Gate: first release published from the public repository`
 - 2026-12-17 `M16.8.8` stopped depending on `M16.8.75 Let finish wait for the landing push and recover the checked commit`
 - 2026-12-16 `M16.8.9` stopped depending on `M16.8.75 Let finish wait for the landing push and recover the checked commit`
 - 2026-12-15 `M16.8.73` stopped depending on `M16.8.5 Gate: a 0.3.1 release candidate is published to TestPyPI`
@@ -422,9 +424,7 @@ Someone deliberately dropped these. Check why before re-adding one.
 - 2026-11-14 `M16.5.11` stopped depending on `M16.5.10 Chore, decision and lesson records share internal adapters and keep their files byte for byte`
 - 2026-11-14 `M16.5.12` stopped depending on `M16.5.11 Grind settings move under grind: in git-workflow.yaml, migrated by upgrade`
 - 2026-11-14 `M16.5.10` stopped depending on `M16.5.9 Grind session and its plan move into orchestration, read the index and the snapshot, and fold their cap siblings`
-- 2026-11-10 `M16.7.7` stopped depending on `M16.7.6 Tests: public seams replace private-name patches, and no test sleeps on the wall clock`
-- 2026-11-09 `M17.14` stopped depending on `M16.3.7 Fold the PM UI server and roadmap CRUD splits, after the orchestration snapshot is fixed`
-- _…and 99 earlier — `specy-road history --json`_
+- _…and 101 earlier — `specy-road history --json`_
 
 ## Archived (not in the live roadmap)
 
@@ -454,7 +454,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.8` on `feature/rm-release-docs-0-3-1` since 2026-12-18
-- `M16.8.87` on `feature/rm-bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the` since 2026-12-18
 
 ## Quality by area
 
