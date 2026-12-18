@@ -37,6 +37,29 @@
         "tests/repo/test_enforced_rules_pointers.py"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "gui/pm-gantt resolves vite at a version the advisory GHSA-p4f5-76q4-ffq7 does not affect (>=8.3.7 on the 8.3 line), changed with npm per docs/supply-chain-security.md (package name, resolved version, direct/transitive, provenance, lifecycle scripts checked and listed in the implementation summary); no other dependency moves unless npm requires it, and each that does is listed",
+        "osv-scanner scan -L gui/pm-gantt/package-lock.json (v2.3.5, as validate.yml runs it) exits 0, and npm audit --omit=dev, lockfile-lint (as in validate.yml), npm ci, npm run lint, npm test and npm run build pass in gui/pm-gantt",
+        "specy_road/pm_gantt_static is rebuilt from the new lockfile and committed; a second build reproduces it byte for byte; the bundle budget check from validate.yml passes; the wheel's pm_gantt_static matches the tree",
+        "pytest -n 4, ruff, file-limits and validate pass; no Python code, test, doc or CHANGELOG change (the release docs leaf owns the CHANGELOG)"
+      ],
+      "codename": "bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the",
+      "dependencies": [],
+      "id": "M16.8.87",
+      "node_key": "5872e6b6-8811-4c40-8e90-f7ae82fcd25c",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.87_bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the_5872e6b6-8811-4c40-8e90-f7ae82fcd25c.md",
+      "sibling_order": 80,
+      "status": "Not Started",
+      "title": "Bump the PM GUI's vite past the dev-server advisory so the release CI passes",
+      "touch_zones": [
+        "gui/pm-gantt/package.json",
+        "gui/pm-gantt/package-lock.json",
+        "specy_road/pm_gantt_static/"
+      ],
+      "type": "task"
     }
   ]
 }
