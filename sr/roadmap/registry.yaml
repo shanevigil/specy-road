@@ -1,2 +1,19 @@
 version: 1
-entries: []
+entries:
+  - codename: delegated-closure-who-and-not-landed
+    node_id: M16.8.86
+    branch: feature/rm-delegated-closure-who-and-not-landed
+    touch_zones:
+      - specy_road/templates/specyrd/agents-md-block.md
+      - specy_road/agent_rule_provenance.md
+      - docs/terminology.md
+      - docs/orchestration-review.md
+      - docs/whats-new.md
+      - specy_road/bundled_scripts/mark_implementation_reviewed.py
+      - specy_road/finish_modes.py
+      - specy_road/orchestration/guard/session_presence.py
+      - CHANGELOG.md
+      - sr/work/implementation-summary-M16.8.86.md
+    started: '2026-12-17'
+    owner: savigil
+    implementation_review: pending
