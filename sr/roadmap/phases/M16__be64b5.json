@@ -52,7 +52,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.87_bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the_5872e6b6-8811-4c40-8e90-f7ae82fcd25c.md",
       "sibling_order": 80,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Bump the PM GUI's vite past the dev-server advisory so the release CI passes",
       "touch_zones": [
         "gui/pm-gantt/package.json",

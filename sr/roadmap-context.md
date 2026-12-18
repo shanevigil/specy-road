@@ -159,7 +159,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.84` Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found `adopter-rc67-notices` — task — **Complete**
     - `M16.8.85` Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once `adopter-rc67-trust-messages` — task — **Complete**
     - `M16.8.86` State who may run the delegated closure, and say plainly when a leaf is not landed yet `delegated-closure-who-and-not-landed` — task — **Complete**
-    - `M16.8.87` Bump the PM GUI's vite past the dev-server advisory so the release CI passes `bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the` — task — **Not Started**
+    - `M16.8.87` Bump the PM GUI's vite past the dev-server advisory so the release CI passes `bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -454,7 +454,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.8` on `feature/rm-release-docs-0-3-1` since 2026-12-18
-- `M16.8.87` on `feature/rm-bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the` since 2026-12-18
 
 ## Quality by area
 
@@ -463,21 +462,20 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.specyrd` **flagged** | 6 | 0 | 1.83 | 67% | 17 | 0 |
-| `AGENTS.md` **flagged** | 4 | 0 | 3.00 | 100% | 8 | 0 |
+| `AGENTS.md` **flagged** | 3 | 0 | 2.00 | 100% | 2 | 0 |
 | `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `constitution` **flagged** | 4 | 0 | 2.00 | 75% | 17 | 0 |
-| `gui` **flagged** | 4 | 0 | 1.75 | 75% | 2 | 0 |
+| `gui` **flagged** | 5 | 0 | 1.60 | 60% | 2 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 7 | 0 | 2.14 | 71% | 23 | 0 |
-| `scripts` **flagged** | 1 | 0 | 6.00 | 100% | 6 | 0 |
 | `suggested_prompts` **flagged** | 14 | 0 | 2.14 | 71% | 25 | 0 |
 | `tools` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `.github` | 4 | 0 | 2.50 | 50% | 8 | 0 |
-| `CHANGELOG.md` | 8 | 0 | 3.38 | 50% | 6 | 2 |
-| `docs` | 43 | 0 | 2.07 | 47% | 42 | 1 |
+| `.github` | 3 | 0 | 1.33 | 33% | 2 | 0 |
+| `CHANGELOG.md` | 7 | 0 | 3.00 | 43% | 0 | 2 |
+| `docs` | 42 | 0 | 1.98 | 45% | 36 | 1 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
-| `specy_road` | 47 | 0 | 2.06 | 45% | 36 | 2 |
-| `tests` | 49 | 0 | 2.16 | 47% | 43 | 2 |
+| `specy_road` | 48 | 0 | 2.04 | 44% | 36 | 2 |
+| `tests` | 48 | 0 | 2.08 | 46% | 37 | 2 |
 | `work` | 22 | 0 | 1.77 | 36% | 6 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.
