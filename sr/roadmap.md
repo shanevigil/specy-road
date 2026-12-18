@@ -82,7 +82,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.1` | rc5 close: lean metrics measured against the baseline | task | Mixed | Complete |
 | `M16.8.4` | Pre-release pass in the agentic sandbox: release runbook section 3 with the three apps, on a branch-head wheel, before the 0.3.1 release candidate | task | Agentic-led | Complete |
 | `M16.8.5` | Gate: a 0.3.1 release candidate is published to TestPyPI | gate | Human-led | Not Started |
-| `M16.8.6` | Gate: the maintainer has tried the release candidate in their dependent projects | gate | Human-led | Not Started |
+| `M16.8.6` | Gate: the maintainer has tried the release candidate in their dependent projects | gate | Human-led | Complete |
 | `M16.8.8` | Release docs for 0.3.1: README, docs, prompts and the CHANGELOG brought in line with what ships | task | — | Not Started |
 | `M16.8.9` | Gate: ready to tag 0.3.1 | gate | Human-led | Not Started |
 | `M16.8.10` | Gate: 0.3.1 tagged | gate | Human-led | Not Started |
@@ -159,7 +159,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.84` | Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found | task | — | Complete |
 | `M16.8.85` | Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once | task | — | Complete |
 | `M16.8.86` | State who may run the delegated closure, and say plainly when a leaf is not landed yet | task | — | Complete |
-| `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | In Progress |
+| `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | Complete |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
 | `M17.3` | PM GUI: a read-only Orchestration drawer lists workers per leaf with state, harness and model, account, last activity and flags | task | Agentic-led | Complete |

@@ -8,7 +8,7 @@
       "node_key": "be53d706-287c-4f1f-bb62-8ff1da6c2dfe",
       "planning_dir": "planning/M17_pm-gui-orchestration-view_be53d706-287c-4f1f-bb62-8ff1da6c2dfe.md",
       "sibling_order": 16,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16",
       "touch_zones": [],
       "type": "phase"
