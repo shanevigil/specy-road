@@ -158,7 +158,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.83` The docs say approve-implementation's interactive-terminal check is a tripwire against accidental agent use, not a security boundary `approve-guard-claim` — task — **Complete**
     - `M16.8.84` Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found `adopter-rc67-notices` — task — **Complete**
     - `M16.8.85` Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once `adopter-rc67-trust-messages` — task — **Complete**
-    - `M16.8.86` State who may run the delegated closure, and say plainly when a leaf is not landed yet `delegated-closure-who-and-not-landed` — task — **Not Started**
+    - `M16.8.86` State who may run the delegated closure, and say plainly when a leaf is not landed yet `delegated-closure-who-and-not-landed` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -448,12 +448,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 - 2026-11-08 `M18.12` (1 node) — `specy-road show-archive M18.12-fc76ea81-20261108`
 - 2026-11-08 `M19.5` (1 node) — `specy-road show-archive M19.5-939470c3-20261108`
 - 2026-11-08 `M19.9` (1 node) — `specy-road show-archive M19.9-bd6783a8-20261108`
-
-## Claimed and in flight
-
-Do not pick these up.
-
-- `M16.8.86` on `feature/rm-delegated-closure-who-and-not-landed` since 2026-12-17
 
 ## Quality by area
 
