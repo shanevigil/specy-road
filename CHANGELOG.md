@@ -43,6 +43,9 @@ record of each candidate; [`docs/whats-new.md`](docs/whats-new.md#specy-road-031
   only people approve or decline. The installed agent rules say to quote an ambiguous term, ask what the
   person means and wait before acting.
 - `upgrade --verbose` lists the implementation-summary paths the restore notice counts.
+- A reviewer can mark a criterion as impossible for the executor with `owner-decision A2: <reason>` under
+  `required_changes`. `review status` names the criterion, the reason and the owner as the next actor, and
+  `grind-session --status` holds the leaf.
 
 ### Changed
 
@@ -185,7 +188,12 @@ review, cleanup and security skills.
    `policy.count_unsigned_hand_filed_evidence`. Rename `count_human_filed_reviews` to
    `count_unsigned_hand_filed_evidence` only after every checkout runs 0.3.1: a committed rename is a
    review-policy change, so claimed leaves need `decisions accept-policy`.
-4. Use the new command names above, and see [`docs/upgrading.md`](docs/upgrading.md) for reconfirming older
+4. **Strict reruns.** With `policy.reviewer_reruns_required: true`, a passing review counts only with a
+   classified executed command and its integer exit code. Review records filed by rc6-era `review delegate`
+   carry only the older `commands_rerun` list and do not count: re-review those leaves, or turn strict reruns
+   off. Known limitation: a read-only Grok Build reviewer runs no command, so it cannot satisfy strict reruns;
+   choose another reviewer family for that policy or turn it off.
+5. Use the new command names above, and see [`docs/upgrading.md`](docs/upgrading.md) for reconfirming older
    review deferrals, recovering implementation summaries hidden by rc6 and re-reviewing leaves that cover a
    sibling repository.
 

@@ -443,6 +443,8 @@ An RCA record of type `defer_findings` lists `deferred_findings`: each blocking 
 
 Run `specy-road decisions accept-deferral <NODE> --rca <RCA file>` in your own terminal. Check the RCA, findings, their reviewer and commit, the prior rounds and the proposed follow-up criteria. You can pass the displayed digest with `--expect` to bind the confirmation to that offer. The command rechecks the evidence and destination after input. It publishes the closed decision, follow-up tasks, planning sheets and generated roadmap views in one validated commit on integration. Replaying the same deferral creates no further task or decision.
 
+A deferral is bound to the review records it was offered on: it records a digest of every record in the rounds it covers. A review filed at the same commit after the deferral is published changes that set, so the deferral stops counting and the block counts again until a person confirms a new offer. File every review for that commit before deferring.
+
 The gate reads the committed decision and checks its RCA, findings and follow-ups. Independent checkouts with the same integration commit and review evidence agree without a local `DEFERRAL-<round>.yaml`. The decision settles only the named reviewer’s block at that commit. Other reviewers’ blocks and strong-review requirements still apply. An older, untyped decision stays in the ledger for audit. Its block counts again until a person confirms the displayed offer and publishes a typed `defer-findings` receipt. See [Reconfirm an older review deferral](upgrading.md#reconfirm-an-older-review-deferral).
 
 ## Operator decision

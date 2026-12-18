@@ -12,8 +12,9 @@ would be. An option token (it starts with ``-``) is never a placeholder: its
 name, the text before ``=``, is checked even when the value is one. A command
 path or option that is not a canonical name in the parity inventory is a
 problem. A name ``tests/parity/command_map.yaml`` retires is not canonical,
-including a hidden alias the CLI still accepts; :func:`parser_surface` still
-lists such an alias, so a caller can tell a deprecated alias from an unknown name.
+including a hidden alias the CLI still accepts; :func:`retired_invocations`
+lists each such alias with the command path that retired it, so a caller can
+tell a deprecated alias from an unknown name.
 
 Shared by the suggested-prompts and the shipped-docs command checks.
 """
@@ -300,16 +301,35 @@ def drop_retired(surface: dict[str, dict[str, set[str]]]) -> None:
 
 
 @functools.lru_cache(maxsize=1)
-def retired_names() -> frozenset[str]:
-    """The command words and options ``command_map.yaml`` rows retire: a deprecated alias's
-    last word (``update`` of ``specy-road update``) and each option an ``old`` side names."""
+def retired_invocations() -> frozenset[str]:
+    """What ``command_map.yaml`` rows retire, each with its full command path: a deprecated
+    command (``specy-road update``) and each option an ``old`` side names on its command
+    (``specy-road review record --human-filed``)."""
     names: set[str] = set()
     for row in command_map_rows():
         old, old_options = split_invocation(row.get("old"))
-        names |= old_options
+        names |= {f"{old} {option}" for option in old_options}
         if command_row_is_retired(old, old_options, split_invocation(row.get("new"))[0]):
-            names.add(old.rsplit(" ", 1)[-1])
+            names.add(old)
     return frozenset(names)
+
+
+def is_deprecated_alias(tokens: list[str], token: str) -> bool:
+    """True when ``token``, a non-canonical name in ``tokens``, is an alias retired on this command.
+
+    A command word is deprecated when the words up to it are a retired command path. An
+    option is deprecated only when the invocation begins with the command that retired it,
+    so ``--human-filed`` is an alias on ``review record`` and unknown on ``validate``.
+    """
+    retired = retired_invocations()
+    if not token.startswith("-"):
+        index = tokens.index(token) if token in tokens else -1
+        return index >= 0 and " ".join(tokens[: index + 1]) in retired
+    for name in retired:
+        command, _, option = name.rpartition(" ")
+        if option == token and tokens[: len(command.split())] == command.split():
+            return True
+    return False
 
 
 @functools.lru_cache(maxsize=1)

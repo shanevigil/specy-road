@@ -35,7 +35,7 @@ from tests.support.doc_invocations import (
     canonical_surface,
     noncanonical_tokens,
     prompt_invocations,
-    retired_names,
+    is_deprecated_alias,
 )
 
 REPO = Path(__file__).resolve().parents[2]
@@ -95,12 +95,11 @@ def doc_findings(path: Path, shown: str) -> tuple[list[str], list[str]]:
     """``(problems, deprecated)``, each ``<shown>: <token>``, for one doc."""
     text = path.read_text(encoding="utf-8")
     canonical = canonical_surface()
-    retired = retired_names()
     problems: list[str] = []
     deprecated: list[str] = []
     for _lineno, tokens in prompt_invocations(text):
         for token in noncanonical_tokens(tokens, canonical):
-            (deprecated if token in retired else problems).append(f"{shown}: {token}")
+            (deprecated if is_deprecated_alias(tokens, token) else problems).append(f"{shown}: {token}")
     in_fence = False
     for line in text.splitlines():
         if _FENCE.match(line):
@@ -178,6 +177,12 @@ def test_shipped_docs_name_only_canonical_commands_and_current_config() -> None:
             [],
             ["--human-filed"],
             id="deprecated option",
+        ),
+        pytest.param(
+            "`specy-road validate --human-filed`\n",
+            ["--human-filed"],
+            [],
+            id="retired option on another command",
         ),
     ],
 )

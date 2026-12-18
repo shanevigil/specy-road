@@ -156,8 +156,10 @@ Pick a leaf up into its own worktree, delegate it, keep working, and check in
 when you like. Failed and stalled workers resume, `worker recover` restarts a
 stalled one in its own session, follow-ups queue behind a running turn,
 `worker timeline` and `worker usage` show where the time and tokens went, and
-`chore` runs worker work that has no roadmap leaf. Grok Build workers run
-sandboxed without `--force` unless the roster sets `cursor_force`; Claude Code
+`chore` runs worker work that has no roadmap leaf. Grok Build workers launch
+with `--sandbox enabled` and without `--force` unless the roster sets `cursor_force`
+(Grok Build's own sandbox was confirmed only where it was checked; the outer worker
+sandbox is what refuses writes outside the worktree); Claude Code
 workers and reviewers check authentication before launch, so a subscription
 login works; `finish-this-task` resolves roadmap conflicts a branch only
 inherited and undoes its bookkeeping when a landing fails. On Linux,

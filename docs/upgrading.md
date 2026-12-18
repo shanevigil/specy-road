@@ -93,6 +93,20 @@ paths even when the ignored files are absent from its temporary copy.
   For a formerly tracked copy, read it with `git show <feature-commit>:<exact-path>`.
   Restore the selected bytes to the intended active or archived path, then add and commit it.
 
+### Why the summary notice repeats
+
+`specy-road upgrade` runs `validate`, and `validate` prints the
+`implementation_summary is commit` notice on every run while that setting
+(also the value when it is omitted) meets a `.gitignore` rule that ignores
+summaries. Under `commit`, the managed block holds exceptions for
+`work/implementation-summary-*.md` and `work/done/` beside its default `work/*`
+ignore, so once `upgrade` has written the block the default rule no longer hides
+summaries. A notice that still repeats names another rule: a `work/*`-style line
+of your own after the managed block, a nested `.gitignore`, or
+`.git/info/exclude`. It repeats until the setting and the rules agree: set
+`implementation_summary: local` to keep summaries uncommitted, or change the rule
+the notice names.
+
 ## Re-review in-flight leaves that cover a sibling repository
 
 A sibling repository is an independent git repository under the project root.
