@@ -84,6 +84,14 @@ record of each candidate; [`docs/whats-new.md`](docs/whats-new.md#specy-road-031
   and archived summaries for current leaf ids.
 - `orchestrate plan` prints each roster exclusion reason once, under "excluded from executor and reviewer
   pools:", and one `skipped:` line per leaf naming the excluded entries. `--json` is unchanged.
+- A Codex executor in a linked worktree no longer gets write access to the whole shared `refs/` and `logs/`:
+  it is granted only its leaf branch's ref directory under `refs/heads` and the matching `logs/refs/heads`
+  directory (all of `refs/heads` for a branch with no slash), built from the claim or worker record, never from
+  `HEAD`. Commits, including `git commit --only`, still work on fresh and resumed turns. Sibling branches in
+  that directory stay writable, and the docs state the remaining grants: the shared `objects/` (which also
+  permits deleting or replacing existing objects) and the worktree gitdir's `commondir`, `gitdir` and
+  `config.worktree` when the outer sandbox is off
+  ("Linked-worktree Codex executor" in [`docs/orchestration-workers.md`](docs/orchestration-workers.md)).
 - Agent rules state that a coordinator that neither implemented nor reviewed a leaf may run
   `finish-this-task --delegated-mark-for-closure` once its review gate is met, that some agent harnesses
   refuse the command until the person asks for it, and to set `SPECY_ROAD_AGENT_ID` on every shell call.
