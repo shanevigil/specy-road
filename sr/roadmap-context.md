@@ -82,7 +82,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.1` rc5 close: lean metrics measured against the baseline `rc5-close-lean-metrics-measured-against-the-baseline` — task — **Complete**
     - `M16.8.4` Pre-release pass in the agentic sandbox: release runbook section 3 with the three apps, on a branch-head wheel, before the 0.3.1 release candidate `e2e-pass-and-fix-round` — task — **Complete**
     - `M16.8.8` Release docs for 0.3.1: README, docs, prompts and the CHANGELOG brought in line with what ships `release-docs-0-3-1` — task — **Complete**
-    - `M16.8.9` Gate: ready to tag 0.3.1 `ready-to-tag-0-3-1` — gate — **Not Started**
+    - `M16.8.9` Gate: ready to tag 0.3.1 `ready-to-tag-0-3-1` — gate — **Complete**
     - `M16.8.10` Gate: 0.3.1 tagged `v0-3-1-tagged` — gate — **Not Started**
     - `M16.8.5` Gate: a 0.3.1 release candidate is published to TestPyPI `gate-a-0-3-1-release-candidate-is-published-to-testpypi` — gate — **Not Started**
     - `M16.8.6` Gate: the maintainer has tried the release candidate in their dependent projects `gate-the-maintainer-has-tried-the-release-candidate-in-their` — gate — **Complete**
@@ -391,7 +391,6 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
 Work behind these is deliberately held back until they clear.
 
 - `M16.8.5 Gate: a 0.3.1 release candidate is published to TestPyPI` — **Not Started**
-- `M16.8.9 Gate: ready to tag 0.3.1` — **Not Started**
 - `M16.8.10 Gate: 0.3.1 tagged` — **Not Started**
 - `M22.94 Gate: repositories cut over: current repository renamed and private, new public repository created under the original name, every clone repointed, publishers confirmed` — **Not Started**
 - `M22.95 Gate: first release published from the public repository` — **Not Started**

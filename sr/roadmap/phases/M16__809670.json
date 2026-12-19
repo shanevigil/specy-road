@@ -308,7 +308,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.9_ready-to-tag-0-3-1_2dce21fe-f676-42e5-a9a2-cd58a333d5fa.md",
       "sibling_order": 3,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Gate: ready to tag 0.3.1",
       "touch_zones": [],
       "type": "gate"
