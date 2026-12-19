@@ -12,7 +12,7 @@ fixes and internal work, see the [CHANGELOG](../CHANGELOG.md).
 
 ## specy-road 0.3.1
 
-*Release candidate `v0.3.1-rc67`, 2026-12-15 (TestPyPI).*
+*Released 2026-12-19.*
 
 0.3.1 adds an orchestration harness to specy-road. With it you can put a
 crew of frontier coding models to work on your roadmap, such as Claude, Codex
@@ -31,9 +31,13 @@ on another branch, and a reviewer's block followed by text is kept, with one
 repair turn for a `--run` review. rc67 separates what agents do from what people do: agents review and file a
 `pass` or a `block`, and only a person approves. A person's decision is
 published to the integration branch, so every clone reads the same answer and
-a leaf branch cannot change it. Work on the
+a leaf branch cannot change it. The final adds the fixes found after rc67:
+workers claimed on another integration line are no longer reported as
+orphaned, `worktree prune` keeps a leaf's local review files, and a Codex
+executor in a linked worktree no longer gets write access to all of the shared
+`refs/` and `logs/`. Work on the
 roadmap continued alongside the testing, and what landed is included in this
-build, such as the test evidence the review gate checks for itself, reviewers
+release, such as the test evidence the review gate checks for itself, reviewers
 that run like workers in read-only mode, commands to restructure the outline
 without renumbering the rest of the roadmap, and an orchestration drawer in the
 PM GUI.
@@ -129,7 +133,9 @@ integrity and tests at risk; reviewers in fresh sessions record verdicts; the
 gate counts them against `roadmap/orchestration.yaml` as committed on the
 integration branch (`/specyrd-claim` claims through
 `do-next-available-task --under <NODE_ID>`, so the claim pins that policy in
-its `Review-policy:` trailer). `review status` says who can still supply a missing
+its `Review-policy:` trailer). Pickup on a branch other than the trusted
+integration branch refuses when that branch's committed review rules differ,
+and names each difference. `review status` says who can still supply a missing
 passing review, small fix rounds get a delta packet, and a leaf that cannot meet a
 criterion without weakening a test records `blocked_on` instead. A person approves over a shortfall or a reviewer's block with
 `approve-implementation`, from any checkout of the project; the decision is
@@ -165,7 +171,13 @@ login works; `finish-this-task` resolves roadmap conflicts a branch only
 inherited and undoes its bookkeeping when a landing fails. On Linux,
 `worker_sandbox: bwrap` in `roadmap/git-workflow.yaml` runs each unattended
 turn read-only outside the leaf's worktree, with your SSH and GitHub
-credentials hidden.
+credentials hidden. A Codex executor in a linked worktree gets write access
+to its leaf branch's ref directory under `refs/heads`, not to all of the
+shared `refs/` and `logs/`; sibling branches in that directory stay writable
+([what it can still write](orchestration-workers.md)). A
+coordinator judges each held worker against the integration branch it was
+claimed on, so a worker on another line is not reported as orphaned or
+ended by `worker terminate --orphaned`.
 
     specy-road do-next-available-task --worktree && specy-road worker delegate M1.2 --model claude-opus-5.5
 
@@ -194,7 +206,10 @@ or hooks, a policy file or a shell startup file unless a touch zone names that
 exact path. `doctor` lists what the task loop left behind and `doctor --prune`
 removes it; `worktree prune` retires one worktree only when nothing would be
 lost, and first copies the leaf's local review files to
-`work/reviews/<ID>/recovered/`. A linked worktree of your own repository is
+`work/reviews/<ID>/recovered/`. When finish lands a leaf from a linked
+worktree, its last line names `specy-road worktree prune <ID>` instead of
+`git switch`, which fails while another checkout holds the integration branch.
+A linked worktree of your own repository is
 not a sibling repository: `validate`, READY, REVIEW and the gate treat only
 independent repositories under the project root as siblings, and the
 `validate` warning lists exactly the ones git does not ignore (honouring a
@@ -519,7 +534,7 @@ due.
   `optional-agent-review-prompts.md`): use your harness's built-in review,
   cleanup and security skills; roadmap review lives in `orchestration.md`.
 
-### Known limitations in this release candidate
+### Known limitations in 0.3.1
 
 - **Symlinks.** specy-road's writers refuse any symlink on the path they
   write, inside the repository or out of it. On Windows, which has no
@@ -558,7 +573,7 @@ due.
   6) were rehearsed on a development machine, not on a clean guest. Of the
   other sections, only the steps that need no harness ran on a clean guest,
   and some of those only in part. Treat `worker delegate` and brainstorm on a
-  fresh install as untested in this candidate.
+  fresh install as untested in this release.
 - **PM GUI test routes.** Three settings test actions accept requests without
   the GUI's write header. While the GUI runs, a web page open in the same
   browser could make it send a stored token to an address of the page's
@@ -569,4 +584,4 @@ due.
   outside the sandbox. Treat the sandbox as a guard against mistakes, not as
   containment of a hostile agent.
 
-Full list of changes: [CHANGELOG](../CHANGELOG.md#v031-rc67---2026-12-15).
+Full list of changes: [CHANGELOG](../CHANGELOG.md#v031---2026-12-19).

@@ -12,9 +12,35 @@ body. Keep section bodies focused; link to PRs for detail.
 
 ## [Unreleased]
 
-The adopter-facing summary of 0.3.1 against v0.2.3. The release-candidate sections below keep the full
-record of each candidate; [`docs/whats-new.md`](docs/whats-new.md#specy-road-031) is the curated tour and
+## [v0.3.1] - 2026-12-19
+
+First stable v0.3.1 release. Promotes the work landed in the `v0.3.1-rc1` to `v0.3.1-rc67` candidates plus
+the post-RC fixes that landed between rc67 and this final. This section is the adopter-facing summary of 0.3.1
+against v0.2.3. The release-candidate sections below keep the full record of each candidate;
+[`docs/whats-new.md`](docs/whats-new.md#specy-road-031) is the curated tour and
 [`docs/upgrading.md`](docs/upgrading.md) the step-by-step upgrade notes.
+
+### Headline (vs v0.2.3)
+
+- **A review gate before finish.** You choose which models must review a leaf. The leaf lands when the gate is
+  met at the exact commit being landed; a milestone gets one full review of its combined change.
+- **Agents review, people decide.** Agent reviewers file `pass` or `block`. Only a person approves, with
+  `approve-implementation`, and that decision is published on the integration branch so every clone reads the
+  same answer.
+- **Hand a leaf to an agent.** `worker delegate` starts an executor on Claude Code, Codex or Grok Build in the
+  leaf's own worktree, `review delegate` starts a reviewer the same way, and `worker sync --wait` says when
+  either needs you.
+- **Test evidence for reviewers.** `integrity`, `impact`, `review red-green` and `review check-pre-existing`
+  show what a leaf did to the tests, and a `land` check runs your tests on the merge commit before anything is
+  pushed.
+- **Shared checkouts stay safe.** Guard hooks for each harness, a repository lock and, on Linux, an opt-in
+  worker sandbox keep agents from tripping over each other.
+- **Restructure the outline without renumbering.** `move-node`, `indent`, `outdent`, `group-nodes`,
+  `remove-node`, `rename-refs` and `apply` change only the ids of what you move.
+- **Brainstorm v2.** Several rounds of ideas with a panel of models, quoted sources checked, and kept ideas
+  promoted into the roadmap where you want them.
+- **One set of agent rules for every harness**, in `.specyrd/AGENTS.md`, with a short stub in `AGENTS.md` and
+  your team's rules in `.specyrd/AGENTS.team.md`.
 
 ### Added
 
@@ -171,6 +197,30 @@ review, cleanup and security skills.
   removing the tree, and their previews say what they preserve and what they delete.
 - Pickup on a branch other than the trusted integration branch refuses when that branch's committed review
   rules differ from the trusted policy, naming each difference.
+
+- When a landing fails (the land check fails, or the integration push is rejected), `finish` returns the local
+  integration branch to its pre-merge commit and keeps a person's edits to tracked files made during the land
+  check. If the edit prevents that rollback, `finish` reports the edited path and the pre-merge commit instead.
+- A leaf with a contract problem now gets `contract_problem` from the review gate when the committed
+  `roadmap/git-workflow.yaml` policy or project layout cannot be read or parsed, instead of being judged
+  under a default policy. A readable policy behaves as before.
+- `abort-task-pickup` refuses while a worker for the leaf is still starting, as it already did while one was
+  running.
+- The PM GUI's dev-only `vite` dependency moves to 8.3.8, past GHSA-p4f5-76q4-ffq7 (dev server only); the
+  shipped GUI bundle was rebuilt and is otherwise unchanged.
+
+### Known issues (deferred past 0.3.1)
+
+- Stopping `specy-road gui` with SIGTERM can leave its server child process running; stop it by its process id.
+- A worker delegated for a leaf claimed on an alternate integration line records the configured integration line
+  (`SPECY_ROAD_INTEGRATION_BRANCH` or `roadmap/git-workflow.yaml`), so `worker list` can show it as orphaned while
+  it runs. Set `SPECY_ROAD_INTEGRATION_BRANCH` to the claim's line when delegating.
+- If the project's roadmap cannot be loaded, `doctor` stops with exit 1 when a linked worktree has
+  `work/reviews/` files, and prints none of its other findings. Fix the roadmap first (`specy-road validate`
+  names the problem), then run `doctor` again.
+- If `approve-implementation` stops because the leaf's implementation summary is missing, your decision is
+  already published. Commit the summary and run the same command again: it stamps the leaf with that decision
+  and does not ask for your words again.
 
 ### Upgrading
 
