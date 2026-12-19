@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from tests.support import REPO
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from specy_road.finish_modes import close_merged_checkout
 from specy_road.finish_work_artifacts import (
     cleanup_work_artifacts,
-    remove_main_checkout_pickup_files,
     warn_if_pr_body_tracked,
     work_artifact_rel_paths,
     worker_logs_to_stage,
@@ -448,10 +449,23 @@ def _prefix(shape: str) -> str:
     return "sr/" if shape == "nested" else ""
 
 
+_STILL_ON = "[ok] this checkout is still on feature/rm-thing (landed into dev); next: "
+
+
+def _other_worktree_line(main: Path, worktree: Path) -> str:
+    """Finish's last line in a linked worktree that is not the leaf's pickup worktree."""
+    remove = shlex.join(["git", "-C", str(main.resolve()), "worktree", "remove", str(worktree.resolve())])
+    return (_STILL_ON + "remove each repository worktree inside this one first "
+            f"(git -C <repository> worktree remove <dir>), then this worktree with {remove}")
+
+
 @pytest.mark.parametrize("shape", ["embedded", "nested"])
 @pytest.mark.parametrize("kind", ["untracked", "tracked", "symlink", "work_link"])
 def test_linked_worktree_main_checkout_pickup_files(tmp_path, shape: str, kind: str, capsys) -> None:
-    """Untracked main copies go; a tracked copy, a symlink alias and a symlinked work/ stay."""
+    """Untracked main copies go; a tracked copy, a symlink alias and a symlinked work/ stay.
+
+    The checkout line that follows names the worktree's git root, not the project directory inside it.
+    """
     project, leaf = _linked(tmp_path, shape)
     work = project / "work"
     brief, prompt = work / "brief-M1.1.md", work / "prompt-M1.1.md"
@@ -480,8 +494,12 @@ def test_linked_worktree_main_checkout_pickup_files(tmp_path, shape: str, kind: 
         brief.write_text("brief\n", encoding="utf-8")
         prompt.write_text("prompt\n", encoding="utf-8")
     (work / "notes.md").write_text("other\n", encoding="utf-8")
-    remove_main_checkout_pickup_files(leaf, "M1.1")
+    close_merged_checkout(   # resolved, as the CLI passes it
+        leaf.resolve(), node_id="M1.1", branch="feature/rm-thing", ib="dev", on_mode="merge",
+        delete_branch=False, cleanup=True,
+    )
     out = capsys.readouterr().out
+    assert out.splitlines()[-1] == _other_worktree_line(tmp_path / "main", tmp_path / "leaf")
     other = work / "notes.md"
     assert other.is_file() and other.read_text(encoding="utf-8") == "other\n"
     if kind == "untracked":
@@ -503,28 +521,43 @@ def test_linked_worktree_main_checkout_pickup_files(tmp_path, shape: str, kind: 
 
 
 @pytest.mark.slow
-def test_finish_from_a_linked_worktree_removes_main_copies_after_landing(tmp_path, monkeypatch, capsys) -> None:
-    """A landing that succeeds removes the main checkout's untracked brief and prompt."""
-    from tests.support.review import delegate_layout
+@pytest.mark.parametrize("shape", ["embedded", "nested"])
+def test_finish_from_a_linked_worktree_removes_main_copies_after_landing(
+    tmp_path, monkeypatch, capsys, shape: str,
+) -> None:
+    """A landing from the leaf's pickup worktree removes the main checkout's untracked brief and prompt.
+
+    Its last line names the command that removes that worktree, from the main checkout's project root.
+    """
+    from tests.support.review import git, make_layout_finish_repo, prepare_layout_merge_mode_remote
 
     from specy_road.bundled_scripts import finish_task
 
-    repo, leaf, _bare = delegate_layout(tmp_path, monkeypatch)
-    work = repo / "work"
+    monkeypatch.setenv("PYTHONPATH", str(REPO))   # finish runs validate/export/digest as subprocesses
+    top, project = make_layout_finish_repo(tmp_path, shape)
+    prepare_layout_merge_mode_remote(top, project, tmp_path)
+    git(top, "checkout", "-q", "dev")
+    work = project / "work"
     work.mkdir(exist_ok=True)
     (work / "brief-M1.1.md").write_text("brief\n", encoding="utf-8")
     (work / "prompt-M1.1.md").write_text("prompt\n", encoding="utf-8")
     (work / "notes.md").write_text("keep\n", encoding="utf-8")
+    with (top / ".git" / "info" / "exclude").open("a", encoding="utf-8") as exclude:
+        exclude.write(f"/{_prefix(shape)}work/.worktrees/\n")   # as init project's ignore lines do
+    worktree = work / ".worktrees" / "thing"   # where pickup puts the leaf's worktree
+    git(top, "worktree", "add", "-q", str(worktree), "feature/rm-thing")
     with pytest.raises(SystemExit) as e:
-        finish_task.main(["--repo-root", str(leaf)])
+        finish_task.main(["--repo-root", str(worktree / _prefix(shape))])
         raise SystemExit(0)
     captured = capsys.readouterr()
     assert (e.value.code or 0) == 0, captured.err
     assert not (work / "brief-M1.1.md").exists()
     assert not (work / "prompt-M1.1.md").exists()
     assert (work / "notes.md").read_text(encoding="utf-8") == "keep\n"
-    assert captured.out.rstrip().endswith(
-        "[ok] this checkout is still on feature/rm-thing (landed into dev); next: git switch dev"
+    prune = shlex.join(["specy-road", "worktree", "prune", "M1.1", "--repo-root", str(project.resolve())])
+    assert captured.out.splitlines()[-1] == (
+        _STILL_ON + f"remove this worktree with {prune} (it removes nested repositories' worktrees with it "
+        "and names any other repository's worktree inside to remove first)"
     )
 
 
@@ -625,9 +658,7 @@ def test_linked_worktree_merge_retry_clears_main_copies_and_names_the_branch(
     assert failed.value.code == 1
     assert brief.is_file() and prompt.is_file()
     hook.unlink()
-    guidance = (
-        "[ok] this checkout is still on feature/rm-thing (landed into dev); next: git switch dev"
-    )
+    guidance = _other_worktree_line(repo, leaf)
     landed = _finish(leaf, capsys)
     assert "[ok] merged feature/rm-thing into dev and pushed to origin" in landed
     assert not brief.exists() and not prompt.exists()

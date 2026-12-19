@@ -122,7 +122,7 @@ def test_pickup_and_finish_on_release_with_scalar_main(tmp_path, monkeypatch, ca
     scheduled = rules.replace("policy: {", "policy: {max_workers: 4, ")
     claimed_at = commit_file(repo, ORCH, scheduled, "configure review and capacity")
     git(repo, "checkout", "-qb", "release")
-    git(repo, "push", "-qu", "origin", "release")
+    git(repo, "push", "-qu", "origin", "main", "release")
     monkeypatch.setenv("SPECY_ROAD_INTEGRATION_BRANCH", "release")
     pickup = run_pickup(repo)
     assert pickup.returncode == 0, pickup.stderr
@@ -229,7 +229,7 @@ def test_gate_judges_by_the_policy_pinned_at_claim(tmp_path: Path, capsys, case,
         assert problem in gate.policy_pin and gate.policy_pin in gate.problems()
         exit_fn(review_cli.main, ["review", "status", "M1.1", "--json", "--repo-root", str(repo)])
         problems = json.loads(capsys.readouterr().out)["nodes"][0]["problems"]
-        assert gate.policy_pin in problems
+        assert gate.policy_pin in problems and "'Review policy pinned at claim'" in gate.policy_pin
         assert "max_workers" not in gate.policy_pin and ".available" not in gate.policy_pin
 
 

@@ -42,6 +42,17 @@ def _read_note(path: str) -> str:
     return note
 
 
+def _pickup_notice(ns: argparse.Namespace, state: dict, model: str) -> str:
+    """Say what the first-turn input leaves out; nothing records whether the pickup prompt changed."""
+    notice = (f"Any edits to {state['pickup_path']} after pickup are omitted from "
+              f"{state['prompt_path']}; specy-road does not track whether "
+              f"{state['pickup_path']} changed.")
+    if ns.note is None:
+        notice += (f" Use `specy-road worker delegate {ns.node_id} --model {model} --note FILE` "
+                   "to include a coordinator note on a new launch.")
+    return notice
+
+
 def _delegate_lines(node_id: str, state: dict) -> list[str]:
     verb = "delegated" if state["created"] else "already active"
     lines = [f"{state['worker_id']}: {verb} — {node_id} on "
@@ -69,11 +80,7 @@ def run_delegate(ns: argparse.Namespace, mutate) -> int:
                      worktree=rec.worktree, harness=rec.harness, model=rec.model, pid=rec.pid,
                      **ops.delegate_input(root, rec))
         if state.get("pickup_path"):
-            state["pickup_notice"] = (
-                f"Pickup edits in {state['pickup_path']} were omitted from {state['prompt_path']}. "
-                f"Use `specy-road worker delegate {ns.node_id} --model {rec.model} --note FILE` "
-                "to include a coordinator note on a new launch."
-            )
+            state["pickup_notice"] = _pickup_notice(ns, state, rec.model)
         if ns.note is not None and not created:
             state["note_notice"] = "The active worker keeps its original first-turn input."
         if created and rec.harness == "codex":

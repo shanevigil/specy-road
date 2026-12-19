@@ -58,10 +58,10 @@ sample-apps/
 # >>> specy-road managed block — do not edit inside <<<
 # Written by specy-road at run time, never committed: derived caches for
 # `history`, `search` and `brainstorm`; everything under work/ (briefs,
-# summaries, session files, review records, chore records, session, worker
-# and worktree state) except its README.md, .gitkeep and *.template.md
-# scaffold; per-checkout orchestration availability overlay; per-clone
-# decisions overlay. Re-include other work/ paths below the block.
+# session files, review records, chore records, worker and worktree state)
+# except its README.md, .gitkeep and *.template.md scaffold. In commit mode,
+# active summaries and work/done/ stay visible. Also local: the availability and
+# decisions overlays. Re-include other work/ paths below the block.
 # Also never committed: .specyrd/AGENTS.local.md, your personal addendum to
 # specy-road's agent rules. `.specyrd/manifest.json`, when present, stays tracked.
 sr/.specyrd/cache/

@@ -27,6 +27,23 @@ Reverting an evaluator after new evidence exists can therefore reopen a gate
 and prevent marking or finishing. Restore the upgraded evaluator before using
 that checkout for a gate decision.
 
+## Hand-filed agent evidence and the renamed policy key
+
+A person's decision contributes zero agent votes: it settles a shortfall or a
+block as a recorded decision and never fills a reviewer slot. When a person
+files an eligible agent's notes with `review record --filed-by-hand` (was
+`--human-filed`), that evidence counts only when it is signed or when the
+integration branch sets `policy.count_unsigned_hand_filed_evidence: true`. New
+records store `filed_by_hand`; records that carry the older `human_filed` field
+are still read.
+
+The policy key `count_human_filed_reviews` is now
+`count_unsigned_hand_filed_evidence`; the old key is read until the release after
+0.3.1 and `validate` prints a notice while it is present. Rename it only after
+every checkout runs 0.3.1: a committed rename is a review-policy change, so each
+claimed leaf then needs `specy-road decisions accept-policy`. A file that sets both
+spellings is refused.
+
 ## Upgrade before filing classified command evidence
 
 Upgrade participants that file, display or evaluate reviews before writing
@@ -35,15 +52,19 @@ apply the old rerun rule. Upgraded clients display historical `commands_rerun`
 strings as legacy reviewer-reported evidence with execution unclassified.
 Keep the original record and its signature intact. With the default
 `policy.reviewer_reruns_required: false`, otherwise eligible records still count.
-With strict reruns enabled, a historical passing review needs a fresh review at
-the same commit with an executed command and its integer exit code.
+With strict reruns enabled, a passing review counts only if its record has a
+classified execution, meaning an executed command with an integer exit code;
+legacy `commands_rerun` strings never count as one, so a historical passing
+review without a classified execution needs a fresh review at the same commit
+with an executed command and its integer exit code.
 
 ## Reconfirm an older review deferral
 
 An untyped rc6 deferral remains in the decision ledger for audit. Its active
 block counts again. If the project still uses the rc6 schema, run
-`specy-road upgrade --only schemas`, inspect the refreshed schema and publish
-it on integration.
+`specy-road upgrade` (a full upgrade refreshes the decisions schema with the
+other schemas) or `specy-road upgrade --only schemas`, inspect the refreshed
+schema and publish it on integration.
 
 From a checkout holding the leaf's RCA and review records, run
 `specy-road decisions accept-deferral <NODE> --rca <RCA file>` in your
@@ -56,7 +77,10 @@ follow-up. Resolve multiple exact matches before retrying.
 
 With omitted or explicit `implementation_summary: commit`, rc6 could hide both
 the active summary and its archive. Run `specy-road upgrade --dry-run` to preview
-the repair, then `specy-road upgrade` and commit the repaired rules. Run
+the repair, then `specy-road upgrade` and commit the repaired rules. The notice
+names the two changed ignore patterns and counts the existing active and archived
+summaries for the roadmap's current leaf ids that they make visible; add
+`--verbose` to list the paths. Run
 `specy-road validate` for any remaining user rule. Use the Git-root-relative
 path, including the project prefix (for example `sr/`). A preview probes exact
 paths even when the ignored files are absent from its temporary copy.
@@ -68,6 +92,32 @@ paths even when the ignored files are absent from its temporary copy.
   `work/reviews/<ID>/implementation-summary-<ID>.md` under the project root.
   For a formerly tracked copy, read it with `git show <feature-commit>:<exact-path>`.
   Restore the selected bytes to the intended active or archived path, then add and commit it.
+
+### Why the summary notice repeats
+
+`specy-road upgrade` runs `validate`, and `validate` prints the
+`implementation_summary is commit` notice on every run while that setting
+(also the value when it is omitted) meets a `.gitignore` rule that ignores
+summaries. Under `commit`, the managed block holds exceptions for
+`work/implementation-summary-*.md` and `work/done/` beside its default `work/*`
+ignore, so once `upgrade` has written the block the default rule no longer hides
+summaries. A notice that still repeats names another rule: a `work/*`-style line
+of your own after the managed block, a nested `.gitignore`, or
+`.git/info/exclude`. It repeats until the setting and the rules agree: set
+`implementation_summary: local` to keep summaries uncommitted, or change the rule
+the notice names.
+
+## Re-review in-flight leaves that cover a sibling repository
+
+A sibling repository is an independent git repository under the project root.
+When a leaf's touch zones cover one, a passing review counts only if its record
+names the checkout the reviewer read and the sibling's HEAD there. Passing
+records filed by an older version lack that binding. After upgrading, each
+leaf still in flight whose zones cover a sibling repository needs a fresh
+review, run from a checkout that contains the sibling.
+`specy-road review status <ID>` names the record, the sibling path and the
+cause. A leaf whose zones cover no sibling repository keeps its reviews
+([review rules](orchestration-review.md)).
 
 ## Agent quickstart
 
@@ -141,7 +191,7 @@ uv tool list               # each uv tool with its version
 
 ## Review and decision command names
 
-Inspect the exact selection with `specy-road review status ID [ID ...]`. Run `specy-road upgrade --only schemas` and publish the updated decisions schema on integration before recording a `leaf-signoff` or `milestone-outcome`. A person can then use explicit leaf or milestone IDs from any project checkout. Approval attempts each leaf stamp in its registered checkout. Milestone approval publishes the receipt and displayed authored closures together. A coordinator can record a chat approval with `specy-road approve-implementation ID [ID ...] --expect HASH --quote WORDS --session LOCATOR`. Display the changes, consequences and scope first, including that the exact words enter the shared ledger.
+Inspect the exact selection with `specy-road review status ID [ID ...]`. Run `specy-road upgrade` (a full upgrade refreshes the decisions schema) or `specy-road upgrade --only schemas`, and publish the updated decisions schema on integration before recording a `leaf-signoff` or `milestone-outcome`. A person can then use explicit leaf or milestone IDs from any project checkout. Approval attempts each leaf stamp in its registered checkout. Milestone approval publishes the receipt and displayed authored closures together. A coordinator can record a chat approval with `specy-road approve-implementation ID [ID ...] --expect HASH --quote WORDS --session LOCATOR`. Display the changes, consequences and scope first, including that the exact words enter the shared ledger.
 
 | Deprecated spelling | Current command |
 | --- | --- |

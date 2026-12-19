@@ -2,6 +2,8 @@
 
 How records count, `Reviewed-by` trailers, signed reviews, `review status`, and review-loop escalation. Roles, hand-off files, and sharing a checkout stay in [orchestration.md](orchestration.md).
 
+**The delegated mark is not a person's decision.** `finish-this-task --delegated-mark-for-closure` stamps a claim whose review gate is already met, by agent reviews under the review policy or by a person's published decision. It records no decision by a person and lands nothing; plain `finish-this-task` lands the leaf afterwards. `approve-implementation` records a person's decision: the person runs it in their own terminal, or a coordinator records it with `--quote` and the person's exact words. To let a coordinator close leaves without asking a person each time, set the review policy in `roadmap/orchestration.yaml` (`policy.reviewers_required` and the related keys in [orchestration.md](orchestration.md)) with agent reviewers in the roster, so agent reviews meet the gate. If a harness refuses the command, see [Allowing the delegated closure command once](#allowing-the-delegated-closure-command-once).
+
 `specy-road finish-this-task --delegated-mark-for-closure`, run on the feature branch, counts a
 review record only when:
 
@@ -89,12 +91,21 @@ switch, so turning `require_implementation_review_before_finish` off after
 the claim does not skip review. The problem lists each change on its own line (a roster entry
 added or removed, every changed fingerprinted property of a kept entry including
 `public_key`, `substitutions changed`, each `policy.<key>`, the review
-switch). A person runs `specy-road decisions accept-policy M1.1 M1.2` for a selection
-or `specy-road decisions accept-policy --all-open` for all active claims. The command
+switch). A change to a fingerprinted review rule, including a relaxation, holds leaves
+claimed before it. `review status` prints the route for your setup.
+A person runs `specy-road decisions accept-policy M1.1 M1.2` for a selection
+or `specy-road decisions accept-policy --all-open` for active registrations on the trusted ref whose pins differ. The command
 fetches the configured remote before checking pins. A claim with a remote-tracking
 branch is readable. An unavailable branch is listed with its retry command.
 A batch containing only unavailable branches exits 1. If every readable pin
 matches or is absent and there are no skips, the command exits 0.
+
+For an older claim stranded on an alternate branch, status identifies the registration
+and compares its authenticated pin with the trusted ref. Align the authoritative
+committed configuration with the pin, or preserve the implementation and re-claim
+on the authoritative branch. Later edits on the alternate branch leave the original
+pin in force. Policy acceptance requires the same active registration on the trusted
+ref. For a local claim made on the authoritative branch, push the registration first.
 
 A coordinator may relay the displayed policy or leaf offer and explain that the reply
 will enter the shared ledger. After the operator specifically directs that outcome,
@@ -273,9 +284,10 @@ commit when all of these hold:
   word is `plain` or `behavioural`;
 - `policy.delta_review` is not `false`, no `review packet --full` stamp is current
   for the fix commit, and the `specy-road integrity` report for the fix has no findings;
-- no sibling repository is present.
+- no sibling repository is present (a linked worktree of this repository shares
+  its git directory and does not count as a sibling).
 
-At the reviewed implementation SHA, a passing review covers independent repositories named by the committed claim or node touch zones, including zones inside a repository. The writer records the filing checkout for a direct review and the reviewer's working checkout for delegation. Status and mark use the same evidence from either checkout. A covered repository needs a recorded HEAD and a clean working tree at that HEAD in the bound checkout. A missing checkout, a reused worktree identifier on a different branch, or historical evidence lacking the binding requires a fresh review. Status names the affected record and repository. Same-commit blocks retain their usual eligibility and settlement rules.
+At the reviewed implementation SHA, a passing review covers independent repositories named by the committed claim or node touch zones, including zones inside a repository. A linked worktree of this repository is not an independent repository: `validate`, READY, review records and the gate leave it out. The writer records the filing checkout for a direct review and the reviewer's working checkout for delegation. Status and mark use the same evidence from either checkout. A covered repository needs a recorded HEAD and a clean working tree at that HEAD in the bound checkout. A missing checkout, a reused worktree identifier on a different branch, or historical evidence lacking the binding requires a fresh review. Status names the affected record and repository. Same-commit blocks retain their usual eligibility and settlement rules.
 
 When the zones cover no independent repository, the passing review can still count after finish removes the worktree. Use `review status <ID> --ref <reviewed-sha> --json` after deregistration. A genuine mark stamp keeps the original implementation SHA as the review candidate.
 
@@ -431,19 +443,21 @@ An RCA record of type `defer_findings` lists `deferred_findings`: each blocking 
 
 Run `specy-road decisions accept-deferral <NODE> --rca <RCA file>` in your own terminal. Check the RCA, findings, their reviewer and commit, the prior rounds and the proposed follow-up criteria. You can pass the displayed digest with `--expect` to bind the confirmation to that offer. The command rechecks the evidence and destination after input. It publishes the closed decision, follow-up tasks, planning sheets and generated roadmap views in one validated commit on integration. Replaying the same deferral creates no further task or decision.
 
+A deferral is bound to the review records it was offered on: it records a digest of every record in the rounds it covers. A review filed at the same commit after the deferral is published changes that set, so the deferral stops counting and the block counts again until a person confirms a new offer. File every review for that commit before deferring.
+
 The gate reads the committed decision and checks its RCA, findings and follow-ups. Independent checkouts with the same integration commit and review evidence agree without a local `DEFERRAL-<round>.yaml`. The decision settles only the named reviewer’s block at that commit. Other reviewers’ blocks and strong-review requirements still apply. An older, untyped decision stays in the ledger for audit. Its block counts again until a person confirms the displayed offer and publishes a typed `defer-findings` receipt. See [Reconfirm an older review deferral](upgrading.md#reconfirm-an-older-review-deferral).
 
 ## Operator decision
 
 The operator can settle a claimed leaf's review outcome in their own words. The coordinator records it with `specy-road approve-implementation <NODE_ID> --quote '<operator words>' --session <id> --expect <digest>`. Tell the operator that the quote and session locator will enter the shared ledger. The command requires a resolvable candidate, a nonempty quote and locator, and a git identity. Its transcription form accepts a non-worker with the coordinator role or an unset role for manual coordination. The published entry records the full candidate commit, disposition, counted blocks with their original reviewer and commit, any shortfall in passing reviews, the operator's quote and the recorder.
 
-Run `specy-road review status <NODE_ID> [<NODE_ID> ...]` to inspect the committed changes, sources, effects and alternatives for each compatible group. Relay the exact selected terms. An ordinary group includes a command a person can use in their terminal without a session locator. For a quoted decision, use the digest for the selected disposition (request `review status --decision accept-with-limits` for that disposition). For personal limits, display a single leaf’s offer and record its exact confirming words with `approve-implementation ID --with-limits --expect HASH --quote WORDS --session LOCATOR`. For ordinary approval, one confirmation publishes the group in a single integration commit. After publication the command attempts each leaf stamp in its registered worktree. A pending result gives the cause, decision ID, publication commit, registered branch and retry command. Resolve the cause and run the printed retry. It uses the published receipt without asking the person to confirm again. Finish each stamped leaf in its registered checkout.
+Run `specy-road review status <NODE_ID> [<NODE_ID> ...]` to inspect the committed changes, sources, effects and alternatives for each compatible group. Relay the exact selected terms. A leaf's card lists the blocking reviewers' findings before `What changed:`, and shows a committed implementation summary as its path, commit and line count; `review status --full` prints the summary whole. The card may be read by an agent, so a settlement names the person's step ("A person decides, in their own terminal, with the command below.") and not the terminal prompt's answer. An ordinary group includes a command a person can use in their terminal without a session locator. For a quoted decision, use the digest for the selected disposition (request `review status --decision accept-with-limits` for that disposition). For personal limits, display a single leaf’s offer and record its exact confirming words with `approve-implementation ID --with-limits --expect HASH --quote WORDS --session LOCATOR`. For ordinary approval, one confirmation publishes the group in a single integration commit. After publication the command attempts each leaf stamp in its registered worktree. A pending result gives the cause, decision ID, publication commit, registered branch and retry command. Resolve the cause and run the printed retry. It uses the published receipt without asking the person to confirm again. Finish each stamped leaf in its registered checkout.
 
 A coordinator can also settle a leaf with `specy-road decisions apply-rule NODE_ID --session <id> --rule <id> --rca <model>=<path> --rca <model>=<path> --alignment <model>=<path> --alignment <model>=<path> --limit <text>` (repeat `--limit`). Record the operator's rule with `specy-road decisions add --kind standing-rule --summary '<rule>' --why '<operator words>'`. Optional `NODE` limits its scope and `--expires` limits its lifetime. Close it with `decisions close <id> --answer ...`. Only the coordinator adds or closes a shared standing rule or preference; a launched executor, reviewer or analyst is refused. The rule must be open, applicable, unexpired and published on integration. This form requires a plain or behavioural tier on the integration sheet, two independent RCA roster families, two alignment review families distinct from the analysts and blocking reviewers, and exactly one named limit per counted finding. The decision records the rule ID, quote, limits and evidence digests.
 
-The gate reads the shared decision ledger and its copied schema at the same integration commit. The typed `leaf-outcome` effect identifies each block and review-count shortfall it settles. Text in a quote, an ordinary closure, a private entry or a feature-only edit grants no settlement. Independent clones that have fetched that commit and have the same review evidence reach the same result. A later block still counts. Signed-review shortfalls, policy pins, strong reviewer requirements and verifier failures still block. A project whose copied schema rejects typed entries runs `specy-road upgrade --only schemas`, inspects the refreshed schema and publishes it on integration before retrying. The schema also defines `policy-acceptance` and `defer-findings` entries. The current `decisions accept-policy` and `decisions accept-deferral` commands use the evidence and publication procedures described in their own sections.
+The gate reads the shared decision ledger and its copied schema at the same integration commit. The typed `leaf-outcome` effect identifies each block and review-count shortfall it settles. Text in a quote, an ordinary closure, a private entry or a feature-only edit grants no settlement. Independent clones that have fetched that commit and have the same review evidence reach the same result. A policy acceptance or leaf decision counts only if the integration commit it was confirmed against is on the first-parent line before the commit that published it. Merging integration into another branch and fast-forwarding integration to the result can therefore stop earlier decisions counting. A later block still counts. Signed-review shortfalls, policy pins, strong reviewer requirements and verifier failures still block. A project whose copied schema rejects typed entries runs `specy-road upgrade --only schemas`, inspects the refreshed schema and publishes it on integration before retrying. The schema also defines `policy-acceptance` and `defer-findings` entries. The current `decisions accept-policy` and `decisions accept-deferral` commands use the evidence and publication procedures described in their own sections.
 
-A person at an interactive terminal can run `specy-road approve-implementation ID [ID ...]` from any project checkout. Without IDs the command selects the invoking branch’s unique current claim. A clone can audit a fetched receipt with `review status ID --json`. If review evidence is unreadable there, retry from the checkout that holds the review files.
+A person at an interactive terminal can run `specy-road approve-implementation ID [ID ...]` from any project checkout. The interactive-terminal and harness-marker check is a tripwire against accidental agent use, not a security boundary: an agent that clears the markers and supplies a pseudo-terminal can pass it. A decision’s authority rests on who ran the command, as recorded in the published entry. Without IDs the command selects the invoking branch’s unique current claim. A clone can audit a fetched receipt with `review status ID --json`. If review evidence is unreadable there, retry from the checkout that holds the review files.
 
 An unstamped leaf whose agent reviews meet policy offers a one-key sign-off at every tier. A settlement offers only the blocks and permitted unsigned shortfall that would clear the gate. A plain or behavioural solo target with only that shortfall takes bare `accept`. Counted blocks, an applicable agent reviewer, or a trust-boundary or unreadable tier require the person’s words. A sign-off leaves every `human:` criterion and later finding for separate resolution.
 
@@ -452,6 +466,23 @@ Each confirmation covers one displayed group. A blank reply, decline or `q` canc
 A PM can accept a leaf over a block or answer an open question in the GUI's Status window. The published entry records `channel: pm-gui`. A coordinator can process the decision in a checkout with the supporting review evidence. A shared `criterion-answer` records the person's answer to one open question and its exact `human:` criterion. The ordinary answer route remains available for non-gating decisions. [PM GUI](pm-gui.md)
 
 A milestone card identifies its reviewed integration tip, combined-diff base, descendant leaves and authored closures. The tier rule uses each descendant leaf’s committed planning sheet. Confirming a milestone publishes its receipt and every displayed closure in the same integration commit. Any advance of the reviewed tip requires a fresh offer.
+
+## Allowing the delegated closure command once
+
+An agent harness that asks before each shell command, or whose classifier refuses commands that close work, stops at `specy-road finish-this-task --delegated-mark-for-closure` on every leaf. A person can allow that one command once in the harness's permission settings.
+
+- **A person decides.** Adding the allow rule is the person's choice, made in their own settings. An agent never adds it for itself and never edits permission settings to get past a refusal.
+- **Name only this command.** The rule names `specy-road finish-this-task --delegated-mark-for-closure` exactly. It goes in the settings of the coordinator's session, which runs the closure, not in an executor's or a reviewer's: delegated workers and reviewers never run `finish-this-task`.
+- **What the rule relies on.** The command decides nothing. It stamps only a review gate that is already met at the commit under review, by counted agent reviews under the review policy or by a person's decision published on the integration branch, and it refuses, changing nothing, while the gate is unmet. Allowing it removes a prompt, not a check: who may file a review, the policy pin, strong review, verifier results and the integrity gate apply as before, and a person's decision still goes through `approve-implementation` in their own terminal.
+- **Avoid a trailing wildcard.** A rule that matches everything after the command also admits `--allow-missing-summary`, which stamps without the implementation summary, and `--recorded-batch`, which stamps a published group. Allow those separately, if at all. A plain `finish-this-task`, which lands the work, is a different command and is not covered.
+
+Rule syntax differs by harness and changes between versions, so check the harness's own documentation. As an example, an exact-match entry in Claude Code's `permissions.allow` list looks like this:
+
+```json
+{"permissions": {"allow": ["Bash(specy-road finish-this-task --delegated-mark-for-closure)"]}}
+```
+
+An exact rule does not match the command with extra arguments such as `--repo-root`, so run it from the claimed checkout as printed.
 
 ## Milestone full review
 
@@ -479,7 +510,9 @@ worktree a command runs in. `review packet`, `review record`, `review status`,
 one function, which reads the linked worktree's `.git` file (and the
 `commondir` it points to) instead of running git, so a sandboxed process that
 git refuses to serve still finds the same directory. A worktree's own
-`work/reviews/` is never read. A project nested below the git root (`sr/`)
+`work/reviews/` is never read. Before removing a worktree, the cleanup commands preserve its local
+review files under the coordinating checkout's `work/reviews/<ID>/recovered/<worktree-name>/<relpath>`,
+a subtree that no review gate or list command reads. A project nested below the git root (`sr/`)
 keeps its directory at the same place under the main checkout; a separate
 clone has its own.
 
@@ -512,6 +545,14 @@ claude -p "<instruction>" --bare --session-id <uuid> --output-format stream-json
 ```
 
 `--add-dir` lets it read the hand-off directory; it writes nothing. Bare mode needs `ANTHROPIC_API_KEY` (or an `apiKeyHelper`), not a subscription login (the command says so), and fires no hook, so `--disallowedTools` denies commits, pushes and `gh`. A `codex` or `cursor` entry without `channels.cli` runs its adapter's read-only reviewer command; a `channels.cli` or another harness's `access.cli` runs as written, captured and filed like the default ones.
+
+For a `cursor` entry without `channels.cli`, that command is
+
+```text
+agent -p [--resume <id>] --output-format stream-json --mode ask --trust [--model <id>] "<instruction naming the prompt file>"
+```
+
+`--resume <id>` is passed only when `review delegate` resumes a reviewer's session. specy-road passes `--mode ask`, Cursor's read-only question-and-answer mode, and `--trust`, which accepts the checkout as a workspace. It passes neither `--force` nor `--sandbox`, so nothing force-allows a command and what the reviewer can execute is what Cursor's ask mode permits. An entry's `channels.cli` runs as written instead, with whatever flags it names.
 The final message is one JSON object, which specy-road files; a post-run tripwire (not a security boundary) fails the review when `git status` or the hand-off directory changes, and malformed output is a rerun request: [orchestration-reviewer-output.md](orchestration-reviewer-output.md) has the rules, scope and turn table.
 
 The reviewer prompt asks the reviewer to say how it was started:
@@ -622,12 +663,20 @@ question records the answer. The gate still
 holds until fresh review or an applicable settlement. An operator decision settles only
 the named blocks or shortfall at the reviewed commit.
 
+An owner question shows only while the block that asked it still counts at the leaf's current head. The `commit` condition under [The review gate](#the-review-gate) explains when an older review still counts at a new commit. If `review status` no longer lists the question after a new commit, raise it again: file a block at the new head with the same quoted `owner-decision A#: <reason>`.
+
 The review packet identifies the reviewed and integration commits and shows the ordered
 A# criteria from the reviewed commit. If the contracts differ, it also shows the integration
 criteria. For a leaf requiring implementation review, a missing or ambiguous stable key at
 either commit, or a difference in the ordered text, raises `contract_problem` and holds
-record filing, a passing gate and operator settlement. Matching text establishes agreement
-between the two Git objects. Authorization for an amendment comes from the owner.
+record filing, a passing gate and operator settlement. The integration commit is read from the
+trusted integration branch, never from `SPECY_ROAD_INTEGRATION_BRANCH`, so a leaf defined only on
+another branch is held ([how that branch is found](orchestration.md#roadmaporchestrationyaml)).
+Matching text establishes agreement
+between the two Git objects. Authorization for an amendment comes from the owner. When the
+checkout review flag is off and the committed integration policy or project layout cannot be
+read, or the policy cannot be parsed as a mapping, a contract problem still holds record filing,
+the gate and settlement; the reason names `roadmap/git-workflow.yaml` and the failure.
 
 When the owner authorizes a criterion correction, update the roadmap graph on the integration
 branch, reconcile the planning sheet, and merge that change into the leaf. Rebuild the review

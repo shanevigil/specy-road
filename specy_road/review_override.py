@@ -830,7 +830,8 @@ def leaf_member(root, nid, ref, oid, disposition, replay_digest=None):
 
     node, claim, _ = committed_claim(root, oid, {"id": nid})
     if not claim.get("branch"):
-        raise ValueError(f"{nid}: no registered claim on integration")
+        raise ValueError(f"{nid}: no registered claim on {ref}; the implementation offer needs a trusted "
+                         "registration. See docs/orchestration-review.md, 'Review policy pinned at claim'.")
     committed_claim(root, oid, node, claim["branch"])
     branch = claim["branch"]
     remote = integration(ref)[0] or "origin"
@@ -878,7 +879,19 @@ def require_outstanding_offers(members) -> None:
             raise ValueError(f"{nid}: " + "; ".join(as_if_decided(member[2]).problems() or ["no outstanding approval offer"]))
 
 
-def milestone_card_lines(root: Path, item: dict) -> list[str]:
+def _confirm_lines(words_required: bool, disposition: str, status: bool) -> list[str]:
+    """How a settlement card ends: the terminal prompt's answer or, in ``review status``, whose
+    reader may be an agent, the person's step. A limited acceptance's own command lines follow."""
+    if not status:
+        answer = "accept followed by your words" if words_required else "accept"
+        return [f"Confirm with {answer}, or q to cancel."]
+    if disposition == ACCEPT_WITH_LIMITS:
+        return []
+    return ["A person decides, in their own terminal, with the command below."
+            + (" Their own words are required." if words_required else "")]
+
+
+def milestone_card_lines(root: Path, item: dict, status: bool = False) -> list[str]:
     """Describe the combined change, evidence, authorized closures and confirmation."""
     from specy_road.git_subprocess import git_text
 
@@ -900,13 +913,17 @@ def milestone_card_lines(root: Path, item: dict) -> list[str]:
     if effect["shortfall"]:
         lines.append(f"Settle unsigned review shortfall: {effect['shortfall']}")
     lines.append("Effect: record your decision and author Complete for " + ", ".join(effect["closures"]))
-    answer = ("accept followed by your words" if material["words_required"] else "accept") if kind == "settlement" else "y"
-    lines.append(f"Confirm with {answer}, or q to cancel.")
-    return lines
+    if kind == "settlement":   # a milestone has no limited acceptance
+        return lines + _confirm_lines(material["words_required"], APPROVE, status)
+    return [*lines, "Confirm with y, or q to cancel."]
 
 
-def outcome_group(root, members, disposition, *, status=False):
-    """Express the selected compatible leaves in canonical key order, including singletons."""
+def outcome_group(root, members, disposition, *, status=False, full=True):
+    """Express the selected compatible leaves in canonical key order, including singletons.
+
+    ``status`` is ``review status``'s card: findings come before ``What changed:`` and a
+    settlement names the person's step, not the prompt's answer. Without ``full`` a committed
+    implementation summary is shown as its path and line count."""
     import shlex
     from specy_road.operator_decision import canonical_digest
     from specy_road.review_target import AGENT_GATE_AUTHORITY
@@ -920,7 +937,7 @@ def outcome_group(root, members, disposition, *, status=False):
     lines = []
     for item in items:
         if item["action"] == "milestone-outcome":
-            lines.extend(milestone_card_lines(root, item))
+            lines.extend(milestone_card_lines(root, item, status))
             continue
         material, effect = item["material"], item["effect"]
         commit = effect["candidate"]
@@ -928,17 +945,22 @@ def outcome_group(root, members, disposition, *, status=False):
                                  f"work/implementation-summary-{material['node']}.md")
         base = item.get("registration_commit") or material["project"]
         changes = summary or git_text(["diff", "--stat", base, commit, "--"], root)
+        if summary and not full:
+            changes = (f"work/implementation-summary-{material['node']}.md at {commit[:12]}, "
+                       f"{len(summary.splitlines())} lines (review status --full prints it)")
+        findings = [f"{block['reviewer']} @ {block['commit']}: {', '.join(block['findings'])}"
+                    for block in effect["blocks"]]
         reason = git_text(["show", "-s", "--format=%b", commit], root)
         author = git_text(["show", "-s", "--format=%an: %s", commit], root)
         lines += [f"Context: {material['node']} {material['title']} ({item['claim_branch']} @ {commit})",
                   f"Passing reviews: {effect['have']}/{effect['need']}.",
                   "Counted reviewers: " + (", ".join(f"{m} ({f})" for m, f in material["approvals"]) or "none"),
                   "Eligible reviewers: " + (", ".join(f"{m} ({f})" for m, f in material["eligible"]) or "none"),
+                  *(findings if status else []),
                   f"What changed: {changes or 'No committed change recorded.'}",
                   f"Sources: {base} to {commit}. {author}",
-                  f"Reason: {reason or 'Reason not recorded.'}"]
-        lines.extend(f"{block['reviewer']} @ {block['commit']}: {', '.join(block['findings'])}"
-                     for block in effect["blocks"])
+                  f"Reason: {reason or 'Reason not recorded.'}",
+                  *([] if status else findings)]
         if item["action"] == "leaf-signoff":
             lines += [AGENT_GATE_AUTHORITY, "Gate already met. Your sign-off will be recorded.", "Confirm with y, or q to cancel."]
             continue
@@ -947,8 +969,7 @@ def outcome_group(root, members, disposition, *, status=False):
                   "Alternative: keep reviewing. Cancel before publication to leave the ledger unchanged."]
         if effect["need"] > effect["have"]:
             lines.append(shortfall_text(effect["need"], effect["have"]))
-        required = "accept followed by your words" if material.get("words_required") else "accept"
-        lines.append(f"Confirm with {required}, or q to cancel.")
+        lines += _confirm_lines(bool(material.get("words_required")), disposition, status)
     card = {"request": request, "request_digest": digest, "lines": lines}
     if disposition == ACCEPT_WITH_LIMITS:
         target = ids[0]

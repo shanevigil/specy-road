@@ -205,9 +205,15 @@ def test_approval_through_mark_implementation_reviewed_releases_the_rollup(tmp_p
         assert "--yes only stamps" in refusal
     assert _statuses(root)["M2"] == "Not Started"
     _review(root)
+    if command[0] == "finish-this-task":   # the leaf mark and the milestone close never run together
+        both = ["finish-this-task", "--delegated-mark-for-closure", "--delegated-close", "M2", "--repo-root", str(root)]
+        assert cli.run(both) == 2
+        assert "NOT LANDED YET" not in capsys.readouterr().out
+        assert _statuses(root)["M2"] == "Not Started"
     assert cli.run(argv) == 0
     out = capsys.readouterr().out
     assert ("gate met by agent reviews under the review policy (no person approved)" in out.splitlines()) == (command[0] == "finish-this-task")
+    assert "NOT LANDED YET" not in out   # a milestone close commits Complete: nothing is left to land
     assert _statuses(root)["M2"] == "Complete"
     assert git(root, "status", "--porcelain") == ""
     body = git(root, "log", "-1", "--format=%B")

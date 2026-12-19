@@ -354,7 +354,7 @@ decision (`approve-implementation`) from the pre-finish hook refuses: only the c
 ### Person-only commands
 
 `decisions accept-deferral`, direct terminal confirmation with `decisions accept-policy`, `decisions close` on a `human:` criterion, and direct confirmation with `approve-implementation` are a
-person's own. Each needs an interactive terminal, and each refuses, writing nothing, even at one, when
+person's own by policy; the check is a cooperative tripwire as explained below. Each needs an interactive terminal, and each refuses, writing nothing, even at one, when
 `SPECY_ROAD_ORCHESTRATION_ROLE` is set (to any value), `SPECY_ROAD_WORKER_ID` is set (a readable
 record or not), or any harness marker (`CLAUDECODE=1`, `CODEX_THREAD_ID`, `CURSOR_AGENT=1`) is
 present, two or more included. Every child specy-road starts for a role carries that role: worker
@@ -362,7 +362,7 @@ turns and their preflight (`executor`), `review delegate` and `prompt --role rev
 --run` turns, repair turns and preflights (`reviewer`), and `prompt --channel cli --run` for
 `executor`, `rca` and `coordinator`; the role is set after the adapter's own environment, which
 cannot replace it. A process that clears every marker still looks like a person at a terminal: this
-is a cooperative check, not authentication.
+is a tripwire against accidental agent use, not a security boundary: an agent can clear the markers and supply a pseudo-terminal. A decision’s authority rests on who ran the command, as recorded in the published entry.
 
 From an IDE agent, use **step mode** ([grind-session.md](grind-session.md#driving-the-loop-from-an-ide-agent-step-mode)):
 the agent session is the coordinator; it runs `grind-session --step pickup`, hands the prompt to a

@@ -18,7 +18,7 @@ import pytest
 
 from tests.parity.process.corpus import CASES, Case, build, corpus_env, golden_path, step_transcript
 from tests.helpers import REPO
-from tests.parity.support import check_golden, run_cli
+from tests.parity.support import check_golden, run_cli, with_running_version
 
 pytestmark = pytest.mark.parity
 
@@ -63,7 +63,8 @@ def test_every_step_in_one_process_matches_the_corpus(tmp_path: Path) -> None:
             step_transcript(argv, code, out, err, dirs)
             for (_cwd, argv), (code, out, err) in zip(steps, results[case.name], strict=True)
         )
-        expected = golden_path(case).read_text(encoding="utf-8")
+        expected = with_running_version(golden_path(case).read_text(encoding="utf-8"))
+        recorded = with_running_version(recorded)
         if recorded != expected:
             differs.append("".join(difflib.unified_diff(
                 expected.splitlines(keepends=True), recorded.splitlines(keepends=True),

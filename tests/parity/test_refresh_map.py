@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.parity.support import PARITY, cli_env, normalise, repo_copy, run_cli
+from tests.parity.support import PARITY, cli_env, normalise, repo_copy, run_cli, with_running_version
 
 pytestmark = pytest.mark.parity
 
@@ -78,7 +78,7 @@ def test_old_and_new_invocation_give_the_same_files_and_output(
     component = old[0].removeprefix("refresh-")
     deprecation = (f"warning: `specy-road {old[0]}` is deprecated and is removed in the release"
                    f" after 0.3.1; use `specy-road upgrade --only {component}`.")
-    assert old_err[0] == deprecation
+    assert old_err[0] == with_running_version(deprecation)
     if new_code == 2:   # a usage error: the same rule; the usage lines name each command's options
         assert new_err[-1].replace("upgrade", old[0]) == old_err[-1]
     else:

@@ -234,7 +234,9 @@ def test_land_reviewed_fix_after_auto_fallback(tmp_path, monkeypatch, land):
     command = re.search(r"run `specy-road (finish-this-task[^`]*)` again", message)
     assert command, message
     (tmp_path / "passes").touch()
-    result = cli(*shlex.split(command[1]))
+    # The printed retry never names the acknowledgement flag; the person adds it, as they would run it.
+    assert "--override-on-complete" not in command[1]
+    result = cli(*shlex.split(command[1]), "--override-on-complete")
     assert result.returncode == 0, result.stderr
     landed = git(holder, "rev-parse", "dev")
     assert (tmp_path / "receipt").read_text().strip() == landed

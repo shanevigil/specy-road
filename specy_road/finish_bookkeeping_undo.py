@@ -329,23 +329,27 @@ def _save_changed_index(root: Path, snap: PreCommitSnapshot) -> None:
           file=sys.stderr)
 
 
-def restore_pre_commit(repo: Path, snap: PreCommitSnapshot) -> dict[str, str]:
+def restore_pre_commit(
+    repo: Path, snap: PreCommitSnapshot, *, restore_index: bool = True,
+) -> dict[str, str]:
     """Put the index file and every snapshotted path's bytes back; return ``{path: why}`` for each that failed.
 
     The index it replaces is saved and named first when its staged entries changed (:func:`_save_changed_index`).
+    A caller can retain the current index after a refused reset while still restoring the paths.
     """
     root = repo.resolve()
     failed: dict[str, str] = {}
-    try:
-        _save_changed_index(root, snap)
-        if snap.index_bytes is None:
-            snap.index_path.unlink(missing_ok=True)
-        else:   # written beside it and renamed, so git never reads half an index
-            tmp = snap.index_path.with_name(snap.index_path.name + ".specy-road-restore")
-            tmp.write_bytes(snap.index_bytes)
-            os.replace(tmp, snap.index_path)
-    except OSError as e:
-        failed["the index"] = str(e)
+    if restore_index:
+        try:
+            _save_changed_index(root, snap)
+            if snap.index_bytes is None:
+                snap.index_path.unlink(missing_ok=True)
+            else:   # written beside it and renamed, so git never reads half an index
+                tmp = snap.index_path.with_name(snap.index_path.name + ".specy-road-restore")
+                tmp.write_bytes(snap.index_bytes)
+                os.replace(tmp, snap.index_path)
+        except OSError as e:
+            failed["the index"] = str(e)
     for rel, entry in snap.files.items():
         try:
             _restore(root, rel, entry, snap.modes.get(rel))

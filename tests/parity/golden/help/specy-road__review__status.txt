@@ -1,7 +1,7 @@
 $ specy-road review status --help
 exit: 0
 --- stdout ---
-usage: specy-road review status [-h] [--decision {approve,accept-with-limits}] [--json]
+usage: specy-road review status [-h] [--decision {approve,accept-with-limits}] [--full] [--json]
                                 [--ref REF] [--repo-root DIR]
                                 [NODE_ID ...]
 
@@ -13,6 +13,7 @@ options:
   --decision {approve,accept-with-limits}
                         Disposition for the displayed offer; approve-implementation --with-limits
                         records one quoted limited leaf
+  --full                Print the full implementation summary
   --json                Machine-readable output for polling
   --ref REF             Branch or commit under review (default: the node's registered branch)
   --repo-root DIR       Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in

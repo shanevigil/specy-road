@@ -70,6 +70,13 @@ def _version_patterns() -> list[tuple[re.Pattern[str], str]]:
     ]
 
 
+def with_running_version(text: str) -> str:
+    """Replace the running version and its docs tag with the same placeholders ``normalise`` uses."""
+    for pattern, label in _version_patterns():
+        text = pattern.sub(label, text)
+    return text
+
+
 def normalise(text: str, paths: dict[Path | str, str] | None = None) -> str:
     """Replace machine paths, the running version and its docs tag with placeholders.
 
@@ -79,9 +86,7 @@ def normalise(text: str, paths: dict[Path | str, str] | None = None) -> str:
     subs = {**(paths or {}), REPO: "<REPO>", sys.prefix: "<PREFIX>", Path.home(): "<HOME>"}
     for path, label in sorted(subs.items(), key=lambda kv: -len(str(kv[0]))):
         text = text.replace(str(path), label)
-    for pattern, label in _version_patterns():
-        text = pattern.sub(label, text)
-    return text
+    return with_running_version(text)
 
 
 def transcript(
@@ -125,6 +130,7 @@ def help_text(text: str, help_free: frozenset[str] = frozenset()) -> str:
     A paragraph (:func:`help_paragraphs`) holding a toolkit docs URL (``<DOCS_REF>``) has its
     whitespace runs collapsed to one space. The docs tag follows the version (``v0.3.1-rc2`` to
     ``v0.3.1``), so a version bump changes the URL's length and argparse reflows that paragraph.
+    A wrap after a hyphen is rejoined first, so ``specy-\\nroad`` does not become ``specy- road``.
     Limit: whitespace-only drift inside such a paragraph passes; a changed word still fails, and
     every other paragraph must match exactly.
 
@@ -136,7 +142,7 @@ def help_text(text: str, help_free: frozenset[str] = frozenset()) -> str:
 
 def _help_paragraph(paragraph: str, help_free: frozenset[str]) -> str:
     if "<DOCS_REF>" in paragraph:
-        return " ".join(paragraph.split())
+        return " ".join(re.sub(r"-\n[ \t]*", "-", paragraph).split())
     invocation = re.split(r"\s{2,}", paragraph.split("\n", 1)[0].strip())[0]
     if paragraph.startswith("  -") and invocation.split()[0] in help_free:
         return f"  {invocation} <HELP>"
@@ -156,6 +162,9 @@ def check_golden(path: Path, actual: str, compare: Callable[[str], str] = str) -
         f"no golden {path.relative_to(REPO)}; run with SPECY_ROAD_PARITY_REGEN=missing"
     )
     expected = path.read_text(encoding="utf-8")
-    assert compare(actual) == compare(expected), (
+    # Same running-version substitution on both sides, so a version written in
+    # message text (``removed in the release after 0.3.1``) still matches when
+    # that string equals the running version.
+    assert compare(with_running_version(actual)) == compare(with_running_version(expected)), (
         f"{path.relative_to(REPO)} differs from today's output"
     )

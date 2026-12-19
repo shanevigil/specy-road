@@ -9,6 +9,8 @@ import yaml
 import pytest
 
 from specy_road.bundled_scripts import abort_task_pickup as atp
+from specy_road.orchestration import RUNNING_STATES
+from specy_road.orchestration.workers import worker_orphans
 from tests.support.same.git_init_39224a6ae177 import git_init
 
 
@@ -468,7 +470,7 @@ def _prepare_case(case: str, git_top, project, work) -> str:
 _AHEAD = {"park", "park-main", "unmerged"}
 _RELEASED = {
     "release", "stale-base", "park", "park-main", "tracked",
-    "worker-starting", "worker-completed",
+    "worker-completed",
 }
 
 
@@ -512,9 +514,11 @@ def _expect_refused(case, code, out, git_top, work, bare, feature, dev, worker_i
     elif case in {"park-force", "park-exists", "local-base"}:
         assert _verify(git_top, "refs/heads/dev")
         assert work is None or work.exists()
-    elif case == "worker-running":
+    elif case in {"worker-running", "worker-starting"}:
         assert "worker terminate" in out.err and worker_id in out.err
         assert work.exists()
+        # Abort reads its live states from the facade, the same object worker_orphans defines.
+        assert RUNNING_STATES is worker_orphans.RUNNING_STATES
 
 
 def _tip_on_remote_not_local(git_top, snap) -> None:

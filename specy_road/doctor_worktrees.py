@@ -12,6 +12,7 @@ reported, not removed.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -20,8 +21,9 @@ from typing import Any, Callable
 from specy_road.orchestration.guard import session_presence
 from specy_road.merged_branch import merged_into
 from specy_road.orchestration import read_state
-from specy_road.git_subprocess import DEFAULT_TIMEOUT, git_checked, git_code, git_root, git_text
+from specy_road.git_subprocess import DEFAULT_TIMEOUT, git_checked, git_code, git_root, git_text, run_bytes
 from specy_road.registry_remote_overlay_merge import read_registry_at_ref
+from specy_road.worktree_handoffs import discover_handoffs, preserve_handoffs
 from specy_road.registry_yaml import read_registry, registry_path
 
 # commit-tree needs an identity, and a CI runner may have none configured.
@@ -247,8 +249,16 @@ def _worktree_reason(ctx: Any, wt: dict[str, str], local: dict[str, tuple[str, s
     return f"branch {branch} {_WORKTREE_TEXT[label]}", fix
 
 
-def _ignored_note(path: Path) -> str:
+def _ignored_note(path: Path, handoffs: dict[str, Path]) -> str:
     """``git worktree remove`` deletes ignored files (``work/``…) without asking: say which."""
+    if handoffs:
+        status = run_bytes(["status", "--porcelain", "-z", "--ignored", "--untracked-files=all"], path)
+        if not status.ok:
+            raise OSError(f"cannot list ignored files in {path}: {status.message}")
+        ignored = [s[3:] for s in os.fsdecode(status.out).split("\0")
+                   if s.startswith("!! ") and s[3:] not in handoffs]
+        deletes = f"; removing it deletes ignored {', '.join(ignored)}" if ignored else ""
+        return f"; preserves review files {', '.join(handoffs)}" + deletes
     if not path.is_dir():
         return ""
     out = git_text(["status", "--porcelain", "--ignored"], path) or ""
@@ -276,7 +286,10 @@ def _keep_detached(ctx: Any, wt: dict[str, str]) -> str | None:
     return None
 
 
-def _remove_worktree(root: Path, path: str) -> str | None:
+def _remove_worktree(root: Path, path: str, handoffs: dict[str, Path]) -> str | None:
+    failure = preserve_handoffs(root, Path(path), handoffs)
+    if failure:
+        return failure
     code, out = git_code(["worktree", "remove", path], root)
     return out if code else None
 
@@ -296,10 +309,17 @@ def worktree_findings(ctx: Any, local: dict[str, tuple[str, str]]) -> list[Findi
             found.append(Finding("worktree", path, f"{reason}, so --prune leaves it", None, ""))
             continue
         keep = _keep_dirty(wt) if "branch" in wt else _keep_detached(ctx, wt)
+        try:
+            handoffs = discover_handoffs(ctx.root, Path(path))
+            note = _ignored_note(Path(path), handoffs)
+        except OSError as exc:
+            failure = str(exc)
+            found.append(Finding("worktree", path, failure, partial(str, failure), ""))
+            continue
         found.append(Finding(
             "worktree", path,
-            reason + _ignored_note(Path(path))
+            reason + note
             + (f"; {keep}, so --prune leaves it" if keep else ""),
-            None if keep else partial(_remove_worktree, ctx.root, path), f"removed worktree {path}",
+            None if keep else partial(_remove_worktree, ctx.root, path, handoffs), f"removed worktree {path}",
         ))
     return found
