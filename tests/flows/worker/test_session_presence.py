@@ -172,13 +172,18 @@ def test_coordinators_with_equal_sid_own_separate_sessions(tmp_path, monkeypatch
     assert sp.list_sessions(repo) == []
 
 
-def test_pickup_header_warns_on_session_overlap(tmp_path: Path, capsys) -> None:
+def test_pickup_header_warns_on_session_overlap(tmp_path: Path, capsys, monkeypatch) -> None:
     repo = make_review_repo(tmp_path)
     sp.start_session(repo, "alice", paths=["src/thing"])
     print_pickup_header(NODE, "feature/rm-thing", repo)
     assert "M1.1's touch zones overlap live session 'alice'" in capsys.readouterr().err
     print_pickup_header(NODE, "feature/rm-thing")  # no root: no lookup, no crash
     assert "sessions:" not in capsys.readouterr().err
+    monkeypatch.setenv("SPECY_ROAD_AGENT_ID", "alice")   # the caller's own record is no overlap
+    sp.start_session(repo, "bob", paths=["src/thing"])
+    print_pickup_header(NODE, "feature/rm-thing", repo)
+    err = capsys.readouterr().err
+    assert "overlap live session 'bob'" in err and "'alice'" not in err
 
 
 def test_handoff_status_lists_live_sessions(tmp_path: Path, capsys) -> None:

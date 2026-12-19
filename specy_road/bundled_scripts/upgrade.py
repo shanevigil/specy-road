@@ -34,8 +34,11 @@ of it. ``--diff`` belongs to ``--only stubs``; ``--force``, ``--profile``,
 It first prints the running version, its ``sys.prefix`` and every
 ``specy-road``/``specyrd`` on PATH. After writing it names each file its own
 writes pushed over the project's file-limits cap (a file already over is not
-blamed on it), and lists the other git worktrees, which still carry the old
-managed files while sharing this install.
+blamed on it), and lists the other git worktrees whose directories exist: a
+claimed leaf's worktree takes the upgrade through its merge, and the others
+still carry the old managed files while sharing this install. The
+``.gitignore`` restore notice names the changed patterns and a count of the
+implementation summaries they make visible; ``--verbose`` lists their paths.
 
 Each step keeps its own narrow contract; the roadmap, planning sheets and
 anything outside a managed block are never touched. The refreshes run once, on
@@ -85,7 +88,8 @@ from specy_road.bundled_scripts.digest_cli import cmd_digest
 from specy_road.checks_config import migrate_text
 from specy_road.git_workflow_config import GIT_WORKFLOW_REL, track_worker_logs
 from specy_road.workflow_prefs import (
-    archived_implementation_summary_rel, configured_summary, ignored_paths, managed_work_rule, summary_rel,
+    ACTIVE_EXCEPTION, ARCHIVE_EXCEPTION, archived_implementation_summary_rel, configured_summary,
+    ignored_paths, managed_work_rule, prefixed, summary_rel,
 )
 from specy_road.roadmap_graph import load_roadmap
 from specy_road.milestone_subtree import structural_leaf_ids
@@ -125,7 +129,7 @@ from specy_road.managed_block import (
     refused_link, rule_refusal,
 )
 from specy_road.safe_write import SafeWriteError
-from specy_road.orchestration import PROFILES_REL
+from specy_road.orchestration import PROFILES_REL, read_claims
 from specy_road.runtime_paths import (
     add_repo_root_arg,
     prefix_within,
@@ -205,13 +209,27 @@ def _repair_candidates(project: Path, checkout: Path) -> list[str]:
             if rule == managed]
 
 
-def _repair_notice(project: Path, checkout: Path, candidates: list[str], verb: str) -> str:
-    """Name only paths now visible after the managed block was written."""
+def _repair_notice(
+    project: Path, checkout: Path, candidates: list[str], verb: str, *, existence_root: Path,
+    verbose: bool,
+) -> str:
+    """Name the changed patterns and count the existing summaries they make visible.
+
+    Only paths visible after the managed block was written count, and only those that are files
+    under ``existence_root``; ``verbose`` appends those same paths.
+    """
     blocked = ignored_paths(project, candidates)
+    restored = [p for p in candidates if p not in blocked]
+    if not restored:
+        return ""
     prefix = prefix_within(checkout, project)
-    restored = ", ".join(prefix + p for p in candidates if p not in blocked)
-    return (f"{verb} `.gitignore` to restore visibility of {restored}. "
-            "Already-tracked summaries need no re-add.") if restored else ""
+    patterns = " and ".join(f"`{p}`" for p in prefixed([ACTIVE_EXCEPTION, ARCHIVE_EXCEPTION], prefix))
+    existing = [p for p in restored if (existence_root / p).is_file()]
+    noun = "summary" if len(existing) == 1 else "summaries"
+    listed = f" Paths: {', '.join(prefix + p for p in existing)}." if verbose else ""
+    return (f"{verb} `.gitignore` ({patterns}) to restore visibility of {len(existing)} existing"
+            f" implementation {noun} (active and archived) for current leaf ids."
+            f" Already-tracked summaries need no re-add.{listed}")
 
 
 def _report_stubs_declined(
@@ -249,6 +267,7 @@ def _refresh(
     *,
     preview: bool,
     prune: bool,
+    verbose: bool,
     existence_project: Path | None = None,
 ) -> dict[str, str]:
     """Run the refreshes for real on ``checkout`` (the plan's mirror) and print their one report;
@@ -266,7 +285,8 @@ def _refresh(
     candidates = _repair_candidates(project, checkout) if preview else []
     declined = _report_stubs_declined(project, checkout, preview=preview, prune=prune,
                                       declined_docs=declined_docs, out=out)
-    if msg := _repair_notice(project, checkout, candidates, "Would update"):
+    if msg := _repair_notice(project, checkout, candidates, "Would update",
+                             existence_root=existence_project or project, verbose=verbose):
         out.add(NOTICES, msg)
     _migrate_git_workflow(project, verb, shown, out, migrate_text,
                           "baseline_cmd, land_check_cmd and verify_cmd become checks: entries")
@@ -412,7 +432,7 @@ def _mirror_extras(project: Path, checkout: Path) -> set[str]:
     return _present(checkout, rels | _recorded_paths(checkout) | _skill_paths())
 
 
-def _plan(project: Path, checkout: Path, *, preview: bool, prune: bool,
+def _plan(project: Path, checkout: Path, *, preview: bool, prune: bool, verbose: bool,
           defer_ignore: bool = False,
           mirror: Mirror | None = None, git_env: dict[str, str] | None = None):
     real = project.resolve()
@@ -423,6 +443,7 @@ def _plan(project: Path, checkout: Path, *, preview: bool, prune: bool,
             sandbox_checkout,
             preview=preview,
             prune=prune,
+            verbose=verbose,
             existence_project=real,
         )
 
@@ -479,7 +500,7 @@ def _report_kept(kept: list[str]) -> None:
               " remove it")
 
 
-def _apply(project: Path, checkout: Path, *, prune: bool) -> bool:
+def _apply(project: Path, checkout: Path, *, prune: bool, verbose: bool) -> bool:
     """Make the plan, write it into the checkout, then check its writes against the line caps.
 
     Returns whether the plan has an ``error`` entry (applied as nothing, the rest applied).
@@ -489,7 +510,8 @@ def _apply(project: Path, checkout: Path, *, prune: bool) -> bool:
     is left and named.
     """
     before = _capped_lines(project, checkout)
-    plan = _plan(project, checkout, preview=False, prune=prune, defer_ignore=True)
+    plan = _plan(project, checkout, preview=False, prune=prune, verbose=verbose,
+                 defer_ignore=True)
     stale = conflicts(plan)
     if stale:
         raise ValueError(f"{', '.join(stale)} changed while the upgrade ran; nothing was written,"
@@ -500,7 +522,8 @@ def _apply(project: Path, checkout: Path, *, prune: bool) -> bool:
     candidates = _repair_candidates(project, checkout) if _writes_gitignore(ignore) else []
     with _checkout_ignore_note(checkout, project, ignore):
         apply_plan(ignore)
-    if msg := _repair_notice(project, checkout, candidates, "Updated"):
+    if msg := _repair_notice(project, checkout, candidates, "Updated",
+                             existence_root=project, verbose=verbose):
         print(msg)
     copy_missing_work_templates(project)
     _report_line_caps(before, _capped_lines(project, checkout))
@@ -528,7 +551,7 @@ def _commit_copy(copy: Mirror) -> None:
         copy.repo), "commit")
 
 
-def _dry_run(project: Path, checkout: Path, *, prune: bool) -> int:
+def _dry_run(project: Path, checkout: Path, *, prune: bool, verbose: bool) -> int:
     """Make the same plan, write it into a temporary copy of the checkout, and validate the copy.
 
     The checkout is copied once. The copy that is validated is that mirror reused, not a second
@@ -543,7 +566,8 @@ def _dry_run(project: Path, checkout: Path, *, prune: bool) -> int:
             raise GitFailed("git init failed in the temporary copy (no .git was created)")
         staging = root / "staging"
         snapshot_outside(mirror.outside, staging)
-        plan = _plan(project, checkout, preview=True, prune=prune, mirror=mirror)
+        plan = _plan(project, checkout, preview=True, prune=prune, verbose=verbose,
+                     mirror=mirror)
         _section("applying the refreshes to a temporary copy, then validating it")
         copy = Mirror(checkout, root / "copy", project / "work").reuse(staging, mirror)
         _commit_copy(copy)
@@ -569,13 +593,15 @@ def _dry_run(project: Path, checkout: Path, *, prune: bool) -> int:
 
 
 def _other_worktrees(checkout: Path) -> list[tuple[str, str]]:
-    """``(path, branch)`` of every git worktree but this one (as ``doctor`` parses the porcelain
-    list)."""
+    """``(path, branch)`` of every git worktree but this one whose directory exists (as ``doctor``
+    parses the porcelain list); a prunable entry or a missing directory is not a checkout."""
     here = (git_root(checkout) or checkout).resolve()
     found: list[tuple[str, str]] = []
     for chunk in (git_text(["worktree", "list", "--porcelain"], checkout) or "").split("\n\n"):
         wt = dict(line.partition(" ")[::2] for line in chunk.splitlines())
         if "worktree" not in wt or "bare" in wt or Path(wt["worktree"]).resolve() == here:
+            continue
+        if "prunable" in wt or not Path(wt["worktree"]).is_dir():
             continue
         branch = (wt.get("branch", "").removeprefix("refs/heads/")
                   or f"detached at {wt.get('HEAD', '')[:12]}")
@@ -583,28 +609,36 @@ def _other_worktrees(checkout: Path) -> list[tuple[str, str]]:
     return found
 
 
-def _print_other_worktrees(checkout: Path) -> None:
+def _print_other_worktrees(checkout: Path, project: Path) -> None:
+    """Name each other worktree; one on a claimed leaf's branch gets the upgrade when it merges."""
     others = _other_worktrees(checkout)
     if not others:
         return
+    claimed = {row.get("branch") for row in (read_claims(project) or {}).values()}
     _section("other worktrees")
     for path, branch in others:
+        if branch in claimed:
+            print(f"{path} ({branch}): claimed leaf worktree; it takes the upgrade through its"
+                  " merge; do not run upgrade there")
+            continue
         print(f"{path} ({branch}): not upgraded; it still has the old managed files while sharing"
               " this install."
               f" Run there: cd {shlex.quote(path)} && specy-road upgrade")
 
 
-def run_upgrade(repo_root: Path | None, *, dry_run: bool = False, prune: bool = False) -> int:
+def run_upgrade(
+    repo_root: Path | None, *, dry_run: bool = False, prune: bool = False, verbose: bool = False,
+) -> int:
     """The upgrade's exit code; a git call it depends on failing prints why and is 2."""
     try:
         with scratch_environ(None):
-            return _upgrade(repo_root, dry_run=dry_run, prune=prune)
+            return _upgrade(repo_root, dry_run=dry_run, prune=prune, verbose=verbose)
     except GitFailed as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 
 
-def _upgrade(repo_root: Path | None, *, dry_run: bool, prune: bool) -> int:
+def _upgrade(repo_root: Path | None, *, dry_run: bool, prune: bool, verbose: bool) -> int:
     project = project_root(repo_root)
     checkout = _resolve_root(repo_root)
     if dry_run:
@@ -614,8 +648,8 @@ def _upgrade(repo_root: Path | None, *, dry_run: bool, prune: bool) -> int:
     print_install_report()
     try:
         if dry_run:
-            return _dry_run(project, checkout, prune=prune)
-        refused = _apply(project, checkout, prune=prune)
+            return _dry_run(project, checkout, prune=prune, verbose=verbose)
+        refused = _apply(project, checkout, prune=prune, verbose=verbose)
     except SafeWriteError as e:   # refused before the first write: nothing was applied
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -625,7 +659,7 @@ def _upgrade(repo_root: Path | None, *, dry_run: bool, prune: bool) -> int:
     steps = [failed, CHECKLIST[0], None if digest_ok else _DIGEST_STEP, *CHECKLIST[1:]]
     for step in filter(None, steps):
         print(f"- {step}")
-    _print_other_worktrees(checkout)
+    _print_other_worktrees(checkout, project)
     return 0 if failed is None else 1
 
 
@@ -647,6 +681,9 @@ def build_parser() -> argparse.ArgumentParser:
         "(e.g. pre-0.3.0 .cursor/commands/specyrd-*.md) "
         "and .cursor/.codex copies of the skills in .agents/skills.",
     )
+    p.add_argument("--verbose", action="store_true",
+                   help="Also list every implementation-summary path the `.gitignore` restore "
+                   "notice counts.")
     p.add_argument("--only", dest="component", choices=tuple(c for c in COMPONENT_OPTIONS if c),
                    help="Run this one refresh on its own, in the checkout (no validate, no "
                    "report).")
@@ -659,13 +696,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 #: The options each ``--only`` component reads, by destination; ``None`` is the whole upgrade.
 COMPONENT_OPTIONS: dict[str | None, frozenset[str]] = {
-    None: frozenset({"prune"}),
+    None: frozenset({"prune", "verbose"}),
     "stubs": frozenset({"prune", "diff"}),
     "schemas": frozenset(),
     "profiles": frozenset({"force", "only", "profiles", "check", "render", "capture",
                            "from_dir", "accept"}),
 }
-_FLAGS = {"prune": "--prune", "diff": "--diff", "force": "--force", "only": "--profile",
+_FLAGS = {"prune": "--prune", "verbose": "--verbose", "diff": "--diff", "force": "--force", "only": "--profile",
           "profiles": "--profiles", "check": "--check", "render": "--render",
           "capture": "--capture", "from_dir": "--from", "accept": "--accept"}
 
@@ -678,7 +715,8 @@ def _refuse_other_components_options(p: argparse.ArgumentParser, args: argparse.
             continue
         owners = " or ".join(f"--only {c}" for c, opts in COMPONENT_OPTIONS.items()
                              if c and dest in opts)
-        p.error(f"{flag} does not apply to {where}; it needs {owners}")
+        p.error(f"{flag} does not apply to {where}; it needs "
+                f"{owners or 'the whole upgrade (no --only)'}")
 
 
 def _run_component(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
@@ -701,7 +739,8 @@ def main(argv: list[str] | None = None) -> None:
         return
     try:
         with safe_write.exit_on_refusal():   # a refusal, or a symlink loop met before the rule
-            code = run_upgrade(args.repo_root, dry_run=args.dry_run, prune=args.prune)
+            code = run_upgrade(args.repo_root, dry_run=args.dry_run, prune=args.prune,
+                               verbose=args.verbose)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         raise SystemExit(1) from e

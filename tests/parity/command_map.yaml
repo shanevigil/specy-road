@@ -27,7 +27,7 @@ rows:
     allowed: "Allow the missing summary on delegated leaf and batch marks."
   - old: specy-road review accept-policy
     new: specy-road decisions accept-policy
-    allowed: "Hidden deprecated alias for accepting the displayed policy."
+    allowed: "Hidden alias for accepting the displayed policy. Both commands scope --all-open to matching active registrations on the trusted ref."
   - old: specy-road review defer
     new: specy-road decisions accept-deferral
     allowed: "Hidden deprecated alias for accepting the displayed deferral."
@@ -139,6 +139,9 @@ rows:
   - old: ""
     new: specy-road review status
     allowed: "Read-only offers for multiple IDs and the selected --decision, including registered claims"
+  - old: ""
+    new: specy-road review status --full
+    allowed: "`review status --full` prints the implementation summary whole; without it the offer card shows the summary's path and line count, after the findings"
   - old: specy-road mark-implementation-reviewed
     new: specy-road mark-implementation-reviewed --recorded-batch
     allowed: "Stamp the published leaf group by full integration commit ID"
@@ -268,3 +271,6 @@ rows:
   - old: specy-road worker delegate
     new: specy-road worker delegate --note
     allowed: "M16.8.68 A2 and A3: include an explicit coordinator note in the executor's first turn on delegation or rework."
+  - old: specy-road upgrade
+    new: specy-road upgrade --verbose
+    allowed: "M16.8.84: upgrade gains --verbose (the `.gitignore` restore notice also lists the implementation-summary paths it counts); --help says so and names which other worktrees to upgrade. No other option is added or removed."

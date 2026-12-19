@@ -47,7 +47,7 @@ from collections import deque
 from pathlib import Path
 
 from specy_road.checks_config import check_commands
-from specy_road.finish_bookkeeping_undo import restore_pre_commit, snapshot_pre_commit
+from specy_road.finish_bookkeeping_undo import PreCommitSnapshot, restore_pre_commit, snapshot_pre_commit
 from specy_road.finish_land_deterministic import merge_feature_deterministically, merge_in_progress
 from specy_road.generated_files import GENERATED_COMMITTED
 from specy_road.git_subprocess import git_code, git_ok, git_root
@@ -158,14 +158,14 @@ def _checkout_feature_after_landing(
     return True, ""
 
 
-def _reset_integration(tree: Path, integration_branch: str, pre: str, *, clean: bool) -> str:
+def _reset_integration(tree: Path, integration_branch: str, pre: str, *, clean: bool) -> tuple[bool, str]:
     """Put ``integration_branch`` (checked out in ``tree``) back at ``pre``; a note on failure."""
     # A clean destination has no tracked edits to keep; discard partial resolver writes
     # even when they affect a tracked path whose blob was identical on both branches.
     code, out = git_code(["reset", "--hard" if clean else "--keep", pre], tree)
     if code == 0:
-        return f"Local {integration_branch} is back at {pre[:12]}."
-    return f"Resetting local {integration_branch} to {pre[:12]} also failed: {out}"
+        return True, f"Local {integration_branch} is back at {pre[:12]}."
+    return False, f"Resetting local {integration_branch} to {pre[:12]} also failed: {out}"
 
 
 def tracking_ref_snapshot(repo: Path, *, remote: str, integration_branch: str) -> str:
@@ -260,6 +260,7 @@ def run_land_checks(tree: Path, cmds: list[str], *, commit: str | None = None) -
 def _checked_landing(
     tree: Path, ib: str, branch: str, checks: list[str], remote: str | None,
     feature_sha: str | None, bookkeeping_sha: str | None, destination_sha: str | None,
+    merged: list[bool],
 ) -> tuple[bool, str]:
     """Advance integration, merge the candidate, and publish only the object checked."""
     if remote and _ref_exists_local(tree, f"refs/remotes/{remote}/{ib}"):
@@ -274,6 +275,7 @@ def _checked_landing(
     )
     if not ok:
         return False, out
+    merged[0] = True
     checked = _ref_sha(tree, "HEAD")
     if checked is None:
         return False, f"could not read the merge commit on {ib} for its land checks"
@@ -285,6 +287,29 @@ def _checked_landing(
             return False, (f"git push {remote} {ib} failed: {out}. If {remote}/{ib} moved, "
                            "re-running merges onto its new tip and runs the land check again.")
     return True, ""
+
+
+def _restore_failed_landing(
+    tree: Path, integration_branch: str, snap: PreCommitSnapshot, merged: bool,
+    tracked: str, detail: str,
+) -> str:
+    """Reset integration and restore its recorded generated views after a failed landing."""
+    if merge_in_progress(tree):
+        code, out = git_code(["merge", "--abort"], tree)
+        if code:
+            detail += f"\n  git merge --abort in {tree} failed: {out}"
+    status_ok = True
+    if merged:
+        status_ok, tracked = git_ok(["status", "--porcelain", "--untracked-files=no"], tree)
+    reset_ok, reset_detail = _reset_integration(
+        tree, integration_branch, snap.head, clean=status_ok and not tracked,
+    )
+    detail += f"\n  {reset_detail}"
+    if merged and not reset_ok:
+        detail += f"\n  Local {integration_branch} remains at the merge commit; pre-merge commit: {snap.head}."
+    for path, problem in restore_pre_commit(tree, snap, restore_index=reset_ok or not merged).items():
+        detail += f"\n  Restoring {path} in {tree} also failed: {problem}"
+    return detail
 
 
 def _merge_in_checkout(
@@ -305,23 +330,18 @@ def _merge_in_checkout(
     snap = snapshot_pre_commit(tree, list(GENERATED_COMMITTED))
     if not snap.head:
         return False, f"could not read the original tip of {integration_branch} before merging"
+    merged = [False]
     try:
         ok, detail = _checked_landing(
             tree, integration_branch, feature_branch, land_checks, remote, feature_sha,
-            bookkeeping_sha, destination_sha,
+            bookkeeping_sha, destination_sha, merged,
         )
     except (Exception, SystemExit) as exc:
         ok, detail = False, f"{type(exc).__name__}: {exc}"
     if ok:
         return True, detail
 
-    if merge_in_progress(tree):
-        code, out = git_code(["merge", "--abort"], tree)
-        if code:
-            detail += f"\n  git merge --abort in {tree} failed: {out}"
-    detail += f"\n  {_reset_integration(tree, integration_branch, snap.head, clean=not tracked)}"
-    for path, problem in restore_pre_commit(tree, snap).items():
-        detail += f"\n  Restoring {path} in {tree} also failed: {problem}"
+    detail = _restore_failed_landing(tree, integration_branch, snap, merged[0], tracked, detail)
     if remote:
         detail += f" {_restore_tracking(tree, remote, integration_branch, tracking_before)}"
     return False, detail

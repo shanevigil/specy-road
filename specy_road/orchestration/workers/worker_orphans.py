@@ -11,8 +11,8 @@ Three causes decide "over", each on its own, for the slot count, the orphan mark
 alike (review round 3: the round-2 rule needed claim-gone AND Complete together, which dropped two of the
 criteria's causes):
 
-- **unclaimed**: at every integration ref that exists (the local integration branch and its remote-tracking
-  ref), the registry is readable and has no claim on the leaf under any branch, whatever the leaf's status
+- **unclaimed**: at every existing ref recorded on the worker (its local integration branch and
+  remote-tracking ref), the registry is readable and has no claim on the leaf under any branch, whatever the leaf's status
   (a landed finish, ``registry-prune --remove``, an abandoned leaf);
 - **Complete**: at every such ref, the roadmap is readable and says the leaf is Complete;
 - **worktree gone**: the record's worktree is no longer a directory (local state, not a ref snapshot).
@@ -32,7 +32,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable, Iterable
-from functools import cached_property
+from functools import cache, cached_property, partial
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +43,6 @@ from specy_road.orchestration.guard.session_presence import (
 from specy_road.orchestration.records.chore_records import load_chore
 from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
 from specy_road.git_subprocess import git_text
-from specy_road.git_workflow_config import resolve_integration_defaults
 from specy_road.registry_remote_overlay_merge import read_registry_at_ref
 from specy_road.runtime_paths import add_repo_root_arg, resolve_repo_root
 from specy_road.orchestration.workers.worker_outbox import begin_op, complete_op, lookup_op
@@ -66,13 +65,17 @@ _REF_TIMEOUT = 30.0   # one ``git show`` of a registry blob, as finish reads one
 class _Leaves:
     """What held workers are judged against; each ref is read at most once per call, and only when asked."""
 
-    def __init__(self, repo_root: Path) -> None:
+    def __init__(self, repo_root: Path, base: str | None, remote: str | None) -> None:
         self.root = repo_root
+        self.base = base
+        self.remote = remote
 
     @cached_property
     def refs(self) -> list[tuple[str, str]]:
-        """``(full ref, label)`` for the integration branch's local branch and remote-tracking ref, those that exist."""
-        base, remote, _warnings = resolve_integration_defaults(self.root, explicit_base=None, explicit_remote=None)
+        """Existing local and remote-tracking refs for the worker’s recorded integration line."""
+        if not self.base or not self.remote:
+            return []
+        base, remote = self.base, self.remote
         both = ((f"refs/heads/{base}", base), (f"refs/remotes/{remote}/{base}", f"{remote}/{base}"))
         return [(full, label) for full, label in both
                 if git_text(["rev-parse", "--verify", "--quiet", full], self.root)]
@@ -84,8 +87,9 @@ class _Leaves:
         for full, label in self.refs:
             reg = read_registry_at_ref(self.root, full, _REF_TIMEOUT)
             nodes = load_roadmap_nodes_at_ref(self.root, full)
-            claimed = None if reg is None else {str(e.get("node_id")) for e in (reg.get("entries") or [])
-                                                if isinstance(e, dict)}
+            entries = reg.get("entries", []) if reg is not None else None
+            claimed = ({str(e.get("node_id")) for e in entries if isinstance(e, dict)}
+                       if isinstance(entries, list) else None)
             status = None if nodes is None else {str(n.get("id")): str(n.get("status") or "").lower() for n in nodes}
             out.append((label, claimed, status))
         return out
@@ -124,19 +128,25 @@ def _cause(rec: WorkerRecord, leaves: _Leaves) -> str | None:
     return "; ".join(why) or None
 
 
+def _orphan_check(repo_root: Path) -> Callable[[WorkerRecord], str | None]:
+    """Share each owning line's evidence across workers for one observation."""
+    leaves = cache(partial(_Leaves, repo_root))
+    return lambda rec: _cause(rec, leaves(rec.integration_branch, rec.integration_remote))
+
+
 def holding_slots(repo_root: Path, records: Iterable[WorkerRecord]) -> list[WorkerRecord]:
     """Records that count toward ``policy.max_workers``: :data:`SLOT_STATES`, except an idle or paused worker
     whose leaf is over. ``completed``, ``failed`` and ``terminated`` never count."""
-    leaves = _Leaves(repo_root)
-    return [r for r in records if r.state in SLOT_STATES and not _cause(r, leaves)]
+    cause = _orphan_check(repo_root)
+    return [r for r in records if r.state in SLOT_STATES and not cause(r)]
 
 
 def orphans(repo_root: Path, records: Iterable[WorkerRecord] | None = None) -> dict[str, str]:
-    """Worker id -> why, for each held worker whose leaf is over: unclaimed or Complete at every integration ref,
-    or its worktree gone."""
-    leaves = _Leaves(repo_root)
+    """Reasons for each held worker: unclaimed or Complete on all its existing recorded refs,
+    a closed chore, or a missing worktree."""
+    cause = _orphan_check(repo_root)
     recs = list_records(repo_root, active_only=True) if records is None else records
-    return {r.worker_id: why for r in recs if (why := _cause(r, leaves))}
+    return {r.worker_id: why for r in recs if (why := cause(r))}
 
 
 def slot_breakdown(held: list[WorkerRecord]) -> str:
@@ -172,8 +182,8 @@ def _end(repo_root: Path, pick: Callable[[WorkerRecord], str | None]) -> list[tu
 
 def terminate_orphaned(repo_root: Path) -> list[tuple[WorkerRecord, str]]:
     """``worker terminate --orphaned``: end every held worker :func:`orphans` names, with its reason."""
-    leaves = _Leaves(repo_root)
-    return _end(repo_root, lambda r: _cause(r, leaves))
+    cause = _orphan_check(repo_root)
+    return _end(repo_root, cause)
 
 
 def end_finished_workers(repo_root: Path, node_id: str) -> list[tuple[WorkerRecord, str]]:

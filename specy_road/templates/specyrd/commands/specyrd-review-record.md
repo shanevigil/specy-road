@@ -13,7 +13,7 @@ Before running it: read only `work/reviews/<NODE_ID>/PACKET.md` (from `/specyrd-
 - `pass` may not list failing acceptance or `required_changes`; use `block`.
 - List failing READY verifiers that already fail on the integration branch under `verify_pre_existing` (command strings must match the READY file).
 - The record counts only for the commit it names. Any later commit — a merge included — needs a new review.
-- `--model` must be a roster id in `roadmap/orchestration.yaml` on the integration branch; the family comes from the roster. `human` is refused here: the operator decides interactively in `approve-implementation`. A person filing the agent’s evidence from a plain terminal adds `--filed-by-hand "<who and why>"`.
+- `--model` must be a roster id in `roadmap/orchestration.yaml` on the integration branch; the family comes from the roster. `human` is refused here: the operator decides interactively in `approve-implementation`. A person filing the agent’s evidence from a plain terminal adds `--filed-by-hand "<who and why>"`; that evidence counts only when signed with the agent's roster key or when the integration branch sets `policy.count_unsigned_hand_filed_evidence: true` and allows unsigned reviews. A person's own decision is never a review: it goes through `approve-implementation`.
 
 A reviewer specy-road launched and reads back (`prompt --channel cli` or `review delegate`) does not run this: it ends its reply with the JSON object its prompt describes, and specy-road files the record from it.
 

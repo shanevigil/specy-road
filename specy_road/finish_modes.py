@@ -22,11 +22,11 @@ from specy_road.finish_land_integration import (
     integration_worktree_problem,
 )
 from specy_road.finish_land_local import land_on_integration
-from specy_road.finish_on_complete_override import OVERRIDE_FLAG, needs_override
+from specy_road.finish_on_complete_override import needs_override, session_for_branch
 from specy_road.repo_ops import assert_working_tree_clean, current_branch
 from specy_road.review_target import full_sha
 from specy_road.operator_decision import committed_claim
-from specy_road.finish_work_artifacts import remove_main_checkout_pickup_files
+from specy_road.finish_work_artifacts import main_git_root, remove_main_checkout_pickup_files
 from specy_road.git_subprocess import git_ok
 from specy_road.git_workflow_config import should_cleanup_work_artifacts_on_finish
 from specy_road.on_complete_session import remove_on_complete_session
@@ -127,17 +127,28 @@ def landing_error_line(ib: str, err_msg: str) -> str:
     return f"\nerror: could not land merge to {ib}: {one_line(err_msg)}"
 
 
+PERSON_RETRY_STEP = (
+    " This retry lands differently from the configured mode, so a person decides it and runs it in "
+    "their own terminal; finish tells them how to confirm. An agent stops here or uses "
+    "--on-complete pr."
+)
+
+
 def _merge_retry_command(
-    repo: Path | None, *, committed: bool, delete_branch: bool,
+    repo: Path | None, branch: str | None, *, committed: bool, delete_branch: bool,
     land_check_cmd: str | None, push_remote: str | None, no_milestone_rollup: bool = False,
-) -> str:
-    """Repeat the requested landing options after undo or a partial finish."""
+) -> tuple[str, str]:
+    """The landing options to repeat after undo or a partial finish, and the person's step.
+
+    The command never carries the acknowledgement flag: the reader may be an agent, and that flag
+    is a person's choice. When the retry would need it (the lookup the retry itself makes, with
+    ``branch``'s pickup session), the second value is :data:`PERSON_RETRY_STEP`, else empty.
+    """
     again = "specy-road finish-this-task"
-    override = repo is not None and needs_override(repo, "merge")
+    session = session_for_branch(repo, branch) if repo is not None and branch else None
+    override = repo is not None and needs_override(repo, "merge", session=session)
     if committed or override:
         again += " --on-complete merge"
-    if override:
-        again += f" {OVERRIDE_FLAG}"
     if no_milestone_rollup:
         again += " --no-milestone-rollup"
     if delete_branch:
@@ -146,7 +157,7 @@ def _merge_retry_command(
         again += f" --land-check-cmd {shlex.quote(land_check_cmd)}"
     if push_remote is not None:
         again += f" --push --remote {shlex.quote(push_remote)}"
-    return again
+    return again, PERSON_RETRY_STEP if override else ""
 
 
 def merge_landing_failed(
@@ -159,14 +170,15 @@ def merge_landing_failed(
 
     ``undo`` is what this run's undo of its own bookkeeping commit did (M15.40);
     :func:`undo_report` turns it into the next commands. The re-run is then a
-    plain ``finish-this-task``, naming the merge override when merge is not the
-    configured mode. Without it the branch is one an earlier finish already
+    plain ``finish-this-task``, naming ``--on-complete merge`` when merge is not
+    the configured mode. Without it the branch is one an earlier finish already
     committed, and the re-run has no pickup session file (the bookkeeping commit
-    removed it), so when merge is not the configured mode the re-run names the
-    acknowledgement flag that mode needs.
+    removed it). When merge is not the configured mode the re-run needs a
+    person's acknowledgement, so the message names the person's step and never
+    the flag (:func:`_merge_retry_command`).
     """
-    again = _merge_retry_command(
-        repo, committed=undo is None, delete_branch=delete_branch,
+    again, person_step = _merge_retry_command(
+        repo, branch, committed=undo is None, delete_branch=delete_branch,
         land_check_cmd=land_check_cmd, push_remote=push_remote, no_milestone_rollup=no_milestone_rollup,
     )
     if branch and node_id:
@@ -193,7 +205,7 @@ def merge_landing_failed(
             print(undo_error, file=sys.stderr)
     print(
         "\n--on-complete merge cannot fall back to PR instructions. "
-        "Fix what the error above names, then " + state,
+        "Fix what the error above names, then " + state + person_step,
         file=sys.stderr,
     )
     raise SystemExit(1)
@@ -290,6 +302,30 @@ def delete_landed_branch(
         print(f"[warn] --delete-branch: {failure['message']}", file=sys.stderr)
 
 
+def _checkout_next_step(repo: Path, *, node_id: str, branch: str, ib: str) -> str:
+    """The step for a checkout left on the landed ``branch``. It resolves no path and calls nothing
+    that can raise, so the landing's result and exit status never depend on it.
+
+    The main checkout, or one whose main checkout git cannot name, switches to ``ib``. A linked
+    worktree is removed from the main checkout instead: ``git switch`` fails there while another
+    checkout holds ``ib``. Pickup puts the leaf's worktree, a whole checkout, at
+    ``<main project root>/work/.worktrees/<codename>``; ``repo`` is the project root inside it.
+    """
+    main = main_git_root(repo)
+    if main is None:
+        return f"git switch {ib}"
+    prefix = Path(project_prefix(repo))  # "sr/" nested, "" at the git root
+    here = Path(*repo.parts[:len(repo.parts) - len(prefix.parts)])  # this checkout's git root
+    project = main / prefix  # the main checkout's project root
+    if here == project / "work" / ".worktrees" / branch.removeprefix("feature/rm-"):
+        prune = shlex.join(["specy-road", "worktree", "prune", node_id, "--repo-root", str(project)])
+        return (f"remove this worktree with {prune} (it removes nested repositories' worktrees with it "
+                "and names any other repository's worktree inside to remove first)")
+    remove = shlex.join(["git", "-C", str(main), "worktree", "remove", str(here)])
+    return ("remove each repository worktree inside this one first "
+            f"(git -C <repository> worktree remove <dir>), then this worktree with {remove}")
+
+
 def close_merged_checkout(
     repo: Path, *, node_id: str, branch: str, ib: str, on_mode: str,
     delete_branch: bool, cleanup: bool,
@@ -306,7 +342,8 @@ def close_merged_checkout(
         remove_main_checkout_pickup_files(repo, node_id)
     if on_mode not in ("merge", "auto") or delete_branch or current_branch(repo) != branch:
         return
-    print(f"[ok] this checkout is still on {branch} (landed into {ib}); next: git switch {ib}")
+    step = _checkout_next_step(repo, node_id=node_id, branch=branch, ib=ib)
+    print(f"[ok] this checkout is still on {branch} (landed into {ib}); next: {step}")
 
 
 def report_landed(
@@ -396,14 +433,14 @@ def _publish_landed_feature(
     ok, error = push_branch(repo, push_remote, branch)
     if ok:
         return
-    retry = _merge_retry_command(
-        repo, committed=True, delete_branch=delete_branch, land_check_cmd=None,
+    retry, person_step = _merge_retry_command(
+        repo, branch, committed=True, delete_branch=delete_branch, land_check_cmd=None,
         push_remote=push_remote,
     )
     landed = f"{remote}/{ib} (observed {_remote_tip(repo, remote, ib)})"
     feature = f"{push_remote}/{branch} (observed {_remote_tip(repo, push_remote, branch)})"
     print(f"error: landed on {landed}; push to {feature} failed.\n{error}\n"
-          f"Retry on {branch}: `{retry} --no-milestone-rollup`.", file=sys.stderr)
+          f"Retry on {branch}: `{retry} --no-milestone-rollup`.{person_step}", file=sys.stderr)
     raise SystemExit(1)
 
 
@@ -470,9 +507,9 @@ def retry_merge_landing(
     cleanup = should_cleanup_work_artifacts_on_finish(repo, no_cleanup_work_cli=False)
     local = root_land(repo) == LAND_LOCAL
     where = f"local {ib}" if local else f"{ib} on {remote}"
-    again = _merge_retry_command(repo, committed=True, delete_branch=delete_branch,
-                                 land_check_cmd=land_check_cmd, push_remote=push_remote,
-                                 no_milestone_rollup=no_milestone_rollup)
+    again, person_step = _merge_retry_command(
+        repo, branch, committed=True, delete_branch=delete_branch, land_check_cmd=land_check_cmd,
+        push_remote=push_remote, no_milestone_rollup=no_milestone_rollup)
     try:
         strict_push_preflight(repo, push_remote)
         if not target or not tip:
@@ -490,7 +527,7 @@ def retry_merge_landing(
         print(f"error: cannot land {branch} candidate {tip} on {ref} ({target}): {detail}. "
               f"Inspect the finish and registration; new commits need review. "
               f"Run `specy-road review status {node_id} --ref {shlex.quote(branch)}`, "
-              f"then `{again}`.", file=sys.stderr)
+              f"then `{again}`.{person_step}", file=sys.stderr)
         raise SystemExit(1) from exc
     if already_landed:
         done = "" if delete_branch or push_remote else "; nothing to do"

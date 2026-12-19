@@ -76,6 +76,9 @@ DELEGATED_HELP = (
 )
 LEAF_MARK = "finish-this-task --delegated-mark-for-closure"
 OLD_MARK = "mark-implementation-reviewed"
+#: The last line of a successful leaf or batch mark: the stamp is not a landing.
+NOT_LANDED = ("NOT LANDED YET: the mark merged and pushed nothing; land each marked leaf with "
+              "specy-road finish-this-task in its checkout.")
 
 
 def _summary_path(root: Path, node_id: str) -> Path:
@@ -618,6 +621,8 @@ def dispatch_finish_review(args: argparse.Namespace, argv: list[str]) -> bool:
     args.expect = None
     args.node_id = args.delegated_close
     _run_mark(args)
+    if args.delegated_close is None:   # --delegated-close commits the milestone's Complete
+        print(NOT_LANDED)
     return True
 
 

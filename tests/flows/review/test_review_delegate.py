@@ -37,6 +37,9 @@ from tests.support.same.run_651387813ee4 import run
 
 
 
+PERSON = "A person can decide it in their own terminal: specy-road approve-implementation M1.1"
+
+
 def _delegate(repo: Path, *extra: str) -> int:
     return run_fn("review", "delegate", "M1.1", "--model", "opus", "--backoff", "0", *extra, "--repo-root", str(repo))
 
@@ -230,11 +233,15 @@ def test_capacity_retries_are_bounded_and_end_incomplete(tmp_path: Path, capsys)
 def test_a_run_that_writes_no_record_is_incomplete_and_never_shows_the_old_verdict(tmp_path: Path, capsys) -> None:
     repo, spec = delegate_repo(tmp_path)
     set_steps(repo, spec, verdict_step(repo, "block"))
+    capsys.readouterr()
     assert _delegate(repo) == 0
+    err = capsys.readouterr().err   # an agent's log: the person's command, never the prompt's confirm wording
+    assert f"The review gate is not met. {PERSON}" in err and "Confirm with" not in err
     assert _status(repo, capsys)["state"] == "blocked"
     commit_file(repo, "src/a.py", "print('fixed')\n", "fix")       # the executor answers the block
     set_steps(repo, spec, {"error": CAPACITY, "exit": 1})
     assert _delegate(repo, "--retries", "0") == 1
+    assert "approve-implementation" not in capsys.readouterr().err   # no verdict: nothing to decide
     st = _status(repo, capsys)
     assert st["state"] != "blocked" and st["reviews"] == []          # the old block is not this commit's verdict
     assert any("REVIEW-opus.md: reviewed" in p and "re-review" in p for p in st["problems"])
@@ -246,6 +253,26 @@ def test_a_run_that_writes_no_record_is_incomplete_and_never_shows_the_old_verdi
     run_fn("review", "list", "M1.1", "--repo-root", str(repo))
     out = capsys.readouterr().out
     assert "REVIEW-opus.md: block by opus" in out and "stale: not the commit under review" in out
+    head = git(repo, "rev-parse", "HEAD")
+    (reviews_dir(repo, "M1.1") / "READY-exec.md").write_text(
+        f"---\nnode_id: M1.1\nagent: exec\nbranch: feature/rm-thing\ncommit: {head}\n"
+        f"base: {git(repo, 'rev-parse', 'dev')}\nchanged_paths: [src/a.py]\n"
+        "verify:\n  - {cmd: 'false', exit: 1, tail: boom}\n---\n")
+    set_steps(repo, spec, verdict_step(repo, "block"))
+    capsys.readouterr()
+    assert _delegate(repo) == 0
+    err = capsys.readouterr().err   # a decision cannot clear the failed verifier: named before the command
+    assert "a person's decision cannot meet it until this is resolved: " in err
+    assert f"If it is still unmet after that, {PERSON[0].lower()}{PERSON[1:]}" in err
+    older = review_output(git(repo, "rev-parse", "HEAD~1"), model="opus", verdict="block", a1="fail")
+    set_steps(repo, spec, {"model": "opus", "answer": older})
+    assert _delegate(repo, "--ref", "HEAD~1") == 0   # the command would decide the current commit, not this one
+    assert "approve-implementation" not in capsys.readouterr().err
+    set_steps(repo, spec, verdict_step(repo, "block"))
+    registry = repo / "roadmap" / "registry.yaml"   # no claim: no current commit under review to decide
+    registry.write_text(yaml.safe_dump({"version": 1, "entries": []}))
+    assert _delegate(repo, "--ref", "feature/rm-thing") == 0
+    assert "approve-implementation" not in capsys.readouterr().err
 
 
 @pytest.mark.slow
@@ -312,14 +339,19 @@ def test_refusals(tmp_path: Path, capsys) -> None:
     assert run_fn("review", "delegate", "M1.1", "--model", "plain", "--resume", "--repo-root", str(repo)) == 2
     assert "unsupported by generic: resume" in capsys.readouterr().err
 
-def test_a_chore_reviewer_keeps_its_launch_that_a_leaf_reviewer_is_refused(tmp_path: Path) -> None:
+def test_a_chore_reviewer_keeps_its_launch_that_a_leaf_reviewer_is_refused(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """M21.21: the prompt launcher's reviewer checks are for roadmap reviews; a chore reviewer's launch is unchanged."""
+    from specy_road import review_delegate   # noqa: PLC0415
     from specy_road.bundled_scripts import chore_cli   # noqa: PLC0415
     from tests.support.harness import FAKE as WORKER_FAKE, worker_roster  # noqa: PLC0415
 
     script = tmp_path / "fake.py"
     script.write_text(WORKER_FAKE)
-    repo = make_review_repo(tmp_path, orchestration=worker_roster(f"{sys.executable} {script} {{prompt}} --force"))
+    codex = ("  - {id: terra, family: openai, roles: [reviewer], harness: codex}\n"
+             "  - {id: luna, family: openai, roles: [reviewer], harness: codex, channels: {cli: 'true {prompt}'}}\n")
+    roster = worker_roster(f"{sys.executable} {script} {{prompt}} --force").replace("policy:", codex + "policy:")
+    repo = make_review_repo(tmp_path, orchestration=roster)
     (repo / ".gitignore").write_text("work/\n")
     git(repo, "add", ".gitignore")
     git(repo, "commit", "-qm", "ignore work")
@@ -331,6 +363,35 @@ def test_a_chore_reviewer_keeps_its_launch_that_a_leaf_reviewer_is_refused(tmp_p
     assert not e.value.code
     run = delegate(repo, "fix-env", "opus", sleep=lambda s: None)
     assert run["attempts"] and run["attempts"][0].get("exit") == 0
+    # A Codex chore reviewer runs the executor command: in a linked worktree its ref grant is the chore
+    # branch's directory, and refs/heads itself when the branch has no slash.
+    seen: list = []
+    turns = iter(["t-1", None, None, None])
+    monkeypatch.setattr(review_delegate, "delegate_turn", lambda _a, _h, _log, _cwd, launch: seen.append(launch) or {
+        "session_id": next(turns), "exit": 1, "errors": [CAPACITY], "tail": [], "log_start": 0, "log_end": 0,
+        "log_sha256": ""})
+    common = repo / ".git"
+
+    def ref_roots(launch) -> list[str]:
+        value, = (arg for arg in launch.argv if arg.startswith("sandbox_workspace_write.writable_roots="))
+        return yaml.safe_load(value.split("=", 1)[1])[2:4]
+
+    # A custom reviewer command with no {session} resumes with the default command, on the leaf's branch.
+    git(repo, "checkout", "-q", "dev")
+    leaf = tmp_path / "leaf"
+    git(repo, "worktree", "add", "-q", str(leaf), "feature/rm-thing")
+    delegate(repo, "M1.1", "luna", retries=1, backoff=0, worktree=leaf, sleep=lambda s: None)
+    assert seen[1].argv[1:3] == ["exec", "resume"]
+    assert ref_roots(seen[1]) == [str(common / "refs/heads/feature"), str(common / "logs/refs/heads/feature")]
+    for slug, branch, heads in (("fix-a", "chores/fix-a", "refs/heads/chores"), ("fix-b", "fixb", "refs/heads")):
+        wt = tmp_path / slug
+        git(repo, "worktree", "add", "-q", "-b", branch, str(wt), "dev")
+        with pytest.raises(SystemExit) as e:
+            chore_cli.main(["chore", "start", slug, "--task", "Repair", "--zone", "src", "--review",
+                            "--worktree", str(wt), "--repo-root", str(repo)])
+        assert not e.value.code
+        delegate(repo, slug, "terra", retries=0, sleep=lambda s: None)
+        assert ref_roots(seen[-1]) == [str(common / heads), str(common / "logs" / heads)]
 
 
 @pytest.mark.parametrize("flag,value", [("--retries", "-1"), ("--retries", "1.5"), ("--backoff", "-1"),

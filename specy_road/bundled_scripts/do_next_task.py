@@ -8,6 +8,7 @@ sheet is unwritten and reports why the queue is empty when nothing is left.
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Iterable
 from functools import partial
@@ -58,7 +59,8 @@ from specy_road.do_next_milestone_pickup import (
     print_integration_branch_hint,
     resolve_milestone_parent_filter as _resolve_milestone_parent_filter,
 )
-from specy_road.git_subprocess import git_ok, git_root, git_run, local_branch_exists
+from specy_road.errors import SpecyError
+from specy_road.git_subprocess import git_ok, git_root, git_run, git_text, local_branch_exists
 from specy_road.git_workflow_config import (
     git_config_user_name,
     merge_request_requires_manual_approval,
@@ -68,6 +70,7 @@ from specy_road.git_workflow_config import (
 )
 from specy_road.milestone_subtree import filter_available_under_parent, structural_leaf_ids
 from specy_road.nested_repos import announce_nested_worktrees
+from specy_road.operator_decision import PolicyUnreadable, integration
 from specy_road.on_complete_pickup import print_pickup_footer, prompt_on_complete
 from specy_road.planning_scaffold_check import scaffold_sheet, warn_scaffold_at_pickup
 from specy_road.planning_sheet_bootstrap import placeholder_sheet
@@ -75,7 +78,12 @@ from specy_road.registration_pickup_commit import registration_commit_message
 from specy_road.registry_yaml import read_registry, registry_path
 from specy_road.repo_lock import pickup_finish_lock
 from specy_road.repo_ops import assert_working_tree_clean, current_branch, sync_integration_branch
-from specy_road.review_policy_pin import pinned_message
+from specy_road.review_policy_pin import (
+    change_lines,
+    integration_name,
+    pinned_message,
+    policy_source,
+)
 from specy_road.roadmap_load import load_roadmap
 from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
 from specy_road.runtime_paths import resolve_repo_root
@@ -362,6 +370,31 @@ def assert_current_branch_equals(root: Path, base: str) -> None:
         raise SystemExit(1)
 
 
+def check_pickup_policy(root: Path, base: str, *, base_override: str | None) -> None:
+    """Compare the claiming HEAD with the trusted policy before an alternate-line pickup."""
+    ref, error = policy_source(root)
+    if error:
+        # An explicit destination needs a readable authority. Without an override, the
+        # remote default can still identify an alternate line when its policy ref is missing.
+        remotes = (git_text(["remote"], root) or "").split()
+        named, _ = integration_name(root, remotes)
+        override = base_override or os.environ.get("SPECY_ROAD_INTEGRATION_BRANCH", "").strip()
+        if override or (named and named[1] != base):
+            raise SpecyError(f"cannot check pickup on {base}: {error}", 1)
+    if not ref or integration(ref)[1] == base:
+        return
+    try:
+        changes = change_lines(root, "HEAD", ref)
+    except PolicyUnreadable as exc:
+        raise SpecyError(f"cannot compare review policy on {base} and {ref}: {exc}", 1) from exc
+    if changes:
+        detail = "\n  ".join(changes)
+        raise SpecyError(
+            f"committed review rules differ (operational refs/heads/{base} -> trusted {ref}):"
+            f"\n  {detail}\nAlign the committed rules or pick up on {integration(ref)[1]}.", 1,
+        )
+
+
 def push_integration_branch(root: Path, remote: str, base: str) -> None:
     """Push the integration branch to its remote."""
     git_run(root, "push", remote, base)
@@ -619,6 +652,7 @@ def _run_pickup(root: Path, args, *, include_ci_skip: bool) -> None:
         prefer_agentic_cli=args.prefer_agentic,
     )
     assert_current_branch_equals(root, base)
+    check_pickup_policy(root, base, base_override=args.base)
     run_baseline_gate(root, base, cli=args.baseline_cmd, warn_only=args.baseline_warn)
     node = _pick_node(root, args, nodes, reg, available, integration_statuses)
     branch = f"feature/rm-{node['codename']}"

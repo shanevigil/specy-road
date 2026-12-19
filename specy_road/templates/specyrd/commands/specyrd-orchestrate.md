@@ -17,6 +17,8 @@ specy-road worker sync --ack    # once you have acted on it
 specy-road decisions list       # active routing preferences, then open human decisions in roadmap/decisions.yaml
 ```
 
+`worker sync` reports a missing claim or a Complete leaf only when the worker's own recorded integration refs supply agreeing evidence. An older idle or paused worker without those refs keeps its slot while its worktree exists and no independent orphan cause applies. Finish-time cleanup or `specy-road worker terminate W` releases it.
+
 Before asking the human anything, search the ledger and planning-sheet decision blocks (`specy-road search "<topic>" --kind planning`). Ask at most four questions at once. Each question must be self-contained (no bare ids): summary; why now and what it blocks; options and their effects; recommendation and its reason; the default if unanswered; and an optional needed-by deadline. Register new ones with `specy-road decisions add`. End every turn that still has open entries with one **Decisions waiting on you** block below your status, listing all of them in that same self-contained shape.
 
 **Status reports during a grind.** At the start of a grind, and then every `grind.status_interval_minutes` (in `roadmap/git-workflow.yaml`, default 30), run `specy-road grind-session --status` with the grind's own scope (`--until`, `--under`) and post its text output to the chat unchanged. Use the harness's scheduler or wake-up for the interval where it has one; where it has none, run it at the first turn after the interval has passed. Do not use `--watch` here: it never ends, and it is for a person's terminal.

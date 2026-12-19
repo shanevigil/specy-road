@@ -1,46 +1,69 @@
 $ specy-road upgrade --help
 exit: 0
 --- stdout ---
-usage: specy-road upgrade [-h] [--repo-root DIR] [--dry-run] [--prune]
+usage: specy-road upgrade [-h] [--repo-root DIR] [--dry-run] [--prune] [--verbose]
+                          [--only {stubs,schemas,profiles}] [--diff] [--force PATH]
+                          [--profile API_ID] [--profiles {roster,all}]
+                          [--check | --render | --capture HARNESS] [--from DIR] [--accept]
 
 Bring a consumer repo up to the installed specy-road: ``specy-road upgrade``.
 
 After ``pip install -U specy-road``, ``pipx upgrade specy-road`` or
 ``uv tool upgrade specy-road`` the repo still carries what older versions
-copied into it. Four commands fix that, and adopters of 0.3.1rc1 ran them from
+copied into it. Adopters of 0.3.1rc1 ran the separate refresh commands from
 memory, in different orders, and stopped at different points: one kept
 duplicate ``/specyrd-…`` commands because the ``rm`` was buried in output,
-another never got the ``AGENTS.md`` block. This runs the same commands, in
-order, and nothing else:
+another never got the ``AGENTS.md`` block. This runs every refresh, in order,
+and nothing else:
 
-1. ``refresh-schemas``  — ``schemas/``
-2. ``refresh-profiles`` — missing ``model-profiles/`` files, never overwriting
+1. ``--only schemas``  — ``schemas/``
+2. ``--only profiles`` — missing ``model-profiles/`` files, never overwriting
 3. shipped docs and templates — missing ``docs/`` files the ``.specyrd/AGENTS.md`` load order names
    and missing ``work/*.template.md`` files prompts reference (never overwriting)
-4. ``refresh-stubs``    — IDE skills and the managed blocks (``--prune`` deletes
+4. ``--only stubs``    — IDE skills and the managed blocks (``--prune`` deletes
    the stubs this version no longer installs, and ``.cursor``/``.codex`` copies
    of the skills that are links or verbatim stubs)
 5. ``validate``, then ``digest --check``; in between, when validate passes, it
    writes ``roadmap-context.md`` (``specy-road digest``) when missing or drifted
    and ``roadmap.md`` (``specy-road export``) when tracked and drifted
 
+The refreshes print one report in four fixed sections: files added or changed,
+schema refreshes, profile refreshes, and notices.
+
+``--only stubs|schemas|profiles`` runs that one refresh on its own, in the
+checkout, with no mirror, validate or report: the step ``refresh-stubs``,
+``refresh-schemas`` and ``refresh-profiles`` ran, which are deprecated aliases
+of it. ``--diff`` belongs to ``--only stubs``; ``--force``, ``--profile``,
+``--profiles``, ``--check``, ``--render``, ``--capture``, ``--from`` and
+``--accept`` to ``--only profiles`` (``--profile API_ID`` is
+``refresh-profiles --only API_ID``).
+
 It first prints the running version, its ``sys.prefix`` and every
 ``specy-road``/``specyrd`` on PATH. After writing it names each file its own
 writes pushed over the project's file-limits cap (a file already over is not
-blamed on it), and lists the other git worktrees, which still carry the old
-managed files while sharing this install.
+blamed on it), and lists the other git worktrees whose directories exist: a
+claimed leaf's worktree takes the upgrade through its merge, and the others
+still carry the old managed files while sharing this install. The
+``.gitignore`` restore notice names the changed patterns and a count of the
+implementation summaries they make visible; ``--verbose`` lists their paths.
 
 Each step keeps its own narrow contract; the roadmap, planning sheets and
 anything outside a managed block are never touched. The refreshes run once, on
-a temporary mirror of the checkout that keeps its links; what they wrote there
+a temporary mirror of the checkout that keeps its links and leaves gitignored
+files out: tracked files, untracked files git does not ignore, and files the
+refreshes read. A symlink to an ignored file or directory does not copy that
+target. A directory that cannot be searched is left out, on a real run and a
+dry run. It prints a line before that copy. What they wrote there
 is the plan, which is then written into the checkout. ``--dry-run`` lists the
-same plan, writes it into a temporary copy instead and runs ``validate`` there;
+same plan, reuses that mirror for a temporary copy and runs ``validate`` there;
 the checkout is never written, and the generated files it would write are
 listed as ``would write``, the digest rendered from the checkout's history,
-read-only. Every git call runs with every ``GIT_`` variable of
-the caller's removed and a timeout; in the plan's mirror and the dry run's
-copy, git also reads no global or system config and runs no hook, and in the
-checkout the caller's own config files apply. The exit code is 2 when a git
+read-only. Choosing the files reads the caller's excludes file on a real run
+and a dry run, so a global ``core.excludesFile`` hides the same paths in both.
+Every git call runs with every ``GIT_`` variable of
+the caller's removed and a timeout; git commands inside the plan's mirror and
+the dry run's copy read no global or system config and run no hook. The exit
+code is 2 when a git
 call it depends on fails or times out, 1 when ``validate`` fails or a write
 is refused, and 0 otherwise. A generated file with a symlink on its path is
 refused, and ``digest`` stays a next step, as it does when ``validate`` fails
@@ -51,13 +74,37 @@ shipped doc, work template or profile stays a report line. Read validate's
 notices for what the new version reports (held milestones among them).
 
 options:
-  -h, --help       show this help message and exit
-  --repo-root DIR  Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
-                   .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git root,
-                   else the current directory).
-  --dry-run        Show what the refreshes would write and validate a temporary copy with them
-                   applied; change nothing in the checkout.
-  --prune          Also delete stubs this version no longer installs (e.g. pre-0.3.0
-                   .cursor/commands/specyrd-*.md) and .cursor/.codex copies of the skills in
-                   .agents/skills.
+  -h, --help            show this help message and exit
+  --repo-root DIR       Project root (default: $SPECY_ROAD_REPO_ROOT, else the root recorded in
+                        .specyrd/manifest.json, else the nearest enclosing roadmap/, else the git
+                        root, else the current directory).
+  --dry-run             Show what the refreshes would write and validate a temporary copy with
+                        them applied; change nothing in the checkout.
+  --prune               Also delete stubs this version no longer installs (e.g. pre-0.3.0
+                        .cursor/commands/specyrd-*.md) and .cursor/.codex copies of the skills in
+                        .agents/skills.
+  --verbose             Also list every implementation-summary path the `.gitignore` restore
+                        notice counts.
+  --only {stubs,schemas,profiles}
+                        Run this one refresh on its own, in the checkout (no validate, no report).
+  --diff                With --only stubs: print a unified diff of every stub, skill and managed
+                        block that would change; implies --dry-run.
+  --force PATH          Overwrite this profile (repo-relative, e.g. model-profiles/openai-
+                        gpt/gpt-6.1-sol.md); repeatable.
+  --profile API_ID      Add missing profile(s) whose front-matter api_id or file stem matches,
+                        whatever --profiles says.
+  --profiles {roster,all}
+                        roster (default): add the missing profiles a roadmap/orchestration.yaml
+                        roster entry names, and the README; all: every missing profile this specy-
+                        road ships.
+  --check               Report rendered regions that differ from harness-facts.yaml, and Codex
+                        memory overrides the captured features list does not list; exit 1 on
+                        either. Writes nothing.
+  --render              Rewrite the rendered regions (each profile's access.cli, the README's
+                        harness block).
+  --capture HARNESS     Classify a new --version/--help capture of HARNESS against the accepted
+                        one.
+  --from DIR            With --capture: read the capture's *.txt files from DIR instead of running
+                        the harness.
+  --accept              With --capture: store a passing capture as the accepted one.
 --- stderr ---

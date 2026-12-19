@@ -56,6 +56,10 @@ def _failing_ready(repo: Path) -> None:
         "changed_paths: [src/a.py]\nverify:\n  - {cmd: 'false', exit: 1, tail: boom}\n---\n"
     )
 
+#: The delegated mark's last line, spelled out here so a reworded production line fails these tests.
+NOT_LANDED = ("NOT LANDED YET: the mark merged and pushed nothing; land each marked leaf with "
+              "specy-road finish-this-task in its checkout.")
+
 
 def test_yes_without_reviews_refuses(tmp_path: Path, capsys, monkeypatch) -> None:
     repo = _repo(tmp_path)
@@ -77,7 +81,11 @@ def test_delegated_mark_without_reviews_refuses(tmp_path: Path, capsys) -> None:
     repo = _repo(tmp_path)
     head = git(repo, "rev-parse", "HEAD")
     assert cli.run(["finish-this-task", "--delegated-mark-for-closure", "--repo-root", str(repo)]) == 1
-    assert "review gate is not met" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    err = captured.err
+    assert "review gate is not met" in err and "NOT LANDED YET" not in captured.out
+    # An agent runs this: the refusal names the person's command, never the terminal prompt's confirm wording.
+    assert "specy-road approve-implementation M1.1" in err and "Confirm with" not in err
     assert _review_state(repo) == "pending" and git(repo, "rev-parse", "HEAD") == head
 
 
@@ -93,7 +101,10 @@ def test_yes_with_recorded_reviews_commits_with_trailers(tmp_path: Path, capsys,
     assert cli.run([*command, "--repo-root", str(repo)]) == 0
     captured = capsys.readouterr()
     out = captured.out
-    assert ("gate met by agent reviews under the review policy (no person approved)" in out.splitlines()) == (command[0] == "finish-this-task")
+    delegated = command[0] == "finish-this-task"
+    assert ("gate met by agent reviews under the review policy (no person approved)" in out.splitlines()) == delegated
+    # The delegated mark ends by saying nothing landed; the deprecated route's output is unchanged.
+    assert (out.splitlines()[-1] == NOT_LANDED) == delegated and ("NOT LANDED YET" in out) == delegated
     assert git(repo, "rev-parse", "dev") == integration
     assert git(repo, "branch", "--show-current") == "feature/rm-thing"
     assert "Summary file: work/implementation-summary-M1.1.md" in out and "Did it." not in out   # nobody reads it
@@ -205,7 +216,7 @@ def test_recorded_batch_resumes_a_claim_from_another_checkout(tmp_path: Path, mo
     assert "holds work/reviews/M1.1" in capsys.readouterr().out
     assert cli.run(args) == 1
     pending = capsys.readouterr()
-    assert "M1.1: pending" in pending.out
+    assert "M1.1: pending" in pending.out and "NOT LANDED YET" not in pending.out
     assert "gate met by agent reviews under the review policy (no person approved)" not in pending.out
     assert f"finish-this-task --delegated-mark-for-closure --recorded-batch {oid}" in pending.err
     summary = repo / "work/implementation-summary-M1.1.md"
@@ -219,6 +230,8 @@ def test_recorded_batch_resumes_a_claim_from_another_checkout(tmp_path: Path, mo
     assert cli.run([*args, "--allow-missing-summary"]) == 0
     captured = capsys.readouterr()
     assert "M1.1: stamped" in captured.out and _review_state(repo) == "approved"
+    delegated = command[0] == "finish-this-task"
+    assert (captured.out.splitlines()[-1] == NOT_LANDED) == delegated
     assert "missing" in captured.err and "--allow-missing-summary" in captured.err
     success = "approved (person decision D1)"
     assert success in captured.out
@@ -228,7 +241,7 @@ def test_recorded_batch_resumes_a_claim_from_another_checkout(tmp_path: Path, mo
     assert cli.run(args) == 0
     out = capsys.readouterr().out
     assert "M1.1: already stamped" in out
-    assert success in out
+    assert success in out and (out.splitlines()[-1] == NOT_LANDED) == delegated
     assert git(repo, "rev-parse", "HEAD") == stamp and git(coordinator, "rev-parse", "HEAD") == integration_tip
 
 
@@ -292,6 +305,7 @@ def test_review_disabled_delegated_mark_keeps_legacy_noop(tmp_path: Path, capsys
         captured = capsys.readouterr()
         assert "nothing to do" in captured.err
         assert "gate met by agent reviews under the review policy (no person approved)" not in captured.out
+        assert "NOT LANDED YET" not in captured.out
     root = ["--repo-root", str(repo)]
     assert cli.run(["mark-implementation-reviewed", "M1.1", "--yes", *root]) == 0
     assert "nothing to do" in capsys.readouterr().err
@@ -406,6 +420,7 @@ def test_finish_refuses_work_committed_after_approval(tmp_path: Path, monkeypatc
     assert cli.run(mark) == 0
     replay = capsys.readouterr().out
     assert "already stamped" in replay and git(repo, "rev-parse", "HEAD") == stamp
+    assert (replay.splitlines()[-1] == NOT_LANDED) != personal   # a person's approval command is not the mark
     assert git(repo, "rev-parse", "dev") == integration
     if personal:
         entry, = yaml.safe_load(git(repo, "show", "dev:roadmap/decisions.yaml"))["entries"]

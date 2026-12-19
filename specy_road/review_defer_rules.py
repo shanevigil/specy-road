@@ -14,7 +14,7 @@ from jsonschema import Draft202012Validator
 from specy_road.operator_decision import (
     canonical_digest, committed_claim, committed_project_tree, committed_root_commit, integration, request_item,
 )
-from specy_road.orchestration.records.decisions import committed_decisions, decision_by_id
+from specy_road.orchestration.records.decisions import committed_decisions
 from specy_road.roadmap_load_at_ref import load_roadmap_nodes_at_ref
 from specy_road.review_policy_pin import policy_source
 from specy_road.review_files import RCA_PREFIX, ReviewFile, reviews_dir, reviews_listing
@@ -215,13 +215,6 @@ def _block_problems(rounds: list[Round], idx: int, reviewer: str,
     return out
 
 
-def marker_path(repo_root: Path, node_id: str, rca_name: str) -> Path:
-    """``DEFERRAL-<round>.yaml`` beside ``RCA-<round>.md`` (gitignored, like the records it
-    qualifies)."""
-    stem = Path(rca_name).stem.removeprefix(RCA_PREFIX)
-    return reviews_dir(repo_root, node_id) / f"{DEFERRAL_PREFIX}{stem}.yaml"
-
-
 @cache
 def _marker_validator() -> Draft202012Validator:
     return Draft202012Validator(MARKER_SCHEMA)
@@ -250,11 +243,6 @@ def load_markers(repo_root: Path, node_id: str) -> tuple[list[Marker], list[str]
         else:
             good.append(Marker(p.name, data))
     return good, bad
-
-
-def write_marker(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
 
 def answer_item(x: dict[str, Any]) -> str:
@@ -395,16 +383,6 @@ def rca_deferral(repo_root: Path, node_id: str, rca_name: str) -> list[str] | No
         if rca.path.name == Path(rca_name).name:
             return []
     return None
-
-
-def deferral_in_effect(repo_root: Path, node_id: str, m: Marker) -> list[str]:
-    """Compatibility lookup for a historical marker naming a now-committed deferral."""
-    ref, _ = policy_source(repo_root)
-    applied = _applied(repo_root, node_id, ref, full_sha(repo_root, ref))
-    entries = [entry for rca, entry in applied if rca.path.name == m.data["rca"]]
-    if decision_by_id(entries, m.data["decision"]):
-        return []
-    return [f"{m.name}: no matching published deferral"]
 
 
 def apply_deferrals(repo_root: Path, result: GateResult) -> None:

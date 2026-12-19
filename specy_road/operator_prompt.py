@@ -55,8 +55,6 @@ class PolicyOffer:
 
 
 def _policy_item(root, ref, oid, node, branch, target, registration, scope):
-    if newest_registration_commit(root, node["codename"], target) != registration:
-        raise ValueError(f"{node['id']} registration differs from integration")
     state = _pin_state(root, node, target, source=ref, oid=oid)
     if state is None:
         return None
@@ -88,6 +86,18 @@ def _policy_item(root, ref, oid, node, branch, target, registration, scope):
     return PolicyRow(approval, lines, gate.policy_pin is None)
 
 
+def _policy_target(root, target, claim, nid, ref, *, quoted_override):
+    """Resolve a readable policy candidate and authenticate a quoted ref override."""
+    tip = full_sha(root, target)
+    if not tip or not claim.get("branch"):
+        raise ValueError(f"no readable claimed branch for {nid}")
+    if quoted_override:
+        registered = default_ref(root, claim, integration(ref)[0] or "origin")
+        if tip != full_sha(root, registered):
+            raise ValueError(f"{nid}: --ref differs from the current claimed branch")
+    return tip
+
+
 def _scan(root, ref, oid, ids, override, *, quoted=False):
     claims = committed_yaml(root, oid, "roadmap/registry.yaml").get("entries") or []
     selected = sorted(set(ids) if ids else {c["node_id"] for c in claims})
@@ -110,13 +120,13 @@ def _scan(root, ref, oid, ids, override, *, quoted=False):
                 raise
             skips.append({"item_key": node["node_key"], "reason": f"skipped {nid}: {exc}"})
             continue
-        tip = full_sha(root, target)
-        if not tip or not claim.get("branch"):
-            raise ValueError(f"no readable claimed branch for {nid}")
-        if quoted and override:
-            registered = default_ref(root, claim, integration(ref)[0] or "origin")
-            if tip != full_sha(root, registered):
-                raise ValueError(f"{nid}: --ref differs from the current claimed branch")
+        tip = _policy_target(root, target, claim, nid, ref, quoted_override=quoted and override)
+        if newest_registration_commit(root, node["codename"], tip) != registration:
+            reason = f"{nid} registration differs from the active registration on {ref}"
+            if ids:
+                raise ValueError(reason)
+            skips.append({"item_key": node["node_key"], "reason": reason})
+            continue
         item = _policy_item(root, ref, oid, node, claim["branch"], tip, registration, scope)
         if item:
             rows.append(item)
@@ -619,6 +629,12 @@ def _select_item(root, ns, ref, tip, target, enabled, result, member=None):
     result.members.append(member)
 
 
+def _identified(identifier, exc) -> str:
+    """The error naming the selected item once, whether or not its raiser already did."""
+    prefix, text = f"{identifier}: ", str(exc)
+    return text if text.startswith(prefix) else prefix + text
+
+
 def _selection(root, ns, ref, tip):
     from specy_road.operator_decision import implementation_targets, selected_target
     from specy_road.errors import SpecyError
@@ -636,7 +652,7 @@ def _selection(root, ns, ref, tip):
             ids.add(nid)
             _select_item(root, ns, ref, tip, target, enabled, result)
         except (ReviewTargetError, ValueError, OSError) as exc:
-            result.errors.append(f"{identifier}: {exc}")
+            result.errors.append(_identified(identifier, exc))
     return result, ids
 
 
@@ -812,7 +828,7 @@ def _append_implementation_group(project, root, ns, members, group, who, channel
     return batch[0]
 
 
-def selected_offers(root, selected, disposition, ref, tip, *, grind_scope=False):
+def selected_offers(root, selected, disposition, ref, tip, *, grind_scope=False, full=False):
     """Inspect the same committed graph and gate that the publisher will recheck."""
     from specy_road.operator_decision import implementation_targets, selected_target
     from specy_road.review_override import has_outstanding_offer, as_if_decided, outcome_group
@@ -848,8 +864,10 @@ def selected_offers(root, selected, disposition, ref, tip, *, grind_scope=False)
             elif not gate.passed:
                 errors.append(f"{identifier}: " + "; ".join(as_if_decided(gate).problems()))
         except (ValueError, ReviewTargetError, OSError) as exc:
-            errors.append(f"{identifier}: {exc}")
-    groups = [outcome_group(root, group, disposition, status=True) for group in compatible_groups(members)]
+            errors.append(_identified(identifier, exc))
+    # Grind status and the PM GUI keep the terminal card: the whole summary and the prompt's answer.
+    groups = [outcome_group(root, group, disposition, status=not grind_scope, full=full or grind_scope)
+              for group in compatible_groups(members)]
     return ids, groups, errors, pins
 
 

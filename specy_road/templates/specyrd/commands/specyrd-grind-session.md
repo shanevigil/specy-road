@@ -38,8 +38,13 @@ Step mode is the in-pane path: this session is the coordinator, and each
    `work/prompt-<ID>.md`. Pickup resumes this clone's open claim before it
    claims anything new, so re-running it after an interruption is safe.
 2. **Implement** in a **fresh executor sub-agent** given that prompt (one fresh
-   session per leaf). It commits, writes `work/implementation-summary-<ID>.md`
-   and `work/reviews/<ID>/READY-<agent>.md`, and stops.
+   session per leaf). It commits, writes `work/implementation-summary-<ID>.md`,
+   writes its READY hand-off with
+   `specy-road ready <ID> --model <id> --run '<cmd>'` (one `--run` per
+   verifier; `<id>` is its roster id, or its own model's id when that model
+   has no roster entry, never another agent's), and stops. From a linked
+   worktree `ready` writes `READY-<id>.md` into the main checkout's
+   `work/reviews/<ID>/`.
 3. **Verify.** Run anything that modifies files (formatters, codegen) and commit
    it **now, before review**. After review, any commit touching more than
    `roadmap/registry.yaml`, and any merge (including `-s ours`), makes the
@@ -56,7 +61,7 @@ Step mode is the in-pane path: this session is the coordinator, and each
    recorded reviews already satisfy policy, exits 1 otherwise, and never
    creates a review. `work/reviews/` resolves to the main worktree even from a
    linked worktree.
-   **With the default roster (human only) you cannot close the gate.** Stop and
+   **With the starter roster (no agent reviewer) you cannot close the gate.** Stop and
    relay the displayed offer. A person can decide in their terminal or give specific
    direction in reply. A coordinator transcribing that reply supplies its exact words,
    session locator and full offer digest. Continue after the leaf is stamped or the milestone is authored Complete. If a stamp is pending, relay the printed receipt-based retry.
@@ -109,7 +114,7 @@ specy-road grind-session --max-leaves 1 --on-complete merge
 A hook or manual loop that ends on its own terms checks out the **integration branch** and
 prints the command that deletes the `feature/rm-*` branches it merged; afterwards
 **`specy-road doctor --prune --kind branches`** removes them (`--delete-merged-branches`
-is a deprecated alias). With `--json`, stdout is JSONL only — sub-command output goes
+is a deprecated alias, removed in the release after 0.3.1). With `--json`, stdout is JSONL only — sub-command output goes
 to stderr.
 
 Stop conditions: `--until NODE`, `--under PARENT`, `--max-leaves N`, or default
