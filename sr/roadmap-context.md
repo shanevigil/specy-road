@@ -160,7 +160,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.85` Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once `adopter-rc67-trust-messages` — task — **Complete**
     - `M16.8.86` State who may run the delegated closure, and say plainly when a leaf is not landed yet `delegated-closure-who-and-not-landed` — task — **Complete**
     - `M16.8.87` Bump the PM GUI's vite past the dev-server advisory so the release CI passes `bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the` — task — **Complete**
-    - `M16.8.88` Refuse abort while a starting worker is in the leaf, and delete three dead deferral functions `refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete` — task — **Not Started**
+    - `M16.8.88` Refuse abort while a starting worker is in the leaf, and delete three dead deferral functions `refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -455,7 +455,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.8` on `feature/rm-release-docs-0-3-1` since 2026-12-18
-- `M16.8.88` on `feature/rm-refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete` since 2026-12-19
 
 ## Quality by area
 

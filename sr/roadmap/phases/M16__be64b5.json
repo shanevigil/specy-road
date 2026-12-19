@@ -78,7 +78,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.88_refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete_07d31db2-f1f4-46e7-8c52-fd1daa5834f9.md",
       "sibling_order": 81,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Refuse abort while a starting worker is in the leaf, and delete three dead deferral functions",
       "touch_zones": [
         "specy_road/bundled_scripts/abort_task_pickup.py",
