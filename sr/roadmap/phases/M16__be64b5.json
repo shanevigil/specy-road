@@ -60,6 +60,34 @@
         "specy_road/pm_gantt_static/"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: In a linked leaf worktree with a worker record in state `starting` whose worktree is inside the leaf, `specy-road abort-task-pickup` exits 1. Stderr names the worker id and `specy-road worker terminate`. The claim stays on the remote integration branch, the remote integration tip is unchanged, the main checkout is unchanged, and the leaf worktree still exists.",
+        "A2: With a `running` worker the result is as in 1, unchanged from today.",
+        "A3: With a `completed` worker abort still releases the claim and removes the worktree, unchanged from today.",
+        "A4: `abort-task-pickup` takes its live-worker states from the orchestration facade's `RUNNING_STATES` (the object `worker_orphans.RUNNING_STATES`), not a local copy.",
+        "A5: `specy_road.review_defer_rules` has no attribute `marker_path`, `write_marker` or `deferral_in_effect`. Every other name in the old-path list is still served by `specy_road.review_deferral`.",
+        "A6: `git grep -w -e marker_path -e write_marker -e deferral_in_effect -- specy_road tests scripts docs suggested_prompts` returns nothing.",
+        "A7: Gates pass: `ruff check` on the touched files, `specy-road file-limits`, `python scripts/check_import_layers.py` shows no new direct import of an orchestration module, `specy-road validate` / `export --check` / `digest --check` with `--repo-root tests/fixtures/specy_road_dogfood`, and `pytest -n 4`."
+      ],
+      "codename": "refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete",
+      "dependencies": [],
+      "id": "M16.8.88",
+      "node_key": "07d31db2-f1f4-46e7-8c52-fd1daa5834f9",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.88_refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete_07d31db2-f1f4-46e7-8c52-fd1daa5834f9.md",
+      "sibling_order": 81,
+      "status": "Not Started",
+      "title": "Refuse abort while a starting worker is in the leaf, and delete three dead deferral functions",
+      "touch_zones": [
+        "specy_road/bundled_scripts/abort_task_pickup.py",
+        "specy_road/orchestration/__init__.py",
+        "specy_road/review_defer_rules.py",
+        "tests/flows/pickup/test_abort_task_pickup.py",
+        "tests/flows/review/test_review_defer.py"
+      ],
+      "type": "task"
     }
   ]
 }
