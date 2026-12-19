@@ -159,6 +159,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.84` | Worker, upgrade and plan output says only what happened, and the docs cover the rc67 gaps adopters found | task | — | Complete |
 | `M16.8.85` | Review, finish and pickup messages speak to the right reader, and the docs show how to allow the closure command once | task | — | Complete |
 | `M16.8.86` | State who may run the delegated closure, and say plainly when a leaf is not landed yet | task | — | Complete |
+| `M16.8.87` | Bump the PM GUI's vite past the dev-server advisory so the release CI passes | task | — | Complete |
 | `M17` | 0.3.1: PM GUI shows orchestration and worktree state, built in parallel with M16 | phase | Human-led | Complete |
 | `M17.1` | Gate: maintainer signs off the orchestration panels' information design and the read-only scope for 0.3.1 | gate | Human-led | Complete |
 | `M17.2` | PM GUI: orchestration snapshot types, a mock snapshot and a pure view model, tested against the mock | task | Agentic-led | Complete |
