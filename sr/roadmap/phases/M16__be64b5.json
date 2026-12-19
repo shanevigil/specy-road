@@ -88,6 +88,33 @@
         "tests/flows/review/test_review_defer.py"
       ],
       "type": "task"
+    },
+    {
+      "acceptance": [
+        "A1: With project.version set to 0.3.1 (the release value), the golden comparisons pass without any golden file changing: tests/parity/process/test_process_corpus.py, tests/parity/test_refresh_map.py and tests/parity/test_command_surface.py::test_help_transcript_matches_golden. The running-version substitution is applied the same way to the golden text and to the actual output, so a version string written in message text (such as 'removed in the release after 0.3.1') compares equal whether or not it equals the running version.",
+        "A2: tests/cli/test_doctor_version_skew.py::test_warns_when_the_running_version_is_older_than_the_manifest[prerelease-equals] derives its recorded version from __version__, so the recorded version is newer than the running one whether the running version is a pre-release (0.3.1rc67) or a final (0.3.1); the case keeps its --repo-root= form and its two assertions.",
+        "A3: tests/flows/init/test_upgrade_preview.py::test_dry_run_and_real_run_agree_on_a_current_digest[shallow] does not fail when git's background maintenance leaves a transient objects/maintenance.lock: the test repository disables git auto-maintenance (or the snapshot leaves out git's transient *.lock files); the comparison of every other file under .git stays.",
+        "A4: No golden file, product code (specy_road/) or CI workflow changes; no test is removed or skipped.",
+        "A5: The executor runs the five affected test files with project.version temporarily set to 0.3.1 and to 0.3.2 (not committed) and reports both results; the full suite (pytest -n 4), ruff and file-limits pass at the committed version."
+      ],
+      "codename": "make-the-golden-version-skew-and-upgrade-preview-tests-pass-at-a",
+      "dependencies": [],
+      "id": "M16.8.89",
+      "node_key": "f79dc0e5-6029-4935-b815-49f6112bb9f6",
+      "parent_id": "M16.8",
+      "planning_dir": "planning/M16.8.89_make-the-golden-version-skew-and-upgrade-preview-tests-pass-at-a_f79dc0e5-6029-4935-b815-49f6112bb9f6.md",
+      "sibling_order": 82,
+      "status": "Not Started",
+      "title": "Make the golden, version-skew and upgrade-preview tests pass at a final release version",
+      "touch_zones": [
+        "tests/parity/support.py",
+        "tests/parity/test_refresh_map.py",
+        "tests/parity/process/test_process_corpus.py",
+        "tests/parity/test_command_surface.py",
+        "tests/cli/test_doctor_version_skew.py",
+        "tests/flows/init/test_upgrade_preview.py"
+      ],
+      "type": "task"
     }
   ]
 }
