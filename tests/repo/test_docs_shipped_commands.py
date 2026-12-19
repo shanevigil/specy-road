@@ -31,12 +31,7 @@ import pytest
 
 from tests.parity.support import repo_copy
 from tests.support.cli import run_cli, run_in_process
-from tests.support.doc_invocations import (
-    canonical_surface,
-    noncanonical_tokens,
-    prompt_invocations,
-    is_deprecated_alias,
-)
+from tests.support.doc_invocations import classify_tokens, prompt_invocations
 
 REPO = Path(__file__).resolve().parents[2]
 RC3_CONSUMER = REPO / "tests" / "parity" / "fixtures" / "rc3_consumer"
@@ -101,13 +96,12 @@ def names_replacement(replacement: str, line: str) -> bool:
 def doc_findings(path: Path, shown: str) -> tuple[list[str], list[str]]:
     """``(problems, deprecated)``, each ``<shown>: <token>``, for one doc."""
     text = path.read_text(encoding="utf-8")
-    canonical = canonical_surface()
     problems: list[str] = []
     deprecated: list[str] = []
     for _lineno, tokens in prompt_invocations(text):
-        for token in noncanonical_tokens(tokens, canonical):
-            found = deprecated if is_deprecated_alias(tokens, token) else problems
-            found.append(f"{shown}: {token}")
+        bad, old = classify_tokens(tokens)
+        problems.extend(f"{shown}: {token}" for token in bad)
+        deprecated.extend(f"{shown}: {token}" for token in old)
     in_fence = False
     for line in text.splitlines():
         if _FENCE.match(line):
@@ -191,6 +185,18 @@ def test_shipped_docs_name_only_canonical_commands_and_current_config() -> None:
             [],
             ["--human-filed"],
             id="deprecated option",
+        ),
+        pytest.param(
+            "`specy-road refresh-stubs --no-such-option`\n",
+            ["--no-such-option"],
+            ["refresh-stubs"],
+            id="unknown option after a deprecated command",
+        ),
+        pytest.param(
+            "`specy-road lessons no-such-step`\n",
+            ["no-such-step"],
+            ["lessons"],
+            id="unknown subcommand under a deprecated group",
         ),
         pytest.param(
             "`specy-road validate --human-filed`\n",

@@ -314,22 +314,67 @@ def retired_invocations() -> frozenset[str]:
     return frozenset(names)
 
 
-def is_deprecated_alias(tokens: list[str], token: str) -> bool:
-    """True when ``token``, a non-canonical name in ``tokens``, is an alias retired on this command.
-
-    A command word is deprecated when the words up to it are a retired command path. An
-    option is deprecated only when the invocation begins with the command that retired it,
-    so ``--human-filed`` is an alias on ``review record`` and unknown on ``validate``.
-    """
-    retired = retired_invocations()
-    if not token.startswith("-"):
-        index = tokens.index(token) if token in tokens else -1
-        return index >= 0 and " ".join(tokens[: index + 1]) in retired
-    for name in retired:
+@functools.lru_cache(maxsize=1)
+def live_surface() -> dict[str, dict[str, frozenset[str]]]:
+    """Every command path the CLI accepts, hidden aliases included, with each path's options plus
+    the options a ``command_map.yaml`` row retired from it (the live parser may no longer list
+    them, as ``--human-filed`` on ``review record``)."""
+    surface = parser_surface()
+    for name in retired_invocations():
         command, _, option = name.rpartition(" ")
-        if option == token and tokens[: len(command.split())] == command.split():
-            return True
-    return False
+        if option.startswith("-") and command in surface:
+            surface[command]["options"].add(option)
+    return {
+        key: {"subcommands": frozenset(e["subcommands"]), "options": frozenset(e["options"])}
+        for key, e in surface.items()
+    }
+
+
+def classify_tokens(tokens: list[str]) -> tuple[list[str], list[str]]:
+    """``(problems, deprecated)``: the words of one invocation the CLI does not accept, and the
+    deprecated aliases it still accepts.
+
+    One walk over :func:`live_surface`. A command word on a path the parity inventory retired is
+    deprecated, and the walk continues on that path, so its subcommands and options are still
+    checked against what that command accepts. A word no path accepts is a problem (and ends the
+    walk when its parent has subcommands). An option the command does not accept is a problem; an
+    accepted option that is not canonical on a canonical command is deprecated.
+    """
+    live, canonical = live_surface(), canonical_surface()
+    if not tokens:
+        return [], []
+    if tokens[0] not in live:
+        return [tokens[0]], []
+    problems: list[str] = []
+    deprecated: list[str] = []
+    path, index = tokens[0], 1
+    while index < len(tokens) and not tokens[index].startswith("-"):
+        nxt = f"{path} {tokens[index]}"
+        if nxt not in live:
+            if live[path]["subcommands"]:
+                return problems + [tokens[index]], deprecated
+            break
+        if nxt not in canonical and path in canonical:
+            deprecated.append(tokens[index])
+        path, index = nxt, index + 1
+    bad, old = _classify_options(path, tokens[index:])
+    return problems + bad, deprecated + old
+
+
+def _classify_options(path: str, words: list[str]) -> tuple[list[str], list[str]]:
+    """``(problems, deprecated)`` among the options in ``words`` for the command at ``path``."""
+    live, canonical = live_surface(), canonical_surface()
+    problems: list[str] = []
+    deprecated: list[str] = []
+    for word in words:
+        if not word.startswith("-") or word == "-":   # a bare ``-`` is stdin or stdout
+            continue
+        flag = word.split("=", 1)[0]
+        if flag not in live[path]["options"]:
+            problems.append(flag)
+        elif path in canonical and flag not in canonical[path]["options"]:
+            deprecated.append(flag)
+    return problems, deprecated
 
 
 @functools.lru_cache(maxsize=1)
