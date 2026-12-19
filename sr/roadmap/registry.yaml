@@ -30,4 +30,5 @@ entries:
       - specy_road/templates/specyrd/commands/specyrd-review-record.md
     started: '2026-12-18'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-19T17:31:28+00:00'
