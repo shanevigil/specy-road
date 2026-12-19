@@ -104,7 +104,7 @@
       "parent_id": "M16.8",
       "planning_dir": "planning/M16.8.89_make-the-golden-version-skew-and-upgrade-preview-tests-pass-at-a_f79dc0e5-6029-4935-b815-49f6112bb9f6.md",
       "sibling_order": 82,
-      "status": "Not Started",
+      "status": "Complete",
       "title": "Make the golden, version-skew and upgrade-preview tests pass at a final release version",
       "touch_zones": [
         "tests/parity/support.py",

@@ -161,7 +161,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
     - `M16.8.86` State who may run the delegated closure, and say plainly when a leaf is not landed yet `delegated-closure-who-and-not-landed` — task — **Complete**
     - `M16.8.87` Bump the PM GUI's vite past the dev-server advisory so the release CI passes `bump-the-pm-gui-s-vite-past-the-dev-server-advisory-so-the` — task — **Complete**
     - `M16.8.88` Refuse abort while a starting worker is in the leaf, and delete three dead deferral functions `refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete` — task — **Complete**
-    - `M16.8.89` Make the golden, version-skew and upgrade-preview tests pass at a final release version `make-the-golden-version-skew-and-upgrade-preview-tests-pass-at-a` — task — **Not Started**
+    - `M16.8.89` Make the golden, version-skew and upgrade-preview tests pass at a final release version `make-the-golden-version-skew-and-upgrade-preview-tests-pass-at-a` — task — **Complete**
 - `M21` rc4 stabilization: fixes filed after the themed-milestone rule `rc4-stabilization` — phase — **In Progress**
   - `M21.1` move-node takes a chosen free id or fills the lowest gap; PM GUI moves renumber only the moved subtree `move-node-chosen-id` — task — **Complete**
   - `M21.2` CLI indent, outdent and group-nodes re-level siblings in one transaction validated once `outline-group-cli` — task — **Complete**
@@ -451,12 +451,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 - 2026-11-08 `M19.5` (1 node) — `specy-road show-archive M19.5-939470c3-20261108`
 - 2026-11-08 `M19.9` (1 node) — `specy-road show-archive M19.9-bd6783a8-20261108`
 
-## Claimed and in flight
-
-Do not pick these up.
-
-- `M16.8.89` on `feature/rm-make-the-golden-version-skew-and-upgrade-preview-tests-pass-at-a` since 2026-12-19
-
 ## Quality by area
 
 Review cost of the last 50 completed leaves, per touch-zone area, from the `Review-tally` trailers on their gate commits. Block rate is the share of tallied leaves with at least one blocking round; areas above 50% are **flagged** and listed first. Plan tighter acceptance there.
@@ -479,8 +473,8 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | `CHANGELOG.md` | 7 | 0 | 2.86 | 43% | 0 | 1 |
 | `docs` | 41 | 0 | 1.95 | 46% | 36 | 0 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
-| `specy_road` | 48 | 0 | 2.00 | 44% | 36 | 1 |
-| `tests` | 48 | 0 | 2.04 | 46% | 37 | 1 |
+| `specy_road` | 47 | 0 | 2.00 | 45% | 36 | 1 |
+| `tests` | 48 | 0 | 2.02 | 46% | 37 | 1 |
 | `work` | 22 | 0 | 1.77 | 36% | 6 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.

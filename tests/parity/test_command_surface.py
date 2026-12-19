@@ -215,6 +215,12 @@ _FREE = frozenset({"--json", "--ref"})
             "  --x X  See https://github.com/o/r/blob/<DOCS_REF>/docs/a.md\n        for more.\n",
             True,
         ),
+        # argparse may wrap a docs URL after a hyphen; that wrap must compare equal
+        (
+            "See https://github.com/o/r/specy-\nroad/blob/<DOCS_REF>/docs/a.md.\n",
+            "See https://github.com/o/r/specy-road/blob/<DOCS_REF>/docs/a.md.\n",
+            True,
+        ),
         (_DOCS, _DOCS.replace("more", "less"), False),  # a changed word in a docs paragraph
         ("  --a  one\n" + _DOCS, "  --a  one \n" + _DOCS, False),  # its neighbour stays exact
         # a shared option's help may change; its name and metavar, and other options, may not

@@ -34,9 +34,28 @@ def _cli(*args: str) -> subprocess.CompletedProcess[str]:
     return run_cli([*args])
 
 
+def _recorded_newer_than_running() -> str:
+    """A recorded version the skew check treats as newer than ``__version__``.
+
+    A pre-release keeps the same release line with a higher rc (``0.3.1rc67`` ->
+    ``0.3.1rc68``). A final uses the next patch's rc1 (``0.3.1`` -> ``0.3.2rc1``),
+    which the check's sort key ranks above the final; ``.post1`` does not match
+    that key.
+    """
+    running = __version__.split("+", 1)[0]
+    lower = running.lower()
+    for marker in ("rc", "b", "a"):
+        stem, found, number = lower.partition(marker)
+        if found and number.isdigit() and stem.replace(".", "").isdigit():
+            return f"{running[:len(stem)]}{running[len(stem):len(stem) + len(marker)]}{int(number) + 1}"
+    parts = running.split(".")
+    parts[-1] = str(int(parts[-1]) + 1)
+    return ".".join(parts) + "rc1"
+
+
 @pytest.mark.parametrize(
     ("recorded", "equals"),
-    [("99.0.0", False), ("0.3.1rc99", True)],
+    [("99.0.0", False), (_recorded_newer_than_running(), True)],
     ids=["final-space", "prerelease-equals"],
 )
 def test_warns_when_the_running_version_is_older_than_the_manifest(
