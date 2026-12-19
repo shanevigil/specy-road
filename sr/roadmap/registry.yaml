@@ -1,14 +1,2 @@
 version: 1
-entries:
-  - codename: refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete
-    node_id: M16.8.88
-    branch: feature/rm-refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete
-    touch_zones:
-      - specy_road/bundled_scripts/abort_task_pickup.py
-      - specy_road/orchestration/__init__.py
-      - specy_road/review_defer_rules.py
-      - tests/flows/pickup/test_abort_task_pickup.py
-      - tests/flows/review/test_review_defer.py
-    started: '2026-12-19'
-    owner: savigil
-    implementation_review: pending
+entries: []

@@ -383,8 +383,8 @@ def test_a_deferral_not_bound_to_its_decision_and_rca_resolves_nothing(tmp_path:
 @pytest.mark.parametrize(("old", "new", "names"), [
     ("review_defer", "review_defer_cli", "add_parser applicable_record cmd_review_defer"),
     ("review_deferral", "review_defer_rules", "CATEGORIES DEFERRAL_PREFIX Evidence MARKER_SCHEMA "
-     "Marker answer_item apply_deferrals deferral_evidence deferral_in_effect load_markers "
-     "marker_path normalise_input_class qualify_deferral rca_deferral round_of write_marker"),
+     "Marker answer_item apply_deferrals deferral_evidence load_markers normalise_input_class "
+     "qualify_deferral rca_deferral round_of"),
     ("review_strong", "review_gate", "applicable_items human_closes_strong item_label "
      "strong_problem touch_zones unmet_strong zones_meet"),
     ("review_resumed_delta", "review_gate", "FRESH_SESSION RESUMED_KEY fresh_only_note "
