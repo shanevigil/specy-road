@@ -1,2 +1,15 @@
 version: 1
-entries: []
+entries:
+  - codename: make-the-golden-version-skew-and-upgrade-preview-tests-pass-at-a
+    node_id: M16.8.89
+    branch: feature/rm-make-the-golden-version-skew-and-upgrade-preview-tests-pass-at-a
+    touch_zones:
+      - tests/parity/support.py
+      - tests/parity/test_refresh_map.py
+      - tests/parity/process/test_process_corpus.py
+      - tests/parity/test_command_surface.py
+      - tests/cli/test_doctor_version_skew.py
+      - tests/flows/init/test_upgrade_preview.py
+    started: '2026-12-19'
+    owner: savigil
+    implementation_review: pending
