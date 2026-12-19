@@ -81,7 +81,7 @@ Status is the computed rollup: a non-leaf is Complete only when every leaf desce
   - `M16.8` rc5 close, alias window, end-to-end pass and the 0.3.1 tag `rc5-close-alias-window-end-to-end-pass-and-the-0-3-1-tag` — milestone — **Not Started**
     - `M16.8.1` rc5 close: lean metrics measured against the baseline `rc5-close-lean-metrics-measured-against-the-baseline` — task — **Complete**
     - `M16.8.4` Pre-release pass in the agentic sandbox: release runbook section 3 with the three apps, on a branch-head wheel, before the 0.3.1 release candidate `e2e-pass-and-fix-round` — task — **Complete**
-    - `M16.8.8` Release docs for 0.3.1: README, docs, prompts and the CHANGELOG brought in line with what ships `release-docs-0-3-1` — task — **Not Started**
+    - `M16.8.8` Release docs for 0.3.1: README, docs, prompts and the CHANGELOG brought in line with what ships `release-docs-0-3-1` — task — **Complete**
     - `M16.8.9` Gate: ready to tag 0.3.1 `ready-to-tag-0-3-1` — gate — **Not Started**
     - `M16.8.10` Gate: 0.3.1 tagged `v0-3-1-tagged` — gate — **Not Started**
     - `M16.8.5` Gate: a 0.3.1 release candidate is published to TestPyPI `gate-a-0-3-1-release-candidate-is-published-to-testpypi` — gate — **Not Started**
@@ -454,7 +454,6 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 
 Do not pick these up.
 
-- `M16.8.8` on `feature/rm-release-docs-0-3-1` since 2026-12-18
 - `M16.8.88` on `feature/rm-refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete` since 2026-12-19
 
 ## Quality by area
@@ -464,20 +463,23 @@ Review cost of the last 50 completed leaves, per touch-zone area, from the `Revi
 | Area | Leaves | No tally | Mean rounds | Block rate | Integrity findings | RCA escalations |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.specyrd` **flagged** | 6 | 0 | 1.83 | 67% | 17 | 0 |
-| `AGENTS.md` **flagged** | 3 | 0 | 2.00 | 100% | 2 | 0 |
-| `CLAUDE.md` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
-| `constitution` **flagged** | 4 | 0 | 2.00 | 75% | 17 | 0 |
+| `AGENTS.md` **flagged** | 4 | 0 | 3.00 | 100% | 2 | 0 |
+| `CLAUDE.md` **flagged** | 2 | 0 | 4.00 | 100% | 0 | 0 |
+| `README.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
+| `ROADMAP.md` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
+| `constitution` **flagged** | 5 | 0 | 2.80 | 80% | 17 | 0 |
+| `constraints` **flagged** | 1 | 0 | 6.00 | 100% | 0 | 0 |
 | `gui` **flagged** | 5 | 0 | 1.60 | 60% | 2 | 0 |
 | `roadmap` **flagged** | 1 | 0 | 3.00 | 100% | 15 | 0 |
 | `schemas` **flagged** | 7 | 0 | 2.14 | 71% | 23 | 0 |
-| `suggested_prompts` **flagged** | 14 | 0 | 2.14 | 71% | 25 | 0 |
+| `suggested_prompts` **flagged** | 15 | 0 | 2.40 | 73% | 25 | 0 |
 | `tools` **flagged** | 1 | 0 | 2.00 | 100% | 0 | 0 |
 | `.github` | 3 | 0 | 1.33 | 33% | 2 | 0 |
-| `CHANGELOG.md` | 7 | 0 | 3.00 | 43% | 0 | 2 |
-| `docs` | 42 | 0 | 1.98 | 45% | 36 | 1 |
+| `CHANGELOG.md` | 8 | 0 | 3.38 | 50% | 0 | 2 |
+| `docs` | 42 | 0 | 2.07 | 48% | 36 | 1 |
 | `model-profiles` | 1 | 0 | 1.00 | 0% | 4 | 0 |
-| `specy_road` | 48 | 0 | 2.04 | 44% | 36 | 2 |
-| `tests` | 48 | 0 | 2.08 | 46% | 37 | 2 |
+| `specy_road` | 48 | 0 | 2.12 | 46% | 36 | 2 |
+| `tests` | 48 | 0 | 2.17 | 48% | 37 | 2 |
 | `work` | 22 | 0 | 1.77 | 36% | 6 | 0 |
 
 Leaves with no tally landed before tallies were recorded; they are left out of the rates.

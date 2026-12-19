@@ -109,7 +109,7 @@ public repository.
 |---|------|-------|-----|
 | 2.1 | `git fetch origin` | agent | the private worktree is cut from the selected WIP snapshot; do not check out the release branch in a shared tree. |
 | 2.2 | Decide RC vs final, choose version number | **user** | The maintainer picks the exact tag. The agent must highlight published PyPI vs declared checkout vs latest git tag (and an optional proposal) and **wait** — see [`AGENTS.md`](../AGENTS.md) (Version numbers). |
-| 2.2a | Complete the mandatory pre-release checks branch (§3) | agent | prompt-driven cleanup/compliance + 3-app user testing must pass before any release branch is cut. |
+| 2.2a | Complete the mandatory pre-release checks branch (§3) | agent, in the agentic sandbox | prompt-driven cleanup/compliance + 3-app user testing must pass before any release branch is cut. |
 | 2.3 | In the private development repository, start a worktree at the selected WIP snapshot | agent | Steps 2.4–2.7 land on a new commit whose parent is that snapshot and whose tree still contains `sr/`. Do not strip denied paths and do not open the release PR here. |
 | 2.4 | Bump `pyproject.toml` `project.version` to PEP 440 form | agent | exact format matters. |
 | 2.5 | Add `## [vX.Y.Z[-rcN]] - YYYY-MM-DD` to `CHANGELOG.md` | agent | uses today's UTC date. |
@@ -128,6 +128,7 @@ public repository.
 | 2.16 | Fast-forward private `dev` to the source commit with `git merge --ff-only` | agent | only when `dev` is an ancestor of that commit; otherwise stop and follow the recovery in A.4. |
 | 2.17 | On the public repository, delete the `chore/release-...` branch and any `cursor/...` session aliases | agent | the public repository keeps `main`. Do not delete private `dev` or a WIP line. |
 | 2.18 | **Confirm the release is live** (final: PyPI page; RC: TestPyPI page) | **user** | the agent reports the URLs and waits for the user to confirm the release is live. |
+| 2.18a | Try the RC in the maintainer's dependent projects and report anything that went wrong (or nothing) | **user** | no checklist; the agent files each report as an intake entry. A fix may lead to another RC, at the user's call. |
 
 ## 3. Mandatory pre-release checks branch (before `chore/release-*`)
 
@@ -136,9 +137,17 @@ candidate line is ready from a user's point of view. This pass runs in
 the private development repository. It is a release-readiness branch,
 not the release branch.
 
+An agent runs this section in agentic sandbox guests
+([agentic-sandbox-runbook.md](agentic-sandbox-runbook.md)), before
+Section A, on a wheel built from the candidate branch head. No harness
+credential, key or token is copied to a guest: a step that needs a
+harness login (the 3.2 review skills, signed-in harness scenarios) runs
+in a session that already has one, or is recorded as skipped with that
+reason.
+
 **0.3 line:** also play out [`agentic-sandbox-runbook.md`](agentic-sandbox-runbook.md)
 (workers, brainstorm v2, signed reviews, skills on real harnesses) and
-attach its evidence file before §3.1.
+record its scenarios in the same evidence file as §3.3 before §3.1.
 
 ### 3.1 Branch order
 
@@ -251,16 +260,17 @@ Minimum evidence to capture in the release PR/body or an attached
 - PM GUI screenshot/recording artifact paths for the desktop test
 - any accepted warnings from §3.2 with rationale
 
-Create three disposable consumer app repositories outside this toolkit
-checkout (for example under `/tmp/specy-road-pre-release-apps/`):
+Create three disposable consumer app repositories on a sandbox guest, outside
+the toolkit tree (for example under `/tmp/specy-road-pre-release-apps/`):
 
 1. **ToDo application**
 2. **Calculator application**
 3. **Personal notes app**
 
-Install the candidate toolkit from the `WIP/pre-release-checks` checkout
-into a fresh virtual environment and use that `specy-road` executable
-for all app tests. Each app must be a real git repo with a configured
+Build a wheel at the `WIP/pre-release-checks` head (`python -m build --wheel`),
+install it with the `[gui]` extra into a fresh virtual environment on the
+guest, and use that `specy-road` executable for all app tests, never an
+editable install. Record the commit, the wheel file name and its sha256. Each app must be a real git repo with a configured
 remote (a local bare remote is fine) so registry and branch workflows
 exercise the same assumptions as users' repos. Set the remote HEAD too:
 the review gate pins its policy to the remote's default branch, and a
@@ -301,7 +311,8 @@ For each app, run the developer-oriented CLI flow:
   the scenario under test, then verify the registry is clean
 
 For at least one app (preferably the moderate roadmap), run the PM GUI
-through the desktop environment:
+through the guest's browser automation (screenshots fetched to the host),
+or the desktop when run by hand:
 
 - launch `specy-road gui --repo-root <APP_REPO>`
 - open the dashboard in the browser
@@ -557,6 +568,11 @@ After the landing:
    [install-and-usage.md](install-and-usage.md#install-a-release-candidate-testpypi), and the
    wheel's direct `test-files.pythonhosted.org` URL and its sha256 from
    step 4, so adopters copy them and never use TestPyPI as an index.
+
+6. **The maintainer tries the RC.** The maintainer installs the candidate as
+   announced in their own dependent projects and reports what they find, or
+   that nothing went wrong. The agent files each report as an intake entry and
+   names no dependent project in the repository.
 
 ### A.4 Cleanup
 

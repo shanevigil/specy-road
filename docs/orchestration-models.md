@@ -224,7 +224,7 @@ names the model passed, the model reported and the field that won
   exits 1 with the reason — use `{prompt}` for long prompts.
 
 Each shipped profile includes **`## Orchestration: harness features to avoid`**: the harness
-capability specy-road turns off for executors (memory, background tasks, Codex `--disable …`, Grok Build
+capability specy-road turns off for executors (memory, background tasks, Codex memories with `--disable memories`, Grok Build
 `/goal` and persist) and the switch the worker launch or `access.cli` applies. Optional
 **orchestration guard** hooks (`specyrd init --install-orchestration-hooks`, or
 `specy-road orchestration guard --format … --print-config`) deny role-inappropriate git and cloud

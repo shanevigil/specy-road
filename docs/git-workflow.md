@@ -232,8 +232,8 @@ the same for the `land` entries. `review packet --verify-cmd` and `ready --verif
 record evidence only: they never replace or turn off an entry, and an entry does not change what
 they record.
 
-The legacy keys **`baseline_cmd`**, **`land_check_cmd`** and **`verify_cmd`** (strings) are read
-until the release after 0.3.1, each as one entry with `when: baseline`, `land` and `prompt`
+The legacy keys **`baseline_cmd`**, **`land_check_cmd`** and **`verify_cmd`** (strings, now `checks:`)
+are read until the release after 0.3.1, each as one entry with `when: baseline`, `land` and `prompt`
 respectively; a blank one is no entry. `specy-road validate` prints one notice for them, and
 `specy-road upgrade` rewrites them into `checks:`, keeping every other key and value. It keeps
 the file's comments and layout when removing the key lines and appending a block `checks:` gives

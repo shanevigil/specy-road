@@ -56,7 +56,9 @@ and follow it.** It points at the constitution; it deliberately does not show
 you the roadmap or ask for research in round 1, because both anchor you. If
 `start` warns that you are on the integration branch, brainstorm on the
 `chore/brainstorm-<slug>` branch it suggests. Every command prints the next
-step.
+step. Run `start` once: run again for a topic whose session already exists, it
+refuses, because reopening resets the session (only `--slug <slug>` reopens
+it on purpose); carry on with the step the last command printed.
 
 ## Phase 2 — frame before generating
 

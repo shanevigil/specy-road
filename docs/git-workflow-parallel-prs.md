@@ -27,6 +27,8 @@ merged graph. It commits the merge and pushes the branch when it has an
 upstream, so the PR updates and merges cleanly. With `NODE_ID`, it refuses
 unless `HEAD` is that leaf's branch.
 
+It is for PR-mode leaves. Do not run it on a leaf already marked reviewed: the merged registry takes the integration branch's row for the leaf, which drops the `implementation_review` stamp, and the merge commit makes the reviews stale, so the leaf needs a fresh review.
+
 A conflict on any other path is not bookkeeping: the merge is aborted, the
 paths are named, the branch is left where it was and the command exits 1.
 Merge the integration branch by hand, resolve, have an independent agent review the result, then

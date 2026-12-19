@@ -1,36 +1,5 @@
 version: 1
 entries:
-  - codename: release-docs-0-3-1
-    node_id: M16.8.8
-    branch: feature/rm-release-docs-0-3-1
-    touch_zones:
-      - README.md
-      - CHANGELOG.md
-      - AGENTS.md
-      - CLAUDE.md
-      - docs/
-      - suggested_prompts/
-      - constitution/
-      - constraints/README.md
-      - tests/test_docs_shipped_commands.py
-      - tests/repo/test_docs_shipped_commands.py
-      - sr/constitution/
-      - sr/constraints/README.md
-      - tests/support/
-      - tests/test_suggested_prompts_commands.py
-      - tests/repo/test_suggested_prompts_commands.py
-      - specy_road/templates/specyrd/agents-rules.md
-      - specy_road/templates/specyrd/commands/specyrd-grind-session.md
-      - ROADMAP.md
-      - specy_road/agent_rule_provenance.md
-      - specy_road/templates/specyrd/commands/specyrd-claim.md
-      - specy_road/templates/specyrd/commands/specyrd-do-next-task.md
-      - specy_road/templates/specyrd/commands/specyrd-handoff-status.md
-      - specy_road/templates/specyrd/commands/specyrd-mark-reviewed.md
-      - specy_road/templates/specyrd/commands/specyrd-review-record.md
-    started: '2026-12-18'
-    owner: savigil
-    implementation_review: pending
   - codename: refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete
     node_id: M16.8.88
     branch: feature/rm-refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete
