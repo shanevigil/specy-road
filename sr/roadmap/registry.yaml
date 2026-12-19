@@ -12,4 +12,5 @@ entries:
       - tests/flows/init/test_upgrade_preview.py
     started: '2026-12-19'
     owner: savigil
-    implementation_review: pending
+    implementation_review: approved
+    implementation_review_at: '2026-12-19T21:22:30+00:00'
