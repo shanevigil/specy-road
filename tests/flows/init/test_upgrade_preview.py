@@ -363,6 +363,8 @@ def _shallow_clone(root: Path, tmp_path: Path) -> Path:
 def test_dry_run_and_real_run_agree_on_a_current_digest(tmp_path: Path, capsys, history) -> None:
     """The dry run reads the checkout's history, so a digest with Quality by area is current in both."""
     root = history(_landed_leaf(old_repo(tmp_path / "repo")), tmp_path)
+    _git(root, "config", "maintenance.auto", "false")
+    _git(root, "config", "gc.auto", "0")
     digest = root / "roadmap-context.md"
     digest.write_text(render_digest(root), encoding="utf-8")
     (root / "roadmap.md").write_text(export_markdown(load_roadmap(root)["nodes"]), encoding="utf-8")
@@ -386,7 +388,8 @@ def test_dry_run_and_real_run_agree_on_a_current_digest(tmp_path: Path, capsys, 
 
 
 def _snapshot_git(root: Path) -> dict[Path, bytes]:
-    return {p: p.read_bytes() for p in (root / ".git").rglob("*") if p.is_file()}
+    return {p: p.read_bytes() for p in (root / ".git").rglob("*")
+            if p.is_file() and not p.name.endswith(".lock")}
 
 
 def _checkout_state(root: Path) -> tuple:
