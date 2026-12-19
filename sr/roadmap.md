@@ -83,7 +83,7 @@ Status shown is the **computed rollup status**: for leaves, the node's own statu
 | `M16.8.4` | Pre-release pass in the agentic sandbox: release runbook section 3 with the three apps, on a branch-head wheel, before the 0.3.1 release candidate | task | Agentic-led | Complete |
 | `M16.8.5` | Gate: a 0.3.1 release candidate is published to TestPyPI | gate | Human-led | Not Started |
 | `M16.8.6` | Gate: the maintainer has tried the release candidate in their dependent projects | gate | Human-led | Complete |
-| `M16.8.8` | Release docs for 0.3.1: README, docs, prompts and the CHANGELOG brought in line with what ships | task | — | Not Started |
+| `M16.8.8` | Release docs for 0.3.1: README, docs, prompts and the CHANGELOG brought in line with what ships | task | — | Complete |
 | `M16.8.9` | Gate: ready to tag 0.3.1 | gate | Human-led | Not Started |
 | `M16.8.10` | Gate: 0.3.1 tagged | gate | Human-led | Not Started |
 | `M16.8.11` | Two tests pass in the CI environment: Node 20 and a dev-only install | task | Agentic-led | Complete |
