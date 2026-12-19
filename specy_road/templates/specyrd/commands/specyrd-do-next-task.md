@@ -13,6 +13,8 @@ Run from a **clean** working tree.
 
 Run **exactly** the command above (from the repo root, clean tree). Add only **`--base`**, **`--remote`**, **`--interactive`**, **`--on-complete`**, or **`--no-ci-skip-in-message`** when the user explicitly asked for them.
 
+When pickup targets an alternate branch, its committed review rules must match the trusted integration ref before the baseline check or prompt can run. On a mismatch, align the rules or pick up on the trusted branch.
+
 By default this **syncs** the integration branch, **auto-picks** the first actionable **leaf** (after **Blocked** / **MR-rejected** priority, tie-break order follows **outline / tree** order — `parent_id`, `sibling_order` — not raw merged JSON chunk order; see `docs/roadmap-authoring.md`), writes a **brief**, **commits `roadmap/registry.yaml` on the integration branch** (with optional CI-skip tokens in the commit message by default), **pushes** the integration branch, then creates **`feature/rm-<codename>`** and writes **`work/prompt-<NODE_ID>.md`**. Parent/umbrella nodes are context only and are never direct pickup targets. Use **`--interactive`** to choose a leaf by number from the same ordered list (same steps afterward). See `specy-road do-next-available-task --help`.
 
 This will:
@@ -27,7 +29,7 @@ This will:
 
 Open `work/prompt-<NODE_ID>.md` in your agent. Plan, implement, commit incrementally.
 
-When **`require_implementation_review_before_finish`** is **true**, write `work/implementation-summary-<NODE_ID>.md`, and hand off to the coordinator. The executor never marks their own leaf. Delegated workers write READY and stop. The coordinator checks `review status` and uses `/specyrd-mark-reviewed` for the applicable action before ordinary finish. Otherwise use `/specyrd-finish` (or `specy-road finish-this-task`) when done.
+When **`require_implementation_review_before_finish`** is **true**, write `work/implementation-summary-<NODE_ID>.md`, write READY with `specy-road ready <NODE_ID> --model <id> --run '<cmd>'` (your roster id, or your own model's id when it has no roster entry; from a linked worktree it lands in the main checkout's `work/reviews/<NODE_ID>/`), and hand off to the coordinator. The executor never marks their own leaf. Delegated workers write READY and stop. The coordinator checks `review status` and uses `/specyrd-mark-reviewed` for the applicable action before ordinary finish. Otherwise use `/specyrd-finish` (or `specy-road finish-this-task`) when done.
 
 Multiple devs or agents can each run this concurrently — the registry prevents
 double-claiming.

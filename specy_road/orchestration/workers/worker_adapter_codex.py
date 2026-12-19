@@ -116,28 +116,43 @@ def _resolved_git_path(worktree: Path, args: list[str], admin: Path) -> Path:
     raise Unsupported(f"{admin}: {message}")
 
 
-def _prepare_coordination(path: Path) -> None:
-    """Create a missing sessions or review directory. A symlink on the way is refused."""
+def _prepare_coordination(path: Path, root: Path | None = None) -> None:
+    """Create a missing directory under ``root``. A symlink on the way is refused.
+
+    ``root`` defaults to the project that owns a sessions or review directory.
+    """
     from specy_road.review_files import project_of  # noqa: PLC0415 — keep the adapter graph small
     from specy_road.safe_write import SafeWriteError, mkdirs  # noqa: PLC0415
 
     try:
-        mkdirs(project_of(path), path)
+        mkdirs(root or project_of(path), path)
     except SafeWriteError as err:
         raise Unsupported(str(err)) from err
 
 
-def _linked_roots(worktree: Path, repo_root: Path | None, node_id: str | None) -> list[str]:
+def _linked_roots(worktree: Path, repo_root: Path | None, node_id: str | None,
+                  branch: str | None) -> list[str]:
     """The one ``-c`` writable-root override for a linked-worktree leaf, or nothing.
 
     Launch and resume both call this, so the review directory is not a separate
     ``--add-dir``. A plain checkout, or a turn with no leaf id or project root,
     keeps the executor's existing roots. The six paths are this worktree's git
-    directory, the common ``objects``, ``refs`` and ``logs``, the shared sessions
-    directory and that leaf's review directory.
+    directory, the common ``objects``, the directory that holds ``branch``'s ref
+    under ``refs/heads`` and the matching one under ``logs/refs/heads``, the
+    shared sessions directory and that leaf's review directory.
+
+    The two ref directories are the narrowest grant a commit works with: git
+    creates ``<ref>.lock`` beside the ref, and Codex takes no file as a root.
+    Sibling branches in that directory stay writable; for a branch with no slash
+    the directory is ``refs/heads`` itself. ``branch`` is the claim's or the
+    worker record's, never read from ``HEAD``; without one construction refuses.
+    Both directories are created here, since packing refs removes an empty one.
     """
     if not repo_root or not node_id or (admin := _linked_admin(worktree)) is None:
         return []
+    if not branch:
+        raise Unsupported(f"{worktree}: a Codex executor in a linked worktree needs the branch its "
+                          "claim or worker record names, to scope its ref grant; none was given")
     gitdir = _resolved_git_path(worktree, ["rev-parse", "--absolute-git-dir"], admin)
     common_args = ["rev-parse", "--path-format=absolute", "--git-common-dir"]
     common = _resolved_git_path(worktree, common_args, admin)
@@ -147,7 +162,11 @@ def _linked_roots(worktree: Path, repo_root: Path | None, node_id: str | None) -
     sessions, reviews = sessions_dir(repo_root), reviews_dir(repo_root, node_id)
     _prepare_coordination(sessions)
     _prepare_coordination(reviews)
-    roots = [gitdir, common / "objects", common / "refs", common / "logs", sessions, reviews]
+    heads = Path("refs", "heads", branch).parent
+    ref_dirs = [common / heads, common / "logs" / heads]
+    for path in ref_dirs:
+        _prepare_coordination(path, common)
+    roots = [gitdir, common / "objects", *ref_dirs, sessions, reviews]
     encoded = json.dumps([str(path) for path in roots], ensure_ascii=False)
     return ["-c", f"{_WRITABLE_ROOTS}={encoded}"]
 
@@ -160,18 +179,20 @@ class Codex(Adapter):
 
     def launch(self, prompt_path: Path, worktree: Path, model: str | None, cli: str | None,
                *, node_id: str | None = None, repo_root: Path | None = None, launch_mode: str = "full",
-               effort: str | None = None, harness_bin: str | None = None) -> Launch:
+               effort: str | None = None, harness_bin: str | None = None,
+               branch: str | None = None) -> Launch:
         custom = self._custom(cli, prompt_path, effort=effort, node_id=node_id, repo_root=repo_root)
         if custom:
             return custom
         argv = [self._program(harness_bin), "exec", "--json", *_model_flag("-m", model),
                 *self.effort_flag(effort), *CODEX_POLICY, *CODEX_MEMORY_OFF, "-C", str(worktree),
-                *_linked_roots(worktree, repo_root, node_id), "-"]
+                *_linked_roots(worktree, repo_root, node_id, branch), "-"]
         return Launch(argv, stdin=_text(prompt_path), env={"CODEX_HOME": str(profile_home(model))})
 
     def resume(self, session_id: str, prompt_path: Path, worktree: Path, model: str, cli: str | None,
                *, node_id: str | None = None, repo_root: Path | None = None, launch_mode: str = "full",
-               effort: str | None = None, harness_bin: str | None = None) -> Launch:
+               effort: str | None = None, harness_bin: str | None = None,
+               branch: str | None = None) -> Launch:
         custom = self._custom(cli, prompt_path, session_id, effort, node_id=node_id, repo_root=repo_root)
         if custom:
             return custom
@@ -180,7 +201,7 @@ class Codex(Adapter):
         home = session_home(session_id) or profile_home(model)   # where the launch left the thread
         argv = [self._program(harness_bin), "exec", "resume", "--json", *_model_flag("-m", model),
                 *self.effort_flag(effort), *CODEX_POLICY, *CODEX_MEMORY_OFF,
-                *_linked_roots(worktree, repo_root, node_id), session_id, "-"]
+                *_linked_roots(worktree, repo_root, node_id, branch), session_id, "-"]
         return Launch(argv, stdin=_text(prompt_path), session_id=session_id,
                       env={"CODEX_HOME": str(home)})
 

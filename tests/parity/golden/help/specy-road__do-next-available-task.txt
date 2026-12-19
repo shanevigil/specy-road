@@ -40,7 +40,8 @@ keeps the old warn-and-pick behaviour for that case.
 options:
   -h, --help            show this help message and exit
   --base BRANCH         Integration branch to sync before registering and branching (default:
-                        roadmap/git-workflow.yaml, else main).
+                        roadmap/git-workflow.yaml, else main). An alternate branch must have the
+                        same committed review rules as the trusted integration ref.
   --remote NAME         Git remote to fetch and merge from (default: roadmap/git-workflow.yaml,
                         else origin).
   --interactive         Choose a task from a numbered list instead of auto-picking the first.

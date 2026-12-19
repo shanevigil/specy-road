@@ -25,6 +25,8 @@ exit: 0
   "harness_pid": null,
   "harness_start": null,
   "instruction_epoch": 0,
+  "integration_branch": "dev",
+  "integration_remote": "origin",
   "last_event_seq": 2,
   "last_output_at": null,
   "lease": {
@@ -64,6 +66,8 @@ exit: 0
   "harness_pid": null,
   "harness_start": null,
   "instruction_epoch": 0,
+  "integration_branch": "dev",
+  "integration_remote": "origin",
   "last_event_seq": 1,
   "last_output_at": null,
   "lease": {

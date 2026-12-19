@@ -83,9 +83,18 @@ def test_delegate_reports_omitted_linked_pickup_edits(tmp_path: Path, capsys) ->
     digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
     assert result["contract_hash"] == rec.contract_hash == digest
     assert "omitted" in result["pickup_notice"] and "--note" in result["pickup_notice"]
+    assert "does not track" in result["pickup_notice"]
     assert run_worker_cli(*args) == 0
     text = capsys.readouterr().out
     assert all(part in text for part in (str(artifact), rec.contract_hash, str(pickup), "--note"))
+    note = tmp_path / "coordinator-note.md"
+    note.write_text("Read the marker.\n")
+    assert run_worker_cli(*args, "--note", str(note), "--json") == 0
+    noted = json.loads(capsys.readouterr().out)
+    assert noted["created"] is False and "original first-turn input" in noted["note_notice"]
+    # With a note given, the notice is the first sentence alone: no advice, no word on the note.
+    assert result["pickup_notice"].startswith(noted["pickup_notice"] + " Use `specy-road")
+    assert "note" not in noted["pickup_notice"].replace(str(tmp_path), "").lower()
 
 
 @pytest.mark.parametrize("harness", ["codex", "claude-code", "cursor"])

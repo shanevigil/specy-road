@@ -105,6 +105,156 @@ def _stale_origin(repo: Path, rev: str = "dev") -> None:
     git(repo, "update-ref", "refs/remotes/origin/dev", rev)
 
 
+@pytest.fixture
+def bystander(tmp_path, monkeypatch):
+    """Two integration lines: only dev claims M1.1, only bystander claims M1.2."""
+    repo, _ = make_worker_repo(tmp_path, max_workers=1)
+    remote, _ = remote_and_clone(tmp_path, repo)
+    git(repo, "remote", "add", "upstream", str(remote))
+    git(repo, "fetch", "-q", "upstream")
+    git(repo, "remote", "set-head", "upstream", "dev")
+    workflow = "roadmap/git-workflow.yaml"
+    config = yaml.safe_load((repo / workflow).read_text())
+    config["remote"] = "upstream"
+    commit_file(repo, workflow, yaml.safe_dump(config), "configure worker remote")
+    # Build B on dev, then restore dev to the original live claim.
+    original = git(repo, "rev-parse", "dev")
+    _land(repo, "M1.1")
+    _status_on_dev(repo, "M1.2", "In Progress")
+    _claim(repo, "M1.2", OTHER)
+    lane = tmp_path / "bystander"
+    git(repo, "worktree", "add", "-q", "-b", "bystander", str(lane), "dev")
+    git(repo, "branch", "-f", "dev", original)
+    _on_dev(repo, workflow, lambda _: yaml.safe_dump(config), "configure owning line remote")
+    git(repo, "push", "-q", "upstream", "dev")
+    monkeypatch.setenv("SPECY_ROAD_INTEGRATION_BRANCH", "dev")
+    monkeypatch.delenv("SPECY_ROAD_REMOTE", raising=False)
+    return repo, lane, remote
+
+
+def _worker_json(root, capsys, *args):
+    """Read the public worker command's JSON, exposing its error on refusal."""
+    code = run_worker_cli("worker", *args, "--json", "--repo-root", str(root))
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    return json.loads(captured.out)
+
+
+@pytest.mark.parametrize(("creation", "state"), [
+    ("adopt", "idle"), ("delegate", "paused_by_limit"), ("delegate", "completed"),
+])
+def test_bystander_preserves_owner_session_and_capacity(bystander, monkeypatch, capsys,
+                                                        creation, state):
+    repo, lane, remote = bystander
+    wrappers = []
+    popen = subprocess.Popen
+
+    def capture_wrapper(*args, **kwargs):
+        process = popen(*args, **kwargs)
+        if "specy_road.orchestration.workers.worker_runner" in args[0]:
+            wrappers.append(process)
+        return process
+
+    monkeypatch.setattr(subprocess, "Popen", capture_wrapper)
+    delegate = ("delegate", "M1.1", "--model", "opus")
+    args = (("adopt", "--node", "M1.1", "--harness", "codex", "--session",
+             "11111111-2222-4333-8444-555555555555") if creation == "adopt" else delegate)
+    wid = _worker_json(repo, capsys, *args)["worker_id"]
+    if creation == "delegate":
+        assert len(wrappers) == 1
+        wrappers[0].wait(timeout=30)
+    rec = wait_for_worker(repo, wid)
+    ws.set_state(repo, rec, state, pid=None)
+    holder = rec.lease["holder"]
+    if state != "completed":
+        ws.mutate(repo, rec, lambda r: setattr(r, "queued_message", "keep the follow-up"))
+    else:
+        lease.release_lease(repo, wid)
+    monkeypatch.setenv("SPECY_ROAD_INTEGRATION_BRANCH", "bystander")
+    if creation == "delegate":
+        retry = _worker_json(lane, capsys, *delegate)
+        assert retry["worker_id"] == wid and retry["created"] is False
+    [row] = _worker_json(lane, capsys, "list")["workers"]
+    assert row["orphaned"] is None
+    assert _worker_json(lane, capsys, "sync")["orphaned"] == {}
+    for command in ("list", "sync"):
+        assert run_worker_cli("worker", command, "--repo-root", str(lane)) == 0
+        assert "terminate --orphaned" not in capsys.readouterr().out
+    assert _worker_json(lane, capsys, "terminate", "--orphaned")["terminated"] == []
+    status = _worker_json(lane, capsys, "status", wid)
+    for view in (row, status):
+        assert (view["integration_branch"], view["integration_remote"], view["branch"]) == (
+            "dev", "upstream", BR)
+    assert status["state"] == state and status["lease"]["holder"] == holder
+    if state == "completed":
+        assert holding_slots(lane, ws.list_records(lane)) == []
+        monkeypatch.setenv("SPECY_ROAD_INTEGRATION_BRANCH", "dev")
+        _worker_json(repo, capsys, "resume", wid)
+        assert wait_for_worker(repo, wid).state == "idle"
+    else:
+        assert status["queued_message"] == "keep the follow-up"
+        assert remote_leases(remote) == [f"{lease.checkout_id(repo)}/{wid}"]
+        code = run_worker_cli("worker", "delegate", "M1.2", "--model", "opus",
+                              "--repo-root", str(lane))
+        assert code == 1 and "policy max_workers is 1" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("missing", ["attribution", "refs", "registry syntax", "registry shape", "roadmap"])
+def test_bystander_cannot_supply_missing_evidence(bystander, monkeypatch, capsys, missing):
+    repo, lane, _ = bystander
+    rec = _worker(repo, "M1.1", "idle", branch=BR)
+    if missing == "attribution":
+        path = ws.record_path(repo, rec.worker_id)
+        saved = yaml.safe_load(path.read_text())
+        for key in ("integration_branch", "integration_remote"):
+            del saved[key]
+        path.write_text(yaml.safe_dump(saved))
+    elif missing == "refs":
+        git(repo, "branch", "-m", "dev", "old-dev")
+        git(repo, "update-ref", "-d", "refs/remotes/upstream/dev")
+    else:
+        # The other owning ref supports the cause; this unreadable ref prevents agreement.
+        if missing.startswith("registry"):
+            _unclaim(repo, "M1.1")
+            git(repo, "update-ref", "refs/remotes/upstream/dev", "dev")
+            broken = "entries: [" if missing == "registry syntax" else "entries: false"
+            _on_dev(repo, "roadmap/registry.yaml", lambda _: broken, "break registry")
+        else:
+            _complete_on_dev(repo, "M1.1")
+            git(repo, "update-ref", "refs/remotes/upstream/dev", "dev")
+            _on_dev(repo, "roadmap/phases/M1.json", lambda _: "{", "break roadmap")
+    monkeypatch.setenv("SPECY_ROAD_INTEGRATION_BRANCH", "bystander")
+    [row] = _worker_json(lane, capsys, "list")["workers"]
+    assert row["worker_id"] == rec.worker_id and row["orphaned"] is None
+    assert _worker_json(lane, capsys, "sync")["orphaned"] == {}
+    assert _worker_json(lane, capsys, "terminate", "--orphaned")["terminated"] == []
+    assert [r.worker_id for r in holding_slots(lane, ws.list_records(lane))] == [rec.worker_id]
+
+
+@pytest.mark.parametrize("cause", ["unclaimed", "Complete"])
+def test_bystander_cleans_only_worker_with_agreeing_own_refs(bystander, monkeypatch, capsys, cause):
+    repo, lane, _ = bystander
+    ended = _worker(repo, "M1.1", "idle", branch=BR).worker_id
+    monkeypatch.setenv("SPECY_ROAD_INTEGRATION_BRANCH", "bystander")
+    kept = _worker(lane, "M1.2", "idle", branch=OTHER).worker_id
+    if cause == "unclaimed":
+        _unclaim(repo, "M1.1")
+        reason = "no claim on M1.1 on dev and upstream/dev"
+    else:
+        _complete_on_dev(repo, "M1.1")
+        reason = "M1.1 is Complete on dev and upstream/dev"
+    rows = _worker_json(lane, capsys, "list")["workers"]
+    assert {w["worker_id"]: w["orphaned"] for w in rows} == {kept: None, ended: None}
+    assert _worker_json(lane, capsys, "terminate", "--orphaned")["terminated"] == []
+    git(repo, "push", "-q", "upstream", "dev")
+    rows = _worker_json(lane, capsys, "list")["workers"]
+    assert {w["worker_id"]: w["orphaned"] for w in rows} == {kept: None, ended: reason}
+    assert _worker_json(lane, capsys, "sync")["orphaned"] == {ended: reason}
+    assert _worker_json(lane, capsys, "terminate", "--orphaned")["terminated"] == [
+        {"worker_id": ended, "node_id": "M1.1", "why": reason}]
+    assert _worker_json(lane, capsys, "status", kept)["state"] == "idle"
+
+
 # --- A1: what holds a slot: starting, running, idle, paused_by_limit; a finished record never does ----------
 
 def test_a_completed_worker_on_a_landed_leaf_frees_its_slot(tmp_path: Path) -> None:

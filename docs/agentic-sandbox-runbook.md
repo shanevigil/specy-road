@@ -13,8 +13,8 @@
 **Not for:** cutting the tag and publishing — [`release-runbook.md`](release-runbook.md) §A; the worker commands themselves — [`orchestration-workers.md`](orchestration-workers.md).
 
 **Must know without reading on:**
-- Nothing here is claimed by `pytest`; every scenario needs signed-in `claude`, `codex` and `agent` CLIs and three disposable consumer apps.
-- Record each scenario in `work/sandbox-runbook-<YYYY-MM-DD>.md` as PASS, PASS-WITH-NOTE, FAIL or SKIPPED, stating what was not observed; a blank is SKIPPED, never a pass.
+- Nothing here is claimed by `pytest`; every scenario needs signed-in `claude`, `codex` and `agent` CLIs and three disposable consumer apps. Those logins stay on the host and are never put on a guest: a harness scenario runs from the host's signed-in session, which drives the guest remotely.
+- Record each scenario in the release runbook's §3 evidence file (`work/pre-release-checks-<version>.md`) as PASS, PASS-WITH-NOTE, FAIL or SKIPPED, stating what was not observed; a blank is SKIPPED, never a pass.
 - A FAIL anywhere, or a SKIPPED on §5 or §6, blocks the rc.
 - The version is the maintainer's to state (`0.3.1-rc1`; this line never uses `.0`).
 
@@ -34,10 +34,12 @@
 
 ## 0. Prerequisites
 
-- A sandbox checkout of the toolkit at the `WIP/improvements-0-3-1` tip, installed
-  into a fresh virtual environment (`pip install -e .`), so `specy-road`
-  is the candidate.
-- Harness CLIs, signed in on the maintainer's own plans: `claude` (Claude
+- The toolkit at the `WIP/improvements-0-3-1` tip, from a wheel built from
+  the branch head, installed with the `[gui]` extra in a fresh virtual
+  environment on the guest, never an editable install, so `specy-road` is
+  the candidate.
+- Harness CLIs, signed in on the maintainer's own plans and run from the host's
+  signed-in session (no harness credential, key or token is copied to a guest): `claude` (Claude
   Code ≥ 2.1.302), `codex` (≥ 0.164), `agent` (the agent CLI of Grok Build (formerly Cursor), 2026.10+). Note
   the versions in the evidence file; the adapters were verified against the
   2026-10-27 docs and flags drift.
@@ -48,8 +50,9 @@
   Calculator, Notes), each a git repo with a bare local remote; the Notes
   app carries the moderate roadmap (phases, gates, dependencies, planning
   sheets, shared contracts, ≥ 8 leaves with `acceptance` and `touch_zones`).
-- Evidence file: `work/sandbox-runbook-<YYYY-MM-DD>.md` in the toolkit
-  checkout (gitignored), one section per scenario: commands, paths, node
+- Evidence file: the results file the release runbook's §3 names for this run
+  (`work/pre-release-checks-<version>.md` in the toolkit checkout, gitignored),
+  not a separate file, one section per scenario: commands, paths, node
   ids, pass/fail, and the exact text of any refusal or warning. For every
   scenario, state what was **not** observed as well as what was; a blank is
   a SKIPPED, never an implied pass.
