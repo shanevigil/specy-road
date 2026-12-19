@@ -446,14 +446,15 @@ def _linked_worktree(root: Path) -> bool:
 
 
 def _refuse_running_worker(root: Path) -> None:
-    """A running worker whose worktree is inside this linked leaf stops abort before any commit."""
-    from specy_road.orchestration import list_records
+    """A running or starting worker whose worktree is inside this linked leaf stops abort before
+    any commit."""
+    from specy_road.orchestration import RUNNING_STATES, list_records
 
     if not _linked_worktree(root):
         return
     leaf = (git_root(root) or root).resolve()
     for rec in list_records(_main_project(root)):
-        if rec.state != "running":
+        if rec.state not in RUNNING_STATES:
             continue
         try:
             inside = Path(rec.worktree).resolve().is_relative_to(leaf)
