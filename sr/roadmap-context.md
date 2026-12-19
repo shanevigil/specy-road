@@ -455,6 +455,7 @@ This work was completed and moved out of the graph. It is deliberately excluded 
 Do not pick these up.
 
 - `M16.8.8` on `feature/rm-release-docs-0-3-1` since 2026-12-18
+- `M16.8.88` on `feature/rm-refuse-abort-while-a-starting-worker-is-in-the-leaf-and-delete` since 2026-12-19
 
 ## Quality by area
 
