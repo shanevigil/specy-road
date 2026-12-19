@@ -87,8 +87,15 @@ def removed_tokens_on(line: str, in_fence: bool) -> list[str]:
     return [
         token
         for token in found
-        if token in REMOVED_TOKENS and not any(new in line for new in REMOVED_TOKENS[token])
+        if token in REMOVED_TOKENS
+        and not any(names_replacement(new, line) for new in REMOVED_TOKENS[token])
     ]
+
+
+def names_replacement(replacement: str, line: str) -> bool:
+    """True when ``line`` holds ``replacement`` as a whole token, not inside a longer word
+    (``checks:`` names ``checks``; ``checksums`` does not)."""
+    return re.search(rf"(?<![\w.-]){re.escape(replacement)}(?![\w-])", line) is not None
 
 
 def doc_findings(path: Path, shown: str) -> tuple[list[str], list[str]]:
@@ -99,7 +106,8 @@ def doc_findings(path: Path, shown: str) -> tuple[list[str], list[str]]:
     deprecated: list[str] = []
     for _lineno, tokens in prompt_invocations(text):
         for token in noncanonical_tokens(tokens, canonical):
-            (deprecated if is_deprecated_alias(tokens, token) else problems).append(f"{shown}: {token}")
+            found = deprecated if is_deprecated_alias(tokens, token) else problems
+            found.append(f"{shown}: {token}")
     in_fence = False
     for line in text.splitlines():
         if _FENCE.match(line):
@@ -151,6 +159,12 @@ def test_shipped_docs_name_only_canonical_commands_and_current_config() -> None:
         ),
         pytest.param(
             "`verify_cmd` is now a `checks:` entry.\n", [], [], id="same-line replacement"
+        ),
+        pytest.param(
+            "```yaml\nbaseline_cmd: echo checksums\n```\n",
+            ["baseline_cmd"],
+            [],
+            id="replacement inside another word",
         ),
         pytest.param("Install the `gui-next` extra.\n", ["gui-next"], [], id="removed extra"),
         pytest.param("The old baseline_cmd and gui-next are gone.\n", [], [], id="prose mention"),
